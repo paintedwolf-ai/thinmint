@@ -348,3 +348,30 @@ class ServiceTest(unittest.TestCase):
 		})
 	}
 }
+
+func TestMethodAfterSetter(t *testing.T) {
+	for _, setup := range []string{"x.temp = 1", "x.price = Fake()", "x.price = None"} {
+		for _, read := range []string{"assert b.price() == 10", "saved = b.price; assert saved() == 10"} {
+			t.Run(setup+"/"+read, func(t *testing.T) {
+				g := lowered(t, map[string]string{"test_shop.py": `class Box:
+    def price(self): return 10
+class Fake:
+    def __call__(self): return 99
+def swap(x):
+    ` + setup + `
+def test_box():
+    b = Box()
+    swap(b)
+    ` + read + "\n"})
+				if g.Failed() || len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 {
+					t.Fatal("missing price check")
+				}
+				op := g.Checks[0].Operands[0].Origin
+				original := setup == "x.temp = 1"
+				if op == nil || op.Unknown == original || (op.StableTarget == "test_shop.py#Box#price/1") != original {
+					t.Fatalf("price selection %+v", op)
+				}
+			})
+		}
+	}
+}

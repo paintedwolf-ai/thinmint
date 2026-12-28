@@ -749,7 +749,10 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		var ok bool
 		if id, ok = w.memberIdentity(n, object, given); !ok {
 			v := w.derived(n, "member", object)
-			v.Name, v.Unknown = name, true
+			// A check can project an unresolved call's result without
+			// knowing which declaration supplied the member.
+			v.Name = name
+			v.Unknown = object.Unknown || object.Killed || object.Origin == nil || !object.Origin.Unknown
 			w.standing.supply(v, nil)
 			return v
 		}

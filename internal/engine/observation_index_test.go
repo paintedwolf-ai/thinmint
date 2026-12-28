@@ -506,6 +506,9 @@ func TestProjectionThroughUnresolvedConstructor(t *testing.T) {
 @dataclass
 class Ticket:
     ready: bool = False
+    @staticmethod
+    def make(doc) -> "Ticket":
+        return Ticket(ready=doc.ready)
     def update(self, other):
         if other.ready:
             self.ready = True
@@ -516,6 +519,8 @@ class Ticket:
 	}{
 		{"ordinary", "base = tickets.Ticket()", true},
 		{"aliased", "factory = tickets.Ticket; base = factory()", true},
+		{"static", "base = tickets.Ticket.make(other)", true},
+		{"static patch", "with patch('tickets.Ticket.make', new=other):\n        base = tickets.Ticket.make(other)", false},
 		{"replaced", "with patch('tickets.Ticket', new=other):\n        base = tickets.Ticket()", false},
 		{"joined", "base = tickets.Ticket()\n    if flag:\n        with patch('tickets.Ticket', new=other):\n            base = tickets.Ticket()", false},
 	} {
@@ -527,8 +532,11 @@ import tickets
 def test_ticket():
     ` + tc.setup + "\n    " + action + "assert base.ready\n"}
 				constructor := "tickets.Ticket"
-				if tc.name == "aliased" {
+				switch tc.name {
+				case "aliased":
 					constructor = "factory"
+				case "static", "static patch":
+					constructor = "tickets.Ticket.make"
 				}
 				a, g, op := testedOperation(t, files, "test_ticket.py", constructor)
 				if len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 || !op.Unknown {
