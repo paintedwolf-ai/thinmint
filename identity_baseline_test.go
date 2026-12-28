@@ -378,3 +378,24 @@ func TestCollectionAfterReplacement(t *testing.T) {
 		})
 	}
 }
+
+func TestRetainedAfterRemoval(t *testing.T) {
+	for name, c := range map[string]struct{ src, remove string }{
+		"second binding": {"def test_total(): assert True\ntest_saved = test_total\n", "del test_total\n"},
+		"subclass":       {"import unittest\nclass TestBase(unittest.TestCase):\n    def test_total(self): assert True\nclass TestStore(TestBase): pass\n", "del TestBase\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := func(src string) map[string]string { return map[string]string{"test_price.py": src} }
+			repo := newIdentityRepo(t, files(c.src))
+			before := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			repo.replace(files(c.src + c.remove))
+			r := repo.scan(engine.Options{})
+			if len(before) != 1 || !slices.Equal(findingIDs(r, "GCONST"), before) || r.Run.Skipped != 0 {
+				t.Fatalf("a surviving reference can still expose %v: %+v", before, r.Groups)
+			}
+			if changed := repo.scan(engine.Options{Base: "HEAD"}); len(gatedRules(changed)) != 0 {
+				t.Fatalf("removal alone blocked: %+v", changed.Groups)
+			}
+		})
+	}
+}
