@@ -178,9 +178,19 @@ func (l *Lowerer) noting(on *resolve.Assumptions) *Lowerer {
 // File lowers the tests of one file. An error names the file and what in it was
 // not read. A test that could not be read is there and says so.
 func (l *Lowerer) File(t *syntax.Tree, limit uint64) (tests []*graph.Test, open []lifecycle.Unclassified, err error) {
+	return l.ReadFile(t, limit, nil)
+}
+
+// ReadFile delivers each sealed block to consume, or materializes the file if nil.
+// The block slice is valid only during the call. A limit error invalidates
+// every result, including earlier blocks.
+func (l *Lowerer) ReadFile(t *syntax.Tree, limit uint64, consume func([]DeclarationRows)) (tests []*graph.Test, open []lifecycle.Unclassified, err error) {
 	found, open, err := l.scan.Discover(t)
 	if err != nil {
 		return nil, nil, err
+	}
+	if consume != nil {
+		return nil, open, l.blocks(found, t.Path(), limit, consume)
 	}
 	tests, err = l.tests(found, t.Path(), limit)
 	return tests, open, err
@@ -190,9 +200,9 @@ func (l *Lowerer) File(t *syntax.Tree, limit uint64) (tests []*graph.Test, open 
 // needed a separate reading after the top-level tests.
 func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) ([]*graph.Test, error) {
 	lowered := make([][]*graph.Test, len(found))
-	err := l.blocks(found, path, limit, func(block []declarationRows) {
+	err := l.blocks(found, path, limit, func(block []DeclarationRows) {
 		for _, rows := range block {
-			lowered[rows.index] = rows.tests
+			lowered[rows.Index] = rows.Tests
 		}
 	})
 	if errors.Is(err, graph.ErrFileLimit) {
@@ -201,9 +211,11 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) ([]*
 	return slices.Concat(lowered...), err
 }
 
-type declarationRows struct {
-	index int
-	tests []*graph.Test
+// DeclarationRows keeps a declaration's discovery position, including when
+// its rows run under a test declared earlier.
+type DeclarationRows struct {
+	Index int
+	Tests []*graph.Test
 }
 
 type fileWalk struct {
@@ -211,13 +223,13 @@ type fileWalk struct {
 	left    fileSpace
 	started registrations
 	pending map[*lifecycle.Test]int
-	block   []declarationRows
+	block   []DeclarationRows
 }
 
 // blocks delivers a declaration and all the tests it started together, in
 // discovery order within the block. The block slice is borrowed. A file
 // refusal invalidates all earlier results.
-func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, consume func([]declarationRows)) error {
+func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, consume func([]DeclarationRows)) error {
 	f := fileWalk{Lowerer: l.running(found), left: fileSpace(limit), pending: map[*lifecycle.Test]int{}, started: registrations{}}
 	for i, t := range found {
 		if t.Parent != nil {
@@ -245,12 +257,12 @@ func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, con
 			} else if failed != nil {
 				err = errors.Join(err, fmt.Errorf("reading the test %s failed: %w", t.FullName(), failed))
 			}
-			slices.SortFunc(f.block, func(a, b declarationRows) int { return a.index - b.index })
+			slices.SortFunc(f.block, func(a, b DeclarationRows) int { return a.Index - b.Index })
 			for _, rows := range f.block {
-				decl := found[rows.index]
+				decl := found[rows.Index]
 				delete(f.pending, decl)
 				loss := slices.ContainsFunc(losses, func(n syntax.Node) bool { return within(n, decl.Declaration) })
-				for _, r := range rows.tests {
+				for _, r := range rows.Tests {
 					if loss {
 						r.Lose()
 					}
@@ -279,7 +291,7 @@ func (f *fileWalk) guarded(t *lifecycle.Test, index int) (err error) {
 				return
 			}
 			clear(f.block)
-			f.block = append(f.block[:0], declarationRows{index, []*graph.Test{placeholder}})
+			f.block = append(f.block[:0], DeclarationRows{index, []*graph.Test{placeholder}})
 			err = errors.New(cause)
 		}
 	}()
@@ -287,13 +299,13 @@ func (f *fileWalk) guarded(t *lifecycle.Test, index int) (err error) {
 	if err != nil {
 		return err
 	}
-	f.block = append(f.block[:0], declarationRows{index, own})
+	f.block = append(f.block[:0], DeclarationRows{index, own})
 	for child, all := range ran {
 		i, ok := f.pending[child]
 		if !ok || i == index {
 			panic("started a subtest without a pending registration")
 		}
-		f.block = append(f.block, declarationRows{i, all})
+		f.block = append(f.block, DeclarationRows{i, all})
 	}
 	return nil
 }
