@@ -112,13 +112,11 @@ func (c call) answering() (*graph.Value, bool) {
 		from = c.slotOf(c.Identity(callee).Binding)
 	}
 	in := c.standing.in[from]
-	if overlap := (stage{&c.state}).overlap(from); len(overlap) != 0 {
+	if possible := c.standing.selected[is]; len(possible) != 0 {
 		v := c.operation()
 		if !c.byProduction() {
-			for _, d := range append(overlap, in...) {
-				if !d.absent(c.now) {
-					d.made.Replacement.Possible = append(d.made.Replacement.Possible, v.Origin)
-				}
+			for _, d := range possible {
+				d.made.Replacement.Possible = append(d.made.Replacement.Possible, v.Origin)
 			}
 		}
 		c.unclear(v, "a double may answer this call")
@@ -365,6 +363,26 @@ func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
 			d.made.Replacement.Possible = append(d.made.Replacement.Possible, op)
 		}
 	}
+}
+
+// readSlot takes the possible replacements at selection. A saved method
+// can be called after a restore, or saved before a later installation.
+func (w stage) readSlot(at *slot, n syntax.Node) *graph.Value {
+	possible := w.overlap(at)
+	if len(possible) == 0 {
+		return w.now.env.get(at)
+	}
+	for _, d := range w.standing.in[at] {
+		if !d.absent(w.now) {
+			possible = append(possible, d)
+		}
+	}
+	v := w.uncertain(n)
+	if w.standing.selected == nil {
+		w.standing.selected = make(map[*graph.Value][]*double)
+	}
+	w.standing.selected[v] = possible
+	return v
 }
 
 // A held object has its own slot even if its origin is unknown. Another

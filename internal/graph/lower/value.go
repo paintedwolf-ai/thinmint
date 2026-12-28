@@ -259,7 +259,7 @@ func (w *walker) read(n syntax.Node) *graph.Value {
 		return v
 	}
 	s := w.slotOf(id.Binding)
-	if v := w.now.env.get(s); v != nil {
+	if v := (stage{&w.state}).readSlot(s, n); v != nil {
 		w.noteRead(v)
 		return v
 	}
@@ -713,7 +713,7 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		s, _ = stage{&w.state}.placeOf(object, name)
 	}
 	w.readFrom = s
-	if v := w.now.env.get(s); v != nil {
+	if v := (stage{&w.state}).readSlot(s, n); v != nil {
 		return v
 	}
 	if held := w.entryOf(object, name); held != nil {
@@ -820,7 +820,7 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 		} else {
 			at = w.memberSlot(object, name)
 		}
-		if v := w.now.env.get(at); v != nil {
+		if v := (stage{&w.state}).readSlot(at, n); v != nil {
 			return v
 		}
 		held = w.entryOf(object, name)
