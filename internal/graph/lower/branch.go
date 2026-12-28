@@ -317,7 +317,7 @@ func (w *state) either(a, b *graph.Value, at syntax.Node) *graph.Value {
 }
 
 // shortCircuit evaluates the right operand only when the left one requires it.
-func (w operators) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.Value, right func() *graph.Value) *graph.Value {
+func (w operators) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.Value, right func() *graph.Value, sides ...syntax.Node) *graph.Value {
 	base, result := w.fork(), w.temporary()
 	defer w.now.turnedBefore()()
 	guard := left
@@ -345,5 +345,9 @@ func (w operators) shortCircuit(op syntax.Operator, at syntax.Node, left *graph.
 	if value == nil {
 		return left
 	}
-	return w.expression(at, symbol(op), left, value)
+	resultValue := w.expression(at, symbol(op), left, value)
+	if len(sides) > 0 && composed(resultValue) {
+		w.recordSides(resultValue, sides)
+	}
+	return resultValue
 }

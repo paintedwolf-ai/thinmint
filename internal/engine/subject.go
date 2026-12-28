@@ -81,7 +81,7 @@ func operandKey(values []*graph.Value, written map[*graph.Value]*graph.Operation
 				return false
 			}
 			comparable = false
-		} else if v.Name == "" && !v.IndexAccess || len(v.Args) == 0 && v.Receiver == nil {
+		} else if v.Name == "" && !v.IndexAccess || len(v.Args) == 0 && v.Receiver == nil && !v.BareForm {
 			raw = v.Raw
 		}
 		if v.Kind == "number" {

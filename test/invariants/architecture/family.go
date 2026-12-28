@@ -22,6 +22,7 @@ var allowedCheckFields = map[string]bool{
 	"Span":             true,
 	"Kind":             true,
 	"Expr":             true,
+	"ExpressionHash":   true,
 	"Variant":          true,
 	"ExpectedFailures": true,
 	"Operands":         true,
