@@ -89,11 +89,6 @@ func splitSettingKey(key string) (section, field string, ok bool) {
 	return key[:i], key[i+1:], true
 }
 
-func isOptionKey(key string) bool {
-	_, field, ok := splitSettingKey(key)
-	return ok && (field == "addopts" || field == "opts")
-}
-
 func isToxCommandKey(key string) bool {
 	sec, field, ok := splitSettingKey(key)
 	if !ok {

@@ -68,15 +68,15 @@ func TestSourceBehindAssertionImports(t *testing.T) {
 // test assertion. The exception alone does not say which inputs it rejects.
 func TestLocalAssertionFailureEffects(t *testing.T) {
 	for _, c := range []struct {
-		body    string
-		total   bool
-		failure string
+		body     string
+		total    bool
+		failures []string
 	}{
-		{"pass", true, ""},
-		{"assert item", false, ""},
-		{"if not item: raise AssertionError", false, "builtins.AssertionError"},
-		{"if item: raise AssertionError", false, "builtins.AssertionError"},
-		{"if not item: raise ValueError", false, "builtins.ValueError"},
+		{"pass", true, nil},
+		{"assert item", false, nil},
+		{"if not item: raise AssertionError", false, []string{"builtins.AssertionError"}},
+		{"if item: raise AssertionError", false, []string{"builtins.AssertionError"}},
+		{"if not item: raise ValueError", false, []string{"builtins.ValueError"}},
 	} {
 		t.Run(c.body, func(t *testing.T) {
 			files := python("from numpy.testing import assert_\n\ndef test_active(): assert_(False)\n")
@@ -88,8 +88,8 @@ func TestLocalAssertionFailureEffects(t *testing.T) {
 				t.Fatalf("checks %q, operations %d, unknowns %v", stated(x), len(x.Operations), x.Unknowns)
 			}
 			op := x.Operations[0]
-			if !op.Production || op.Total != c.total || c.failure != "" && !slices.Contains(op.FailureTypes, c.failure) {
-				t.Errorf("production %t, total %t, failures %v", op.Production, op.Total, op.FailureTypes)
+			if !op.Production || op.Total != c.total || !slices.Equal(op.FailureTypes, c.failures) {
+				t.Errorf("production %t, total %t, failures %v, want %v", op.Production, op.Total, op.FailureTypes, c.failures)
 			}
 		})
 	}
@@ -128,5 +128,43 @@ test("read", t => {
 				}
 			})
 		}
+	}
+}
+
+func TestAppendedModuleMarkSkipControls(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		marks       string
+		wantSkipped bool
+	}{
+		{
+			name:        "appended_skip",
+			marks:       "pytestmark = [pytest.mark.skipif(False, reason='y')]\npytestmark += [pytest.mark.skip(reason='x')]\n",
+			wantSkipped: true,
+		},
+		{
+			name:        "appended_skipif_false",
+			marks:       "pytestmark = [pytest.mark.skipif(False, reason='y')]\npytestmark += [pytest.mark.skipif(False, reason='x')]\n",
+			wantSkipped: false,
+		},
+		{
+			name:        "absent_pytestmark",
+			marks:       "",
+			wantSkipped: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{
+				"prod.py":   "def compute(x):\n    return x + 1\n",
+				"test_a.py": "from prod import compute\nimport pytest\n" + tc.marks + "def test_a():\n    assert compute(1) == 2\n",
+			}
+			x := lowered(t, files)
+			if x.Failed() {
+				t.Fatalf("lowering failed: %v", x.Unknowns)
+			}
+			if x.Skipped != tc.wantSkipped {
+				t.Fatalf("%s: Skipped=%v, want %v", tc.name, x.Skipped, tc.wantSkipped)
+			}
+		})
 	}
 }
