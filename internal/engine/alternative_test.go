@@ -70,6 +70,63 @@ func TestDistinctObservationAlternative(t *testing.T) {
 	}
 }
 
+func TestRuntimeTypeEvidence(t *testing.T) {
+	check := func(name, path string, files map[string]string, want graph.TypeDomain, accepted bool) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			a, test, op := testedOperation(t, files, path, "read")
+			if len(test.Checks) == 0 || test.Checks[0].Kind != "type" || test.Checks[0].Accepts != want {
+				t.Fatalf("expected a type check with domain %v, got %+v", want, test.Checks)
+			}
+			if proof, ok := replayAlternativeForSubject(a, test, op.Results[0]); ok != accepted {
+				t.Fatalf("replayed %v, want %v, proof %+v", ok, accepted, proof)
+			}
+		})
+	}
+	for _, message := range []string{"", ", 'text expected'", ", msg='text expected'"} {
+		check("message"+message, "test_shop.py", map[string]string{
+			"shop.py": "def read(): return 'ok'\n",
+			"test_shop.py": "from shop import read\nfrom unittest import TestCase\n" +
+				"class T(TestCase):\n    def test_kind(self): self.assertIsInstance(read(), str" + message + ")\n",
+		}, graph.TextDomain, true)
+	}
+	const custom = "class Only(type):\n    def __instancecheck__(self, x): return x == [1]\n"
+	for _, tc := range []struct{ setup, operand string }{
+		{"", "list"},
+		{custom + "class List(metaclass=Only): pass\n", "List"},
+		{custom + "class list(metaclass=Only): pass\n", "list"},
+		{"from external import List\n", "List"},
+		{"from external import Rows as list\n", "list"},
+	} {
+		domain := graph.UnknownDomain
+		if tc.setup == "" {
+			domain = graph.ListDomain
+		}
+		check(tc.setup+tc.operand, "test_shop.py", map[string]string{
+			"shop.py":      "def read(): return [1]\n",
+			"test_shop.py": "from shop import read\n" + tc.setup + "def test_item(): assert isinstance(read(), " + tc.operand + ")\n",
+		}, domain, tc.setup == "")
+	}
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		path := "shop.test." + ext
+		for _, tc := range []struct {
+			setup, operand, result, extra string
+			domain                        graph.TypeDomain
+		}{
+			{"", "Array", "[1]", "", graph.ListDomain},
+			{"class Array {static [Symbol.hasInstance](v){return v.length===1}}", "Array", "[1]", "", graph.UnknownDomain},
+			{"class Number {static [Symbol.hasInstance](v){return v===1}}", "Number", "1", "", graph.UnknownDomain},
+			{"", "Map", "new Map()", "expect(typeof r.size).toBe('number')", graph.UnknownDomain},
+		} {
+			check(ext+tc.setup+tc.operand, path, map[string]string{
+				"shop." + ext: "export function read(){return " + tc.result + "}",
+				path: "import {test,expect} from 'vitest'; import {read} from './shop'; " + tc.setup +
+					" test('kind',()=>{const r=read(); expect(r).toBeInstanceOf(" + tc.operand + ");" + tc.extra + "})",
+			}, tc.domain, tc.domain != graph.UnknownDomain)
+		}
+	}
+}
+
 func TestSequenceAlternativesRespectDeclaredElements(t *testing.T) {
 	for _, syntax := range []string{"ts", "tsx"} {
 		for _, tc := range []struct{ declaration, result, items, fill string }{
@@ -117,56 +174,6 @@ test("read", () => { expect(load()).toHaveLength(2); });`)); err != nil {
 				}
 				t.Fatal("no call to load")
 			})
-		}
-	}
-}
-
-func TestRuntimeTypeEvidence(t *testing.T) {
-	check := func(name, path string, files map[string]string, want graph.TypeDomain, accepted bool) {
-		t.Helper()
-		t.Run(name, func(t *testing.T) {
-			a, test, op := testedOperation(t, files, path, "read")
-			if len(test.Checks) == 0 || test.Checks[0].Kind != "type" || test.Checks[0].Accepts != want {
-				t.Fatalf("expected a type check with domain %v, got %+v", want, test.Checks)
-			}
-			if proof, ok := replayAlternativeForSubject(a, test, op.Results[0]); ok != accepted {
-				t.Fatalf("replayed %v, want %v, proof %+v", ok, accepted, proof)
-			}
-		})
-	}
-	const custom = "class Only(type):\n    def __instancecheck__(self, x): return x == [1]\n"
-	for _, tc := range []struct{ setup, operand string }{
-		{"", "list"},
-		{custom + "class List(metaclass=Only): pass\n", "List"},
-		{custom + "class list(metaclass=Only): pass\n", "list"},
-		{"from external import List\n", "List"},
-		{"from external import Rows as list\n", "list"},
-	} {
-		domain := graph.UnknownDomain
-		if tc.setup == "" {
-			domain = graph.ListDomain
-		}
-		check(tc.setup+tc.operand, "test_shop.py", map[string]string{
-			"shop.py":      "def read(): return [1]\n",
-			"test_shop.py": "from shop import read\n" + tc.setup + "def test_item(): assert isinstance(read(), " + tc.operand + ")\n",
-		}, domain, tc.setup == "")
-	}
-	for _, ext := range []string{"js", "ts", "tsx"} {
-		path := "shop.test." + ext
-		for _, tc := range []struct {
-			setup, operand, result, extra string
-			domain                        graph.TypeDomain
-		}{
-			{"", "Array", "[1]", "", graph.ListDomain},
-			{"class Array {static [Symbol.hasInstance](v){return v.length===1}}", "Array", "[1]", "", graph.UnknownDomain},
-			{"class Number {static [Symbol.hasInstance](v){return v===1}}", "Number", "1", "", graph.UnknownDomain},
-			{"", "Map", "new Map()", "expect(typeof r.size).toBe('number')", graph.UnknownDomain},
-		} {
-			check(ext+tc.setup+tc.operand, path, map[string]string{
-				"shop." + ext: "export function read(){return " + tc.result + "}",
-				path:          "import {test,expect} from 'vitest'; import {read} from './shop'; " + tc.setup +
-					" test('kind',()=>{const r=read(); expect(r).toBeInstanceOf(" + tc.operand + ");" + tc.extra + "})",
-			}, tc.domain, tc.domain != graph.UnknownDomain)
 		}
 	}
 }

@@ -48,7 +48,7 @@ func readTypeTag(c *graph.Check, s *checks.Step, subject *graph.Value, operands 
 // The object tag includes null and arrays. Only a known record grounds
 // the object domain. A normalized number may be a BigInt.
 func runtimeTag(s *checks.Step, subject *graph.Value, operands []*graph.Value) graph.TypeDomain {
-	if subject == nil || !typeOperand(s, operands) {
+	if subject == nil || typeOperand(s, operands) == nil {
 		return graph.UnknownDomain
 	}
 	token := operands[0]
@@ -81,8 +81,22 @@ func runtimeTag(s *checks.Step, subject *graph.Value, operands []*graph.Value) g
 	return graph.UnknownDomain
 }
 
-func typeOperand(s *checks.Step, operands []*graph.Value) bool {
-	return len(operands) == 1 && len(s.Operands) == 1 && s.Operands[0].Role == frameworks.AsExpected && s.Operands[0].Matcher == nil
+func typeOperand(s *checks.Step, operands []*graph.Value) *checks.Operand {
+	if len(operands) != 1 {
+		return nil
+	}
+	var expected *checks.Operand
+	for i := range s.Operands {
+		o := &s.Operands[i]
+		if o.Role == frameworks.AsMessage || o.Role == frameworks.AsHandle {
+			continue
+		}
+		if o.Role != frameworks.AsExpected || o.Matcher != nil || expected != nil {
+			return nil
+		}
+		expected = o
+	}
+	return expected
 }
 
 func returnedLiteral(subject *graph.Value, form string) bool {
@@ -100,10 +114,11 @@ func returnedLiteral(subject *graph.Value, form string) bool {
 // A project class can accept arbitrary instances. Only the resolved
 // built-in at the actual operand can supply a domain.
 func (w *knowledge) instanceDomain(s checks.Step, subject *graph.Value, operands []*graph.Value) graph.TypeDomain {
-	if s.Row.TypeMatch != "subtype" || !typeOperand(&s, operands) {
+	expected := typeOperand(&s, operands)
+	if s.Row.TypeMatch != "subtype" || expected == nil {
 		return graph.UnknownDomain
 	}
-	token, n := operands[0], s.Operands[0].Node
+	token, n := operands[0], expected.Node
 	if token == nil || token.Kind != "type" || token.Unknown || token.Mutated || token.Killed || !n.Valid() || n.Kind() != syntax.Name || token.Span != spanOf(n) {
 		return graph.UnknownDomain
 	}
