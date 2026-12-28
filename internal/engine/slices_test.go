@@ -37,8 +37,8 @@ func TestSliceIdentityAndUncertainty(t *testing.T) {
 			slice := n.Fields["slice"].(*node)
 			got := slice.Fields["operations"].([]*node)
 			want := []string{"input", "expected"}
-			if len(got) != len(want) || !slice.Incomplete["operations"] {
-				t.Fatalf("calls=%d, partial=%v", len(got), slice.Incomplete)
+			if len(got) != len(want) || !slice.Incomplete("operations") {
+				t.Fatalf("calls=%d, partial=%v", len(got), slice.Gaps)
 			}
 			for i, name := range want {
 				op := got[i].Data.(*graph.Operation)
@@ -55,7 +55,7 @@ func TestSliceBoundsAndCycles(t *testing.T) {
 	x := &graph.Value{Kind: "join", Unknown: true}
 	x.Deps = []*graph.Value{x, x}
 	s := a.project(&graph.Check{}, []*graph.Value{x})
-	if len(s.Fields["values"].([]*node)) != 1 || len(s.Fields["operations"].([]*node)) != 0 || !s.Incomplete["operations"] {
+	if len(s.Fields["values"].([]*node)) != 1 || len(s.Fields["operations"].([]*node)) != 0 || !s.Incomplete("operations") {
 		t.Fatal("unknown cycle lost")
 	}
 	roots := make([]*graph.Value, 4097)
@@ -63,7 +63,7 @@ func TestSliceBoundsAndCycles(t *testing.T) {
 		roots[i] = &graph.Value{Kind: "number", Raw: "1"}
 	}
 	s = a.project(&graph.Check{}, roots)
-	if !a.sliceLimit || !s.Incomplete["leaves"] || !s.Incomplete["operations"] {
+	if !a.sliceLimit || !s.Incomplete("leaves") || !s.Incomplete("operations") {
 		t.Fatal("truncated graph treated as complete")
 	}
 }

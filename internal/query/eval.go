@@ -38,9 +38,10 @@ func callKey(body *expression, args []any) (key, bool) {
 var memoPool = sync.Pool{New: func() any { return make(map[key]memo) }}
 
 type memo struct {
-	truth Truth
-	cost  int
-	open  *expression // what the first unknown answer inside asked for
+	truth  Truth
+	cost   uint16 // bounded by maxVisits
+	limits Omission
+	open   *expression // what the first unknown answer inside asked for
 }
 
 type completeKey struct {
@@ -53,12 +54,13 @@ type evaluation struct {
 	roots     map[string]any
 	fact      func(string, []any) Truth
 	cache     map[key]memo
-	complete  map[completeKey]Truth
+	complete  map[completeKey]memo
 	proof     []Step
 	budget    int
 	remaining *Visits
 	tracing   bool
 	truncated bool
+	limits    Omission // surviving bounds, independent of diagnostic capacity
 	trace     *traceNode
 	scratch   *frame
 	open      []*expression // what left the answer unknown so far, see unknown
@@ -83,14 +85,6 @@ func (e *evaluation) release() {
 		e.cache = nil
 	}
 	e.complete = nil
-}
-
-type traceNode struct {
-	op       string
-	span     Span
-	args     []string
-	truth    Truth
-	children []*traceNode
 }
 
 const maxVisits = 10000
@@ -125,7 +119,7 @@ func (p *Plan) EvalWithin(scope string, roots map[string]any, fact func(string, 
 		if r.Scope != scope {
 			continue
 		}
-		p.evalRule(&e, r, &res)
+		p.evalRule(&e, r, &res, nil)
 		if remaining != nil && *remaining < 0 {
 			return Result{}, false
 		}
@@ -148,8 +142,9 @@ func (e *evaluation) charge(cost int) bool {
 
 // EvalRule runs a single rule from an immutable plan on a single root using
 // the exact production evaluation path, 32-match cap, visit budget, and bounded
-// diagnostics shared with Eval.
-func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string, []any) Truth) (Result, error) {
+// diagnostics shared with Eval. A non-nil relevant limits which undecided
+// subjects count. Missing subjects and rule budgets always count.
+func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string, []any) Truth, relevant func(*Node) bool) (Result, error) {
 	var target *Rule
 	for i := range p.Rules {
 		if p.Rules[i].ID == id {
@@ -166,7 +161,7 @@ func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string
 	e := evaluation{plan: p, roots: roots, fact: fact}
 	defer e.release()
 	var res Result
-	p.evalRule(&e, target, &res)
+	p.evalRule(&e, target, &res, relevant)
 	return res, nil
 }
 
@@ -178,15 +173,17 @@ func (e *evaluation) withheld(sel *expression, f *frame) bool {
 	return e.completeness(guard, f) != True && e.budget >= 0
 }
 
-func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
+func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result, relevant func(*Node) bool) {
 	sel := p.rules[r.ID]
 	e.budget = maxVisits
 	var f frame
+	e.limits = 0
 	values, missing := e.ref(sel.args[0], &f)
 	set, ok := values.([]*Node)
 	if missing || !ok {
 		res.undecided(r, refName(sel.args[0]))
 	}
+	limits := e.limits
 	hits := 0
 	var seen map[*Node]bool
 	for _, v := range set {
@@ -197,14 +194,17 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 			res.undecided(r, refName(sel.args[0]))
 			continue
 		}
-		e.proof, e.open = e.proof[:0], e.open[:0]
+		e.proof, e.open, e.limits = e.proof[:0], e.open[:0], 0
 		f[sel.slot] = v
 		t := e.test(sel.args[1], &f)
 		if e.budget < 0 {
 			break
 		}
 		if t == Unknown {
-			res.undecided(r, names(e.open)...)
+			if relevant == nil || relevant(v) {
+				limits |= e.limits
+				res.undecided(r, names(e.open)...)
+			}
 			continue
 		}
 		if t != True || seen[v] {
@@ -233,6 +233,12 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 			}
 			res.Matches = append(res.Matches, Match{*r, v, trace.proof})
 		}
+	}
+	if limits&SliceBound != 0 {
+		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: SliceLimit})
+	}
+	if limits&ObservationBound != 0 {
+		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: ObservationLimit})
 	}
 	if hits > 32 {
 		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: WitnessLimit, Omitted: hits - 32})
@@ -278,229 +284,6 @@ func names(open []*expression) []string {
 	return out
 }
 
-// TraceBinding records the bounded evaluation trace for one candidate subject
-// tried by a rule selector, whether it matched, failed, or stayed unknown.
-type TraceBinding struct {
-	Subject         *Node
-	Truth           Truth
-	Decisive        *Step
-	Steps           []Step
-	ProofTruncated  bool // proof display step limit (maxSteps) reached
-	BudgetExhausted bool // evaluation visit budget (maxVisits) exhausted
-}
-
-// TraceResult summarizes replaying one rule selector against a scope's roots.
-type TraceResult struct {
-	Bindings          []TraceBinding
-	Incomplete        bool // selector reference was missing or incomplete
-	BindingsTruncated bool // candidate binding display cap reached
-	BudgetExhausted   bool // shared rule visit budget (maxVisits) exhausted
-}
-
-const maxTraceBindings = 64
-
-// TraceRule replays one rule's selector against roots using the same shared
-// maxVisits rule budget and memoization as Eval, and materializes a bounded
-// structural trace and decisive cause for each candidate binding tried.
-func (p *Plan) TraceRule(ruleID, scope string, roots map[string]any, fact func(string, []any) Truth) (TraceResult, error) {
-	sel, ok := p.rules[ruleID]
-	if !ok {
-		return TraceResult{}, fmt.Errorf("unknown rule %q", ruleID)
-	}
-	var ruleScope string
-	for _, r := range p.Rules {
-		if r.ID == ruleID {
-			ruleScope = r.Scope
-			break
-		}
-	}
-	if ruleScope != scope {
-		return TraceResult{}, fmt.Errorf("rule %s has scope %s, expected %s", ruleID, ruleScope, scope)
-	}
-	e := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits}
-	defer e.release()
-	var res TraceResult
-	var f frame
-	values, missing := e.ref(sel.args[0], &f)
-	set, ok := values.([]*Node)
-	if missing || !ok {
-		res.Incomplete = true
-	}
-	if !ok {
-		return res, nil
-	}
-	for _, v := range set {
-		if !e.visit() {
-			res.BudgetExhausted = true
-			break
-		}
-		if v == nil {
-			res.Incomplete = true
-			continue
-		}
-		f[sel.slot] = v
-		truth := e.test(sel.args[1], &f)
-		if e.budget < 0 {
-			res.BudgetExhausted = true
-			if len(res.Bindings) < maxTraceBindings {
-				res.Bindings = append(res.Bindings, TraceBinding{
-					Subject:         v,
-					Truth:           Unknown,
-					Decisive:        &Step{Op: "budget", Span: sel.span, Truth: Unknown},
-					BudgetExhausted: true,
-				})
-			} else {
-				res.BindingsTruncated = true
-			}
-			break
-		}
-		if len(res.Bindings) >= maxTraceBindings {
-			res.BindingsTruncated = true
-			continue
-		}
-		root := &traceNode{}
-		tr := evaluation{plan: p, roots: roots, fact: fact, budget: maxVisits, tracing: true, trace: root, scratch: e.scratch}
-		trTruth := tr.test(sel.args[1], &f)
-		b := TraceBinding{
-			Subject:         v,
-			Truth:           truth,
-			Steps:           tr.proof,
-			ProofTruncated:  tr.truncated,
-			BudgetExhausted: tr.budget < 0,
-		}
-		if tr.budget < 0 {
-			b.Truth = Unknown
-			res.BudgetExhausted = true
-			b.Decisive = &Step{Op: "budget", Span: sel.span, Truth: Unknown}
-		} else if truth == True && trTruth != True {
-			b.Truth = Unknown
-			if len(root.children) > 0 {
-				b.Decisive = decisiveCause(root.children[0])
-			}
-		} else if truth != True && len(root.children) > 0 {
-			b.Decisive = decisiveCause(root.children[0])
-		}
-		res.Bindings = append(res.Bindings, b)
-	}
-	return res, nil
-}
-
-func refName(x *expression) string {
-	if x == nil {
-		return "?"
-	}
-	name := x.name
-	if name == "" {
-		name = "$"
-	}
-	if len(x.fields) == 0 {
-		return name
-	}
-	out := name
-	for _, field := range x.fields {
-		out += "." + field
-	}
-	return out
-}
-
-func describeArgs(args []any) []string {
-	if len(args) == 0 {
-		return nil
-	}
-	ids := make([]string, len(args))
-	for i, v := range args {
-		ids[i] = describeArg(v)
-	}
-	return ids
-}
-
-func decisiveCause(n *traceNode) *Step {
-	if n == nil || n.truth == True {
-		return nil
-	}
-	switch n.op {
-	case "all", "any":
-		if n.op == "all" && n.truth == Unknown {
-			for _, c := range n.children {
-				if c.op == "complete" && c.truth == Unknown {
-					if s := decisiveCause(c); s != nil {
-						return s
-					}
-				}
-			}
-		}
-		for _, c := range n.children {
-			if c.truth == n.truth {
-				if s := decisiveCause(c); s != nil {
-					return s
-				}
-			}
-		}
-	case "not":
-		if n.truth == Unknown && len(n.children) > 0 {
-			if s := decisiveCause(n.children[0]); s != nil {
-				return s
-			}
-		}
-		return &Step{Op: "not", Span: n.span, Args: n.args, Truth: n.truth}
-	case "exists", "none", "every", "count":
-		if n.truth == Unknown {
-			for _, c := range n.children {
-				if c.truth == Unknown {
-					if s := decisiveCause(c); s != nil {
-						return s
-					}
-				}
-			}
-		}
-		if n.op == "every" && n.truth == False {
-			for _, c := range n.children {
-				if c.truth == False {
-					if s := decisiveCause(c); s != nil {
-						return s
-					}
-				}
-			}
-		}
-		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
-	case "complete":
-		if n.truth == Unknown && len(n.children) > 0 {
-			if s := completenessCause(n.children[0]); s != nil {
-				return s
-			}
-		}
-		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
-	default:
-		for _, c := range n.children {
-			if c.truth == n.truth {
-				if s := decisiveCause(c); s != nil {
-					return s
-				}
-			}
-		}
-	}
-	return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
-}
-
-// A true fact can refute completeness. Keep its own truth distinct from the
-// unknown conclusion of the guard.
-func completenessCause(n *traceNode) *Step {
-	if n == nil {
-		return nil
-	}
-	for _, c := range n.children {
-		if c.truth == Unknown || (n.op == "none" && c.truth == True) || (n.op != "none" && c.truth == n.truth) {
-			if s := completenessCause(c); s != nil {
-				return s
-			}
-		}
-	}
-	if n.op != "none" && n.op != "any" && n.op != "exists" && n.op != "all" {
-		return &Step{Op: n.op, Span: n.span, Args: n.args, Truth: n.truth}
-	}
-	return nil
-}
-
 func (e *evaluation) visit() bool { return e.charge(1) }
 func (e *evaluation) ref(x *expression, f *frame) (any, bool) {
 	var v any
@@ -515,7 +298,9 @@ func (e *evaluation) ref(x *expression, f *frame) (any, bool) {
 		if !ok || n == nil {
 			return nil, true
 		}
-		incomplete = incomplete || n.Incomplete[field]
+		gap := n.Gaps[field]
+		e.limits |= gap
+		incomplete = incomplete || gap != 0
 		v = n.Fields[field]
 	}
 	if n, ok := v.(*Node); ok && n == nil {
@@ -562,11 +347,16 @@ func negate(v Truth) Truth {
 	return Unknown
 }
 func (e *evaluation) test(x *expression, f *frame) Truth {
-	before := len(e.open)
+	// Isolate this expression even when its parent already saw the same
+	// limit. Memoized calls must retain only their own dependencies.
+	before, outer := len(e.open), e.limits
+	e.limits = 0
 	t := e.decide(x, f)
 	if t != Unknown {
 		e.open = e.open[:before]
+		e.limits = 0
 	}
+	e.limits |= outer
 	return t
 }
 
@@ -696,7 +486,7 @@ func (e *evaluation) decide(x *expression, f *frame) Truth {
 				return e.unknown(x)
 			}
 			if m, ok := e.cache[k]; ok {
-				if !e.charge(m.cost) {
+				if !e.charge(int(m.cost)) {
 					if cur != nil {
 						cur.children = append(cur.children, &traceNode{op: "budget", span: x.span, truth: Unknown})
 						cur.truth = Unknown
@@ -708,6 +498,7 @@ func (e *evaluation) decide(x *expression, f *frame) Truth {
 					cur.truth = m.truth
 					e.trace = parent
 				}
+				e.limits |= m.limits
 				if m.truth == Unknown && m.open != nil {
 					return e.unknown(m.open)
 				}
@@ -719,7 +510,7 @@ func (e *evaluation) decide(x *expression, f *frame) Truth {
 				if e.cache == nil {
 					e.cache = memoPool.Get().(map[key]memo)
 				}
-				m := memo{truth: t, cost: b - e.budget}
+				m := memo{truth: t, cost: uint16(b - e.budget), limits: e.limits}
 				if t == Unknown && len(e.open) > 0 {
 					// What was open before may be all that there is room for.
 					m.open = e.open[min(before, len(e.open)-1)]
@@ -744,6 +535,11 @@ func (e *evaluation) decide(x *expression, f *frame) Truth {
 			t = Unknown
 		}
 		if t == Unknown {
+			if len(args) > 0 {
+				if n, ok := args[0].(*Node); ok && n != nil {
+					e.limits |= n.Gaps[factKey(x.name)]
+				}
+			}
 			e.unknown(x)
 		}
 		if cur != nil {
@@ -815,11 +611,12 @@ func (e *evaluation) completeness(x *expression, f *frame) Truth {
 		return e.unknown(x)
 	}
 	k := completeKey{x.name, target}
-	if t, ok := e.complete[k]; ok {
-		if t == Unknown {
+	if m, ok := e.complete[k]; ok {
+		e.limits |= m.limits
+		if m.truth == Unknown {
 			e.unknown(x)
 		}
-		return t
+		return m.truth
 	}
 	remaining, start, cut := e.budget, len(e.proof), e.truncated
 	e.budget = maxVisits
@@ -837,9 +634,9 @@ func (e *evaluation) completeness(x *expression, f *frame) Truth {
 	e.budget = remaining
 	if !e.tracing {
 		if e.complete == nil {
-			e.complete = map[completeKey]Truth{}
+			e.complete = map[completeKey]memo{}
 		}
-		e.complete[k] = t
+		e.complete[k] = memo{truth: t, limits: e.limits}
 	}
 	return t
 }
@@ -918,7 +715,7 @@ func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
 			if cur != nil {
 				cur.children = cur.children[:childStart]
 			}
-			if t == True && item.Incomplete[multiplicity] {
+			if t == True && item.Incomplete(multiplicity) {
 				partial = true
 				e.unknown(x.args[0])
 			} else if t == True {

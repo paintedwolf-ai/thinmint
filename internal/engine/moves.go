@@ -324,17 +324,24 @@ func (sites registrationSites) inventory() (map[registration]enrollment, map[str
 	return settled, residual
 }
 
+// pairFileTests aligns sites and pairs tests between one prior file and one
+// current file, computing the positional-row inventory when needed.
+func pairFileTests(old, current *snapshot, moves fileMoves, from, path string, before, after []*graph.Test) (registrationSites, map[registration]enrollment, map[string]*graph.Test, map[*graph.Test]*graph.Test) {
+	sites := moves.sitesBetween(old, current, from, path)
+	var settled map[registration]enrollment
+	var residual map[string]*graph.Test
+	if slices.ContainsFunc(after, positional) {
+		settled, residual = sites.inventory()
+	}
+	return sites, settled, residual, pairTests(before, after, sites, settled)
+}
+
 // pair resolves shared uncertainty once per file. Identical bytes permit
 // site comparisons. Across edits an unresolved row leaves its family open.
 func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
-	p.sites = moves.sitesBetween(old, current, from, path)
-
 	var settled map[registration]enrollment
 	var residual map[string]*graph.Test
-	if slices.ContainsFunc(tests, positional) {
-		settled, residual = p.sites.inventory()
-	}
-	p.paired = pairTests(p.tests, tests, p.sites, settled)
+	p.sites, settled, residual, p.paired = pairFileTests(old, current, moves, from, path, p.tests, tests)
 	if len(p.paired) == len(tests) {
 		return nil
 	}

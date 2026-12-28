@@ -47,7 +47,7 @@ func TestTextSizeRevision(t *testing.T) {
 				t.Fatalf("%s %+v: expected known delta pair, got known=%v c=%v", ext, tc, known, c)
 			}
 			losses, partial := a.lostObservations(c)
-			if (len(losses) > 0) != tc.loss || partial != tc.partial {
+			if (len(losses) > 0) != tc.loss || (partial != 0) != tc.partial {
 				t.Errorf("%s %+v: got %d losses (partial=%v), want loss=%v partial=%v", ext, tc, len(losses), partial, tc.loss, tc.partial)
 				continue
 			}

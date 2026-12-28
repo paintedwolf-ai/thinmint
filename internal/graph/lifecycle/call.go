@@ -113,7 +113,13 @@ func (e *reader) chainRoles(n syntax.Node, chain []step, depth int) (roles []rol
 					Binding: id.Binding, Candidates: []syntax.Node{id.Decl}, Assumed: id.Assumed,
 					Outcome: resolve.Unknown, Reason: "the held registration cannot be established",
 				}
-				return []role{{at: n, id: missing, unknown: []string{"registers"}}}, open
+				mayFocus := false
+				if ok && len(roles) > 0 {
+					if at := slices.IndexFunc(chain[i:], takesArguments); at >= 0 {
+						mayFocus = lostChainFocus(e, n, roles, e.roleOf(m, chain[i+at].node, id), chain[i+1:])
+					}
+				}
+				return []role{{at: n, id: missing, unknown: []string{"registers"}, mayFocus: mayFocus}}, open
 			}
 		}
 		if !ok {
@@ -155,6 +161,27 @@ func yields(r role) string {
 	return r.row.Yields
 }
 
+func lostChainFocus(e *reader, n syntax.Node, prefix []role, start role, links []step) bool {
+	if n.Kind() != syntax.Call {
+		return false
+	}
+	roles := append(slices.Clone(prefix), start)
+	chain := yields(start)
+	for _, l := range links {
+		m, ok := e.Link(surface(l.node), chain, l.name)
+		if !ok {
+			break
+		}
+		r := e.roleOf(m, l.node, resolve.Identity{})
+		roles = append(roles, r)
+		if next := yields(r); next != "" || l.name == called {
+			chain = next
+		}
+	}
+	return slices.ContainsFunc(roles, func(r role) bool { return r.registers("suite") || r.registers("test") }) &&
+		slices.ContainsFunc(roles, func(r role) bool { return r.row != nil && slices.Contains(r.row.Modifies, "focus") })
+}
+
 // A choice of callees shares the arguments of the enclosing call. A possible
 // focus can affect siblings even when the call itself cannot be classified.
 func (e *engine) conditionalCall(n, branch syntax.Node, m mark) ([]role, syntax.Node) {
@@ -183,8 +210,9 @@ func (e *engine) conditionalCall(n, branch syntax.Node, m mark) ([]role, syntax.
 		if a.mark.verdict().Runs && len(a.mark.assumed) == 0 {
 			return roles, open
 		}
-		if slices.ContainsFunc(roles, func(r role) bool { return r.registers("suite") || r.registers("test") }) &&
-			slices.ContainsFunc(roles, func(r role) bool { return r.row != nil && slices.Contains(r.row.Modifies, "focus") }) {
+		if slices.ContainsFunc(roles, func(r role) bool { return r.mayFocus }) ||
+			slices.ContainsFunc(roles, func(r role) bool { return r.registers("suite") || r.registers("test") }) &&
+				slices.ContainsFunc(roles, func(r role) bool { return r.row != nil && slices.Contains(r.row.Modifies, "focus") }) {
 			e.focused = append(e.focused, &focus{unsure: true})
 			break
 		}
@@ -218,6 +246,9 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	}
 	if i < 0 {
 		e.mayRegister(n, p, roles)
+		if !p.inBody && !p.mark.never && slices.ContainsFunc(roles, func(r role) bool { return r.mayFocus }) {
+			e.focused = append(e.focused, &focus{unsure: true})
+		}
 		return false
 	}
 	// A link taking its own arguments does not supply those same arguments

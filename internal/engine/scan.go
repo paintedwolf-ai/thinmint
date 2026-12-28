@@ -7,7 +7,6 @@ import (
 	"maps"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -371,7 +370,7 @@ type selectedTest struct {
 func (r *Report) compareFile(p *query.Plan, o Options, current, old *snapshot, owner string, tests []*graph.Test, prior priorEvidence) {
 	ids := identify(tests, owner)
 	selected, groups := r.selectTests(o, current, old, tests, prior, ids)
-	r.evaluateTests(p, o, current, old, tests, prior.tests, prior.paired, selected, groups)
+	r.evaluateTests(p, o, current, old, tests, prior, selected)
 	// What was found before a defect stands, but no longer fails a gate.
 	for t := range r.failed {
 		if g := groups[t]; g != nil {
@@ -464,17 +463,11 @@ func (r *Report) evaluateTest(p *query.Plan, o Options, tests []*graph.Test, t *
 			if o.Diagnostics {
 				g.trace = a.operationTrace(t, g)
 			}
-			if a.observationLimit {
-				r.cut(g, query.Cut{Limit: observationLimit})
-			}
-			if a.sliceLimit {
-				r.cut(g, query.Cut{Limit: assertionSliceLimit})
-			}
 		}
 	}, t)
 }
 
-func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group) {
+func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests []*graph.Test, prior priorEvidence, selected []selectedTest) {
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
 		r.evaluateTest(p, o, tests, t, g, nil)
@@ -494,20 +487,14 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 					}
 				} else if change != nil {
 					r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
-					if a.observationLimit {
-						r.cut(g, query.Cut{Limit: observationLimit})
-					}
-					if a.sliceLimit {
-						r.cut(g, query.Cut{Limit: revisionSliceLimit})
-					}
 				}
 			} else if g.AmbiguousBase {
 				g.Reasons = append(g.Reasons, "unpaired declaration")
 			}
 		}, t)
 	}
-	if len(previous) > 0 {
-		r.compareBase(p, o, fileAt(r, current, tests, groups), old, previous, paired, selected)
+	if len(prior.tests) > 0 {
+		r.compareBase(p, o, fileAt(r, current, tests), old, prior, selected)
 	}
 }
 
@@ -529,6 +516,10 @@ func (r *Report) cut(g *Group, c query.Cut) {
 	} else {
 		r.Run.addCut(c.Limit, g.Declaration, g.ID)
 	}
+	r.explainCut(g, c)
+}
+
+func (r *Report) explainCut(g *Group, c query.Cut) {
 	reason := c.String()
 	g.because(reason, string(c.Limit))
 	if c.Limit.OmitsAnswers() && g.gates(c.Rule) {
@@ -564,17 +555,14 @@ func assignFindingOrdinals(hash [32]byte, findings []Finding) {
 		base := findings[i].ID
 		ord := seenID[base]
 		seenID[base] = ord + 1
-		// Across revisions, count equal subjects even after an unrelated
-		// edit. Acknowledgements need the stronger identity below.
-		findings[i].occurrence = base
-		if ord > 0 {
-			findings[i].occurrence = digest(base, strconv.Itoa(ord))
-		}
+		// Stable inputs compare by multiplicity. Unread inputs also
+		// require unchanged syntax and the same occurrence.
 		if counts[base] > 1 || findings[i].unkeyed {
-			findings[i].ID = digest(base, string(hash[:]), fmt.Sprintf("%d/%d", ord, counts[base]))
-		}
-		if findings[i].unkeyed {
-			findings[i].occurrence = findings[i].ID
+			position := fmt.Sprintf("%d/%d", ord, counts[base])
+			findings[i].ID = digest(base, string(hash[:]), position)
+			if findings[i].unkeyed {
+				findings[i].key.inputs = digest("unkeyed", string(hash[:]), position)
+			}
 		}
 	}
 }

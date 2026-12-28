@@ -29,7 +29,7 @@ func TestAsksForOnePolarity(t *testing.T) {
 			test := &graph.Test{Name: "t", Checks: []*graph.Check{chk}, Values: []*graph.Value{expr}}
 			a := newArena()
 			n := a.wrap(test)
-			if got := n.Incomplete["subjects"]; got != c.wantIncp {
+			if got := n.Incomplete("subjects"); got != c.wantIncp {
 				t.Errorf("Incomplete[subjects] = %v, want %v", got, c.wantIncp)
 			}
 		})
