@@ -112,3 +112,40 @@ func TestTypeTestDoesNotCompareReferences(t *testing.T) {
 		t.Fatal("reference comparison lost its two operands")
 	}
 }
+
+func TestNumericSignCompletion(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		read := func(body string) string {
+			return "import assert from 'node:assert'\ntest('value', () => { " + body + " })"
+		}
+		for _, body := range []string{
+			"expect(+1n).toBeTruthy()",
+			"assert.ok(+0n || true)",
+			"assert.ok(true && +1n)",
+			"const x = 1n; assert.ok(+x || true)",
+			"assert.ok(+(-1n) || true)",
+			"if (+1n) { assert.ok(true) }",
+		} {
+			g := branchTest(t, ext, "value.test."+ext, read(body+"; assert.ok(true)"))
+			if len(g.Checks) != 0 || len(g.Paths) != 1 || !g.Paths[0].HasExit("throw") || g.IsPathSuccessful(g.Paths[0]) {
+				t.Errorf("%s %s: expected only an escaping conversion failure, got %d checks and %d paths", ext, body, len(g.Checks), len(g.Paths))
+			}
+		}
+		for _, expr := range []string{"-1n", "+1", "true || +1n"} {
+			g := branchTest(t, ext, "value.test."+ext, read("assert.ok("+expr+")"))
+			if len(g.Checks) != 1 || g.Checks[0].Variant != "always_true" || len(g.Paths) != 1 || !g.IsPathSuccessful(g.Paths[0]) {
+				t.Errorf("%s %s: expected a successful constant check", ext, expr)
+			}
+		}
+		g := branchTest(t, ext, "value.test."+ext, read(`try { assert.ok(+1n) }
+catch(e) { assert.ok(true) }
+finally { assert.ok(true) }`))
+		if len(g.Paths) != 1 || !g.Paths[0].HasCaughtFailure() || len(g.Paths[0].Checks) != 2 || g.Paths[0].Checks[0].Span.Line != 3 || g.Paths[0].Checks[1].Span.Line != 4 {
+			t.Errorf("%s: expected only the catch and finally checks on a handled path", ext)
+		}
+		g = branchTest(t, ext, "value.test."+ext, read("const x = 1n; { const x = read(); assert.ok(+x) }"))
+		if len(g.Checks) != 1 || g.Checks[0].Kind == "constant" {
+			t.Errorf("%s: a shadowed operand must allow an unresolved check", ext)
+		}
+	}
+}
