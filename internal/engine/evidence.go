@@ -514,12 +514,6 @@ func bindingKey(data any, f Finding, path string) string {
 			elem = canonicalBinding(v.Element.Raw)
 		}
 		return digest("loop", elem)
-	case *graph.Effect:
-		subj := ""
-		if v.Subject != nil {
-			subj = canonicalBinding(v.Subject.Raw)
-		}
-		return digest("effect", subj)
 	case *constraintObservation:
 		parts := []string{"cobs", v.kind}
 		if v.operation != nil {
