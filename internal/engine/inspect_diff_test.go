@@ -328,4 +328,49 @@ def test_choice_right():
 			t.Errorf("expected truncation warning when selected Value/flows_to fact truncates")
 		}
 	})
+
+	t.Run("ambiguous operand slots warn for full and Value diffs but not unrelated narrow kind", func(t *testing.T) {
+		left := &FactReport{
+			Path: "ambig.py", Test: "test_l",
+			Entities: []EntityFacts{
+				{Kind: "Test", Index: 0, Label: "test_l"},
+				{Kind: "Operation", Index: 0, Label: "compute(1)", Signature: "compute"},
+				{Kind: "Value", Index: 0, Label: "10", Role: "literal", Signature: "kind=literal;raw=10"},
+				{Kind: "Value", Index: 1, Label: "20", Role: "literal", Signature: "kind=literal;raw=20"},
+				{Kind: "Check", Index: 0, Label: "assert x == v", Signature: "eq", Operands: []string{"Value#0"}},
+				{Kind: "Check", Index: 1, Label: "assert x == v", Signature: "eq", Operands: []string{"Value#0"}},
+			},
+		}
+		right := &FactReport{
+			Path: "ambig.py", Test: "test_r",
+			Entities: []EntityFacts{
+				{Kind: "Test", Index: 0, Label: "test_r"},
+				{Kind: "Operation", Index: 0, Label: "compute(1)", Signature: "compute"},
+				{Kind: "Value", Index: 0, Label: "30", Role: "literal", Signature: "kind=literal;raw=30"},
+				{Kind: "Value", Index: 1, Label: "40", Role: "literal", Signature: "kind=literal;raw=40"},
+				{Kind: "Check", Index: 0, Label: "assert x == v", Signature: "eq", Operands: []string{"Value#0"}},
+				{Kind: "Check", Index: 1, Label: "assert x == v", Signature: "eq", Operands: []string{"Value#1"}},
+			},
+		}
+		if len(diffFacts(left, right, "", "").Warnings) == 0 {
+			t.Errorf("expected ambiguous operand-slot warning in full diff")
+		}
+		if len(diffFacts(left, right, "Value", "").Warnings) == 0 {
+			t.Errorf("expected ambiguous operand-slot warning in Value diff")
+		}
+		if got := diffFacts(left, right, "Operation", "").Warnings; len(got) != 0 {
+			t.Errorf("unrelated Operation diff must not emit Value operand-slot warning, got %v", got)
+		}
+		// Overall structural comparability warning is retained even under narrow entity filter.
+		unrelR := &FactReport{
+			Path: "unrel.py", Test: "test_u",
+			Entities: []EntityFacts{
+				{Kind: "Test", Index: 0, Label: "test_u"},
+				{Kind: "Operation", Index: 0, Label: "other()", Signature: "other"},
+			},
+		}
+		if len(diffFacts(left, unrelR, "Operation", "").Warnings) == 0 {
+			t.Errorf("expected overall structural comparability warning under narrow Operation filter")
+		}
+	})
 }

@@ -347,7 +347,7 @@ func diffFacts(left, right *FactReport, entityFilter, factFilter string) *FactDi
 			delete(uValLByRef, lref)
 			delete(uValRByRef, rref)
 		}
-		if ambiguousSlots {
+		if ambiguousSlots && keepKind("Value") {
 			out.Warnings = append(out.Warnings, "alignment warning: ambiguous operand-slot correspondence left unmatched")
 		}
 		var remL, remR []EntityFacts
