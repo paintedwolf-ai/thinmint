@@ -243,7 +243,7 @@ func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, con
 			}
 			bytes, failed := f.readBlock(t, i, &live)
 			if errors.Is(failed, graph.ErrFileLimit) {
-				return nil, failed
+				return nil, errors.Join(failed, err)
 			}
 			if failed != nil {
 				err = errors.Join(err, fmt.Errorf("reading the test %s failed: %w", t.FullName(), failed))
@@ -268,7 +268,7 @@ func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, con
 				continue
 			}
 			if stop := consume(f.block, &live); stop != nil {
-				return nil, stop
+				return nil, errors.Join(stop, err)
 			}
 			clear(f.block)
 			live.used -= bytes
@@ -291,9 +291,9 @@ func (f *fileWalk) readBlock(t *lifecycle.Test, index int, live *Retention) (uin
 	err := f.guarded(t, index)
 	if err == graph.ErrFileLimit {
 		if f.effort != nil && before < remaining {
-			return 0, &graph.FileRefusal{Path: live.Path, Resource: "graph turnover", Unit: "bytes", Limit: maxTurnover}
+			return 0, &FileRefusal{Path: live.Path, Resource: "graph turnover", Unit: "bytes", Limit: maxTurnover}
 		}
-		return 0, &graph.FileRefusal{Path: live.Path, Resource: "graph storage", Unit: "bytes", Limit: live.Limit}
+		return 0, &FileRefusal{Path: live.Path, Resource: "graph storage", Unit: "bytes", Limit: live.Limit}
 	}
 	bytes := before - f.left
 	if f.effort != nil {
@@ -309,6 +309,10 @@ func (f *fileWalk) guarded(t *lifecycle.Test, index int) (err error) {
 	defer func() {
 		if at := recover(); at != nil {
 			cause := defect.Describe(at)
+			if stop := f.effort.require(0); stop != nil {
+				err = errors.Join(stop, fmt.Errorf("reading the test %q failed: %s", t.FullName(), cause))
+				return
+			}
 			placeholder := lost(t, cause)
 			if !f.left.retain(placeholder) {
 				err = graph.ErrFileLimit
@@ -374,19 +378,12 @@ func (l *fileWalk) runs(t *lifecycle.Test) (own []*graph.Test, ran map[*lifecycl
 			continue
 		}
 		limit := min(l.budget, l.declBudget-spent)
-		// Reserve before entering the walk. Recovery cannot refund a failed attempt.
-		if l.effort != nil {
-			if l.effort.work < limit {
-				return nil, nil, &graph.FileRefusal{Path: l.effort.path, Resource: "lowering", Unit: "work units", Limit: maxFileWork, Reservation: uint64(limit)}
-			}
-			l.effort.work -= limit
+		if err := l.effort.require(limit); err != nil {
+			return nil, nil, err
 		}
-		w := l.walk(t, row, index, l.started, limit)
-		if l.effort != nil {
-			l.effort.work += limit - w.test.Cost.Work
-			if l.effort.work < 0 {
-				return nil, nil, &graph.FileRefusal{Path: l.effort.path, Resource: "lowering", Unit: "work units", Limit: maxFileWork}
-			}
+		w := l.walk(t, row, index, limit)
+		if err := l.effort.require(0); err != nil {
+			return nil, nil, err
 		}
 		if !share(w.members, w.perhaps, &l.left) {
 			return nil, nil, graph.ErrFileLimit

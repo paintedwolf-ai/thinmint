@@ -38,8 +38,9 @@ A full file can turn over at most 1 GiB of graph charges and spend at most
 192 million lowering work units (eight declaration allowances) and 8 million
 query visits (800 rule allowances). Visits include proof replay. Reusing a
 memoized answer incurs its original visit charge.
-A walk must have room for its row allowance before it starts. Successful
-walks return the unused part and a recovered failure keeps the reservation.
+A walk must have room for its row allowance before it starts. The worker
+charges the work recorded through the end of the walk, including work
+performed before a recovered failure.
 Changed scans keep all file graphs for comparison and charge the original
 128 MiB cumulatively. File charges do not bound the combined report across files.
 

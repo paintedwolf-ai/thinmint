@@ -2,6 +2,8 @@ package lower
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -11,7 +13,7 @@ import (
 )
 
 func TestFileBlockOwnership(t *testing.T) {
-	tree := st.File(t, st.Surface(t, "py"), "suite", st.Func("one", on("check", "a")), st.Func("two", on("check", "a")), st.Func("broken", on("check", "bad")))
+	tree := st.File(t, st.Surface(t, "py"), "suite", st.Func("one", on("check", "a")), st.Func("two", on("check", "a")), st.Func("broken", on("check", "a"), on("check", "bad")))
 	var found []*lifecycle.Test
 	for _, fn := range tree.Root().All(syntax.PartItems) {
 		found = append(found, &lifecycle.Test{Name: fn.Name(), Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}})
@@ -33,7 +35,7 @@ func TestFileBlockOwnership(t *testing.T) {
 			seen++
 			return r.Keep(kept)
 		})
-		var stop *graph.FileRefusal
+		var stop *FileRefusal
 		if seen != 2 || kept == 1 && err != nil || kept == 2 && (!errors.As(err, &stop) || stop.Path != path || stop.Limit != size+2 || stop.Unit != "bytes" || stop.Reservation != 0) {
 			t.Fatalf("kept %d: seen %d, %v", kept, seen, err)
 		}
@@ -49,15 +51,54 @@ func TestFileBlockOwnership(t *testing.T) {
 		t.Fatalf("first charge: %d %v", n, err)
 	}
 	live.used -= n
-	var stop *graph.FileRefusal
+	var stop *FileRefusal
 	if _, err := f.readBlock(found[1], 1, &live); !errors.As(err, &stop) || stop.Limit != maxTurnover || stop.Unit != "bytes" || stop.Reservation != 0 {
 		t.Fatalf("turnover: %v", err)
 	}
 	f.effort = &effort{path: path, remaining: maxTurnover, work: maxWork}
-	if n, err := f.readBlock(found[2], 2, &live); err == nil || n == 0 || !f.block[0].Tests[0].Failed() || f.effort.remaining != maxTurnover-fileSpace(n) || f.effort.work != 0 {
+	if n, err := f.readBlock(found[2], 2, &live); err == nil || n == 0 || !f.block[0].Tests[0].Failed() || f.effort.remaining != maxTurnover-fileSpace(n) || f.effort.work <= 0 || f.effort.work >= maxWork {
 		t.Fatalf("recovered walk: %d %v", n, err)
 	}
 	if _, err := f.readBlock(found[1], 1, &live); !errors.As(err, &stop) || stop.Limit != maxFileWork || stop.Unit != "work units" || stop.Reservation != maxWork {
 		t.Fatalf("work reset after recovery: %v", err)
+	}
+}
+
+// A defect in a common dependency can affect more rows than the number
+// of maximum-cost walks a file can afford. Keep evaluating healthy rows.
+func TestRecoveriesSpendOnlyRecordedWork(t *testing.T) {
+	const count = maxFileWork/maxWork + 1
+	var functions []draft
+	for i := range count {
+		functions = append(functions, st.Func(fmt.Sprintf("failed_%02d", i), on("check", "a"), on("check", "bad")))
+	}
+	functions = append(functions, st.Func("healthy", on("check", "a")))
+	tree := st.File(t, st.Surface(t, "py"), "suite", functions...)
+	var tests []*lifecycle.Test
+	for _, fn := range tree.Root().All(syntax.PartItems) {
+		tests = append(tests, &lifecycle.Test{Name: fn.Name(), Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}})
+	}
+	l := with(broken{written{tree.Root()}})
+	var seen int
+	_, err := l.blocks(tests, tree.Path(), graph.FileLimit, func(block []DeclarationRows, _ *Retention) error {
+		row := block[0].Tests[0]
+		if row.Name != tests[seen].Name || row.Failed() != (seen < count) || seen == count && len(row.Checks) != 1 {
+			t.Fatalf("row %d: %s, failed=%t, checks=%d", seen, row.Name, row.Failed(), len(row.Checks))
+		}
+		seen++
+		return nil
+	})
+	if seen != len(tests) || err == nil || errors.Is(err, graph.ErrFileLimit) || strings.Count(err.Error(), brokenScope) != count {
+		t.Fatalf("read %d of %d, %v", seen, len(tests), err)
+	}
+	// A genuine refusal still stops the file and identifies the earlier defect.
+	_, err = l.blocks(tests, tree.Path(), graph.FileLimit, func(block []DeclarationRows, r *Retention) error {
+		if block[0].Index == 1 {
+			return r.Keep(graph.FileLimit)
+		}
+		return nil
+	})
+	if !errors.Is(err, graph.ErrFileLimit) || !strings.Contains(err.Error(), tests[0].Name) || !strings.Contains(err.Error(), brokenScope) {
+		t.Fatalf("lost failure before refusal: %v", err)
 	}
 }

@@ -39,17 +39,22 @@ func (in *inside) accepts(n syntax.Node) bool {
 	return in != nil && !in.handed && (n == in.at || !in.at.Valid() && n.Kind() == syntax.Yield)
 }
 
-// walk reads a test, and the tests in started that it starts.
-func (l *Lowerer) walk(t *lifecycle.Test, row *lifecycle.Row, index int, started registrations, budget int) *walker {
+// walk reads a test and any tests it starts.
+func (f *fileWalk) walk(t *lifecycle.Test, row *lifecycle.Row, index, budget int) *walker {
 	surface := t.Declaration.Tree().Surface()
 	relies := &resolve.Assumptions{}
-	l = l.noting(relies)
+	l := f.noting(relies)
 	values := &maker{test: &graph.Test{Name: t.FullName(), Framework: t.Framework, Lang: surface.Name, Skipped: t.Runs.Never}, about: map[*graph.Value]about{}, budget: budget}
+	// The maker counts work as it happens, even when a defect prevents
+	// publishing the completed test and its Cost.
+	if f.effort != nil {
+		defer func() { f.effort.work -= values.cost.Work }()
+	}
 	places := newMemory()
 	w := &walker{state{
 		Lowerer:   l,
 		relies:    relies,
-		family:    &family{current: t, started: started, ran: map[*lifecycle.Test][]*graph.Test{}, perhaps: map[*graph.Test]bool{}},
+		family:    &family{current: t, started: f.started, ran: map[*lifecycle.Test][]*graph.Test{}, perhaps: map[*graph.Test]bool{}},
 		maker:     values,
 		memory:    places,
 		knowledge: knowledge{values, kinds{l.meanings, &surface.Rules, surface.Name}},
