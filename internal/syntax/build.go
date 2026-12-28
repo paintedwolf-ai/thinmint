@@ -58,6 +58,7 @@ func number[T ~string](names []T, name T) uint8 {
 }
 
 type builder[T width] struct {
+	cursor spanCursor
 	*arrays[T]
 	tree *Tree
 	text strings.Builder
@@ -72,7 +73,22 @@ func Build(path string, s *language.Surface, source string, root *Draft) (*Tree,
 
 const maxExtendedOffset = 1<<20 - 1
 
+type spanCursor struct {
+	line, offset int
+	n            uint
+}
+
+func (c *spanCursor) next(s Span) bool {
+	offset := s.Column - s.Start
+	first := c.n%spanBlockSize == 0 || c.line != s.Line || c.offset != offset
+	c.line, c.offset = s.Line, offset
+	c.n++
+	return first
+}
+
 type treeSize struct {
+	cursor                spanCursor
+	runs                  uint
 	seen                  map[string]uint32
 	nodes, attrs, payload uint
 	coordinates, offsets  uint
@@ -110,8 +126,23 @@ func (size treeSize) reserve(b *parseBudget) bool {
 	return reserveArrays[uint32](b, size)
 }
 
+// Index runs only when their storage, including the index, beats direct access.
+func coordinateSlots[T width](s treeSize) (origins, blocks uint) {
+	if s.runs == 0 || s.runs >= s.nodes {
+		return s.nodes, 0
+	}
+	blocks = (s.nodes + spanBlockSize - 1) / spanBlockSize
+	if uint64(s.nodes-s.runs)*uint64(unsafe.Sizeof(spanOrigin[T]{})) <= uint64(blocks)*uint64(unsafe.Sizeof(spanBlock{})) {
+		return s.nodes, 0
+	}
+	return s.runs, blocks
+}
+
 func reserveArrays[T width](b *parseBudget, size treeSize) bool {
-	return b.reserve(size.payload, 1) &&
+	origins, blocks := coordinateSlots[T](size)
+	return b.reserve(origins, unsafe.Sizeof(spanOrigin[T]{})) &&
+		b.reserve(blocks, unsafe.Sizeof(spanBlock{})) &&
+		b.reserve(size.payload, 1) &&
 		b.reserve(size.nodes, unsafe.Sizeof(record[T]{})) &&
 		b.reserve(size.attrs, 1+unsafe.Sizeof(T(0))) &&
 		b.reserve(uint(len(size.seen)), unsafe.Sizeof(T(0)))
@@ -139,6 +170,11 @@ func (size treeSize) build(path string, s *language.Surface, source string, root
 
 func (a *arrays[T]) build(t *Tree, size treeSize, root *Draft) error {
 	if size.nodes > 0 {
+		origins, blocks := coordinateSlots[T](size)
+		a.origins = make([]spanOrigin[T], 0, origins)
+		if blocks > 0 {
+			t.blocks = make([]spanBlock, blocks)
+		}
 		a.nodes = make([]record[T], 0, size.nodes)
 		a.names = make([]uint8, 0, size.attrs)
 		a.ids = make([]T, 0, size.attrs)
@@ -173,12 +209,22 @@ func (b *builder[T]) add(d *Draft, parent T, part uint8, inBody bool) error {
 		}
 	}
 	at := T(len(b.nodes))
+	if b.tree.blocks == nil || b.cursor.next(d.Span) {
+		if b.tree.blocks != nil {
+			h := &b.tree.blocks[at/spanBlockSize]
+			if at%spanBlockSize == 0 {
+				h.base = uint32(len(b.origins))
+			}
+			h.mask |= 1 << (at % spanBlockSize)
+		}
+		b.origins = append(b.origins, spanOrigin[T]{T(d.Span.Line), T(d.Span.Column - d.Span.Start)})
+	}
 	if b.tree.high != nil {
 		b.tree.high[at] = byte(d.Span.Start>>16) | byte(d.Span.End>>16)<<4
 	}
 	r := record[T]{
 		kind: number(kindNames, d.Kind), part: part, parent: parent,
-		line: T(d.Span.Line), column: T(d.Span.Column), start: T(d.Span.Start), end: T(d.Span.End),
+		start: T(d.Span.Start), end: T(d.Span.End),
 		attr: T(len(b.names)),
 	}
 	for _, f := range slices.Compact(slices.Sorted(slices.Values(d.Flags))) {

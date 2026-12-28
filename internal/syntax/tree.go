@@ -5,6 +5,7 @@ package syntax
 import (
 	"fmt"
 	"iter"
+	"math/bits"
 	"strconv"
 	"strings"
 
@@ -23,6 +24,7 @@ type Tree struct {
 	text       string // the attribute values, joined
 	small      arrays[uint16]
 	large      arrays[uint32]
+	blocks     []spanBlock
 	high       []byte // optional high four bits of each start and end, one byte per narrow node
 	losses     int32
 	moduleLoss Position
@@ -32,10 +34,11 @@ type width interface{ uint16 | uint32 }
 
 // Only the selected width is populated. Names and text IDs share an index.
 type arrays[T width] struct {
-	nodes []record[T]
-	names []uint8
-	ids   []T
-	ends  []T // cumulative byte ends of distinct nonempty values in Tree.text
+	origins []spanOrigin[T]
+	nodes   []record[T]
+	names   []uint8
+	ids     []T
+	ends    []T // cumulative byte ends of distinct nonempty values in Tree.text
 }
 
 func (t *Tree) count() int { return len(t.small.nodes) + len(t.large.nodes) }
@@ -43,11 +46,11 @@ func (t *Tree) count() int { return len(t.small.nodes) + len(t.large.nodes) }
 // The records hold no pointers, so a large project costs the garbage collector
 // a few arrays for each file.
 type record[T width] struct {
-	kind, part               uint8
-	parent                   T
-	line, column, start, end T
-	after                    T // first record beyond this subtree
-	attr                     T // first attribute of this node
+	kind, part uint8
+	parent     T
+	start, end T
+	after      T // first record beyond this subtree
+	attr       T // first attribute of this node
 }
 
 // Node is a tree and an index. It is comparable and can be a map key.
@@ -134,13 +137,33 @@ func (n Node) IsElement() bool {
 	return n.Valid() && n.Kind() == Call && n.Attr(AttrForm) == "element"
 }
 
-func (r record[T]) span() Span {
-	return Span{int(r.line), int(r.column), int(r.start), int(r.end)}
+// Neighbors can share both the line and the difference between column and start.
+type spanOrigin[T width] struct{ line, offset T }
+
+// Each set bit starts a run. The first bit is always set and owns origin base.
+const spanBlockSize = 32
+
+type spanBlock struct{ base, mask uint32 }
+
+func (t *Tree) originAt(i int32) int32 {
+	if t.blocks == nil {
+		return i
+	}
+	b := t.blocks[uint32(i)/spanBlockSize]
+	// Count run starts through i, including i itself.
+	prefix := b.mask << (spanBlockSize - 1 - uint32(i)%spanBlockSize)
+	return int32(b.base) + int32(bits.OnesCount32(prefix)) - 1
+}
+
+func (a *arrays[T]) span(i, origin int32) Span {
+	r, p := a.nodes[i], a.origins[origin]
+	// Unsigned addition recovers the column even when start has extra high bits.
+	return Span{int(p.line), int(p.offset + r.start), int(r.start), int(r.end)}
 }
 
 func (n Node) Span() Span {
 	if n.tree.small.nodes != nil {
-		s := n.tree.small.nodes[n.at].span()
+		s := n.tree.small.span(n.at, n.tree.originAt(n.at))
 		if n.tree.high != nil {
 			b := n.tree.high[n.at]
 			s.Start |= int(b&15) << 16
@@ -148,7 +171,7 @@ func (n Node) Span() Span {
 		}
 		return s
 	}
-	return n.tree.large.nodes[n.at].span()
+	return n.tree.large.span(n.at, n.tree.originAt(n.at))
 }
 
 // Parent is not Valid at the root.
