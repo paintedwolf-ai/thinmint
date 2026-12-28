@@ -498,6 +498,7 @@ func TestSparseStoredPrevChainChargesBudgetAndIsolatesBranches(t *testing.T) {
 		w, _ := newWalk()
 		w.rules = &language.Rules{}
 		w.knowledge.maker = w.maker
+		w.reached = map[string]bool{}
 		b := binder{walker: &walker{state: *w}}
 		midTarget := &graph.Value{Kind: "id", Name: "midTarget"}
 		sibTarget := &graph.Value{Kind: "id", Name: "sibTarget"}
