@@ -20,6 +20,12 @@ If you missed the sign-off on your latest commit, you can amend it with `git com
 
 Follow the [build and test instructions](README.md#develop). For analysis changes, include a weak example and a near-identical example where a stronger check defeats the finding. Verify the evidence in both cases.
 
+## Shared runners
+
+On a developer workstation the tasks run directly. On a shared runner the operator must set `THINMINT_ADMISSION` to the absolute path of a trusted executable **before** invoking `./task`. Never unset it to get around a queue or a refusal. If configured, each verification step invokes that executable from the checkout with `run --` followed by the command and its individual arguments. The executable controls scheduling, passes through standard streams and returns the job's exit status. No scheduler is installed by thinmint.
+
+Use `./task test:status` to inspect the queue. To cancel only your own confirmed stalled job, use `./task test:cancel -- TICKET --reason 'reason for cancellation'`. These forward `status` and `cancel TICKET --reason TEXT` to the same executable and require it to be configured.
+
 ## Structural budgets
 
 Maintained Go files, directories, and production Go types are checked against [test/invariants/maintainability-budgets.yaml](test/invariants/maintainability-budgets.yaml) in CI. Existing oversized artifacts may stay unchanged or shrink, but new excess or growth past a hard limit fails the check.
@@ -27,13 +33,13 @@ Maintained Go files, directories, and production Go types are checked against [t
 Inspect current sizes and headroom before editing a file or directory:
 
 ```sh
-THINMINT_BUDGET_INSPECT=internal/graph/lower/lower.go go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
+THINMINT_BUDGET_INSPECT=internal/graph/lower/lower.go ./task test -- -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
 ```
 
 Run the same uncached check CI runs against your base branch:
 
 ```sh
-THINMINT_BUDGET_ENFORCE=1 THINMINT_BUDGET_BASE=origin/main go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
+THINMINT_BUDGET_ENFORCE=1 THINMINT_BUDGET_BASE=origin/main ./task test -- -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
 ```
 
 Split oversized code by responsibility. CI compares the policy against the base revision and rejects higher warning thresholds, raised or removed hard limits, and new or increased exception caps.

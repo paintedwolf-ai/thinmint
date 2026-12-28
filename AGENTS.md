@@ -104,20 +104,19 @@ the systemic invariant worth testing.
   repository. Sample newly flagged, lost and quiet cases using the reading
   procedure. Report false positives, missed cases and unsupported constructs.
   Alert volume alone says little about usefulness.
-- Use scoped Go tests while iterating. For code changes run
-  `CGO_ENABLED=0 go vet ./...`, `CGO_ENABLED=0 go build ./...` and
-  `CGO_ENABLED=0 go test ./...` from the root. Also run
-  `CGO_ENABLED=1 go test -race ./...` with a C compiler for the race detector.
-  Policy and architectural invariants are enforced
-  by `go test ./test/invariants/...`; every exemption must state a reason and
+- Use `./task test -- ./path/to/package -run REGEX` while iterating. For code
+  changes run `./task verify` from the root. The race detector needs a C
+  compiler. On shared runners use the [configured scheduler](CONTRIBUTING.md#shared-runners).
+  Policy and architectural invariants are enforced by
+  `./task test -- ./test/invariants/...`; every exemption must state a reason and
   an owning card (or `permanent:`) and is removed in the same change that
   closes the gap. Structural size budgets for maintained Go code live in
   [test/invariants/maintainability-budgets.yaml](test/invariants/maintainability-budgets.yaml);
   before growing a large file, directory, or Go type, inspect its current size
   and headroom with
-  `THINMINT_BUDGET_INSPECT=<path> go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'`
+  `THINMINT_BUDGET_INSPECT=<path> ./task test -- -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'`
   and check a branch against its base with
-  `THINMINT_BUDGET_ENFORCE=1 THINMINT_BUDGET_BASE=origin/main go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'`.
+  `THINMINT_BUDGET_ENFORCE=1 THINMINT_BUDGET_BASE=origin/main ./task test -- -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'`.
   For prose-only edits inspect the diff, links, consistency
   and `git diff --check`. Verify executable examples separately.
 
