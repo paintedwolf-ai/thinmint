@@ -63,7 +63,7 @@ shared:
   impl: {is: class, set: {form: extension}, parts: {annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]}, type_parameters: {field: type_parameters}, extends: {any: [{every: {field: type, where: [{kind: [metavariable]}]}, is: type, set: {form: named}, parts: {name: {item: true}}}, {field: type}]}, bases: {field: trait}, members: {field: body}}, ignores: {where_clause: a bound changes no value}}
   function: {
     is: function,
-    set: {public: {has: {child: [visibility_modifier]}}, name: {from: {field: name}, decode: rust_name}, async: {has: {in: [{child: [function_modifiers]}, {child: ["'async'"]}]}}, const: {has: {in: [{child: [function_modifiers]}, {child: ["'const'"]}]}}},
+    set: {public: {has: {child: [visibility_modifier]}}, access: {from: {in: [{child: [visibility_modifier]}, {any: [{child: [crate]}, {child: ["'('"]}]}]}, values: {crate: crate, "(": restricted}}, name: {from: {field: name}, decode: rust_name}, async: {has: {in: [{child: [function_modifiers]}, {child: ["'async'"]}]}}, const: {has: {in: [{child: [function_modifiers]}, {child: ["'const'"]}]}}},
     parts: {
       annotations: {leading: [attribute_item], where: [{lacks: {in: [{child: [attribute]}, {child: [identifier], where: [{word: [cfg]}]}]}}]},
       receiver: {in: [{field: parameters}, {any: [{child: [self_parameter]}, {child: [parameter], where: [{of: {field: pattern}, kind: [self]}]}]}]},
