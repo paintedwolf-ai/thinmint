@@ -530,15 +530,10 @@ var Family = invariants.Family{
 					}
 				}
 				var implFlags []string
-				boolFlags := make(map[string]bool, len(byFlag))
 				for name, s := range byFlag {
 					implFlags = append(implFlags, name)
 					if s.sawBool && s.sawValue {
 						r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "ambiguous_flag_arity", Key: "flag:" + name}, "flag --%s is registered with conflicting boolean and value arities", name)
-						continue
-					}
-					if s.sawBool {
-						boolFlags[name] = true
 					}
 				}
 				slices.Sort(implFlags)
@@ -553,7 +548,7 @@ var Family = invariants.Family{
 				for _, msg := range CheckDocCLIParity(specByCmd, docCLI) {
 					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "doc_mismatch", Key: "documentation"}, "%s", msg)
 				}
-				for _, msg := range CheckDocInvocationOptions(cmds, docCLI, boolFlags) {
+				for _, msg := range CheckDocInvocationOptions(cmds, docCLI) {
 					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "doc_mismatch", Key: "documentation"}, "%s", msg)
 				}
 			},
