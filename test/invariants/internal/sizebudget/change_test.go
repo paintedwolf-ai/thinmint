@@ -183,6 +183,7 @@ func TestComputeChangeSetHandlesCustomDiffPrefixesAndQuotedPaths(t *testing.T) {
 	runGit(t, dir, "config", "diff.noprefix", "true")
 	runGit(t, dir, "config", "diff.mnemonicPrefix", "true")
 	runGit(t, dir, "config", "diff.relative", "true")
+	runGit(t, dir, "config", "diff.interHunkContext", "5")
 	runGit(t, dir, "config", "core.quotepath", "true")
 
 	write := func(rel, content string) {
@@ -200,24 +201,36 @@ func TestComputeChangeSetHandlesCustomDiffPrefixesAndQuotedPaths(t *testing.T) {
 	write("pkg/target.go", "package pkg\n\nfunc P() int { return 1 }\n")
 	write("pkg/café.go", "package pkg\n\nfunc Cafe() int { return 1 }\n")
 	write("pkg/space file.go", "package pkg\n\nfunc Space() int { return 1 }\n")
+	write("pkg/split.go", "package pkg\n\nfunc One() int { return 1 }\nfunc Mid() int { return 2 }\nfunc Two() int { return 3 }\n")
+	write("pkg/zz_after.go", "package pkg\n\nfunc After() int { return 1 }\n")
 	write("pkg/unchanged.go", "package pkg\n\nfunc Same() int { return 1 }\n")
 	runGit(t, dir, "add", ".")
 	runGit(t, dir, "commit", "-q", "-m", "base")
 	base := runGit(t, dir, "rev-parse", "HEAD")
 
-	// Edit b/pkg/target.go, pkg/café.go, and pkg/space file.go; leave pkg/target.go and pkg/unchanged.go untouched.
+	// Edit b/pkg/target.go, pkg/café.go, pkg/space file.go, two lines separated by
+	// an unchanged line in pkg/split.go (adversarial for diff.interHunkContext),
+	// and a later-sorted file pkg/zz_after.go; leave pkg/target.go and pkg/unchanged.go untouched.
 	write("b/pkg/target.go", "package pkg\n\nfunc B() int { return 2 }\n")
 	write("pkg/café.go", "package pkg\n\nfunc Cafe() int { return 2 }\n")
 	write("pkg/space file.go", "package pkg\n\nfunc Space() int { return 2 }\n")
+	write("pkg/split.go", "package pkg\n\nfunc One() int { return 10 }\nfunc Mid() int { return 2 }\nfunc Two() int { return 30 }\n")
+	write("pkg/zz_after.go", "package pkg\n\nfunc After() int { return 2 }\n")
 
 	cs, err := ComputeChangeSet(dir, base, "", nil)
 	if err != nil {
 		t.Fatalf("ComputeChangeSet: %v", err)
 	}
-	for _, edited := range []string{"b/pkg/target.go", "pkg/café.go", "pkg/space file.go"} {
+	for _, edited := range []string{"b/pkg/target.go", "pkg/café.go", "pkg/space file.go", "pkg/zz_after.go"} {
 		if !cs.TouchesLines(edited, 3, 3) {
 			t.Errorf("expected %q line 3 touched; lines=%v", edited, cs.Lines[edited])
 		}
+	}
+	if !cs.TouchesLines("pkg/split.go", 3, 3) || !cs.TouchesLines("pkg/split.go", 5, 5) {
+		t.Errorf("expected pkg/split.go lines 3 and 5 touched; lines=%v", cs.Lines["pkg/split.go"])
+	}
+	if cs.TouchesLines("pkg/split.go", 4, 4) {
+		t.Errorf("unchanged middle line 4 of pkg/split.go should not be touched; lines=%v", cs.Lines["pkg/split.go"])
 	}
 	for _, untouched := range []string{"pkg/target.go", "pkg/unchanged.go"} {
 		if cs.TouchesFile(untouched) || cs.TouchesLines(untouched, 1, 10) {
@@ -225,7 +238,8 @@ func TestComputeChangeSetHandlesCustomDiffPrefixesAndQuotedPaths(t *testing.T) {
 		}
 	}
 
-	// Verify C-quoted paths and in-hunk "+++ b/..." body lines cannot misattribute spans.
+	// Verify C-quoted paths, trailing-tab space paths, fused context lines, and
+	// in-hunk "+++ b/..." body lines cannot drop or misattribute spans.
 	rawDiff := strings.Join([]string{
 		`diff --git "a/pkg/caf\303\251.go" "b/pkg/caf\303\251.go"`,
 		`--- "a/pkg/caf\303\251.go"`,
@@ -236,7 +250,16 @@ func TestComputeChangeSetHandlesCustomDiffPrefixesAndQuotedPaths(t *testing.T) {
 		`diff --git "a/pkg/a\"b\\c.go" "b/pkg/a\"b\\c.go"`,
 		`--- "a/pkg/a\"b\\c.go"`,
 		`+++ "b/pkg/a\"b\\c.go"`,
-		`@@ -1,1 +7,1 @@`,
+		`@@ -1,3 +1,3 @@`,
+		`-old1`,
+		`+new1`,
+		` unchanged2`,
+		`-old3`,
+		`+new3`,
+		"diff --git a/pkg/space file.go b/pkg/space file.go",
+		"--- a/pkg/space file.go\t",
+		"+++ b/pkg/space file.go\t",
+		`@@ -1,1 +9,1 @@`,
 		`-old`,
 		`+new`,
 		``,
@@ -246,8 +269,11 @@ func TestComputeChangeSetHandlesCustomDiffPrefixesAndQuotedPaths(t *testing.T) {
 	if !reflect.DeepEqual(parsed["pkg/café.go"], []int{4, 5}) {
 		t.Errorf("quoted octal path lines = %v, want [4 5]", parsed["pkg/café.go"])
 	}
-	if !reflect.DeepEqual(parsed[`pkg/a"b\c.go`], []int{7}) {
-		t.Errorf("quoted escape path lines = %v, want [7]", parsed[`pkg/a"b\c.go`])
+	if !reflect.DeepEqual(parsed[`pkg/a"b\c.go`], []int{1, 3}) {
+		t.Errorf("fused hunk lines = %v, want [1 3]", parsed[`pkg/a"b\c.go`])
+	}
+	if !reflect.DeepEqual(parsed["pkg/space file.go"], []int{9}) {
+		t.Errorf("trailing-tab space path lines = %v, want [9]", parsed["pkg/space file.go"])
 	}
 	if len(parsed["pkg/unchanged.go"]) != 0 {
 		t.Errorf("in-hunk body line hijacked header: unchanged lines = %v", parsed["pkg/unchanged.go"])
