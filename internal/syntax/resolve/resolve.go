@@ -33,8 +33,9 @@ type Constant struct {
 	// Assumed is set on the whole value, and not on what is in it.
 	Assumed []Assumption
 
-	typed bool // a declaration on the way to the value states a type
-	sized bool // and the value was in a variable, which may be of a small type
+	opaque bool // Entries knows the slot but cannot describe its contents
+	typed  bool // a declaration on the way to the value states a type
+	sized  bool // and the value was in a variable, which may be of a small type
 }
 
 // Base is a base class that is not in the tree.

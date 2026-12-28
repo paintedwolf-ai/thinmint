@@ -144,6 +144,7 @@ type Rows struct {
 	At     []Source `doc:"at"`
 	Reach  string   `doc:"reach" oneof:"position names value"`
 	Names  []Source `doc:"names"`
+	Labels []Source `doc:"labels"` // a sequence read for display only
 }
 
 // AppliesBy reports whether the row accepts this use of a name.
