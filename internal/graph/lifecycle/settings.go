@@ -17,7 +17,7 @@ type options struct {
 	toml       bool
 	values     map[string]option
 	sections   []string
-	arrayPaths [][]string
+	arrayPaths map[string]bool
 }
 
 type option struct {
@@ -30,15 +30,33 @@ var (
 	remark   = regexp.MustCompile(`(?:^|\s)[#;].*$`)
 )
 
+func writeTOMLSegment(b *strings.Builder, s string) {
+	b.WriteString(strconv.Itoa(len(s)))
+	b.WriteByte(':')
+	b.WriteString(s)
+	b.WriteByte(';')
+}
+
 func tomlPathKey(segs []string) string {
 	var b strings.Builder
 	for _, s := range segs {
-		b.WriteString(strconv.Itoa(len(s)))
-		b.WriteByte(':')
-		b.WriteString(s)
-		b.WriteByte(';')
+		writeTOMLSegment(&b, s)
 	}
 	return b.String()
+}
+
+func (o options) hasArrayPrefix(segs []string) bool {
+	if len(o.arrayPaths) == 0 {
+		return false
+	}
+	var b strings.Builder
+	for _, s := range segs {
+		writeTOMLSegment(&b, s)
+		if o.arrayPaths[b.String()] {
+			return true
+		}
+	}
+	return false
 }
 
 func (o options) sectionKey(section string) string {
@@ -70,10 +88,6 @@ func (o options) isRunnerOptionKey(key string, sections []string) (isAddopts, ok
 	return false, false
 }
 
-func pathHasPrefix(path, prefix []string) bool {
-	return len(prefix) > 0 && len(prefix) <= len(path) && slices.Equal(path[:len(prefix)], prefix)
-}
-
 // readOptions reads a TOML or INI file. It is false if a line fits neither form.
 func readOptions(name string, data []byte) (options, bool) {
 	out := options{values: map[string]option{}, toml: path.Ext(name) == ".toml"}
@@ -86,12 +100,13 @@ func readOptions(name string, data []byte) (options, bool) {
 				sectionPath = slices.Clone(s.Path)
 				if strings.HasPrefix(s.Heading, "[[") {
 					inArray = true
-					out.arrayPaths = append(out.arrayPaths, sectionPath)
+					if out.arrayPaths == nil {
+						out.arrayPaths = map[string]bool{}
+					}
+					out.arrayPaths[tomlPathKey(sectionPath)] = true
 					return
 				}
-				inArray = slices.ContainsFunc(out.arrayPaths, func(arr []string) bool {
-					return pathHasPrefix(sectionPath, arr)
-				})
+				inArray = out.hasArrayPrefix(sectionPath)
 				if inArray {
 					return
 				}
@@ -198,11 +213,8 @@ func (p *project) givenIn(dir string, files []frameworks.SettingsFile, by *frame
 }
 
 func (o options) hasArray(sections []string) bool {
-	return o.toml && slices.ContainsFunc(sections, func(section string) bool {
-		segs := strings.Split(section, ".")
-		return slices.ContainsFunc(o.arrayPaths, func(arr []string) bool {
-			return pathHasPrefix(segs, arr)
-		})
+	return o.toml && len(o.arrayPaths) > 0 && slices.ContainsFunc(sections, func(section string) bool {
+		return o.hasArrayPrefix(strings.Split(section, "."))
 	})
 }
 

@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"fmt"
 	"maps"
 	"strings"
 	"testing"
@@ -293,6 +294,39 @@ func TestTOMLArrayOfTablesPythonFilesUnknown(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			got := under(read(t, map[string]string{"test_a.py": plain, "pyproject.toml": tc.toml}))
+			if got != tc.want {
+				t.Errorf("%s: got %q, want %q", name, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTOMLManyUnrelatedArraysAndDuplicates(t *testing.T) {
+	t.Parallel()
+	const plain = "def test_a():\n    pass\n"
+	var unrelated strings.Builder
+	for i := range 250 {
+		fmt.Fprintf(&unrelated, "[[tool.other.item_%d]]\nname = \"x\"\n[[tool.other.dup]]\nname = \"d%d\"\n[tool.other.table_%d]\nk = \"v\"\n", i, i, i)
+	}
+	for name, tc := range map[string]struct {
+		suffix string
+		want   string
+	}{
+		"ordinary runner after many unrelated arrays and duplicates": {
+			suffix: "[tool.pytest.ini_options]\npython_files = [\"other_*.py\"]\n",
+			want:   "",
+		},
+		"ancestor array after many unrelated arrays taints runner": {
+			suffix: "[[tool.pytest]]\n[tool.pytest.ini_options]\npython_files = [\"other_*.py\"]\n",
+			want:   "test_a unknown",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := under(read(t, map[string]string{
+				"test_a.py":      plain,
+				"pyproject.toml": unrelated.String() + tc.suffix,
+			}))
 			if got != tc.want {
 				t.Errorf("%s: got %q, want %q", name, got, tc.want)
 			}
