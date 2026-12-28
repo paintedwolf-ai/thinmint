@@ -81,16 +81,44 @@ func TestWorktreeSelectionIgnoresInheritedLiteralPathspecs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Control: raw git with GIT_LITERAL_PATHSPECS=1 treats ":/" and ":(top,literal)pkg" literally.
+	// Ordinary control: raw git with GIT_LITERAL_PATHSPECS=0 succeeds and expands magic pathspecs.
+	normalRoot := testgit.Command(dir, "ls-files", "--stage", "--full-name", "-z", "--", ":/")
+	normalRoot.Env = testgit.Env("GIT_LITERAL_PATHSPECS=0")
+	normalRootOut, err := normalRoot.Output()
+	if err != nil {
+		t.Fatalf("ordinary raw git :/ failed: %v", err)
+	}
+	if !strings.Contains(string(normalRootOut), "pkg/test_tracked.py") {
+		t.Fatalf("ordinary raw git :/ output missing pkg/test_tracked.py: %q", string(normalRootOut))
+	}
+	normalUntrackedCmd := testgit.Command(dir, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ":(top,literal)pkg")
+	normalUntrackedCmd.Env = testgit.Env("GIT_LITERAL_PATHSPECS=0")
+	normalUntrackedOut, err := normalUntrackedCmd.Output()
+	if err != nil {
+		t.Fatalf("ordinary raw git :(top,literal)pkg failed: %v", err)
+	}
+	if !strings.Contains(string(normalUntrackedOut), "pkg/test_untracked.py") {
+		t.Fatalf("ordinary raw git :(top,literal)pkg output missing pkg/test_untracked.py: %q", string(normalUntrackedOut))
+	}
+
+	// Conflicting control: raw git with GIT_LITERAL_PATHSPECS=1 succeeds with empty output because magic pathspecs are treated literally.
 	rawRoot := testgit.Command(dir, "ls-files", "--stage", "--full-name", "-z", "--", ":/")
 	rawRoot.Env = testgit.Env("GIT_LITERAL_PATHSPECS=1")
-	if out, err := rawRoot.Output(); err == nil && strings.Contains(string(out), "pkg/test_tracked.py") {
-		t.Fatalf("expected raw git with GIT_LITERAL_PATHSPECS=1 not to expand :/ magic pathspec, got %q", string(out))
+	rawRootOut, err := rawRoot.Output()
+	if err != nil {
+		t.Fatalf("raw git with GIT_LITERAL_PATHSPECS=1 :/ failed unexpectedly: %v", err)
+	}
+	if len(rawRootOut) != 0 {
+		t.Fatalf("raw git with GIT_LITERAL_PATHSPECS=1 :/ output = %q, want empty", string(rawRootOut))
 	}
 	rawUntracked := testgit.Command(dir, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ":(top,literal)pkg")
 	rawUntracked.Env = testgit.Env("GIT_LITERAL_PATHSPECS=1")
-	if out, err := rawUntracked.Output(); err == nil && strings.Contains(string(out), "pkg/test_untracked.py") {
-		t.Fatalf("expected raw git with GIT_LITERAL_PATHSPECS=1 not to expand :(top,literal)pkg, got %q", string(out))
+	rawUntrackedOut, err := rawUntracked.Output()
+	if err != nil {
+		t.Fatalf("raw git with GIT_LITERAL_PATHSPECS=1 :(top,literal)pkg failed unexpectedly: %v", err)
+	}
+	if len(rawUntrackedOut) != 0 {
+		t.Fatalf("raw git with GIT_LITERAL_PATHSPECS=1 :(top,literal)pkg output = %q, want empty", string(rawUntrackedOut))
 	}
 
 	// Production reader under normal control vs inherited GIT_LITERAL_PATHSPECS=1.
