@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -89,7 +90,8 @@ rules:
 
 func TestRustRootImportEvidence(t *testing.T) {
 	dir := t.TempDir()
-	writeGateFiles(t, dir, map[string]string{"rules.yaml": constantGate})
+	equalityGate := strings.Replace(constantGate, "check.positive_constant", "check.equal_constant", 1)
+	writeGateFiles(t, dir, map[string]string{"rules.yaml": equalityGate})
 	plan, err := compile(filepath.Join(dir, "rules.yaml"), false)
 	if err != nil {
 		t.Fatal(err)
