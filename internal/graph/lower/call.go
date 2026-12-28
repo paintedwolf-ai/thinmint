@@ -376,7 +376,7 @@ func (c call) sharedInput(v *graph.Value, expanded bool) bool {
 		return false
 	}
 	shared := func(x *graph.Value) bool {
-		return c.referenceCollection(x) != no && x.Name != "tuple" && c.held(c.now.env, x)
+		return c.referenceCollection(x) != no && x.Name != "tuple" && c.directHolder(c.now.env, x).slot != nil
 	}
 	return !expanded && shared(v) || slices.ContainsFunc((spread{&c.state}).inside([]*graph.Value{v}), shared)
 }
@@ -390,7 +390,7 @@ func (c call) leaves(by *graph.Value, fn syntax.Node, s *summary, lost bool) {
 	w := spread{&c.state}
 	for _, of := range s.changes {
 		if of.of == aVariable && of.inside {
-			w.loseInside(c.now.env.reachable(c.slotOf(*of.name)), by, map[*graph.Value]bool{})
+			w.mutation().loseInside(c.now.env.reachable(c.slotOf(*of.name)), by)
 		}
 	}
 	c.loseWritten(s, by)

@@ -2,11 +2,11 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 type rc15ScanResult struct {
@@ -41,17 +41,8 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	t.Helper()
 	dir := t.TempDir()
 	runGit := func(args ...string) {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(),
-			"GIT_AUTHOR_NAME=Test",
-			"GIT_AUTHOR_EMAIL=test@example.com",
-			"GIT_COMMITTER_NAME=Test",
-			"GIT_COMMITTER_EMAIL=test@example.com",
-		)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, string(out))
-		}
+		t.Helper()
+		testgit.Run(t, dir, args...)
 	}
 	runGit("init", "-q")
 	for rel, body := range files {
