@@ -157,7 +157,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | **Declarations** | | |
 | `module` | items* | `name`, where the source states one |
 | `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard; `space`: type; `external`, `reexport` |
-| `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
+| `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `access`: crate, restricted; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, alias, namespace, extension; `space`: value, members, type, open; `scope`: self; `modifiers`, `external` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers` |
 | `parameter` | annotations*, target, type?, default? | `member`, `variadic`: list, map; `by`: value, reference, mutable_reference, position, name |
@@ -932,11 +932,14 @@ requires `default()` and provides no other method.
 A visible inherent method on a non-generic type takes precedence at the same
 receiver step. An associated path such as `A::bytes` needs no receiver
 adjustment, so a possible trait default does not prevent that choice. The
-resolver proves visibility by lexical ancestry. A generic owner or a
-specialized target leaves the implementation's methods and inherited defaults
-uncertain, even for a sole candidate. The resolver cannot prove which type
-arguments satisfy the bounds. It does not rank different borrows or establish
-visibility across files.
+resolver checks access from the calling module even for a sole candidate.
+Private methods require the declaring module or a descendant through
+unambiguous module links. `pub(crate)` permits calls within the same crate.
+Other restricted forms such as `pub(super)` are only credited where private
+access already suffices. Unproved access leaves dispatch open.
+A generic owner or a specialized target leaves the implementation's methods
+and inherited defaults uncertain, even for a sole candidate. The resolver
+cannot prove which type arguments satisfy the bounds or rank different borrows.
 Implementations written through a differently named type alias can be missed.
 
 With `member.promotes: embedded`, the members of an embedded field come after the

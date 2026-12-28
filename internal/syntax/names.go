@@ -107,6 +107,7 @@ const (
 type Attr string
 
 const (
+	AttrAccess   Attr = "access"
 	AttrName     Attr = "name"
 	AttrText     Attr = "text"
 	AttrLabel    Attr = "label"

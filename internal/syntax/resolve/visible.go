@@ -44,3 +44,35 @@ func (f *file) prune() {
 		s.remove(func(d *decl) bool { return WithTests.never(d.from) })
 	}
 }
+
+// accessible proves access to an inherent method from the calling module.
+// A visibility modifier may grant access to only part of the module tree.
+func (q *kinship) accessible(d *decl, at syntax.Node) bool {
+	fn := d.node()
+	if fn.Has(syntax.IsPublic) {
+		switch fn.Attr(syntax.AttrAccess) {
+		case "":
+			return true
+		case "crate":
+			if fn.Tree() == at.Tree() {
+				return true
+			}
+			roots := q.rootsOf(fn, map[syntax.Node]bool{})
+			from := q.rootsOf(at, map[syntax.Node]bool{})
+			return len(roots) == 1 && slices.Equal(roots, from)
+		}
+	}
+	mod := moduleAround(d.home)
+	for steps := 0; steps <= len(q.modules.above); steps++ {
+		if inScope(at, mod) {
+			return true
+		}
+		f := q.fileOf(at)
+		above := q.modules.above[f]
+		if len(above) != 1 || q.modules.roots[f] || q.modules.files[above[0]] != f.path {
+			return false
+		}
+		at = above[0]
+	}
+	return false
+}
