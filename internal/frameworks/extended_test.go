@@ -1,6 +1,7 @@
 package frameworks
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,8 +90,9 @@ func TestExtendedRejectsSplitModuleBuiltinCollision(t *testing.T) {
 				"soup_py.yaml": "framework: soup\nsurfaces: [py]\nbind: [{" + way + ": pytest.mark}]\nnames:\n  skip: {registers: test, by: annotation}\n",
 			})
 			_, err := Extended(colliding)
-			if err == nil || !strings.Contains(err.Error(), "pytest") || !strings.Contains(err.Error(), "pytest.mark.skip") {
-				t.Fatalf("way=%s: got err=%v, want built-in pytest / pytest.mark.skip conflict", way, err)
+			var conflict *rowConflictError
+			if !errors.As(err, &conflict) || conflict.builtin != "pytest" || conflict.row.target != "pytest.mark.skip" {
+				t.Fatalf("way=%s: got err=%v (conflict=%+v), want built-in pytest / target pytest.mark.skip", way, err, conflict)
 			}
 		})
 	}
@@ -141,8 +143,9 @@ func TestExtendedRejectsCallableModuleBuiltinCollision(t *testing.T) {
 		"custom_assert.yaml": "framework: custom_assert\nsurfaces: [js, ts, tsx]\nbind:\n- {import: \"node:assert\", callable: custom_check}\nnames:\n  custom_check: {effect: check, kind: falsy, subject: {argument: 0}}\n",
 	})
 	_, err := Extended(colliding)
-	if err == nil || !strings.Contains(err.Error(), "node-assert") || !strings.Contains(err.Error(), "callable node:assert") {
-		t.Fatalf("Extended(custom callable on node:assert): got %v, want built-in node-assert callable conflict", err)
+	var conflict *rowConflictError
+	if !errors.As(err, &conflict) || conflict.builtin != "node-assert" || conflict.row.target != "node:assert" || conflict.row.key != "checks js callable node:assert" {
+		t.Fatalf("Extended(custom callable on node:assert): got %v (conflict=%+v), want built-in node-assert callable conflict", err, conflict)
 	}
 
 	// No-callable control: adding a new member without callable on the same module is allowed and resolves cleanly.

@@ -68,16 +68,27 @@ func (s *Set) taken() error {
 		}
 		for _, row := range t.reached() {
 			if of, ok := rows[row.key]; ok {
-				errs = append(errs, fmt.Errorf("%s: the built-in table %s has this row already: %s", t.Name, of, row.text))
+				errs = append(errs, &rowConflictError{added: t.Name, builtin: of, row: row})
 			}
 		}
 	}
 	return errors.Join(errs...)
 }
 
+type rowConflictError struct {
+	added   string
+	builtin string
+	row     reachedRow
+}
+
+func (e *rowConflictError) Error() string {
+	return fmt.Sprintf("%s: the built-in table %s has this row already: %s", e.added, e.builtin, e.row.text)
+}
+
 type reachedRow struct {
-	key  string
-	text string
+	key    string
+	text   string
+	target string
 }
 
 // reached lists every effective lookup route to a row of the table, matching
@@ -105,12 +116,13 @@ func (t *Table) reached() []reachedRow {
 					target = at + " " + name
 				}
 				out = append(out, reachedRow{
-					key:  strings.Join([]string{t.kind, surface, keyWay, target}, " "),
-					text: strings.Join([]string{t.kind, surface, way, target}, " "),
+					key:    strings.Join([]string{t.kind, surface, keyWay, target}, " "),
+					text:   strings.Join([]string{t.kind, surface, way, target}, " "),
+					target: target,
 				})
 				if b.Import != "" && b.Callable == name {
 					loaded := strings.Join([]string{t.kind, surface, "callable", b.Import}, " ")
-					out = append(out, reachedRow{key: loaded, text: loaded})
+					out = append(out, reachedRow{key: loaded, text: loaded, target: b.Import})
 				}
 			}
 		}
