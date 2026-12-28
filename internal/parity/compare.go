@@ -41,7 +41,6 @@ type Entry struct {
 	WitnessValidatedValue string `json:"witness_validated_value,omitempty"`
 	WitnessCause          string `json:"witness_cause,omitempty"`
 	WitnessRejectingKind  string `json:"witness_rejecting_kind,omitempty"`
-	WitnessGroundSite     string `json:"witness_ground_site,omitempty"`
 	WitnessSecondSite     string `json:"witness_second_site,omitempty"`
 	WitnessCallName       string `json:"witness_call_name,omitempty"`
 	Assumptions           string `json:"assumptions,omitempty"`
@@ -466,7 +465,7 @@ func indexEntries(rep *engine.Report) (map[string]Entry, error) {
 			var (
 				witnessType, witness, witnessValidatedValue string
 				witnessCause, witnessRejectingKind          string
-				witnessGroundSite, witnessSecondSite        string
+				witnessSecondSite                           string
 				witnessCallName, assumptions                string
 				witnessValidated                            bool
 			)
@@ -477,7 +476,6 @@ func indexEntries(rep *engine.Report) (map[string]Entry, error) {
 				witnessValidatedValue = f.Witness.ValidatedValue
 				witnessCause = f.Witness.Cause
 				witnessRejectingKind = f.Witness.RejectingKind
-				witnessGroundSite = f.Witness.GroundSite
 				witnessSecondSite = f.Witness.SecondSite
 				witnessCallName = f.Witness.CallName
 				assumptions = f.Witness.Assumptions
@@ -507,7 +505,6 @@ func indexEntries(rep *engine.Report) (map[string]Entry, error) {
 				WitnessValidatedValue: witnessValidatedValue,
 				WitnessCause:          witnessCause,
 				WitnessRejectingKind:  witnessRejectingKind,
-				WitnessGroundSite:     witnessGroundSite,
 				WitnessSecondSite:     witnessSecondSite,
 				WitnessCallName:       witnessCallName,
 				Assumptions:           assumptions,
