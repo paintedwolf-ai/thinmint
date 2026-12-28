@@ -110,6 +110,8 @@ With `--changed`, thinmint warns when all configurable filename patterns exclude
 
 [Selection](../internal/engine/scan.go) assigns one reason per declaration in the order below. With a base revision, `--direct` keeps only added and modified declarations. It can still warn about ambiguous declarations. It filters tests after comparison, so it can incur the same file analysis costs and resource limits as an ordinary comparison. Use paths to restrict the selection.
 
+Python collection by convention uses the final module or class binding. A declaration replaced unconditionally by a new definition, a literal or a deletion stays in the comparison as skipped. A type annotation alone leaves it active. Conditional replacements, decorators on the replacement and saved references can leave execution uncertain. A direct alias or subclass in that namespace can keep the original visible. Thinmint does not enumerate separate tests under each alias or derived class.
+
 Editing a subtest declaration or its named callback in a helper can be direct even when the calling file is unchanged. A change in the effective skip state of a paired test also counts as modified, even when an imported value controls it. A dependency that only enrolls an unchanged declaration stays outside direct selection. A new caller or a caller that starts invoking a helper can also add nested subtests directly. If the same helper registration already existed, an added input from a separate table stays a dependency even if the caller changed. A unique file transfer can establish a helper move. A possible extraction or copy into a different file leaves the comparison open.
 
 | Reason | Selection |
