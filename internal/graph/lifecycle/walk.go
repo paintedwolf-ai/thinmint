@@ -68,7 +68,7 @@ func (e *engine) walkBranch(n syntax.Node, p place) {
 func (e *engine) walkClass(n syntax.Node, p place) {
 	s := e.class(n, p.scope)
 	if !inFunctionBody(n) {
-		if !e.mayRegister(n, e.roles(n, s)) && s.suite.row == nil {
+		if !e.mayRegister(n, p, e.roles(n, s)) && s.suite.row == nil {
 			e.supposed(n, s)
 		}
 	}
@@ -115,7 +115,7 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 	roles := e.roles(n, p.scope)
 	i := slices.IndexFunc(roles, func(r role) bool { return r.registers("test") || r.registers("factory") })
 	if i < 0 {
-		if !inFunctionBody(n) && !e.mayRegister(n, roles) && !e.supposed(n, p.scope) {
+		if !inFunctionBody(n) && !e.mayRegister(n, p, roles) && !e.supposed(n, p.scope) {
 			e.unexplained(n, roles)
 		}
 		p.mark.unsure, p.direct = true, false
@@ -127,12 +127,19 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 	e.register(&found{role: roles[i], decl: n, body: callableOf(n), others: others, place: p})
 }
 
+func (p place) owner() *Test {
+	if p.parent == nil {
+		return nil
+	}
+	return p.parent.test
+}
+
 // mayRegister keeps a declaration or call for which the rows of a name do not
 // agree on what it registers.
-func (e *engine) mayRegister(n syntax.Node, roles []role) bool {
+func (e *engine) mayRegister(n syntax.Node, p place, roles []role) bool {
 	i := slices.IndexFunc(roles, func(r role) bool { return r.unknownField("registers") || r.unknownField("by") })
 	if i >= 0 {
-		e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: roles[i].at, Missing: roles[i].id})
+		e.unclassified = append(e.unclassified, Unclassified{Declaration: n, Parent: p.owner(), Via: p.via, At: roles[i].at, Missing: roles[i].id})
 	}
 	return i >= 0
 }
@@ -328,6 +335,8 @@ func (e *engine) register(f *found) {
 	}
 	missing, unsure := openGaps(f.others)
 	f.gaps, f.mark = append(f.gaps, missing...), f.mark.and(unsure)
+	// Both registered and unsettled children borrow this identity.
+	f.test = new(Test)
 	e.found = append(e.found, f)
 	if !f.body.valid() || f.body.node.Tree() != f.decl.Tree() {
 		return

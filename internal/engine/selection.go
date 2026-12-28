@@ -46,7 +46,7 @@ func sortedSet(items []string) []string {
 
 // recordSelection says what was asked for and which of it was not analyzed. A
 // changed file that may hold tests counts as named, since the scan is about it.
-func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
+func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fileMoves) error {
 	run.Request = &Request{Paths: sortedSet(o.Paths), Severity: o.Severity, Rules: sortedSet(o.Rules), Explain: o.Explain, Direct: o.Direct}
 	run.UnanalyzedPaths = append([]Unanalyzed{}, s.named.unanalyzed...)
 	run.SelectionNotices.WithoutTests = s.named.empty
@@ -87,7 +87,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 			run.Warnings = append(run.Warnings, run.SelectionNotices.Exclusion)
 		}
 	}
-	possible, err := s.mayHoldTests(old, seen)
+	possible, err := s.mayHoldTests(old, seen, moves)
 	if err != nil {
 		return err
 	}

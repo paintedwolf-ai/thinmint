@@ -544,10 +544,11 @@ func (s *snapshot) unchanged(old *snapshot, path string) bool {
 
 // mayHoldTests lists remaining selected files whose test status or
 // completeness is uncertain. With an older revision it lists those
-// whose bytes changed or whose discovery lost resolved tests or gained
+// whose bytes changed or whose discovery lost its classification or gained
 // unsettled declarations.
-func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool) ([]Unanalyzed, error) {
+func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileMoves) ([]Unanalyzed, error) {
 	var out []Unanalyzed
+	routes := openRoutes{registrationFile: registrationFile{source: s, other: old, moves: moves}}
 	for _, path := range slices.Sorted(maps.Keys(s.code)) {
 		c := s.code[path]
 		// A named gap may already have required parsing its indexed source.
@@ -564,9 +565,13 @@ func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool) ([]Unanalyz
 			why := ""
 			if !s.unchanged(old, path) {
 				why = c.Why
-			} else if old != nil {
-				if newWhy, changed := old.code[path].DiscoveryChangeReason(c); changed {
-					why = newWhy
+			} else if !s.sameInputs(old) {
+				why = routes.newRoute(path)
+				// An old unresolved site neither explains nor hides loss of
+				// the file's classification. A runner exclusion can explain it.
+				before := old.code[path]
+				if why == "" && before.Tests && !c.Tests && !before.LostFileMatch(c) && s.index.Losses(path) > 0 {
+					why = "it contained tests in the base and is now unclassified with incomplete syntax"
 				}
 			}
 			if why != "" {
