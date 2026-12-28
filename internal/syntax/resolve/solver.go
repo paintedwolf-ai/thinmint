@@ -78,7 +78,7 @@ func solve[K comparable](q *solver, key K, first Identity, answer func() Identit
 		return q.exceeded()
 	}
 	if open, ok := q.asked[key]; ok {
-		q.count()
+		q.count(1)
 		q.rely(open)
 		if _, ok := q.guess[key]; !ok {
 			if q.guess == nil {
@@ -96,7 +96,7 @@ func solve[K comparable](q *solver, key K, first Identity, answer func() Identit
 		}
 	}
 	if k, ok := q.kept[key]; ok && (k.at < 0 || k.at < at && q.runs[k.at] == k.try) {
-		q.count()
+		q.count(1)
 		q.rely(k.at)
 		return k.id
 	}
@@ -143,9 +143,9 @@ func (q *solver) compute(key any, at int, answer func() Identity) Identity {
 	return id
 }
 
-// count adds a question that was answered already.
-func (q *solver) count() {
-	q.steps++
+// count charges the questions a lookup examined.
+func (q *solver) count(n int) {
+	q.steps += n
 	q.most = max(q.most, q.steps)
 }
 

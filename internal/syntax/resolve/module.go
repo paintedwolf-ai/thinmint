@@ -11,10 +11,11 @@ import (
 // modules records the files that module declarations can name.
 type modules struct {
 	library map[*file]LibraryRole
-	files   map[syntax.Node]string    // the file of a module that is declared without a body
-	above   map[*file][]syntax.Node   // the declarations that name a file
-	roots   map[*file]bool            // files that can be roots even when named by a module
-	macros  map[*file]map[string]bool // possible textual macros in connected modules
+	files   map[syntax.Node]string        // the file of a module that is declared without a body
+	above   map[*file][]syntax.Node       // the declarations that name a file
+	roots   map[*file]bool                // files that can be roots even when named by a module
+	macros  map[*file]map[string]bool     // possible textual macros in connected modules
+	extends map[syntax.Node][]syntax.Node // modules extending macro scope, by enclosing scope
 }
 
 const (
@@ -26,6 +27,7 @@ const (
 // by several roots join their scopes conservatively, even in a cycle.
 func (p *Program) indexMacros(all []*file) {
 	m := p.modules
+	m.extends = map[syntax.Node][]syntax.Node{}
 	linked := map[*file][]*file{}
 	for child, places := range m.above {
 		for _, place := range places {
@@ -43,6 +45,12 @@ func (p *Program) indexMacros(all []*file) {
 		group := []*file{first}
 		for i := 0; i < len(group); i++ {
 			f := group[i]
+			for _, n := range f.classes {
+				if n.Attr(syntax.AttrForm) == "namespace" && slices.ContainsFunc(n.All(syntax.PartAnnotations), f.extendsMacros) {
+					home := f.homeOf(n)
+					m.extends[home] = append(m.extends[home], n)
+				}
+			}
 			for name, ds := range f.scopeOf(f.root).groups {
 				if slices.ContainsFunc(ds, func(d *decl) bool { return d.macro }) {
 					names[name] = true

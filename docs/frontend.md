@@ -798,7 +798,11 @@ is unknown.
 A module that is declared without a body is in a file. The file is looked for beside
 one that stands for its directory or that no other file names, and otherwise in a
 directory with the name of the file that declares it. `stated` is the annotation that
-names another file. A path starts at a word of `import.anchors`, at a name that the
+names another file. `macro_use` names the module annotation that extends textual
+macro scope past the module's end. An unqualified macro call can see earlier
+declarations in enclosing modules, including through a module declared in
+another file. A possible shadow prevents assuming the standard macro.
+A path starts at a word of `import.anchors`, at a name that the
 place sees, or at a library. The library is in the tree if a `Cargo.toml` there has
 its name, which is an assumption unless the file belongs to the same package.
 
