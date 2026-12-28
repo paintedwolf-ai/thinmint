@@ -210,7 +210,14 @@ test('quote',()=>{
 				if g.Failed() || len(g.Checks) != 1 {
 					t.Fatal("missing price check")
 				}
-				op := g.Checks[0].Operands[0].Origin
+				v := g.Checks[0].Operands[0]
+				if !tc.original && !tc.unknown {
+					if v.Kind != "number" || v.Raw != "9" || v.Unknown {
+						t.Fatalf("returned function gave %+v", v)
+					}
+					return
+				}
+				op := v.Origin
 				if op == nil || op.Production != tc.original || op.Unknown != tc.unknown || (op.Target == "") != tc.unknown {
 					t.Fatalf("returned member %+v", op)
 				}
