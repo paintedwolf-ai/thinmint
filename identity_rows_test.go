@@ -712,6 +712,49 @@ func TestSubtestSequenceRows(t *testing.T) {
 	})
 }
 
+func TestScalarPositionAcknowledgements(t *testing.T) {
+	keys := map[string]int{`"b":20,"a":10`: 2, `"a":20,"b":10`: 0, `"c":10,"b":20`: 1, `"a":10,"b":30`: 1}
+	for _, tc := range []struct {
+		target, use, table, before string
+		after                      map[string]int
+	}{
+		{"i", "_ = i", "[]int", "10,20", map[string]int{"1:20,0:10": 2, "20,10": 0}},
+		{"i, v", "_, _ = i, v", "[]int", "10,20", map[string]int{"1:20,0:10": 2, "20,10": 0}},
+		{"_, v", "_ = v", "[]int", "10,20", map[string]int{"1:20,0:10": 2, "20,10": 2}},
+		{"i, v", "_, _ = i, v", "map[string]int", `"a":10,"b":20`, keys},
+		{"_, v", "_ = v", "map[string]int", `"a":10,"b":20`, keys},
+		{"i, v", "_, _ = i, v", "map[int]int", "0:10,1:20", map[string]int{"1:20,0:10": 2, "0:20,1:10": 0}},
+		{"i, v", "_, _ = i, v", "map[string]int", `read():10,"b":20`, map[string]int{`read():10,"b":20`: 1}},
+	} {
+		t.Run(tc.table+"/"+tc.target, func(t *testing.T) {
+			input := func(values string) map[string]string {
+				return map[string]string{"cases_test.go": fmt.Sprintf(`package p
+import ("testing"; "github.com/stretchr/testify/assert")
+func read() string{return "a"}
+func TestRows(t *testing.T) {
+ for %s := range %s{%s} {
+  t.Run("case", func(t *testing.T) { %s; assert.True(t, true) })
+ }
+}
+`, tc.target, tc.table, values, tc.use)}
+			}
+			repo := newIdentityRepo(t, input(tc.before))
+			prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(prior) != 2 || prior[0] == prior[1] {
+				t.Fatalf("initial rows %v", prior)
+			}
+			ack := acknowledge(prior)
+			for values, want := range tc.after {
+				repo.replace(input(values))
+				r := repo.scan(engine.Options{Acknowledgements: ack})
+				if len(r.Acknowledged) != want || len(findingIDs(r, "GCONST")) != len(prior)-want {
+					t.Fatalf("%s: acknowledged %v, findings %v", values, r.Acknowledged, findingIDs(r, "GCONST"))
+				}
+			}
+		})
+	}
+}
+
 func TestRowBindingTransitions(t *testing.T) {
 	const py = "test_value.py"
 	const plain = "def test_value(): assert True"

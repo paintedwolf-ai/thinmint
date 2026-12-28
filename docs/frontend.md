@@ -124,6 +124,9 @@ attribute counts and the size of the interned text fit in 16 bits, and byte
 offsets fit in 20 bits. If an offset needs more than 16 bits, one extra byte
 per node holds the high four bits of each endpoint. Other files and trees
 built by hand use 32-bit fields. Each span is independent of its neighbors.
+Each attribute stores a name and a text ID. Repeated values share a single
+end offset in the tree's text. ID zero needs no text and preserves both
+flags and explicitly empty values.
 
 Every node keeps the span of the source it came from. A node the mapping
 creates, such as the member access inside a selector, has the span of the text
@@ -1869,6 +1872,14 @@ rows together. For a dense typed sequence, an explicit index and the
 same implicit position identify the same literal row. A loop that binds
 the index includes its position in that identity. Map keys remain part
 of the row even when the loop discards the key.
+
+In a Go range over a dense array or slice, a single variable receives
+the position. The row retains the item for identity. A key alone over a
+map or a JavaScript `for…in` leaves the rows unknown, as does iteration
+over an integer or string. A proven empty typed sequence rules out
+registration before any binding. The key convention describes keyed
+collections only. The scanner does not specialize values from Go channels
+or iterator functions.
 
 For a framework table supplied as a collection, thinmint reads a list or
 tuple. Some runners require a list. Text, dictionaries and sets used as
