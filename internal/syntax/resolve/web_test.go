@@ -118,3 +118,40 @@ check(1) //2
 		})
 	}
 }
+
+func TestTSXGenericArrowKnownBody(t *testing.T) {
+	t.Parallel()
+
+	t.Run("closed generic arrow resolves to sole complete lambda", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"a.tsx": "const same = <T,>(x: T) => x\nsame(3) //1\n",
+		})
+		node := at(t, p, "a.tsx", "//1", "same")
+		if losses := p.fileOf(node).tree.Losses(); len(losses) != 0 {
+			t.Fatalf("unexpected parse losses: %d", len(losses))
+		}
+		fns, complete, _ := p.Functions(node)
+		if !complete || len(fns) != 1 {
+			t.Fatalf("Functions(same) = (%d fns, complete=%t), want (1, complete=true)", len(fns), complete)
+		}
+		if fns[0].Kind() != syntax.Lambda || fns[0].Line() != 1 {
+			t.Errorf("resolved body = (%s at line %d), want (lambda at line 1)", fns[0].Kind(), fns[0].Line())
+		}
+	})
+
+	t.Run("open parameter remains incomplete", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"a.tsx": "function apply(fn: <T,>(x: T) => T) {\n  fn(3) //1\n}\n",
+		})
+		node := at(t, p, "a.tsx", "//1", "fn")
+		if losses := p.fileOf(node).tree.Losses(); len(losses) != 0 {
+			t.Fatalf("unexpected parse losses: %d", len(losses))
+		}
+		fns, complete, _ := p.Functions(node)
+		if complete || len(fns) != 0 {
+			t.Fatalf("Functions(fn) = (%d fns, complete=%t), want (0, complete=false)", len(fns), complete)
+		}
+	})
+}
