@@ -367,15 +367,15 @@ kinds:
   override_modifier: {transparent: none}
   class_declaration:
     is: class
-    set: {form: class, name: {from: {field: name}}}
+    set: {form: class, space: value, name: {from: {field: name}}}
     parts: {annotations: {use: decorators}, type_parameters: {field: type_parameters}, bases: {use: bases}, members: {field: body}}
   abstract_class_declaration:
     is: class
-    set: {form: class, name: {from: {field: name}}, abstract: {has: {child: ["'abstract'"]}}}
+    set: {form: class, space: value, name: {from: {field: name}}, abstract: {has: {child: ["'abstract'"]}}}
     parts: {annotations: {use: decorators}, type_parameters: {field: type_parameters}, bases: {use: bases}, members: {field: body}}
   class:
     is: class
-    set: {form: class, name: {from: {field: name}}}
+    set: {form: class, scope: self, space: value, name: {from: {field: name}}}
     parts: {annotations: {field: decorator}, type_parameters: {field: type_parameters}, bases: {use: bases}, members: {field: body}}
   class_heritage: {transparent: true}
   extends_clause: {transparent: true}
@@ -464,7 +464,7 @@ kinds:
         parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}
   interface_declaration:
     is: class
-    set: {form: interface, name: {from: {field: name}}}
+    set: {form: interface, space: type, name: {from: {field: name}}}
     parts: {type_parameters: {field: type_parameters}, bases: {in: [{child: [extends_type_clause]}, {field: type}]}, members: {field: body}}
   extends_type_clause: {transparent: true}
   interface_body: {transparent: true, ignores: {"'{'": brackets change nothing here, "'{|'": brackets change nothing here, "'|}'": brackets change nothing here, "'}'": brackets change nothing here}}
@@ -479,11 +479,11 @@ kinds:
   mapped_type_clause: {transparent: true}
   type_alias_declaration:
     is: class
-    set: {form: alias, name: {from: {field: name}}}
+    set: {form: alias, space: type, name: {from: {field: name}}}
     parts: {type_parameters: {field: type_parameters}, bases: {field: value}}
   enum_declaration:
     is: class
-    set: {form: enum, name: {from: {field: name}}, const: {has: {child: ["'const'"]}}}
+    set: {form: enum, space: value, name: {from: {field: name}}, const: {has: {child: ["'const'"]}}}
     parts: {members: {field: body}}
   enum_body:
     every: {split: "','"}
@@ -493,13 +493,13 @@ kinds:
   enum_assignment: {transparent: true}
   internal_module:
     is: class
-    set: {form: namespace, name: {from: {field: name}}}
+    set: {form: namespace, space: members, name: {from: {field: name}}}
     parts: {members: {in: [{field: body}, {child: [statement]}]}}
   module:
     cases:
       - {when: [{of: {field: name}, kind: [string]}], opaque: declarations of another module}
       - is: class
-        set: {form: namespace, name: {from: {field: name}}}
+        set: {form: namespace, space: members, name: {from: {field: name}}}
         parts: {members: {in: [{field: body}, {child: [statement]}]}}
   ambient_declaration:
     cases:

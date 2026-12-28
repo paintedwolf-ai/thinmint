@@ -54,7 +54,7 @@ func (p *Program) Imports(path string) (files []string, complete bool) {
 		complete = complete && len(id.Assumed) == 0 && (id.Outcome != Unknown || id.dir != "")
 		for _, e := range d.from.All(syntax.PartNames) { // a name can be a module of the package
 			if said := f.said[e.One(syntax.PartValue)]; said != nil {
-				if one := q.imported(f, said); one.Outcome == Definite && one.Decl.Kind() == syntax.Module {
+				if one := q.imported(f, said, anySpace); one.Outcome == Definite && one.Decl.Kind() == syntax.Module {
 					take(one)
 				} else if id.dir != "" {
 					complete = false

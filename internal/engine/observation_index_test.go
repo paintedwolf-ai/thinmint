@@ -611,3 +611,38 @@ class TestBox(unittest.TestCase):
 		})
 	}
 }
+
+func TestReplacementResultObservation(t *testing.T) {
+	for _, patch := range []string{"patch('app.limit',new=made)", "patch.object(app,'limit',new=made)"} {
+		t.Run(patch, func(t *testing.T) {
+			a, g, op := testedOperation(t, map[string]string{
+				"app.py": "limit=0\n",
+				"test_limit.py": `import app
+from unittest.mock import patch
+def build(): return 3
+def test_limit():
+    made=build()
+    assert made==3
+    with ` + patch + `:
+        saved=app.limit
+        assert app.limit==3
+    assert saved==3
+`,
+			}, "test_limit.py", "build")
+			rows := a.wrap(op).Fields["observations"].([]*node)
+			if g.Failed() || len(g.Checks) != 3 || len(rows) != 3 {
+				t.Fatalf("checks=%d observations=%d", len(g.Checks), len(rows))
+			}
+			for i, row := range rows {
+				o := row.Data.(*constraintObservation)
+				v := g.Checks[i].Operands[0]
+				if v != op.Results[0] || ofProduction(v, map[*graph.Value]bool{}) != query.False {
+					t.Errorf("check %d lost the test helper's result", i)
+				}
+				if o.check != g.Checks[i] || o.result != v || !o.direct || o.kind != "equality" {
+					t.Errorf("observation %d = %+v", i, o)
+				}
+			}
+		})
+	}
+}
