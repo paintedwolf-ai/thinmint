@@ -285,13 +285,3 @@ func (m *memory) sharedBy(paths []path) path {
 	}
 	return out
 }
-
-// started reads a call on a handle of the running test that starts a test in it
-// or registers code for its end.
-func (r *reading) started(c call) *graph.Value {
-	c.receiver = r.receiver(c.at)
-	if !c.subtest() && !c.registers() {
-		return nil
-	}
-	return r.made(c.at, "id")
-}

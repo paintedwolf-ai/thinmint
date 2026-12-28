@@ -29,15 +29,13 @@ func (p program) Registers(surface string, id resolve.Identity) (*frameworks.Lif
 
 // registration is the row of a call and the function that it hands over.
 func (c call) registration() (*frameworks.LifecycleRow, *graph.Value, bool) {
-	callee := c.lexicalCallee()
-	if !callee.Valid() {
+	// A saved callable can outlive its slot. Only the value selected
+	// before evaluating the arguments can supply a registration.
+	owner := c.about[c.callee].owner
+	if owner == nil || c.callee.Unknown || c.supplied {
 		return nil, nil, false
 	}
-	id, ok := c.memberIdentity(callee, c.receiver, c.receiver)
-	if !ok {
-		return nil, nil, false
-	}
-	row, at := c.Registers(c.test.Lang, id)
+	row, at := c.Registers(c.test.Lang, *owner)
 	if row == nil || at >= len(c.arguments) || c.arguments[at].value == nil {
 		return nil, nil, false
 	}
