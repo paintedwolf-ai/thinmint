@@ -83,8 +83,15 @@ func TestFactsAreTheSameOnEachRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		all := r.all()
+		if len(all) == 0 {
+			t.Fatal("expected non-empty lowered tests")
+		}
 		var out []string
-		for _, x := range r.all() {
+		for _, x := range all {
+			if x.Name != "test_total" {
+				t.Fatalf("unexpected test name %q", x.Name)
+			}
 			out = append(out, facts(x))
 		}
 		return strings.Join(out, "\n")
@@ -97,21 +104,53 @@ func TestFactsAreTheSameOnEachRun(t *testing.T) {
 	}
 }
 
-// facts writes the lists of a test in their order.
+// facts writes the lists of a test in their order, including value, check,
+// and path identities so permutations or silent drops are detected.
 func facts(x *graph.Test) string {
+	valIdx := make(map[*graph.Value]int, len(x.Values))
+	for i, v := range x.Values {
+		valIdx[v] = i
+	}
+	opIdx := make(map[*graph.Operation]int, len(x.Operations))
+	for i, o := range x.Operations {
+		opIdx[o] = i
+	}
+	chkIdx := make(map[*graph.Check]int, len(x.Checks))
+	for i, c := range x.Checks {
+		chkIdx[c] = i
+	}
 	var b strings.Builder
 	fmt.Fprintln(&b, x.Name, x.Reasons, x.Assumed)
-	for _, v := range x.Values {
-		fmt.Fprint(&b, v.Kind, v.Raw, len(v.Deps), " ")
+	for i, v := range x.Values {
+		fmt.Fprintf(&b, "v%d:%s:%s:%v[", i, v.Kind, v.Raw, v.Unknown)
+		for _, d := range v.Deps {
+			fmt.Fprintf(&b, "%d,", valIdx[d])
+		}
+		fmt.Fprint(&b, "] ")
 	}
-	for _, o := range x.Operations {
-		fmt.Fprint(&b, o.Name, o.Line, len(o.Arguments), o.FailureExits, " ")
+	for i, o := range x.Operations {
+		fmt.Fprintf(&b, "o%d:%s:%d:%d:%v ", i, o.Name, o.Line, len(o.Arguments), o.FailureExits)
+	}
+	for i, c := range x.Checks {
+		fmt.Fprintf(&b, "c%d:%s:%d[", i, c.Kind, c.Line)
+		for _, op := range c.Operands {
+			fmt.Fprintf(&b, "%d,", valIdx[op])
+		}
+		fmt.Fprint(&b, "] ")
 	}
 	for _, u := range x.Unknowns {
 		fmt.Fprint(&b, u.Reason, u.Site.Line, " ")
 	}
 	for _, p := range x.Paths {
-		fmt.Fprint(&b, len(p.Steps), len(p.Checks), p.Unknown, p.Merged, " ")
+		fmt.Fprint(&b, "p[s:")
+		for _, s := range p.Steps {
+			fmt.Fprintf(&b, "%d,", opIdx[s])
+		}
+		fmt.Fprint(&b, ";c:")
+		for _, c := range p.Checks {
+			fmt.Fprintf(&b, "%d,", chkIdx[c])
+		}
+		fmt.Fprintf(&b, ":%v:%v] ", p.Unknown, p.Merged)
 	}
 	return b.String()
 }
@@ -634,9 +673,17 @@ func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 		for _, x := range members(t, files) {
 			for _, check := range x.Checks {
 				checks++
-				for _, o := range check.Operands[1:] {
-					if (o.Kind == "number") != c.known {
-						t.Errorf("%s: %s compares with %s %q", name, x.Name, o.Kind, o.Raw)
+				if len(check.Operands) != 2 {
+					t.Fatalf("%s: %s expected 2 operands, got %d (%v)", name, x.Name, len(check.Operands), check.Operands)
+				}
+				o := check.Operands[1]
+				if c.known {
+					if o.Kind != "number" || o.Unknown || (o.Raw != "8" && o.Raw != "9") {
+						t.Errorf("%s: %s expected known number 8 or 9, got kind=%s raw=%q unknown=%v", name, x.Name, o.Kind, o.Raw, o.Unknown)
+					}
+				} else {
+					if o.Kind == "number" || !o.Unknown {
+						t.Errorf("%s: %s expected unknown non-number operand, got kind=%s raw=%q unknown=%v", name, x.Name, o.Kind, o.Raw, o.Unknown)
 					}
 				}
 			}
@@ -831,15 +878,33 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 		"go message":              {gone("PanicsWithError(t, \"y\", ", "total(1)"), always},
 	} {
 		x := lowered(t, c.files)
-		last := x.Checks[len(x.Checks)-1]
-		got := never
+		var trailing []*graph.Check
+		for _, chk := range x.Checks {
+			if chk.Kind != "throws" && chk.Kind != "raises" && !chk.IsRootFailure() {
+				trailing = append(trailing, chk)
+			}
+		}
+		if len(trailing) != 1 {
+			t.Fatalf("%s: expected 1 trailing assertion check, got %d (%v)", name, len(trailing), x.Checks)
+		}
+		last := trailing[0]
+		var sawKnown, sawUnknown bool
 		for _, p := range x.Paths {
 			if !slices.Contains(p.Checks, last) {
 				continue
 			}
-			if got = always; p.Unknown {
-				got = open
+			if p.Unknown {
+				sawUnknown = true
+			} else {
+				sawKnown = true
 			}
+		}
+		got := never
+		switch {
+		case sawUnknown:
+			got = open
+		case sawKnown:
+			got = always
 		}
 		if got != c.want {
 			t.Errorf("%s: the check after it runs: %s, want %s", name, got, c.want)
