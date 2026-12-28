@@ -1,116 +1,22 @@
 package engine
 
 import (
-	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
-type foreignRepoState struct {
-	commits string
-	refs    string
-	index   string
-	objects []string
-	files   map[string]string
-}
-
-func snapshotForeignRepo(t *testing.T, dir string) foreignRepoState {
-	t.Helper()
-	readGit := func(args ...string) string {
-		t.Helper()
-		out, err := testgit.Command(dir, args...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("git %v in %s: %v\n%s", args, dir, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	files := map[string]string{}
-	if err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && d.Name() == ".git" {
-			return filepath.SkipDir
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(dir, p)
-		if err != nil {
-			return err
-		}
-		body, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		files[filepath.ToSlash(rel)] = string(body)
-		return nil
-	}); err != nil {
-		t.Fatalf("walk %s: %v", dir, err)
-	}
-	var objects []string
-	objRoot := filepath.Join(dir, ".git", "objects")
-	if err := filepath.WalkDir(objRoot, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(objRoot, p)
-		if err != nil {
-			return err
-		}
-		objects = append(objects, filepath.ToSlash(rel))
-		return nil
-	}); err != nil {
-		t.Fatalf("walk objects %s: %v", objRoot, err)
-	}
-	slices.Sort(objects)
-	return foreignRepoState{
-		commits: readGit("rev-list", "--all"),
-		refs:    readGit("show-ref"),
-		index:   readGit("ls-files", "--stage"),
-		objects: objects,
-		files:   files,
-	}
-}
-
-func snapshotObjectsDir(t *testing.T, objRoot string) []string {
-	t.Helper()
-	var objects []string
-	if err := filepath.WalkDir(objRoot, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(objRoot, p)
-		if err != nil {
-			return err
-		}
-		objects = append(objects, filepath.ToSlash(rel))
-		return nil
-	}); err != nil {
-		t.Fatalf("walk objects %s: %v", objRoot, err)
-	}
-	slices.Sort(objects)
-	return objects
-}
-
 // TestEngineFixtureIsolationUnderInheritedGitEnv runs the actual engine
 // fixture writers and paired in-process readers (storage, blob object-only
 // writes, and support-file error recovery) under clean control, index-only
 // override (both populated and empty valid alternate index), full repo routing,
 // and distinct GIT_OBJECT_DIRECTORY overrides. Every foreign scratch root's
-// commits, refs, index, loose objects, and working files must stay untouched.
+// commits, refs, index, loose objects, and working files — plus any alternate
+// index or distinct object store — must stay untouched.
 func TestEngineFixtureIsolationUnderInheritedGitEnv(t *testing.T) {
 	runActualEngineTests := func(t *testing.T) {
 		t.Helper()
@@ -119,45 +25,70 @@ func TestEngineFixtureIsolationUnderInheritedGitEnv(t *testing.T) {
 		t.Run("errors", TestFailedSupportFile)
 	}
 
-	// Clean no-override control.
+	// Clean no-override control with unrelated ambient GIT_* stripped first.
 	t.Run("clean control", func(t *testing.T) {
+		testgit.IsolateProcess(t)
 		runActualEngineTests(t)
 	})
 
 	cases := []struct {
 		name  string
-		setup func(t *testing.T, foreign string) (extraObjDir string)
+		setup func(t *testing.T, foreign string) (verify func(t *testing.T))
 	}{
 		{
 			name: "index-only override",
-			setup: func(t *testing.T, foreign string) string {
-				t.Setenv("GIT_INDEX_FILE", filepath.Join(foreign, ".git", "index"))
-				return ""
+			setup: func(t *testing.T, foreign string) func(t *testing.T) {
+				testgit.IsolateProcess(t)
+				idx := filepath.Join(foreign, ".git", "index")
+				beforeIdx := testgit.SnapshotIndex(t, foreign, idx)
+				t.Setenv("GIT_INDEX_FILE", idx)
+				return func(t *testing.T) {
+					if afterIdx := testgit.SnapshotIndex(t, foreign, idx); afterIdx != beforeIdx {
+						t.Fatalf("foreign index mutated under index-only override:\nbefore: %q\nafter:  %q", beforeIdx, afterIdx)
+					}
+				}
 			},
 		},
 		{
 			name: "empty alternate index override",
-			setup: func(t *testing.T, foreign string) string {
+			setup: func(t *testing.T, foreign string) func(t *testing.T) {
+				testgit.IsolateProcess(t)
 				alt := t.TempDir()
 				testgit.Run(t, alt, "init", "-q")
-				// Materialize an empty valid index file in alt.
 				testgit.Run(t, alt, "read-tree", "--empty")
-				t.Setenv("GIT_INDEX_FILE", filepath.Join(alt, ".git", "index"))
-				return ""
+				altIdx := filepath.Join(alt, ".git", "index")
+				beforeAlt := testgit.SnapshotRepo(t, alt)
+				beforeAltIdx := testgit.SnapshotIndex(t, alt, altIdx)
+				t.Setenv("GIT_INDEX_FILE", altIdx)
+				return func(t *testing.T) {
+					if afterAlt := testgit.SnapshotRepo(t, alt); !reflect.DeepEqual(beforeAlt, afterAlt) {
+						t.Fatalf("alternate index repo mutated:\nbefore: %+v\nafter:  %+v", beforeAlt, afterAlt)
+					}
+					if afterAltIdx := testgit.SnapshotIndex(t, alt, altIdx); afterAltIdx != beforeAltIdx {
+						t.Fatalf("alternate index mutated:\nbefore: %q\nafter:  %q", beforeAltIdx, afterAltIdx)
+					}
+				}
 			},
 		},
 		{
 			name: "full routing and distinct object dir",
-			setup: func(t *testing.T, foreign string) string {
+			setup: func(t *testing.T, foreign string) func(t *testing.T) {
+				testgit.IsolateProcess(t)
 				distinctObj := filepath.Join(t.TempDir(), "objects")
 				if err := os.MkdirAll(distinctObj, 0o755); err != nil {
 					t.Fatal(err)
 				}
+				beforeExtraObj := testgit.SnapshotObjectsDir(t, distinctObj)
 				t.Setenv("GIT_DIR", filepath.Join(foreign, ".git"))
 				t.Setenv("GIT_WORK_TREE", foreign)
 				t.Setenv("GIT_INDEX_FILE", filepath.Join(foreign, ".git", "index"))
 				t.Setenv("GIT_OBJECT_DIRECTORY", distinctObj)
-				return distinctObj
+				return func(t *testing.T) {
+					afterExtraObj := testgit.SnapshotObjectsDir(t, distinctObj)
+					if !reflect.DeepEqual(beforeExtraObj, afterExtraObj) {
+						t.Fatalf("distinct GIT_OBJECT_DIRECTORY mutated: before=%v after=%v", beforeExtraObj, afterExtraObj)
+					}
+				}
 			},
 		},
 	}
@@ -171,26 +102,16 @@ func TestEngineFixtureIsolationUnderInheritedGitEnv(t *testing.T) {
 			}
 			testgit.Run(t, foreign, "add", ".")
 			testgit.Run(t, foreign, "commit", "-qm", "foreign")
-			before := snapshotForeignRepo(t, foreign)
+			before := testgit.SnapshotRepo(t, foreign)
 
-			extraObjDir := tc.setup(t, foreign)
-			var beforeExtraObj []string
-			if extraObjDir != "" {
-				beforeExtraObj = snapshotObjectsDir(t, extraObjDir)
-			}
-
+			verifyExtra := tc.setup(t, foreign)
 			runActualEngineTests(t)
 
-			after := snapshotForeignRepo(t, foreign)
+			after := testgit.SnapshotRepo(t, foreign)
 			if !reflect.DeepEqual(before, after) {
 				t.Fatalf("foreign scratch repo mutated under %s:\nbefore: %+v\nafter:  %+v", tc.name, before, after)
 			}
-			if extraObjDir != "" {
-				afterExtraObj := snapshotObjectsDir(t, extraObjDir)
-				if !reflect.DeepEqual(beforeExtraObj, afterExtraObj) {
-					t.Fatalf("distinct GIT_OBJECT_DIRECTORY mutated under %s: before=%v after=%v", tc.name, beforeExtraObj, afterExtraObj)
-				}
-			}
+			verifyExtra(t)
 		})
 	}
 }
