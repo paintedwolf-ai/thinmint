@@ -445,7 +445,7 @@ func runTo(args []string, stdout io.Writer) error {
 	}
 	if *gate && len(gated) > 0 {
 		if *format != "markdown" {
-			hiddenOut := os.Stderr
+			var hiddenOut io.Writer = os.Stderr
 			if *format == "text" {
 				hiddenOut = stdout
 			}
