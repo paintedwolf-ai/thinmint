@@ -282,7 +282,7 @@ func TestReplacementThroughInjectedReceiver(t *testing.T) {
 			{"", "if(flag)spy.mockRestore();", "rates.load()", "unknown", 0, 1},
 			{"", "const other=jest.spyOn(rates,'load').mockReturnValue(7);", "service.load()", "unknown", 0, 2},
 			{"", "const other=jest.spyOn(rates,'load').mockReturnValue(7);other.mockRestore();", "service.load()", "unknown", 0, 1},
-			{"", "const other=jest.spyOn(rates,'load').mockReturnValue(7);spy.mockRestore();", "rates.load()", "unknown", 0, 1},
+			{"", "const other=jest.spyOn(rates,'load').mockReturnValue(7);spy.mockRestore();", "rates.load()", "uncertain production", 0, 1},
 			{"", "const other=jest.spyOn(service,'load').mockReturnValue(7);other.mockRestore();", "service.load()", "unknown", 0, 1},
 			{"service=new rates.Store();", "const other=jest.spyOn(rates,'load').mockReturnValue(7);other.mockRestore();", "service.load()", "configured", 1, 0},
 		} {
@@ -305,12 +305,17 @@ test("quote",()=>{
 					t.Fatal("missing checked use")
 				}
 				got := g.Checks[0].Operands[0].Origin
-				if got == nil || got.Unknown != (tc.want == "unknown") || got.Production != (tc.want == "original") || got.ConfiguredReturn != (tc.want == "configured") {
+				// Restoring a possible alias can change what answers without
+				// changing the known production binding that was called.
+				production := tc.want == "original" || tc.want == "uncertain production"
+				unknown := tc.want == "unknown" || tc.want == "uncertain production"
+				if got == nil || got.Unknown != unknown || got.Production != production || (got.Target != "") != production || got.ConfiguredReturn != (tc.want == "configured") {
 					t.Fatalf("checked call %+v", got)
 				}
-				answered, possible := 0, 0
+				answered, possible, spies := 0, 0, 0
 				for _, op := range g.Operations {
 					if r := op.Replacement; r != nil {
+						spies++
 						for _, call := range r.Answered {
 							if call == got {
 								answered++
@@ -318,6 +323,9 @@ test("quote",()=>{
 						}
 						for _, call := range r.Possible {
 							if call == got {
+								if tc.want == "uncertain production" && spies != 2 {
+									t.Fatal("restored spy remained a candidate")
+								}
 								possible++
 							}
 						}
