@@ -119,34 +119,35 @@ func TestPythonArgumentBindingAndDependencies(t *testing.T) {
 			})
 		}
 
-		for name, src := range map[string]string{
-			"def kwargs deps same name": `def test_case():
+		for name, tc := range map[string]struct{ key, src string }{
+			"def kwargs deps same name": {"x", `def test_case():
     def f(x, /, **kw):
         return kw
     r = f(1, x=2)
     assert r
-`,
-			"lambda kwargs deps same name": `def test_case():
+`},
+			"lambda kwargs deps same name": {"x", `def test_case():
     f = lambda x, /, **kw: kw
     r = f(1, x=2)
     assert r
-`,
-			"def kwargs deps control": `def test_case():
+`},
+			"def kwargs deps control": {"y", `def test_case():
     def f(x, /, **kw):
         return kw
     r = f(1, y=2)
     assert r
-`,
+`},
 		} {
 			t.Run(name, func(t *testing.T) {
-				test := lowerPythonTest(t, src)
+				test := lowerPythonTest(t, tc.src)
 				if len(test.Checks) != 1 || len(test.Checks[0].Operands) != 1 {
 					t.Fatalf("unexpected checks: %+v", test.Checks)
 				}
 				kw := test.Checks[0].Operands[0]
-				if len(kw.Deps) != 1 || kw.Deps[0].Raw != "2" {
-					t.Errorf("kwargs deps = %v, want single dep with raw \"2\"", depRaws(kw))
+				if len(kw.Deps) != 1 {
+					t.Fatalf("kwargs deps = %v, want one pair", depRaws(kw))
 				}
+				checkKeywordPair(t, kw, tc.key, "2")
 			})
 		}
 	})
@@ -216,9 +217,10 @@ func TestPythonArgumentBindingAndDependencies(t *testing.T) {
 				if dVal.Raw != "30" || dVal.Unknown {
 					t.Errorf("d = %q (unknown=%v), want \"30\" known", dVal.Raw, dVal.Unknown)
 				}
-				if len(kwVal.Deps) != 2 || kwVal.Deps[0].Raw != "40" || len(kwVal.Deps[1].Deps) != 1 || kwVal.Deps[1].Deps[0] != extraVal {
-					t.Errorf("**kw deps = %v, want [40, spread(extra)]", depRaws(kwVal))
+				if len(kwVal.Deps) != 2 || kwVal.Deps[1].Kind != spreadKind || len(kwVal.Deps[1].Deps) != 1 || kwVal.Deps[1].Deps[0] != extraVal {
+					t.Fatalf("**kw deps = %v, want [z=40, spread(extra)]", depRaws(kwVal))
 				}
+				checkKeywordPair(t, kwVal, "z", "40")
 			})
 		}
 	})
@@ -349,6 +351,20 @@ func TestJSTSPermissiveSurplusArguments(t *testing.T) {
 				t.Errorf("%s permissive surplus call returned %q, want \"1\"", path, got)
 			}
 		})
+	}
+}
+
+func checkKeywordPair(t *testing.T, kw *graph.Value, key, value string) {
+	t.Helper()
+	pair := kw.Deps[0]
+	if kw.Kind != collectionKind || kw.Name != "map" || !slices.Equal(kw.Args, kw.Deps) ||
+		pair.Kind != pairKind || pair.Name != key || len(pair.Deps) != 2 || !slices.Equal(pair.Args, pair.Deps) {
+		t.Fatalf("expected map entry %s=%s, got %+v", key, value, pair)
+	}
+	k, v := pair.Deps[0], pair.Deps[1]
+	if text, ok := k.DecodedText(); !ok || text != key || v.Raw != value || v.Unknown ||
+		pair.Raw != key+"="+value || pair.Span != k.Span || k.Line != v.Line || k.Start >= v.Start || k.End != v.End {
+		t.Errorf("expected %s=%s at the supplied argument, got key %+v value %+v", key, value, k, v)
 	}
 }
 
