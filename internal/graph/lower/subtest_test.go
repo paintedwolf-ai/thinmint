@@ -218,12 +218,13 @@ func TestDeclarationBlocks(t *testing.T) {
 			found := []*lifecycle.Test{parent, one, two, next}
 			l := with(broken{written{tree.Root()}})
 			var blocks [][]int
-			err := l.blocks(found, tree.Path(), graph.FileLimit, func(block []DeclarationRows) {
+			_, err := l.blocks(found, tree.Path(), graph.FileLimit, func(block []DeclarationRows, _ *Retention) error {
 				var slots []int
 				for _, rows := range block {
 					slots = append(slots, rows.Index)
 				}
 				blocks = append(blocks, slots)
+				return nil
 			})
 			failed := name == "bad"
 			want := [][]int{{0, 1, 2}, {3}}
@@ -235,7 +236,7 @@ func TestDeclarationBlocks(t *testing.T) {
 			if (err != nil) != failed || !slices.EqualFunc(blocks, want, slices.Equal[[]int]) {
 				t.Fatalf("blocks %v want %v, error %v", blocks, want, err)
 			}
-			tests, err := l.tests(found, tree.Path(), graph.FileLimit)
+			tests, err := l.blocks(found, tree.Path(), graph.FileLimit, nil)
 			if (err != nil) != failed || len(tests) != len(names) {
 				t.Fatalf("%d tests and %v", len(tests), err)
 			}

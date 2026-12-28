@@ -28,8 +28,19 @@ capacity of the iterator source list. The active row can exceed the allowance
 before this check. Other spare capacity, maps, text payloads and graphs in other files or revisions are outside this count.
 Full scans evaluate each declaration with the subtests it started, then release
 those graphs while retaining the evidence for reporting in discovery order.
-Changed scans keep the file graphs for comparison. Both charge the same
-cumulative allowance through the end of the file.
+The 128 MiB limit applies to the current block together with evidence retained
+from all completed rows. The worker charges the row slots before evaluation,
+then charges each projection before releasing its block. This includes
+finding and proof storage, diagnostic traces, numbering inputs and selected
+text. It also charges the file report arrays during final numbering.
+
+A full file can turn over at most 1 GiB of graph charges and spend at most
+192 million lowering work units (eight declaration allowances) and 8 million
+query visits (800 rule allowances, including visits replayed for evidence).
+A walk must have room for its row allowance before it starts. Successful
+walks return the unused part and a recovered failure keeps the reservation.
+Changed scans keep all file graphs for comparison and charge the original
+128 MiB cumulatively. File charges do not bound the combined report across files.
 
 Exceeding any allowance stops the scan with exit 2 before it writes a report.
 These allowances cover specific allocation requests. Peak process memory also

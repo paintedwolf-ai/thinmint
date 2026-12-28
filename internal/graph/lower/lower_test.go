@@ -40,7 +40,7 @@ func TestPanicLosesOneTest(t *testing.T) {
 			for _, fn := range tree.Root().All(syntax.PartItems) {
 				found = append(found, &lifecycle.Test{Name: fn.Name(), Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}})
 			}
-			tests, err := l.tests(found, tree.Path(), graph.FileLimit)
+			tests, err := l.blocks(found, tree.Path(), graph.FileLimit, nil)
 			if fails != (err != nil) || len(tests) != 2 {
 				t.Fatalf("%s: %s gave %d tests and %v", surface, name, len(tests), err)
 			}
@@ -60,7 +60,7 @@ func TestPanicLosesOneTest(t *testing.T) {
 			if !slices.ContainsFunc(first.Reasons, func(reason string) bool { return strings.Contains(reason, brokenScope) }) {
 				t.Errorf("%s: missing cause in %v", surface, first.Reasons)
 			}
-			if got, err := l.tests(found[:1], tree.Path(), 1); got != nil || !errors.Is(err, graph.ErrFileLimit) {
+			if got, err := l.blocks(found[:1], tree.Path(), 1, nil); got != nil || !errors.Is(err, graph.ErrFileLimit) {
 				t.Errorf("%s: unaffordable placeholder returned %v, %v", surface, got, err)
 			}
 		}
