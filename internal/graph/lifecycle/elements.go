@@ -99,10 +99,8 @@ func (e *reader) mayWrite(use syntax.Node, c resolve.Constant) bool {
 	}
 	rows := r.row.Rows
 	inputs := [][]frameworks.Source{rows.At, rows.Names, nil}
-	if len(rows.Labels) > 0 && c.Items != nil {
-		if form := c.At.Attr(syntax.AttrForm); form == "list" || form == "tuple" {
-			inputs[2] = rows.Labels
-		}
+	if len(rows.Labels) > 0 && c.Items != nil && rowSequence(c.At) {
+		inputs[2] = rows.Labels
 	}
 	for _, places := range inputs {
 		n, unknown := e.first(call, r.row.Takes, places)
@@ -116,9 +114,20 @@ func (e *reader) mayWrite(use syntax.Node, c resolve.Constant) bool {
 	return true
 }
 
+func rowSequence(n syntax.Node) bool {
+	if !n.Valid() || n.Kind() != syntax.Collection {
+		return false
+	}
+	form := n.Attr(syntax.AttrForm)
+	return form == "list" || form == "tuple"
+}
+
 // unpack lists the values of one row. A record is one value, unless a key could
 // name one of the parameters.
-func (e *reader) unpack(n syntax.Node, targets []syntax.Node) ([]syntax.Node, bool) {
+func (e *reader) unpack(n syntax.Node, targets []syntax.Node, named bool) ([]syntax.Node, bool) {
+	if named && !rowSequence(n) {
+		return nil, false
+	}
 	switch n.Kind() {
 	case syntax.Collection:
 		if form := n.Attr(syntax.AttrForm); form != "map" && form != "record" {

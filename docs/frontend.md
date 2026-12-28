@@ -1876,7 +1876,13 @@ the declaration once and records that its rows are unknown. A table becoming
 readable can change the count without adding any declarations.
 
 Row values reach parameters by `position`, by a list of `names`, or as one
-value. For `generated` rows, `at` lists what the values are made from. By
+value. With `names`, comma-separated text trims whitespace and omits empty
+names. A single name in that text takes each ordinary row whole. A list
+or tuple of names keeps each name as written and unpacks a list or tuple
+of values, even for one name. A row helper with explicit positional
+arguments supplies those values directly.
+
+For `generated` rows, `at` lists what the values are made from. By
 `position` there must be one argument per parameter. By `names` the argument
 labels identify the parameters. Generated values stay unknown without adding
 extra cases. They can accompany readable rows for other parameters. If the
