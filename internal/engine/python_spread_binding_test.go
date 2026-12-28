@@ -7,10 +7,11 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
-func scanPythonRuleIDs(t *testing.T, source string) []string {
+func scanPythonRuleIDs(t *testing.T, plan *query.Plan, source string) []string {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "test_spread_binding.py")
@@ -21,7 +22,6 @@ func scanPythonRuleIDs(t *testing.T, source string) []string {
 	testgit.Run(t, dir, "add", "test_spread_binding.py")
 	testgit.Run(t, dir, "commit", "-qm", "base")
 	t.Chdir(dir)
-	plan := compileBuiltinPlan(t)
 	report, err := Scan(plan, Options{
 		Frameworks: frameworks.Builtin(),
 		Severity:   "low",
@@ -43,6 +43,7 @@ func scanPythonRuleIDs(t *testing.T, source string) []string {
 
 func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 	testgit.IsolateProcess(t)
+	plan := compileBuiltinPlan(t)
 	cases := []struct {
 		name     string
 		source   string
@@ -244,7 +245,7 @@ def test_case(d):
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := scanPythonRuleIDs(t, tc.source)
+			got := scanPythonRuleIDs(t, plan, tc.source)
 			hasT405 := slices.Contains(got, "T405")
 			if hasT405 != tc.wantRule {
 				t.Fatalf("rules=%v (hasT405=%t), want hasT405=%t", got, hasT405, tc.wantRule)
