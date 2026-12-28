@@ -119,11 +119,7 @@ func (id Identity) usedAt(n syntax.Node) Identity {
 	if id.flags&flagTypeOnly == 0 || n.Attr(syntax.AttrSpace) == "type" {
 		return id
 	}
-	up := n.Parent()
-	for up.Valid() && up.Kind() == syntax.Member {
-		up = up.Parent()
-	}
-	if up.Valid() && up.Kind() == syntax.Type {
+	if inType(n) {
 		return id
 	}
 	return id.runtime()
@@ -131,7 +127,7 @@ func (id Identity) usedAt(n syntax.Node) Identity {
 
 func (id Identity) runtime() Identity {
 	if id.flags&flagTypeOnly != 0 {
-		return unknown("the import supplies a type, not a value")
+		return unknown("a type is known but its runtime value is not established")
 	}
 	return id
 }

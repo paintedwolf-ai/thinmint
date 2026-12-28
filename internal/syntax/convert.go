@@ -907,6 +907,55 @@ func (size *treeSize) settle(d *Draft) bool {
 	if d.Kind == Opaque && all {
 		d.Flags = append(d.Flags, IsComplete)
 	}
+	if d.Kind == Class {
+		switch d.Attrs[AttrSpace] {
+		case "members":
+			d.Attrs[AttrSpace] = d.memberSpace()
+		case "value":
+			if slices.Contains(d.Flags, IsConst) {
+				d.Attrs[AttrSpace] = "open"
+			}
+		}
+	}
 	size.include(d)
 	return all
+}
+
+// An explicitly member-dependent declaration can be erased when every
+// member is type-only. Nested declarations have already settled their space.
+func (d *Draft) memberSpace() string {
+	typed, open := false, len(d.Parts[PartUnread]) != 0
+	for _, m := range d.Parts[PartMembers] {
+		switch m.Kind {
+		case Class:
+			switch m.Attrs[AttrSpace] {
+			case "value":
+				return "value"
+			case "type":
+				typed = true
+				continue
+			}
+			if m.Attrs[AttrForm] == "interface" || m.Attrs[AttrForm] == "alias" {
+				typed = true
+				continue
+			}
+		case Import:
+			if slices.Contains(m.Flags, IsReexport) && len(m.Parts[PartPath]) == 0 {
+				continue
+			}
+		case Function:
+			if len(m.Parts[PartBody]) != 0 {
+				return "value"
+			}
+		case Binding:
+			if v := m.Parts[PartValues]; slices.Contains(m.Flags, IsDeclares) && len(v) == 1 && v[0].Kind != Opaque && v[0].Kind != Loss {
+				return "value"
+			}
+		}
+		open = true
+	}
+	if typed && !open {
+		return "type"
+	}
+	return "open"
 }
