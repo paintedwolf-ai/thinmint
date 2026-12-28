@@ -21,7 +21,7 @@ type part struct {
 }
 
 func (f *file) splitName(name string) []string {
-	return strings.FieldsFunc(name, func(r rune) bool { return strings.ContainsRune(f.rules.NamePath.Separator, r) })
+	return strings.FieldsFunc(name, f.style().separates)
 }
 
 // folder is the module that a file's directory makes. Files of one directory
