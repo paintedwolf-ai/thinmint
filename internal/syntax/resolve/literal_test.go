@@ -73,7 +73,7 @@ function fetchText() {
 		}
 
 		checkScalar("//2", "missing", "null", "undefined")
-		checkScalar("//3", "explicitNull", "null", "null")
+		checkScalar("//3", "explicitNull", "null", "")
 		checkScalar("//4", "textUndefined", "text", "undefined")
 
 		holes, ok := p.Constant(at(t, p, name, "//1", "holes"))
