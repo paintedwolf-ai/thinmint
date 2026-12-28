@@ -66,7 +66,8 @@ func (e *reader) addRows(t *Test, f *found) {
 		return
 	}
 	if len(made) > 0 && len(rows) > 0 {
-		for _, p := range rowTargets(rows) {
+		targets, _ := rowTargets(rows)
+		for _, p := range targets {
 			if slices.Contains(made, p) {
 				t.unreadRows(f.decl, false)
 				return
@@ -135,8 +136,7 @@ func product(sources [][]Row) ([]Row, bool) {
 	return out, len(out) <= maxRows
 }
 
-func rowTargets(rows []Row) []syntax.Node {
-	var out []syntax.Node
+func rowTargets(rows []Row) (out []syntax.Node, names []string) {
 	for _, r := range rows {
 		for _, c := range r.Cells {
 			if c.Key != nil && c.Key.Target.Valid() && !slices.Contains(out, c.Key.Target) {
@@ -144,10 +144,13 @@ func rowTargets(rows []Row) []syntax.Node {
 			}
 			if c.Target.Valid() && !slices.Contains(out, c.Target) {
 				out = append(out, c.Target)
+				if c.Name != "" {
+					names = append(names, c.Name)
+				}
 			}
 		}
 	}
-	return out
+	return out, names
 }
 
 // An iteration is read when the first registration in its body is reached.

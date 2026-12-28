@@ -227,3 +227,28 @@ func TestRowsOutsideCallback(t *testing.T) {
 		}
 	}
 }
+
+func TestRowProviderSetup(t *testing.T) {
+	for _, request := range []struct{ how, fixture, ask string }{
+		{"automatic", "(autouse=True)", ""}, {"requested", "", "@pytest.mark.usefixtures('mode')\n"},
+	} {
+		for _, tc := range []struct {
+			name, column string
+			checks       int
+		}{
+			{"replaced", "mode", 1}, {"independent", "level", 2},
+		} {
+			t.Run(request.how+"/"+tc.name, func(t *testing.T) {
+				g := lowered(t, python("import pytest\nfrom service import ready\n@pytest.fixture"+request.fixture+"\ndef mode():\n    assert ready()\n    return 3\n"+
+					request.ask+"@pytest.mark.parametrize('"+tc.column+"', [7])\ndef test_mode("+tc.column+"): assert "+tc.column+" == 7\n"))
+				if len(g.Parameters) != 1 || len(g.Checks) != tc.checks {
+					t.Fatalf("expected one cell and %d checks, got %d cells and %d checks", tc.checks, len(g.Parameters), len(g.Checks))
+				}
+				check := g.Checks[tc.checks-1]
+				if len(check.Operands) != 2 || check.Operands[0] != g.Parameters[0].Value || check.Operands[0].Raw != "7" {
+					t.Error("the table must supply the checked input")
+				}
+			})
+		}
+	}
+}

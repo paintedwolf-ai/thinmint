@@ -164,17 +164,13 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 // named finds the provider with the name of a parameter.
 func (in *inputs) named(p syntax.Node, r role) Input {
 	input := Input{Target: p, Name: parameterName(p), Through: "parameter"}
-	if len(in.active) > 0 && in.openNames {
-		in.gap(p, "an unknown column may supply this provider input")
-		return input
-	}
-	if len(in.active) > 0 && slices.Contains(in.rows, input.Name) {
-		in.gap(p, "a row of the test replaces what a provider takes")
-		return input
-	}
 	d, reason := in.provider(input.Name, r.row.Searched)
 	if reason != "" {
 		in.gap(p, reason)
+		return input
+	}
+	if d.row == nil {
+		in.gap(p, "a row of the test replaces what a provider takes")
 		return input
 	}
 	in.test.assume(d.role)
@@ -216,6 +212,15 @@ func (in *inputs) named(p syntax.Node, r role) Input {
 // test first. A provider that is being made is passed over, so one that takes its
 // own name, itself or through others, gets the next one further out.
 func (in *inputs) provider(name string, searched []string) (declared, string) {
+	if len(in.active) > 0 && in.openNames {
+		return declared{}, "an unknown column may supply this provider input"
+	}
+	if slices.Contains(in.rows, name) {
+		if in.test.RowsUnknown {
+			return declared{}, "a table column may replace this provider"
+		}
+		return declared{}, "" // a direct column requires no provider setup
+	}
 	making := 0
 	for _, d := range in.active {
 		if slices.Contains(d.names, name) {
