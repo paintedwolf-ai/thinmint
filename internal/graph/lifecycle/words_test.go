@@ -104,6 +104,8 @@ class Third(plugin.word):
         pass
 
 plugin.word("t", lambda a, b: plugin.unit("in", lambda: 0), sys.windows, [[1, 2]], "a, b")
+choices = ["first", "second"]
+plugin.word("rows", lambda a: a, sys.windows, choices, "a", choices)
 plugin.word.quick("q", lambda: 0, sys.windows)
 plugin.word("r", lambda run: run(), sys.windows)
 made = plugin.word("m", lambda: 0, sys.windows)
@@ -210,6 +212,7 @@ var parts = []struct {
 	{wordBases["test by convention"], "convention", values{"kind": "function"}, values{"escape": "go_example_output"}},
 	{values{"registers": "suite", "by": "convention", "instance": "test"}, "convention", values{"kind": "class", "prefix": "Loo"}, values{"without": []string{"nine"}}},
 	{wordBases["test by convention"], "convention", values{"kind": "function"}, values{"configured": []string{"opts"}}},
+	{wordBases["test by call"], "rows", filling, values{"labels": argument(5)}},
 	{wordBases["rows"], "rows", filling, values{"at": argument(4)}},
 	{wordBases["rows"], "rows", filling, values{"reach": "value"}},
 	{wordBases["rows"], "rows", values{"source": "values", "at": argument(3), "reach": "value"}, values{"reach": "position"}},

@@ -12,19 +12,19 @@ import (
 // it or for a part of it.
 type holding struct {
 	*query
-	calls map[syntax.Node][]syntax.Node // the calls that received each list or record
+	calls map[syntax.Node][]syntax.Node // receiving arguments and calls on the value
 	seen  map[Binding]map[syntax.Node]bool
 }
 
-// receipt says which calls got each list, and whether nothing else may change one.
+// receipt tracks where a value was passed and whether anything else can change it.
 type receipt struct {
 	calls map[syntax.Node][]syntax.Node
 	ok    bool
 }
 
-// receives gives a list, and each list inside it, the calls that got it. It is
+// receives attaches the uses of a value and its nested items. It is
 // false if something else may change a part of it.
-// The call around the place itself counts only if it can have run before.
+// A surrounding argument or call counts only if it can have run before.
 func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Constant, bool) {
 	got := remember(q.asker, &q.uses, heldIn{b, d.node}, func() receipt {
 		return q.held(b, d, c)
@@ -35,10 +35,10 @@ func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Co
 	h := holding{query: q.query, calls: got.calls}
 	if !again(at, d.from) {
 		h.calls = map[syntax.Node][]syntax.Node{}
-		for of, calls := range got.calls {
-			for _, call := range calls {
-				if !within(at, call) {
-					h.calls[of] = append(h.calls[of], call)
+		for of, uses := range got.calls {
+			for _, use := range uses {
+				if !within(at, use) {
+					h.calls[of] = append(h.calls[of], use)
 				}
 			}
 		}
@@ -73,7 +73,7 @@ func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assum
 			if !ok {
 				return receipt{}
 			}
-			return q.held(b, d, c)
+			return q.keptCalls(b, d, c)
 		})
 		return got.calls[d.value], got.ok, q.relied.Items()
 	}
@@ -85,13 +85,27 @@ func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assum
 		if !changes(c) {
 			return nil, true, q.relied.Items()
 		}
-		seen := q.held(d.binding(f.rules), d, c)
+		seen := q.keptCalls(d.binding(f.rules), d, c)
 		kept = seen.ok
 		for _, got := range seen.calls {
 			calls = append(calls, got...)
 		}
 	}
 	return calls, kept, q.relied.Items()
+}
+
+// Kept needs whole calls. Collapse their arguments before caching the receipt.
+func (q evaluation) keptCalls(b Binding, d *decl, c Constant) receipt {
+	got := q.held(b, d, c)
+	for at, uses := range got.calls {
+		for i, use := range uses {
+			if use.Kind() == syntax.Argument {
+				uses[i] = use.Parent()
+			}
+		}
+		got.calls[at] = slices.Compact(uses)
+	}
+	return got
 }
 
 // shown is a literal, a function, a type, or a list of such values.
@@ -251,7 +265,7 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 		}
 		switch up.Kind() {
 		case syntax.Argument:
-			h.received(up.Parent(), slices.DeleteFunc(held, func(c Constant) bool { return !h.shares(c, true) }))
+			h.received(up, slices.DeleteFunc(held, func(c Constant) bool { return !h.shares(c, true) }))
 			return true
 		case syntax.Member:
 			if call := up.Parent(); call.Kind() == syntax.Call && call.One(syntax.PartCallee) == up {
@@ -393,11 +407,11 @@ func (h holding) givesLast(fn syntax.Node) bool {
 		fn.Kind() == syntax.Lambda && fn.Attr(syntax.AttrValue) == "last"
 }
 
-// changes reports whether a value can change without a new assignment: a list,
-// or a tuple that has one.
+// changes reports whether a value can change without a new assignment: a collection,
+// a value of unknown shape, or a tuple containing one.
 func changes(c Constant) bool {
 	if c.Items == nil {
-		return false
+		return c.opaque
 	}
 	return c.At.Attr(syntax.AttrForm) != "tuple" || slices.ContainsFunc(c.Items, changes)
 }
@@ -429,11 +443,7 @@ func (h holding) isRecord(n syntax.Node) bool {
 }
 
 func items(cs []Constant) []Constant {
-	var out []Constant
-	for _, c := range cs {
-		out = append(out, c.Items...)
-	}
-	return out
+	return each(cs, func(Constant) int { return -1 })
 }
 
 // fields is what a name selects in each of several records, or any item if
@@ -523,7 +533,10 @@ func selected(cs []Constant, key syntax.LiteralValue) []Constant {
 func each(cs []Constant, find func(Constant) int) []Constant {
 	var out []Constant
 	for _, c := range cs {
-		if i := find(c); i < 0 {
+		if c.opaque {
+			// A projection of an opaque value may still share its storage.
+			out = append(out, c)
+		} else if i := find(c); i < 0 {
 			out = append(out, c.Items...)
 		} else {
 			out = append(out, c.Items[i])

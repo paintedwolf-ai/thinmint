@@ -346,8 +346,11 @@ func (c *call) facts() frameworks.Call {
 				origin := c.origin(f.nodes[0])
 				made := []syntax.Kind{syntax.Collection, syntax.Comprehension, syntax.Lambda, syntax.Type}
 				v.Made = slices.Contains(made, origin.Kind()) || v.Type == "class" || origin.Kind() == syntax.Template && !origin.One(syntax.PartTag).Valid()
-				if k, ok := c.constant(f.nodes[0]); ok && k.Literal.Complete {
-					v.Known, v.Constant = true, frameworks.Constant{Form: k.Literal.Form, Text: k.Literal.Value}
+				if k, ok := c.constant(f.nodes[0]); ok {
+					v.Made = v.Made || k.Items != nil
+					if k.Literal.Complete {
+						v.Known, v.Constant = true, frameworks.Constant{Form: k.Literal.Form, Text: k.Literal.Value}
+					}
 				}
 				if id := c.names.Identity(origin); id.Outcome == resolve.External {
 					c.rely(id.Assumed)

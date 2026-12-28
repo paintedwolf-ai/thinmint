@@ -13,7 +13,7 @@ import (
 type step struct {
 	parts   []part
 	at      syntax.Node  // where it is named
-	base    Identity     // set if parts is empty
+	base    *Identity    // only for a base outside the tree
 	assumed []Assumption // that the class inherits from it at all
 	depth   int
 	// static says that the step gives the members of the class itself, where an
@@ -36,8 +36,8 @@ func (p *Program) Lineage(class syntax.Node) (classes []syntax.Node, outside []B
 		for _, one := range s.parts {
 			classes = append(classes, one.node)
 		}
-		if len(s.parts) == 0 {
-			outside = append(outside, Base{At: s.at, Identity: s.base})
+		if s.base != nil {
+			outside = append(outside, Base{At: s.at, Identity: *s.base})
 		}
 	}
 	return classes, outside, assumed
@@ -124,7 +124,7 @@ func (q *kinship) climbed(class syntax.Node, static bool) []step {
 	if q.fileOf(class).rules.MemberPromotes == language.Embedded {
 		for ways := []step{start}; len(ways) > 0; ways = ways[1:] {
 			s, ok := ways[0], true
-			if !s.outside() {
+			if s.base == nil {
 				if s, ok = open(s); ok {
 					ways = append(ways, q.next(s)...)
 				}
@@ -137,7 +137,7 @@ func (q *kinship) climbed(class syntax.Node, static bool) []step {
 	}
 	var climb func(step)
 	climb = func(s step) { // from the end, so that the last way comes first
-		if s.outside() {
+		if s.base != nil {
 			steps = append(steps, s)
 			return
 		}
@@ -155,16 +155,17 @@ func (q *kinship) climbed(class syntax.Node, static bool) []step {
 	return steps
 }
 
-// outside reports whether a step is a base that is not a class of the tree.
-func (s step) outside() bool { return s.base.Outcome != Unknown || s.base.Reason != "" }
-
 // next lists the bases of a class.
 func (q *kinship) next(s step) (after []step) {
 	from := func(at syntax.Node, id Identity, static bool) step {
 		if id.Outcome == Definite && id.Decl.Kind() == syntax.Class {
 			return step{at: id.Decl, depth: s.depth + 1, static: static, assumed: also(s.assumed, id.Assumed)}
 		}
-		return step{at: at, base: id, depth: s.depth + 1, assumed: s.assumed}
+		next := step{at: at, depth: s.depth + 1, assumed: s.assumed}
+		if id.Outcome != Unknown || id.Reason != "" {
+			next.base = new(id)
+		}
+		return next
 	}
 	added := q.added(s.parts, "")
 	take := func(n syntax.Node, applies bool) {
@@ -229,8 +230,8 @@ func (q *kinship) search(steps []step, name string, r role, at syntax.Node) (ds 
 		if s.depth > depth {
 			break
 		}
-		if len(s.parts) == 0 {
-			open = append(open, Base{At: s.at, Identity: s.base})
+		if s.base != nil {
+			open = append(open, Base{At: s.at, Identity: *s.base})
 			continue
 		}
 		own, missing := q.own(s.parts, name, r, at)
@@ -267,7 +268,7 @@ func (q *kinship) ownFields(steps []step, name string, r role, at syntax.Node) [
 		return nil
 	}
 	for i, s := range steps {
-		if len(s.parts) == 0 {
+		if s.base != nil {
 			return nil // it can have a field too, and is asked in its turn
 		}
 		own, _ := q.own(s.parts, name, r, at)
@@ -298,9 +299,11 @@ func (q *kinship) asWritten(b Binding, d *decl) (assumed []Assumption, ok bool) 
 		return nil, false
 	}
 	for _, s := range steps {
+		if s.base == nil {
+			continue
+		}
 		name := s.base.FullName()
 		switch {
-		case len(s.parts) > 0:
 		case slices.Contains(by.Values, name):
 			return nil, false
 		case stated || inLibrary(f.rules, name):

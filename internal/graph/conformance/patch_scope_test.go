@@ -399,6 +399,7 @@ func TestOriginalMethodEvidence(t *testing.T) {
 			known               bool
 		}{
 			{"import alias", "", "", true},
+			{"saved method", "", "const table={price:item.price}", true},
 			{"sibling object", "", "other.price = changed", true},
 			{"dynamic write", "", "item[key] = changed", false},
 			{"aliased write", "", "const a = item; a.price = changed", false},

@@ -203,7 +203,7 @@ func (p *Program) inherit() heirs {
 			q := p.query()
 			q.listing = true
 			for i, s := range q.lineage(class) {
-				if len(s.parts) == 0 && s.base.Outcome == Unknown {
+				if s.base != nil && s.base.Outcome == Unknown {
 					h.loose[f.tree.Surface()] = true
 				}
 				for _, one := range s.parts {
