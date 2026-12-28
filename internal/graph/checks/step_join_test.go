@@ -110,12 +110,16 @@ test("x", () => {
 		}
 		if n.Kind() == syntax.Call {
 			if expr, ok := Read(ctx, n); ok {
+				found := false
 				for _, step := range expr.Steps {
 					if step.Row != nil && step.Row.Effect == "check" {
 						checkSteps = append(checkSteps, step)
+						found = true
 					}
 				}
-				return
+				if found {
+					return
+				}
 			}
 		}
 		for _, c := range n.Children() {
