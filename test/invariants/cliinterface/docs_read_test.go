@@ -183,7 +183,7 @@ func main() {
 `
 	baseReadme := "`thinmint scan --rules-file r --frameworks-file f --acknowledged a --gate --format json --workers 2 --limit 1 --direct --changed HEAD --severity high --rule T1` " +
 		"`thinmint explain --limit 1 FINDING_1` " +
-		"`thinmint facts --entity e --fact f --diff a.py::t1` " +
+		"`thinmint facts --entity e --fact f --diff a.py::t1 a.py::t2` " +
 		"`thinmint rules --by question reference` " +
 		"`thinmint rules --format json test` " +
 		"`thinmint predicates` `thinmint frameworks` `thinmint languages` `thinmint version`"
@@ -219,8 +219,8 @@ func main() {
 			want:  snibtest.Passes,
 			n:     0,
 		},
-		"rules schema alone and with help pass": {
-			guide: "Run `thinmint rules schema` and `thinmint rules schema --help`.\n",
+		"rules schema alone passes": {
+			guide: "Run `thinmint rules schema`.\n",
 			want:  snibtest.Passes,
 			n:     0,
 		},
@@ -239,8 +239,58 @@ func main() {
 			want:  snibtest.Violates,
 			n:     1,
 		},
-		"rules reference missing flag value reports parse error": {
+		"rules reference missing allowed --by value reports parse error": {
+			guide: "Run `thinmint rules reference --by`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"rules reference rejects unsupported --format flag without value": {
 			guide: "Run `thinmint rules reference --format`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"rules reference --help passes as valid subcommand help": {
+			guide: "Run `thinmint rules reference --help`.\n",
+			want:  snibtest.Passes,
+			n:     0,
+		},
+		"rules schema --help fails because schema has no help subcommand": {
+			guide: "Run `thinmint rules schema --help`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"rules validate --help passes as a single literal path": {
+			guide: "Run `thinmint rules validate --help`.\n",
+			want:  snibtest.Passes,
+			n:     0,
+		},
+		"rules validate rejects extra positional tail": {
+			guide: "Run `thinmint rules validate a.yaml b.yaml`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"rules validate rejects extra tail after literal --help": {
+			guide: "Run `thinmint rules validate --help extra`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"malformed numeric flag value on scan and explain fails": {
+			guide: "Run `thinmint scan --workers abc` and `thinmint explain --limit nope F123`.\n",
+			want:  snibtest.Violates,
+			n:     2,
+		},
+		"valid numeric flag values pass": {
+			guide: "Run `thinmint scan --workers 2 --limit 20`.\n",
+			want:  snibtest.Passes,
+			n:     0,
+		},
+		"quoted dashed operands after -- and as flag values pass": {
+			guide: "Run `thinmint scan -- \"--not-a-flag\"`, `thinmint scan --changed \"--rev\"`, and `thinmint explain --rule \"--custom-id\" file.py::test_a`.\n",
+			want:  snibtest.Passes,
+			n:     0,
+		},
+		"quoted dashed token in option position fails as unknown option": {
+			guide: "Run `thinmint scan \"--bogus-flag\"`.\n",
 			want:  snibtest.Violates,
 			n:     1,
 		},
