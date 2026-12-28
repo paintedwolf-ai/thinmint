@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -199,36 +201,55 @@ func TestPackRejections(t *testing.T) {
 
 func TestCompileFromRejectsBundledNestedDirectories(t *testing.T) {
 	t.Parallel()
+	base := fstest.MapFS{
+		"predicates/p.yaml": {Data: []byte(packPredicateYAML)},
+		"rules/r.yaml":      {Data: []byte(packRuleYAML)},
+	}
+	// Positive control: the exact base fixture without nested directories compiles cleanly.
+	plan, err := compileFrom(base, "", false)
+	if err != nil {
+		t.Fatalf("positive control compileFrom failed: %v", err)
+	}
+	if len(plan.Rules) != 1 || plan.Rules[0].ID != "TEAM1" {
+		t.Fatalf("positive control rules = %+v, want single TEAM1", plan.Rules)
+	}
+
 	for _, tc := range []struct {
-		name    string
-		bundled fstest.MapFS
-		wantErr string
+		name      string
+		extraPath string
+		extraBody string
+		wantDir   string
+		wantName  string
 	}{
 		{
-			name: "nested_rules_dir",
-			bundled: fstest.MapFS{
-				"predicates/p.yaml":      {Data: []byte(packPredicateYAML)},
-				"rules/r.yaml":           {Data: []byte(packRuleYAML)},
-				"rules/nested/extra.yml": {Data: []byte(packRuleYAML)},
-			},
-			wantErr: `bundled rules contains unsupported nested directory "nested"`,
+			name:      "nested_rules_dir",
+			extraPath: "rules/nested/extra.yml",
+			extraBody: packRuleYAML,
+			wantDir:   "rules",
+			wantName:  "nested",
 		},
 		{
-			name: "nested_predicates_dir",
-			bundled: fstest.MapFS{
-				"predicates/p.yaml":         {Data: []byte(packPredicateYAML)},
-				"predicates/sub/extra.yaml": {Data: []byte(packPredicateYAML)},
-				"rules/r.yaml":              {Data: []byte(packRuleYAML)},
-			},
-			wantErr: `bundled predicates contains unsupported nested directory "sub"`,
+			name:      "nested_predicates_dir",
+			extraPath: "predicates/sub/extra.yaml",
+			extraBody: packPredicateYAML,
+			wantDir:   "predicates",
+			wantName:  "sub",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if _, err := compileFrom(tc.bundled, "", false); err == nil {
-				t.Fatalf("expected error containing %q, got nil", tc.wantErr)
-			} else if !strings.Contains(err.Error(), tc.wantErr) {
-				t.Fatalf("error = %q, want substring %q", err.Error(), tc.wantErr)
+			bundled := maps.Clone(base)
+			bundled[tc.extraPath] = &fstest.MapFile{Data: []byte(tc.extraBody)}
+			_, err := compileFrom(bundled, "", false)
+			if !errors.Is(err, errBundledNestedDirectory) {
+				t.Fatalf("error = %v, want errors.Is(_, errBundledNestedDirectory)", err)
+			}
+			var nested *bundledNestedDirError
+			if !errors.As(err, &nested) {
+				t.Fatalf("error = %T (%v), want *bundledNestedDirError", err, err)
+			}
+			if nested.dir != tc.wantDir || nested.name != tc.wantName {
+				t.Fatalf("bundledNestedDirError = {dir:%q name:%q}, want {dir:%q name:%q}", nested.dir, nested.name, tc.wantDir, tc.wantName)
 			}
 		})
 	}

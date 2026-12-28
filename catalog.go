@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -13,6 +14,21 @@ import (
 
 //go:embed rules predicates
 var library embed.FS
+
+var errBundledNestedDirectory = errors.New("bundled catalog contains unsupported nested directory")
+
+type bundledNestedDirError struct {
+	dir  string
+	name string
+}
+
+func (e *bundledNestedDirError) Error() string {
+	return fmt.Sprintf("bundled %s contains unsupported nested directory %q", e.dir, e.name)
+}
+
+func (e *bundledNestedDirError) Unwrap() error {
+	return errBundledNestedDirectory
+}
 
 func compile(path string, validate bool) (*query.Plan, error) {
 	return compileFrom(library, path, validate)
@@ -37,7 +53,7 @@ func compileFrom(bundled fs.FS, path string, validate bool) (*query.Plan, error)
 		}
 		for _, entry := range files {
 			if entry.IsDir() {
-				return nil, fmt.Errorf("bundled %s contains unsupported nested directory %q", dir, entry.Name())
+				return nil, &bundledNestedDirError{dir: dir, name: entry.Name()}
 			}
 			switch strings.ToLower(filepath.Ext(entry.Name())) {
 			case ".yaml", ".yml", ".json":
