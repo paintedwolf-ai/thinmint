@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +10,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func TestRC14TrivialOperands(t *testing.T) {
@@ -39,17 +39,8 @@ def test_control_nonempty_affix():
 `
 	dir := t.TempDir()
 	runGit := func(args ...string) {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(),
-			"GIT_AUTHOR_NAME=Test",
-			"GIT_AUTHOR_EMAIL=test@example.com",
-			"GIT_COMMITTER_NAME=Test",
-			"GIT_COMMITTER_EMAIL=test@example.com",
-		)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, string(out))
-		}
+		t.Helper()
+		testgit.Run(t, dir, args...)
 	}
 	runGit("init", "-q")
 	if err := os.WriteFile(filepath.Join(dir, "test_rc14.py"), []byte(src), 0o644); err != nil {
@@ -63,6 +54,7 @@ def test_control_nonempty_affix():
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 
 	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{Severity: "low", Rules: []string{"T405"}})
@@ -125,17 +117,8 @@ def test_py_local_invocation():
 `
 	dir := t.TempDir()
 	runGit := func(args ...string) {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(),
-			"GIT_AUTHOR_NAME=Test",
-			"GIT_AUTHOR_EMAIL=test@example.com",
-			"GIT_COMMITTER_NAME=Test",
-			"GIT_COMMITTER_EMAIL=test@example.com",
-		)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, string(out))
-		}
+		t.Helper()
+		testgit.Run(t, dir, args...)
 	}
 	runGit("init", "-q")
 	files := map[string]string{
@@ -173,6 +156,7 @@ def test_py_local_invocation():
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 
 	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{
