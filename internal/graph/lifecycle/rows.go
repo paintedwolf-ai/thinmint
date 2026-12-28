@@ -285,7 +285,7 @@ func (e *reader) restRows(r role, params []syntax.Node) ([]Row, bool) {
 	if !ok {
 		return nil, false
 	}
-	if r.row.Rows.Reach == "value" {
+	if r.row.Rows.Reach == "value" || r.row.Rows.Reach == "arrays" {
 		return e.eachRow(args, r, params)
 	}
 	row, ok := cells(r.at, args, params, false)
@@ -297,21 +297,24 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 	if len(targets) == 0 || len(items) > maxRows {
 		return nil, false
 	}
-	named := r.row.Rows.Reach == "names"
-	if r.row.Rows.Reach == "value" {
+	reach := r.row.Rows.Reach
+	switch reach {
+	case "value":
 		targets, whole = targets[:1], true
+	case "arrays":
+		var known bool
+		whole, known = wholeRows(items)
+		if !known {
+			return nil, false
+		}
 	}
 	var out []Row
 	for _, item := range items {
-		values := []syntax.Node{item}
-		if packed, ok := e.packed(item, "position"); ok {
-			values = packed // a call that only holds the values of a row
-		} else if !whole {
-			if values, ok = e.unpack(item, targets, named); !ok {
-				return nil, false
-			}
+		values, ok := e.unpack(item, targets, reach, whole)
+		if !ok {
+			return nil, false
 		}
-		row, ok := cells(item, values, targets, named)
+		row, ok := cells(item, values, targets, reach == "names")
 		if !ok {
 			return nil, false
 		}

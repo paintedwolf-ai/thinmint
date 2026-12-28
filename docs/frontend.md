@@ -1889,8 +1889,14 @@ If a table exceeds the limit or a source cannot be read, thinmint counts
 the declaration once and records that its rows are unknown. A table becoming
 readable can change the count without adding any declarations.
 
-Row values reach parameters by `position`, by a list of `names`, or as one
-value. With `names`, comma-separated text trims whitespace and omits empty
+With `reach: position`, a list row supplies positional arguments. With
+`reach: value`, the first parameter receives the whole row. With
+`reach: arrays`, as in Jest and Vitest `each`, **every** row must be an
+array for the runner to unpack them. One non-array means every row passes
+whole, including empty arrays and objects. If the choice cannot be proved,
+the rows stay unknown. Formatting the title does not decide the arguments.
+
+With `names`, comma-separated text trims whitespace and omits empty
 names. A single name in that text takes each ordinary row whole. A list
 or tuple of names keeps each name as written and unpacks a list or tuple
 of values, even for one name. A row helper with explicit positional
