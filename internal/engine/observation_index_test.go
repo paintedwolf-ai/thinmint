@@ -569,3 +569,45 @@ def test_ticket():
 		}
 	}
 }
+
+func TestPossibleWriterThroughOpaqueAttribute(t *testing.T) {
+	for _, tc := range []struct{ action, writer string }{
+		{"super().setUp()", "setUp"},
+		{"super().setUp(); change(self)", "change"},
+		{"super().setUp(); self.box = Box()", ""},
+		{"change(None)", ""},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			a, g := traceTest(t, "test_box.py", `import unittest
+from settings import change, opaque
+class Box:
+    pass
+@opaque
+class TestBox(unittest.TestCase):
+    def setUp(self):
+        self.box = Box()
+        `+tc.action+`
+    def test_box(self):
+        assert self.box.child.size == 3
+`)
+			if len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 || !g.Checks[0].Operands[0].Unknown {
+				t.Fatal("opaque attribute was not checked as unknown")
+			}
+			var writer string
+			for op, info := range a.insights(g) {
+				for _, o := range info.observations {
+					if o.check != g.Checks[0] || o.kind != "effect" {
+						continue
+					}
+					if writer != "" || op != g.Checks[0].Operands[0].PossibleWriter || info.complete() || !o.uncertain || o.direct || o.independent != query.Unknown {
+						t.Fatalf("unexpected write evidence for %s: %+v", op.Name, o)
+					}
+					writer = op.Name
+				}
+			}
+			if writer != tc.writer {
+				t.Fatalf("possible writer %q, want %q", writer, tc.writer)
+			}
+		})
+	}
+}
