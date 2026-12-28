@@ -415,15 +415,16 @@ func (w spread) placed(v, by *graph.Value) (out []*slot) {
 
 // reachableHolder follows immutable containment edges from each input to the
 // newer literals built from it. A previous route still proves reachability
-// while its slot holds the same root. A miss is good only until the next
-// environment write, which may put a container in a new slot.
+// while its slot holds the same root. Discovery can give a slot its first
+// value without writing a cell. Reading a pending loss can write a cell
+// without advancing time. Either change invalidates misses.
 func (w *mutation) reachableHolder(v *graph.Value) holder {
 	e := w.now.env
 	if h := w.reached[v]; h.live(e) {
 		return h
 	}
-	if w.at != e.root {
-		w.at = e.root
+	if w.root != e.root || w.when != w.ticks {
+		w.root, w.when = e.root, w.ticks
 		w.absent = nil
 	}
 	if w.absent[v] {

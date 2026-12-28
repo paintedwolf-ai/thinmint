@@ -71,7 +71,8 @@ type mutation struct {
 	seen    map[*graph.Value]bool
 	reached map[*graph.Value]holder
 	absent  map[*graph.Value]bool
-	at      *cells
+	root    *cells
+	when    int
 }
 
 func (w spread) mutation() *mutation {

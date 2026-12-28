@@ -332,7 +332,7 @@ func TestContainerHoldersDuringWrite(t *testing.T) {
 		}
 	}
 	check(nil)
-	w.put(w.now.env, local, left)
+	w.discover(local, left)
 	check(local)
 	joined := &graph.Value{Kind: graph.JoinKind, Deps: []*graph.Value{right, &graph.Value{}}}
 	w.put(w.now.env, field, joined)
@@ -344,6 +344,15 @@ func TestContainerHoldersDuringWrite(t *testing.T) {
 	check(field)
 	w.loseAt(field.losses, &graph.Value{})
 	check(nil)
+
+	// Reading a pending loss on another path does not fill the current slot.
+	pending := w.now.env.push().get(field)
+	if m.reachableHolder(pending).slot != nil {
+		t.Fatal("a pending value was already stored")
+	}
+	if w.now.env.get(field) != pending || m.reachableHolder(pending).slot != field {
+		t.Fatal("lost the slot when its pending value was read")
+	}
 }
 
 func TestMutationReachesThroughCycle(t *testing.T) {
