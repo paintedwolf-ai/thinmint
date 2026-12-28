@@ -507,13 +507,17 @@ func (c call) changedBy(of changing, fn syntax.Node, read func(*slot) *graph.Val
 	return out, false
 }
 
+func (s *summary) writesOutsideClass() bool {
+	return slices.ContainsFunc(s.writes, func(w resolve.Write) bool {
+		scope := w.Binding().Scope
+		return !scope.Valid() || scope.Kind() != syntax.Class
+	})
+}
+
 // effects lists what a function writes that outlives the call.
 func (c call) effects(fn syntax.Node, s *summary) []*graph.Effect {
 	var out []*graph.Effect
-	if slices.ContainsFunc(s.writes, func(w resolve.Write) bool {
-		scope := w.Binding().Scope
-		return !scope.Valid() || scope.Kind() != syntax.Class
-	}) {
+	if s.writesOutsideClass() {
 		out = append(out, &graph.Effect{Span: spanOf(fn)})
 	}
 	for _, of := range s.changes {
