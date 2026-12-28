@@ -230,9 +230,10 @@ func ValidateRulesTestArgs(rulesFile string, rest []string) (string, error) {
 }
 
 // ValidateRulesValidateArgs validates `thinmint rules validate PATH` (a single literal path).
+// Non-rules commands never enter the rules validation branch.
 // Returns (path, isValidate, err). Extra tails do not match validate and fall through to describe.
-func ValidateRulesValidateArgs(rulesFile string, rest []string) (string, bool, error) {
-	if len(rest) != 2 || rest[0] != "validate" {
+func ValidateRulesValidateArgs(cmd, rulesFile string, rest []string) (string, bool, error) {
+	if cmd != "rules" || len(rest) != 2 || rest[0] != "validate" {
 		return rulesFile, false, nil
 	}
 	if rulesFile != "" || rest[1] == "" {
@@ -283,7 +284,7 @@ func ValidateTarget(p Parsed) error {
 			_, err := ValidateRulesTestArgs(p.Options.RulesFile, p.Rest)
 			return err
 		}
-		if _, ok, err := ValidateRulesValidateArgs(p.Options.RulesFile, p.Rest); ok {
+		if _, ok, err := ValidateRulesValidateArgs(p.Command, p.Options.RulesFile, p.Rest); ok {
 			return err
 		}
 		_, err := ValidateDescribeArgs(p.Rest)

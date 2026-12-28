@@ -45,12 +45,19 @@ func TestParseAndValidateTarget(t *testing.T) {
 		if lit.HelpFlagSet != nil {
 			t.Fatal("rules validate --help must not enter a help FlagSet")
 		}
-		path, isValidate, err := cli.ValidateRulesValidateArgs(lit.Options.RulesFile, lit.Rest)
+		path, isValidate, err := cli.ValidateRulesValidateArgs(lit.Command, lit.Options.RulesFile, lit.Rest)
 		if err != nil || !isValidate || path != "--help" {
 			t.Fatalf("ValidateRulesValidateArgs = (%q, %v, %v), want (\"--help\", true, nil)", path, isValidate, err)
 		}
 		if err := cli.ValidateTarget(lit); err != nil {
 			t.Fatalf("rules validate --help ValidateTarget = %v, want nil", err)
+		}
+
+		for _, nonRules := range []string{"scan", "predicates", "explain"} {
+			gotPath, isVal, err := cli.ValidateRulesValidateArgs(nonRules, "custom.yaml", []string{"validate", "bundle"})
+			if err != nil || isVal || gotPath != "custom.yaml" {
+				t.Fatalf("ValidateRulesValidateArgs(%q, ...) = (%q, %v, %v), want (\"custom.yaml\", false, nil)", nonRules, gotPath, isVal, err)
+			}
 		}
 
 		for _, args := range [][]string{

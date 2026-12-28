@@ -227,7 +227,7 @@ func runTo(args []string, stdout io.Writer) error {
 		}
 		return nil
 	}
-	validatePath, validate, err := cli.ValidateRulesValidateArgs(*path, rest)
+	validatePath, validate, err := cli.ValidateRulesValidateArgs(cmd, *path, rest)
 	if err != nil {
 		return err
 	}

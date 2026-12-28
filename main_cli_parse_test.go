@@ -59,4 +59,60 @@ func TestCLIRuntimeValidateLiteralDashHelpAndErrorOrdering(t *testing.T) {
 			t.Fatalf("expected frameworks file error, got %v", err)
 		}
 	})
+
+	t.Run("non-rules commands with validate token and valid bundle never enter rules validate branch", func(t *testing.T) {
+		dir := t.TempDir()
+		bundleDir := filepath.Join(dir, "bundle")
+		if err := os.MkdirAll(bundleDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"helper.json", "rule.yaml"} {
+			src, err := os.ReadFile(filepath.Join("examples", "early-return", name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(bundleDir, name), src, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// predicates validate <bundle> must fail with usage (exit 2), never validate the bundle.
+		var predOut bytes.Buffer
+		err := runTo([]string{"predicates", "validate", bundleDir}, &predOut)
+		if !errors.Is(err, usage) || exitCode(err) != 2 {
+			t.Fatalf("runTo(predicates validate %s) = %v (exit %d), want usage (exit 2)", bundleDir, err, exitCode(err))
+		}
+		if strings.Contains(predOut.String(), "rules,") {
+			t.Fatalf("predicates validate unexpectedly wrote validation output: %q", predOut.String())
+		}
+
+		// explain validate <bundle> must not validate the bundle or succeed as rules validate.
+		var expOut bytes.Buffer
+		err = runTo([]string{"explain", "validate", bundleDir}, &expOut)
+		if err == nil {
+			t.Fatalf("runTo(explain validate %s) unexpectedly succeeded with output %q", bundleDir, expOut.String())
+		}
+		if strings.Contains(expOut.String(), "rules,") {
+			t.Fatalf("explain validate unexpectedly wrote validation output: %q", expOut.String())
+		}
+
+		// scan with a real target directory literally named "validate" plus a second target
+		// and --rules-file must scan rather than entering rules validate or hitting a path conflict.
+		validateTarget := filepath.Join(dir, "validate")
+		if err := os.MkdirAll(validateTarget, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(validateTarget, "sample_test.py"), []byte("def test_ok():\n    assert 1 == 1\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(dir)
+		var scanOut bytes.Buffer
+		err = runTo([]string{"scan", "--format", "json", "--rules-file", bundleDir, "validate", bundleDir}, &scanOut)
+		if err != nil {
+			t.Fatalf("runTo(scan --rules-file bundle validate bundle) = %v, want scan success without validation-path conflict", err)
+		}
+		if !strings.HasPrefix(strings.TrimSpace(scanOut.String()), "{") {
+			t.Fatalf("expected JSON scan report, got %q", scanOut.String())
+		}
+	})
 }
