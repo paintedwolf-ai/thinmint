@@ -945,3 +945,54 @@ func TestGatePolicyAndTrackedAdditions(t *testing.T) {
 		}
 	}
 }
+
+// A helper can expose an unresolved subtest to several different tests.
+// A changed gate must account for newly exposed sites even in direct mode.
+func TestChangedGateTracksOpenRegistrations(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	const header = "package shop\nimport \"testing\"\n"
+	const shop = header + "func TestA(t *testing.T) { stepA(t) }\nfunc TestB(t *testing.T) { stepB(t) }\n"
+	const rates = header + "func rates(t *testing.T) { s:=map[int]*testing.T{1:t}[1]; s.Run(\"rate\", func(t *testing.T) { t.Log(1) }) }\n"
+	steps := func(a, b string) string {
+		return header + "func stepA(t *testing.T) { " + a + " }\nfunc stepB(t *testing.T) { " + b + " }\nfunc plain(t *testing.T) {}\n"
+	}
+	const call, skip = "rates(t)", "plain(t)"
+	one := steps(call, skip)
+	for _, tc := range []struct {
+		name, before, after string
+		gap                 bool
+	}{
+		{"first owner", steps(skip, skip), one, true},
+		{"second owner", one, steps(call, call), true},
+		{"different owner", one, steps(skip, call), true},
+		{"second call from one owner", one, steps(call+"; "+call, skip), true},
+		{"layout", one, "// local helpers\n" + one, false},
+		{"unrelated edit", one, steps(call, ""), false},
+		{"removed route", steps(call, call), one, false},
+		{"helper move", one, one, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{"go.mod": "module example.org/shop\n", "shop_test.go": shop, "rates_test.go": rates, "steps_test.go": tc.before})
+			writeGateFiles(t, repo, map[string]string{"steps_test.go": tc.after})
+			if tc.before == tc.after {
+				runGit(t, repo, "mv", "rates_test.go", "tariffs_test.go")
+			}
+			for _, direct := range []bool{false, true} {
+				args := []string{"scan", "--gate", "--rules-file", rules, "--changed", "HEAD", "--format", "json"}
+				if direct {
+					args = append(args, "--direct")
+				}
+				code, out, stderr := runBinary(t, bin, repo, append(args, "shop_test.go")...)
+				r := decodeGateReport(t, out)
+				gaps := r.Run.UnanalyzedPaths
+				if tc.gap {
+					if code != 2 || len(gaps) != 1 || gaps[0].Path != "shop_test.go" || !strings.Contains(gaps[0].Reason, "rates_test.go") {
+						t.Errorf("direct=%v: expected incomplete coverage of rates called by shop, exit %d, gaps %v, %s", direct, code, gaps, stderr)
+					}
+				} else if code != 0 || len(gaps) != 0 {
+					t.Errorf("direct=%v: no new route, exit %d, gaps %v, %s", direct, code, gaps, stderr)
+				}
+			}
+		})
+	}
+}
