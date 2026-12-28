@@ -120,6 +120,14 @@ func (t *Table) reached() []reachedRow {
 					text:   strings.Join([]string{t.kind, surface, way, target}, " "),
 					target: target,
 				})
+				if b.Ambient && strings.Contains(name, ".") {
+					extTarget := strings.ReplaceAll(name, ".", sep)
+					out = append(out, reachedRow{
+						key:    strings.Join([]string{t.kind, surface, "external", extTarget}, " "),
+						text:   strings.Join([]string{t.kind, surface, way, target}, " "),
+						target: extTarget,
+					})
+				}
 				if b.Import != "" && b.Callable == name {
 					loaded := strings.Join([]string{t.kind, surface, "callable", b.Import}, " ")
 					out = append(out, reachedRow{key: loaded, text: loaded, target: b.Import})
