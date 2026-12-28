@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -261,22 +259,20 @@ func TestReportRenderersPropagateWriteErrors(t *testing.T) {
 }
 
 func TestRunReportWriteErrorsMapToNonGateExit(t *testing.T) {
-	dir := t.TempDir()
-	src := "def test_one():\n    assert True\n\ndef test_two():\n    assert 1 == 2\n"
-	testFile := filepath.Join(dir, "test_sample.py")
-	if err := os.WriteFile(testFile, []byte(src), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	dir := initGitFixture(t, map[string]string{
+		"test_sample.py": "def test_one():\n    assert True\n\ndef test_two():\n    assert 1 == 2\n",
+	})
+	t.Chdir(dir)
 	sentinel := errors.New("controlled stdout failure")
 
 	cases := []struct {
 		name string
 		args []string
 	}{
-		{"facts_text", []string{"facts", testFile + "::test_one"}},
-		{"facts_diff_text", []string{"facts", "--diff", testFile + "::test_one", testFile + "::test_two"}},
-		{"explain_rule_text", []string{"explain", "--rule", "T405", testFile + "::test_one"}},
-		{"scan_text", []string{"scan", testFile}},
+		{"facts_text", []string{"facts", "test_sample.py::test_one"}},
+		{"facts_diff_text", []string{"facts", "--diff", "test_sample.py::test_one", "test_sample.py::test_two"}},
+		{"explain_rule_text", []string{"explain", "--rule", "T405", "test_sample.py::test_one"}},
+		{"scan_text", []string{"scan", "test_sample.py"}},
 	}
 
 	for _, tc := range cases {
