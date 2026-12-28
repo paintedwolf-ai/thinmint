@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -343,8 +344,11 @@ def test_case():
 		if len(impossible.Checks) != 0 {
 			t.Fatalf("impossible call entered helper with %d checks", len(impossible.Checks))
 		}
-		if len(impossible.Unknowns) != 1 || impossible.Unknowns[0].Extent != "call" || impossible.Unknowns[0].Span.Line != 4 {
-			t.Fatalf("impossible call unknowns = %+v, want 1 call unknown at line 4", impossible.Unknowns)
+		if len(impossible.Unknowns) != 1 ||
+			impossible.Unknowns[0].Extent != graph.CallExtent ||
+			impossible.Unknowns[0].Site.Line != 4 ||
+			impossible.Unknowns[0].Reason == "" {
+			t.Fatalf("impossible call unknowns = %+v, want 1 CallExtent unknown with reason at line 4", impossible.Unknowns)
 		}
 
 		valid := lowerPythonTest(t, `def test_case(xs):
