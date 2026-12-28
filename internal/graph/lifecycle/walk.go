@@ -126,7 +126,7 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 	// A convention collects the final member through each enclosing class.
 	if roles[i].row.Convention != nil {
 		for s, item := p.scope, n; s != nil; item, s = s.node, s.outer {
-			if replaced, contested := s.rebound[item]; contested {
+			if replaced, contested := e.rebound[item]; contested {
 				p.mark.never = p.mark.never || replaced
 				p.mark.unsure = p.mark.unsure || !replaced
 			}
