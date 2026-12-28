@@ -142,3 +142,20 @@ rules:
 		})
 	}
 }
+
+func TestCalleeUnkeyedInputs(t *testing.T) {
+	const decl = "package shop\nfunc bump(n int) int { return n+1 }\n"
+	files := func(library, seed string) map[string]string {
+		test := "package shop\nimport \"testing\"\nfunc TestSetup(t *testing.T){\nx:=bump(" + seed + ")\n" + strings.Repeat("x=x+x\n", 13) + "y:=bump(x)\ny=2\nif y!=2{t.Fatal()}\n}\n"
+		return map[string]string{library: decl, "setup_test.go": test}
+	}
+	repo := identityRepoWithPolicy(t, files("lib.go", "1"), overwrittenGate)
+	for _, seed := range []string{"1", "7"} {
+		repo.replace(files("math.go", seed))
+		full := findingIDs(repo.scan(engine.Options{}), "LOST")
+		changed := repo.scan(engine.Options{Base: "HEAD"})
+		if len(full) != 1 || !slices.Equal(full, findingIDs(changed, "LOST")) || len(changed.Resolved) != 0 || len(changed.GateFindings(true)) != 0 || changed.Groups[0].Findings[0].BaseUnknown != (seed != "1") {
+			t.Fatalf("seed %s: full %v changed %v resolved %v", seed, full, changed.Groups, changed.Resolved)
+		}
+	}
+}
