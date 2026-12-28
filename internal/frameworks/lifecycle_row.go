@@ -61,8 +61,6 @@ type Convention struct {
 	Escape     string   `doc:"escape"`  // what the runner also asks of the declaration, read by a lifecycle escape
 	Without    []string `doc:"without"` // members that rule the declaration out
 
-	Configured []string `doc:"configured"` // the options of the runner that replace a part of the convention
-
 	pattern *regexp.Regexp
 }
 
