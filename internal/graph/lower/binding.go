@@ -464,6 +464,11 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 		}
 	}
 	current := m.renew(object, by, entries)
+	if current != object {
+		for _, stored := range b.storedBy[object] {
+			b.rememberStored(current, stored)
+		}
+	}
 	b.set(b.memberSlot(current, name), v)
 	if current != object && b.namedRecord(current) {
 		for _, s := range b.byObject[current] {
