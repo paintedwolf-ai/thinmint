@@ -12,7 +12,7 @@ type maker struct {
 	test       *graph.Test
 	rejections []*graph.Unknown
 	about      map[*graph.Value]about
-	damaged    map[*graph.Value]declarationLoss
+	damaged    map[*graph.Value]syntax.Node
 	cost       graph.Cost
 	calls      int // how many functions the code is in
 	budget     int // the work after which nothing more is read

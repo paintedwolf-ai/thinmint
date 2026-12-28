@@ -284,6 +284,17 @@ func TestShop(t *testing.T) {
    if Fee(1)!=2 {t.Fatal()}
    if Tax(1)!=2 {t.Fatal()}
  })
+ ops := map[string]func(int)int{"fee":Fee, "base":Price}
+ bag := struct{tip func(int)int}{tip: Tax}
+ f := Fee
+ if t.Failed() {f=Tax}
+ t.Run("Map",func(t *testing.T){if ops["fee"](1)!=2 {t.Fatal()}})
+ t.Run("OtherKey",func(t *testing.T){if ops["base"](1)!=2 {t.Fatal()}})
+ t.Run("Field",func(t *testing.T){if bag.tip(1)!=2 {t.Fatal()}})
+ t.Run("Join",func(t *testing.T){if f(1)!=2 {t.Fatal()}})
+ t.Run("DeadFirst",func(t *testing.T){if false {_=Fee}; if Fee(1)!=2 {t.Fatal()}})
+ t.Run("DeadLast",func(t *testing.T){if Fee(1)!=2 {t.Fatal()}; if false {_=Fee}})
+ t.Run("DeadOnly",func(t *testing.T){if false {_=Fee}; if Price(1)!=2 {t.Fatal()}})
  if Tax(1)!=2 {t.Fatal()}
  if Fee(1)!=2 {t.Fatal()}
 }
@@ -304,7 +315,12 @@ func TestShop(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := map[string][]int{"TestShop": {3, 4}, "TestShop/Saved": {3}, "TestShop/Tax": {4}, "TestShop/Clean": nil, "TestShop/Both": {3, 4}}
+		want := map[string][]int{
+			"TestShop": {3, 4}, "TestShop/Saved": {3}, "TestShop/Tax": {4},
+			"TestShop/Clean": nil, "TestShop/Both": {3, 4},
+			"TestShop/Map": {3}, "TestShop/OtherKey": nil, "TestShop/Field": {4},
+			"TestShop/Join": {3, 4}, "TestShop/DeadFirst": {3}, "TestShop/DeadLast": {3}, "TestShop/DeadOnly": nil,
+		}
 		for _, test := range tests {
 			lines, ok := want[test.Name]
 			if !ok || test.CheckCount() == 0 {
