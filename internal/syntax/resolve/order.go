@@ -290,13 +290,13 @@ func (s *linkedState) Rebindings(owner syntax.Node) map[syntax.Node]bool {
 		return nil
 	}
 	scope := f.scopes[owner]
+	known := !f.tree.HasLoss() && !f.dynamic(owner) && len(scope.wilds) == 0
 	var out map[syntax.Node]bool
-	for name, ds := range scope.groups {
+	for _, ds := range scope.groups {
 		if len(ds) < 2 || !slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function || d.kind == class }) {
 			continue
 		}
-		end := f.final(owner, name, anySpace)
-		known := !f.tree.HasLoss() && !f.dynamic(owner) && len(scope.wilds) == 0
+		end := f.reaching(withValue(ds), syntax.Node{}, owner, true)
 		replaced := known && end.spent
 		var kept syntax.Node
 		if known && !end.maybe && len(end.ds) == 1 {
@@ -304,8 +304,9 @@ func (s *linkedState) Rebindings(owner syntax.Node) map[syntax.Node]bool {
 			// Assignments and decorators can return the original object.
 			switch last.kind {
 			case function, class:
-				kept = last.node()
-				replaced = len(kept.All(syntax.PartAnnotations)) == 0
+				if len(last.node().All(syntax.PartAnnotations)) == 0 {
+					kept, replaced = last.node(), true
+				}
 			case variable:
 				v := last.value()
 				replaced = last.via == nil && v.Valid() && v.Kind() == syntax.Literal

@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -69,5 +70,35 @@ func TestProviderOrderAcrossCyclicImports(t *testing.T) {
 		if !in.Provider.Valid() || in.Provider.Tree().Path() != "left.py" || len(in.Inputs) != 1 || !in.Inputs[0].Provider.Valid() || in.Inputs[0].Provider.Tree().Path() != tc.want {
 			t.Errorf("%s: expected total to use cost from %s, got %+v, gaps %q", tc.imports, tc.want, in, gaps(tests[0]))
 		}
+	}
+}
+
+func TestFinalMembers(t *testing.T) {
+	const first = "def test_price(): assert True\n"
+	const second = "def test_price(): assert False\n"
+	for name, c := range map[string]struct{ source, want string }{
+		"replacement":     {first + second, "never runs"},
+		"conditional":     {first + "if enabled():\n    " + second, "unknown when"},
+		"alternatives":    {"if enabled():\n    " + first + "else:\n    " + second, "when when"},
+		"deleted":         {first + "del test_price\n", "never"},
+		"bare annotation": {first + "test_price: object\n", "runs"},
+		"restored":        {first + "saved = test_price\n" + second + "test_price = saved\n", "unknown unknown"},
+		"assignment":      {first + "test_price = test_price\n", "unknown"},
+		"wildcard":        {first + second + "from elsewhere import *\n", "unknown unknown"},
+		"decorated":       {first + "@replace\n" + second, "unknown unknown"},
+		"unittest":        {"import unittest\nclass Cart(unittest.TestCase):\n    def test_price(self): pass\n    def test_price(self): pass\n", "never runs"},
+		"other owner":     {"class TestOne:\n    def test_price(self): pass\nclass TestTwo:\n    def test_price(self): pass\n", "runs runs"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			scan, trees := scanOf(t, frameworks.Builtin(), map[string]string{"test_prices.py": c.source})
+			tests, _, err := scan.Discover(trees[0])
+			var got []string
+			for _, test := range tests {
+				got = append(got, state(test.Runs))
+			}
+			if err != nil || strings.Join(got, " ") != c.want {
+				t.Fatalf("states %v, want %s, err %v", got, c.want, err)
+			}
+		})
 	}
 }

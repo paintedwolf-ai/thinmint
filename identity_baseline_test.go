@@ -101,6 +101,19 @@ func warned(rep *engine.Report, text string) bool {
 	return slices.ContainsFunc(rep.Run.Warnings, func(w string) bool { return strings.Contains(w, text) })
 }
 
+// Each arm can supply the name without overwriting the others.
+func conditionalDefinitions(defs ...string) string {
+	src := "import sys\n"
+	for i, def := range defs {
+		if i > 0 {
+			src += "el"
+		}
+		src += fmt.Sprintf("if sys.version_info.minor == %d:\n", 10+i)
+		src += "    " + strings.ReplaceAll(strings.TrimSpace(def), "\n", "\n    ") + "\n"
+	}
+	return src
+}
+
 func TestAcknowledgementStaysWithItsDuplicate(t *testing.T) {
 	const other = "def test_d():\n    assert run(1) == 2\n"
 	for name, c := range map[string]struct{ kept, inserted string }{
@@ -111,18 +124,18 @@ func TestAcknowledgementStaysWithItsDuplicate(t *testing.T) {
 		"unresolved":     {"def test_d():\n    first(v)\n    assert True\n\n", "def test_d():\n    second(v)\n    assert True\n\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo := newIdentityRepo(t, map[string]string{"test_d.py": c.kept + other})
+			repo := newIdentityRepo(t, map[string]string{"test_d.py": conditionalDefinitions(c.kept, other)})
 			ids := findingIDs(repo.scan(engine.Options{}), "GCONST")
 			if len(ids) != 1 {
 				t.Fatalf("expected one finding, got %v", ids)
 			}
-			repo.replace(map[string]string{"test_d.py": c.inserted + c.kept + other})
+			repo.replace(map[string]string{"test_d.py": conditionalDefinitions(c.inserted, c.kept, other)})
 			rep := repo.scan(engine.Options{Acknowledgements: acknowledge(ids)})
 			if len(rep.Groups) != 1 || len(rep.Acknowledged) != 1 || rep.Groups[0].Declaration.Start >= rep.Acknowledged[0].Span.Start {
 				t.Fatalf("the inserted test must stay visible and the original acknowledged, got groups %+v acknowledged %+v", rep.Groups, rep.Acknowledged)
 			}
 			// Formatting and comments are not part of what a duplicate is.
-			repo.replace(map[string]string{"test_d.py": strings.Replace(c.kept, "    assert True", "    # note\n\n    assert   True", 1) + other})
+			repo.replace(map[string]string{"test_d.py": conditionalDefinitions(strings.Replace(c.kept, "    assert True", "    # note\n\n    assert   True", 1), other)})
 			if got := findingIDs(repo.scan(engine.Options{}), "GCONST"); !slices.Equal(got, ids) {
 				t.Fatalf("formatting changed the ID from %v to %v", ids, got)
 			}
@@ -131,9 +144,9 @@ func TestAcknowledgementStaysWithItsDuplicate(t *testing.T) {
 }
 
 func TestEditingOneDuplicateKeepsItsSiblings(t *testing.T) {
-	repo := newIdentityRepo(t, map[string]string{"test_d.py": "def test_d():\n    assert True\n\ndef test_d():\n    assert 1 == 1\n"})
+	repo := newIdentityRepo(t, map[string]string{"test_d.py": conditionalDefinitions("def test_d():\n    assert True\n", "def test_d():\n    assert 1 == 1\n")})
 	before := findingIDs(repo.scan(engine.Options{}), "GCONST")
-	repo.replace(map[string]string{"test_d.py": "def test_d():\n    print(3)\n    assert True\n\ndef test_d():\n    assert 1 == 1\n"})
+	repo.replace(map[string]string{"test_d.py": conditionalDefinitions("def test_d():\n    print(3)\n    assert True\n", "def test_d():\n    assert 1 == 1\n")})
 	after := findingIDs(repo.scan(engine.Options{}), "GCONST")
 	if len(before) != 2 || len(after) != 2 || before[0] == after[0] || before[1] != after[1] {
 		t.Fatalf("only the edited duplicate may change identity: %v then %v", before, after)
