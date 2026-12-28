@@ -344,6 +344,9 @@ func findTestByName(tests []*graph.Test, want string) (*graph.Test, error) {
 }
 
 func attributeEntityUnknowns(a *arena, match *graph.Test, item inspectItem) []UnknownEntry {
+	if _, gap := item.raw.(*graph.Unknown); gap {
+		return nil // The subject itself describes this gap.
+	}
 	unknowns := a.unknowns(match)
 	var out []UnknownEntry
 	seen := map[UnknownEntry]bool{}
