@@ -179,16 +179,7 @@ func extractWorkflowStepScript(t *testing.T, workflowPath, stepName string) stri
 
 func TestReleaseVerifyWorkflowScript(t *testing.T) {
 	t.Parallel()
-	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("bash not available")
-	}
-	realSHA, err := exec.LookPath("sha256sum")
-	if err != nil {
-		t.Skip("sha256sum not available")
-	}
-	if err := exec.Command("python3", "-c", "import yaml").Run(); err != nil {
-		t.Skip("python3 PyYAML not available")
-	}
+	realSHA := requireReleaseTestPrereqs(t)
 	workflowPath, err := filepath.Abs(filepath.Join(".github", "workflows", "release.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -242,31 +233,22 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 		return cmd.CombinedOutput()
 	}
 
-	runReleaseHandoff := func(t *testing.T, publishDir string) (argv []string, invoked bool, out []byte, err error) {
+	runReleaseHandoff := func(t *testing.T, publishDir string) (calls [][]string, out []byte, err error) {
 		t.Helper()
-		fakeBin := t.TempDir()
-		logPath := filepath.Join(fakeBin, "gh.argv")
-		fakeGH := filepath.Join(fakeBin, "gh")
-		if werr := os.WriteFile(fakeGH, []byte("#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \""+logPath+"\"\n"), 0o700); werr != nil {
-			t.Fatal(werr)
-		}
-		cmd := exec.Command("bash", "-c", releaseScript)
-		cmd.Dir = publishDir
-		cmd.Env = []string{
-			"PATH=" + fakeBin + string(os.PathListSeparator) + os.Getenv("PATH"),
-			"GITHUB_REF_NAME=v1.2.3",
-			"GITHUB_REPOSITORY=example/thinmint",
-			"GH_TOKEN=",
-		}
-		out, err = cmd.CombinedOutput()
-		raw, rerr := os.ReadFile(logPath)
-		if rerr == nil {
-			invoked = true
-			argv = strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
-		} else if !os.IsNotExist(rerr) {
-			t.Fatal(rerr)
-		}
-		return argv, invoked, out, err
+		return runReleaseHandoffWith(t, releaseScript, publishDir, "", 0)
+	}
+	wantReleaseArgv := []string{
+		"release", "create", "v1.2.3",
+		"--repo", "example/thinmint",
+		"--draft", "--verify-tag",
+		"--title", "v1.2.3",
+		"--notes", "Verify downloads with sha256sum -c SHA256SUMS.",
+		"NOTICES",
+		"thinmint-darwin-amd64",
+		"thinmint-darwin-arm64",
+		"thinmint-linux-amd64",
+		"thinmint-linux-arm64",
+		"SHA256SUMS",
 	}
 
 	t.Run("complete_matrix_passes_and_stages_exact_publish_set_and_handoff", func(t *testing.T) {
@@ -334,28 +316,15 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 		}
 
 		// Exercise tag-only handoff locally with an inert fake gh recorder.
-		argv, invoked, hout, herr := runReleaseHandoff(t, publishDir)
+		calls, hout, herr := runReleaseHandoff(t, publishDir)
 		if herr != nil {
 			t.Fatalf("release handoff failed: %v\n%s", herr, hout)
 		}
-		if !invoked {
-			t.Fatal("expected fake gh to be invoked on valid staged publish dir")
+		if len(calls) != 1 {
+			t.Fatalf("fake gh invocations = %d (%q), want 1", len(calls), calls)
 		}
-		wantArgv := []string{
-			"release", "create", "v1.2.3",
-			"--repo", "example/thinmint",
-			"--draft", "--verify-tag",
-			"--title", "v1.2.3",
-			"--notes", "Verify downloads with sha256sum -c SHA256SUMS.",
-			"NOTICES",
-			"thinmint-darwin-amd64",
-			"thinmint-darwin-arm64",
-			"thinmint-linux-amd64",
-			"thinmint-linux-arm64",
-			"SHA256SUMS",
-		}
-		if !slices.Equal(argv, wantArgv) {
-			t.Fatalf("gh argv = %q, want %q", argv, wantArgv)
+		if !slices.Equal(calls[0], wantReleaseArgv) {
+			t.Fatalf("gh argv = %q, want %q", calls[0], wantReleaseArgv)
 		}
 	})
 
@@ -404,12 +373,12 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 				}
 				publishDir := filepath.Join(root, "publish")
 				tc.mutate(t, publishDir)
-				argv, invoked, out, err := runReleaseHandoff(t, publishDir)
+				calls, out, err := runReleaseHandoff(t, publishDir)
 				if err == nil {
-					t.Fatalf("expected release handoff to fail on %s, got pass (argv=%q):\n%s", tc.name, argv, out)
+					t.Fatalf("expected release handoff to fail on %s, got pass (calls=%q):\n%s", tc.name, calls, out)
 				}
-				if invoked {
-					t.Fatalf("fake gh must not be invoked on %s, got argv=%q", tc.name, argv)
+				if len(calls) != 0 {
+					t.Fatalf("fake gh must not be invoked on %s, got calls=%q", tc.name, calls)
 				}
 			})
 		}
@@ -431,12 +400,15 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(publishDir, ".hidden-extra"), []byte("hidden\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		argv, invoked, out, err := runReleaseHandoff(t, publishDir)
-		if err != nil || !invoked {
-			t.Fatalf("release handoff with hidden file failed: err=%v invoked=%v\n%s", err, invoked, out)
+		calls, out, err := runReleaseHandoff(t, publishDir)
+		if err != nil {
+			t.Fatalf("release handoff with hidden file failed: err=%v\n%s", err, out)
 		}
-		if slices.Contains(argv, ".hidden-extra") {
-			t.Fatalf("hidden file must not be passed to gh release create: %q", argv)
+		if len(calls) != 1 {
+			t.Fatalf("fake gh invocations with hidden file = %d (%q), want 1", len(calls), calls)
+		}
+		if !slices.Equal(calls[0], wantReleaseArgv) {
+			t.Fatalf("gh argv with hidden file = %q, want %q", calls[0], wantReleaseArgv)
 		}
 	})
 
