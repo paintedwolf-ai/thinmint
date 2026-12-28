@@ -331,15 +331,16 @@ nodeAssert.custom_check(1)
 			}
 
 			// 1. Permitted built-in overlap: expect.assertions still matches both jest and vitest,
-			//    and narrows cleanly when restricted to an enabled subset.
+			//    and narrows cleanly when restricted to an enabled runner subset.
 			expMatch, ok := set.Row(tc.surface, ids[1])
 			if !ok || len(expMatch.From) != 2 {
 				t.Fatalf("%s: expect.assertions Row = (ok=%v, from=%+v), want 2 built-in origins", tc.surface, ok, expMatch.From)
 			}
-			vitestOnly := set.For([]string{"vitest"})
-			vMatch, ok := vitestOnly.Row(tc.surface, ids[1])
-			if !ok || len(vMatch.From) != 1 || vMatch.From[0].Framework != "vitest" {
-				t.Fatalf("%s: vitest subset expect.assertions = (ok=%v, from=%+v), want single vitest", tc.surface, ok, vMatch.From)
+			for _, runner := range []string{"vitest", "jest"} {
+				rMatch, ok := set.Row(tc.surface, ids[1], runner)
+				if !ok || len(rMatch.From) != 1 || rMatch.From[0].Framework != runner {
+					t.Fatalf("%s: %s subset expect.assertions = (ok=%v, from=%+v), want single %s", tc.surface, runner, ok, rMatch.From, runner)
+				}
 			}
 
 			// 2. Module distinction: custom-pkg/expect assertions resolves only to custom_pkg.
