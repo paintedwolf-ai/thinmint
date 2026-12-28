@@ -256,6 +256,68 @@ func git(subcmd string, args ...string) (string, error) {
 		snibtest.ExpectSite(t, res.Violations, "internal/engine/textconv.go", 3, 37, invariants.ID{Call: "git_door", Finding: "forbidden_flag", Key: "internal/engine/textconv.go:bad:--textconv"})
 	})
 
+	t.Run("expanded literal and appended forbidden flags fail while dynamic operands after separators pass", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name      string
+			src       string
+			wantLine  int
+			wantCol   int
+			wantFlag  string
+			wantCount int
+		}{
+			{
+				name:      "inline literal slice",
+				src:       "package engine\n\nfunc bad() { _, _ = git(\"cat-file\", []string{\"--textconv\", \"HEAD:a.go\"}...) }\n",
+				wantLine:  3,
+				wantCol:   46,
+				wantFlag:  "--textconv",
+				wantCount: 1,
+			},
+			{
+				name:      "local slice literal",
+				src:       "package engine\n\nfunc bad() {\n\targs := []string{\"-p\", \"--filters\", \"HEAD:a.go\"}\n\t_, _ = git(\"cat-file\", args...)\n}\n",
+				wantLine:  4,
+				wantCol:   25,
+				wantFlag:  "--filters",
+				wantCount: 1,
+			},
+			{
+				name:      "appended forbidden option before separator",
+				src:       "package engine\n\nfunc bad(commit, path string) {\n\targs := []string{\"-lz\", commit}\n\targs = append(args, \"--textconv=1\")\n\tif path != \"\" {\n\t\targs = append(args, \"--\", path)\n\t}\n\t_, _ = git(\"ls-tree\", args...)\n}\n",
+				wantLine:  5,
+				wantCol:   22,
+				wantFlag:  "--textconv=1",
+				wantCount: 1,
+			},
+			{
+				name:      "legal operands and dynamic paths after separator",
+				src:       "package engine\n\nfunc ok(commit, path, rev string) {\n\targs := []string{\"-lz\", \"--full-tree\", commit}\n\tif path != \"\" {\n\t\targs = append(args, \"--\", path, \"--textconv\")\n\t}\n\t_, _ = git(\"ls-tree\", args...)\n\t_, _ = git(\"rev-parse\", \"--verify\", \"--end-of-options\", rev, \"--textconv\")\n\t_, _ = git(\"ls-files\", \"--others\", \"--\", \"--filters\")\n}\n",
+				wantCount: 0,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				files := snibtest.With(cleanTree, map[string]string{
+					"internal/engine/expanded_args.go": tc.src,
+				})
+				c := snibtest.Fixture(t, invariants.Layout, "", files)
+				defer c.Close()
+				res := invariants.Evaluate(c, rule)
+				if tc.wantCount == 0 {
+					snibtest.Expect(t, res, snibtest.Passes, 0)
+					return
+				}
+				snibtest.Expect(t, res, snibtest.Violates, tc.wantCount)
+				snibtest.ExpectSite(t, res.Violations, "internal/engine/expanded_args.go", tc.wantLine, tc.wantCol, invariants.ID{
+					Call:    "git_door",
+					Finding: "forbidden_flag",
+					Key:     "internal/engine/expanded_args.go:bad:" + tc.wantFlag,
+				})
+			})
+		}
+	})
+
 	t.Run("shared file resolving to different declaration across build contexts is caught", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanTree, map[string]string{
