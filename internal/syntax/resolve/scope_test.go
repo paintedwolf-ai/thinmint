@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
 func TestDeclarationGroups(t *testing.T) {
@@ -248,6 +249,91 @@ func TestPatternParameterBindingOrder(t *testing.T) {
 			if tc.ready && (got.Outcome != Definite || got.Decl != body.Decl) || !tc.ready && got.Outcome != Unknown {
 				t.Errorf("%s %s: %s, ready %t", file, tc.pattern, said(got), tc.ready)
 			}
+		}
+	}
+}
+
+func TestDeclarationSiteIdentity(t *testing.T) {
+	// Distinct names can share a span in generated syntax.
+	build := func() *syntax.Tree {
+		root := st.N(syntax.Module, st.P(syntax.PartItems, st.Name("x"), st.Name("y"), st.Name("z")))
+		tree, err := syntax.Build("same.py", st.Surface(t, "py"), "", root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tree
+	}
+	tree := build()
+	items := tree.Root().All(syntax.PartItems)
+	foreign := build().Root().All(syntax.PartItems)[0]
+	f := &file{tree: tree}
+	put := func(n syntax.Node) *decl {
+		d := &decl{from: tree.Root(), saidPos: tree.Position(n)}
+		f.recordSite(d)
+		return d
+	}
+	put(items[2])
+	first := put(items[0])
+	last := put(items[2])
+	put(syntax.Node{})
+	f.orderSites()
+	allocs := testing.AllocsPerRun(20, func() {
+		if f.saidAt(items[0]) != first || f.saidAt(items[2]) != last {
+			t.Fatal("expected the last declaration at each distinct site")
+		}
+		if f.saidAt(items[1]) != nil || f.saidAt(foreign) != nil || f.saidAt(syntax.Node{}) != nil {
+			t.Fatal("an unbound, foreign or absent name acquired a declaration")
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("site lookups allocated %v times", allocs)
+	}
+}
+
+func TestDelayedDeclarationSites(t *testing.T) {
+	for _, tc := range []struct{ statement, owner string }{
+		{"nonlocal row", "outer"},
+		{"pass", "inner"},
+	} {
+		trees, _ := parsed(t, map[string]string{"scope.py": fmt.Sprintf(`def outer():
+    row = 1
+    def inner():
+        %s
+        row = 2
+        other = 3
+    return inner
+`, tc.statement)})
+		f := newFile(trees[0])
+		found := 0
+		for _, n := range f.tree.Preorder() {
+			if n.Kind() != syntax.Name || (n.Name() != "row" && n.Name() != "other") {
+				continue
+			}
+			want := map[int]string{2: "outer", 5: tc.owner, 6: "inner"}[n.Span().Line]
+			if want == "" {
+				continue
+			}
+			d := f.saidAt(n)
+			if d == nil || d.said() != n || d.home.Name() != want {
+				t.Fatalf("%s line %d: missing declaration owned by %s", tc.statement, n.Span().Line, want)
+			}
+			found++
+		}
+		if found != 3 {
+			t.Fatalf("%s: found %d assignment targets", tc.statement, found)
+		}
+	}
+}
+
+func TestReexportSite(t *testing.T) {
+	trees, _ := parsed(t, map[string]string{"prices.js": "export {price as rate} from './store';"})
+	f := newFile(trees[0])
+	if len(f.exports) != 1 {
+		t.Fatal("expected a single re-export")
+	}
+	for _, d := range f.exports {
+		if f.saidAt(d.said()) != d || f.saidAt(d.from) != nil {
+			t.Fatal("only the export entry should declare the name")
 		}
 	}
 }

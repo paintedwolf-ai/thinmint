@@ -849,7 +849,7 @@ func TestLimitedSubjects(t *testing.T) {
 	// Missing candidates cannot be ruled out by a filter on known subjects.
 	p := build(t, rule(ordinary), Source{Name: "predicate.yaml", Data: []byte(predYAML)})
 	root.Fields["blocks"] = []*Node{nil, entry}
-	reject := func(*Node) bool { return false }
+	reject := func(*Node, Omission) bool { return false }
 	for _, limit := range []bool{false, true} {
 		if limit {
 			root.Mark(SliceBound, "blocks")

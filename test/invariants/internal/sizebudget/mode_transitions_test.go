@@ -230,6 +230,23 @@ func TestComputeChangeSetExcludesUnsuppressedSymlinkChurn(t *testing.T) {
 	if err := os.Symlink("b.go", filepath.Join(dir, "pkg", "link.go")); err != nil {
 		t.Fatal(err)
 	}
+
+	// Isolated symlink-only churn must not touch pkg/link.go, Removed, or pkg/.
+	for _, head := range []string{"", "HEAD"} {
+		if head == "HEAD" {
+			runGit(t, dir, "add", ".")
+			runGit(t, dir, "commit", "-q", "-m", "symlink-only")
+			head = runGit(t, dir, "rev-parse", "HEAD")
+		}
+		cs, err := ComputeChangeSet(dir, base, head, nil)
+		if err != nil {
+			t.Fatalf("symlink-only head=%q ComputeChangeSet: %v", head, err)
+		}
+		if cs.TouchesFile("pkg/link.go") || slices.Contains(cs.Removed, "pkg/link.go") || len(cs.Lines["pkg/link.go"]) != 0 || cs.TouchesDirectory("pkg") {
+			t.Errorf("symlink-only head=%q leaked into changeset: lines=%v removed=%v", head, cs.Lines, cs.Removed)
+		}
+	}
+
 	writeFile("pkg/a.go", []byte("package pkg\nfunc A() int { return 3 }\n"))
 
 	for _, head := range []string{"", "HEAD"} {
@@ -242,8 +259,8 @@ func TestComputeChangeSetExcludesUnsuppressedSymlinkChurn(t *testing.T) {
 		if err != nil {
 			t.Fatalf("head=%q ComputeChangeSet: %v", head, err)
 		}
-		if cs.TouchesFile("pkg/link.go") || len(cs.Lines["pkg/link.go"]) != 0 {
-			t.Errorf("head=%q unsuppressed symlink leaked into changeset: lines=%v", head, cs.Lines["pkg/link.go"])
+		if cs.TouchesFile("pkg/link.go") || slices.Contains(cs.Removed, "pkg/link.go") || len(cs.Lines["pkg/link.go"]) != 0 {
+			t.Errorf("head=%q unsuppressed symlink leaked into changeset: lines=%v removed=%v", head, cs.Lines["pkg/link.go"], cs.Removed)
 		}
 		if !cs.TouchesLines("pkg/a.go", 2, 2) || cs.TouchesLines("pkg/a.go", 1, 1) {
 			t.Errorf("head=%q regular edit lines=%v, want exact {2}", head, cs.Lines["pkg/a.go"])

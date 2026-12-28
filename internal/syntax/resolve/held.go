@@ -90,7 +90,7 @@ func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assum
 	q := evaluation{p.query()}
 	f, value := q.fileOf(field), field.One(syntax.PartValue)
 	if f != nil && field.Kind() == syntax.Name {
-		d := f.said[field]
+		d := f.saidAt(field)
 		if d == nil || d.kind != constant || d.home != f.root || !d.value().Valid() {
 			return nil, false, nil
 		}
@@ -390,7 +390,7 @@ func (h holding) given(t syntax.Node, held []Constant) bool {
 	}
 	switch t.Kind() {
 	case syntax.Name:
-		if d := h.fileOf(t).said[t]; d != nil {
+		if d := h.fileOf(t).saidAt(t); d != nil {
 			return h.name(d.binding(h.fileOf(t).rules), d.node(), held)
 		}
 		id := h.identity(t)
@@ -401,7 +401,7 @@ func (h holding) given(t syntax.Node, held []Constant) bool {
 		return h.given(t.One(syntax.PartValue), held)
 	case syntax.Pattern:
 		held = append(slices.Clone(held), items(held)...)
-		if h.fileOf(t).said[t] != nil {
+		if h.fileOf(t).saidAt(t) != nil {
 			return false
 		}
 		return all(t.All(syntax.PartParts), func(n syntax.Node) bool { return h.given(n, held) })
@@ -418,7 +418,7 @@ func (h holding) received(call syntax.Node, held []Constant) {
 }
 
 func (h holding) declares(n syntax.Node) bool {
-	return h.fileOf(n).said[n] != nil || slices.ContainsFunc(n.Children(), h.declares)
+	return h.fileOf(n).saidAt(n) != nil || slices.ContainsFunc(n.Children(), h.declares)
 }
 
 // givesLast reports whether the last expression of a function is its result.

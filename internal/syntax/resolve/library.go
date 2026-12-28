@@ -40,7 +40,9 @@ func (p *Program) indexLibraries() {
 	children := map[*file][]edge{}
 	for child, decls := range m.above {
 		parent := p.fileOf(decls[0])
-		if all(decls, func(d syntax.Node) bool { return p.fileOf(d) == parent && stableModule(d) }) {
+		if all(decls, func(d syntax.Node) bool {
+			return m.files[d] == child.path && p.fileOf(d) == parent && stableModule(d)
+		}) {
 			children[parent] = append(children[parent], edge{child, true})
 			continue
 		}
