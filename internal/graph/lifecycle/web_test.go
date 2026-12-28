@@ -46,6 +46,9 @@ func TestImportedRegistration(t *testing.T) {
 				check("import {test} from '"+runner+"'; export const run = test.extend({})", "renders runs")
 			}
 			check("import {test} from 'vitest'; export const run = test.skipIf(true).each([0])", "renders never")
+			if lang != "js" {
+				check("import {test} from 'vitest'; export const run = test.extend({}); function helper(x: typeof run) {}", "renders runs")
+			}
 			check("export function run(name, fn) {}", "")
 			for _, runner := range []string{"vitest", "vite-plus/test", "@jest/globals"} {
 				names := " {test as run} from '" + runner + "'"
@@ -181,8 +184,12 @@ func TestHeldRegistration(t *testing.T) {
 				{"const run = test.skipIf(false); run('a', ()=>{})", "a runs", 0},
 				{"const run = test.skipIf(true).each([0]); run('a', n=>{})", "a never", 0},
 				{"let run = test.each([0]); run = other(); run('a', n=>{})", "", 1},
-				{"const run = test.each([0]); run('a', n=>{}); handOff(run); run('b', n=>{})", "", 2},
-				{"const run = test.each([0]); handOff(run); run('a', n=>{})", "", 1},
+				{"const run = test.each([0]); run('a', n=>{}); handOff(run); run('b', n=>{})", "a runs, b runs", 0},
+				{"const run = test.extend({}); run.only('a', ()=>{})", "a runs", 0},
+				{"const run = test.extend({}); handOff(run); run.only('a', ()=>{})", "", 1},
+				{"const run = test.extend({}); const alias = run; alias.only = other; run.only('a', ()=>{})", "", 1},
+				{"const run = test.extend({}); const alias = run; alias.only = other; run('a', ()=>{})", "a runs", 0},
+				{"const run = test.each([0]); handOff(run); run('a', n=>{})", "a runs", 0},
 			} {
 				tree, err := syntax.Parse("a.test."+lang, surf, []byte("import {test} from 'vitest'; "+tc.body))
 				if err != nil {
@@ -190,10 +197,16 @@ func TestHeldRegistration(t *testing.T) {
 				}
 				scan := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
 				tests, open, err := scan.Discover(tree)
-				if len(open) == 1 && (open[0].Settled() || open[0].Missing.Reason == "") {
-					t.Errorf("%s: registration uncertainty lost", tc.body)
+				calls := 0
+				for _, gap := range open {
+					if gap.Settled() || gap.Missing.Reason == "" {
+						t.Errorf("%s: registration uncertainty lost", tc.body)
+					}
+					if gap.Declaration.Kind() == syntax.Call {
+						calls++
+					}
 				}
-				if err != nil || under(tests) != tc.want || len(open) != tc.open {
+				if err != nil || under(tests) != tc.want || calls != tc.open || tc.open == 0 && len(open) != 0 {
 					t.Errorf("%s: got %q, %d open, error %v", tc.body, under(tests), len(open), err)
 				}
 			}

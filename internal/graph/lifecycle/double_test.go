@@ -29,7 +29,7 @@ type double struct {
 	trees   map[string]*syntax.Tree
 }
 
-func (d *double) HoldsCall(_ resolve.Identity, value syntax.Node) (bool, []resolve.Assumption) {
+func (d *double) HoldsCall(_ resolve.Identity, value syntax.Node, _ bool) (bool, []resolve.Assumption) {
 	return valueOf(value.Parent()) == value, nil
 }
 
