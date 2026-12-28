@@ -337,7 +337,7 @@ func (w *mutation) renew(v, by *graph.Value, kept keptBy) *graph.Value {
 	if goesOnce(v) {
 		return w.stale(v, by, nothing, nil, nil)
 	}
-	if v.Kind != collectionKind && w.about[v].sized == nil {
+	if v.Kind != collectionKind && w.about[v].sized == nil && !w.revisedLiteral(v) {
 		if kept != elements {
 			w.forget(v)
 		}
@@ -476,9 +476,6 @@ func (w *mutation) stale(v, by *graph.Value, kept keptBy, inside, became *graph.
 		w.views[out], w.losses[out] = group, w.lossOf(v)
 		if w.losses[v] != &group.lost {
 			w.now.env.set(&group.base, out, w.tick())
-			if inside != nil {
-				w.loseViews(v, by)
-			}
 		}
 	}
 	if kept != nothing {

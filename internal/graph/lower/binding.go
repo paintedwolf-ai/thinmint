@@ -101,8 +101,9 @@ func (w binder) results(at syntax.Node, op *graph.Operation, n int) []*graph.Val
 // Compound writes reuse the pointer, receiver and keys from the read, even if the
 // right-hand side reassigns the names that selected them.
 type writeLocation struct {
-	object *graph.Value
-	keys   []*graph.Value
+	object  *graph.Value
+	keys    []*graph.Value
+	indexed *graph.Value
 }
 
 func (w binder) compound(n, target syntax.Node) *graph.Value {
@@ -140,7 +141,7 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 	switch target.Kind() {
 	case syntax.Member:
 		if at.object != nil {
-			w.assign(target, at.object, after)
+			w.assign(target, at, after)
 		}
 	case syntax.Index:
 		if at.object != nil {
@@ -222,8 +223,9 @@ func (b binder) bind(t syntax.Node, v *graph.Value) {
 			b.bind(x, v)
 		}
 	case syntax.Member:
-		if o := b.value(t.One(syntax.PartObject)); o != nil {
-			b.assign(t, b.pointee(o), v)
+		var at writeLocation
+		if at.receiver(b.walker, t.One(syntax.PartObject)) != nil {
+			b.assign(t, at, v)
 		}
 	case syntax.Index:
 		b.store(t, v)
@@ -339,7 +341,8 @@ func (b binder) rememberStored(object, v *graph.Value) {
 }
 
 // assign writes a member, or tells a double what to do.
-func (b binder) assign(t syntax.Node, object, v *graph.Value) {
+func (b binder) assign(t syntax.Node, at writeLocation, v *graph.Value) {
+	object := at.object
 	if known := b.about[object]; known.answers || known.instance != nil || started(known.chain) {
 		if e, ok := b.asRow(t); ok && len(e.Steps) > 0 && ofDouble(e.Steps[len(e.Steps)-1]) {
 			s, r := e.Steps[len(e.Steps)-1], b.reading()
@@ -369,6 +372,17 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 	if !b.plainAttribute(object, name) {
 		b.rememberStored(object, v)
 		v = b.opaqueAttribute(t, object, name, b.now.env.get(b.memberSlot(object, name)), v)
+	}
+	if b.views[at.indexed] != nil {
+		var element *slot
+		if key, ok := b.keyName(at.keys); ok {
+			element = b.memberSlot(at.indexed, key)
+		}
+		kept := element != nil && b.now.env.kept(element) == object
+		b.markWrite(at.indexed)
+		if b.loseViews(at.indexed, cmp.Or(v, object)) && kept {
+			b.set(element, object)
+		}
 	}
 	b.write(t, object, name, v)
 }
@@ -634,4 +648,21 @@ func (b binder) compares(p syntax.Node) bool {
 
 func (b binder) always(at syntax.Node) *graph.Value {
 	return b.literal(at, syntax.LiteralValue{Form: "bool", Value: "true", Complete: true})
+}
+
+// An assignment to a field of an element writes through the evaluated
+// index. A separate variable holding a copy does not write through it.
+func (at *writeLocation) receiver(w *walker, n syntax.Node) *graph.Value {
+	if at == nil {
+		return w.value(n)
+	}
+	e := evaluation{walker: w}
+	if n.Kind() == syntax.Index {
+		e.target = at
+	}
+	v := e.valueAt(n)
+	if v != nil {
+		at.indexed, at.object = at.object, w.pointee(v)
+	}
+	return v
 }

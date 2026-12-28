@@ -177,7 +177,37 @@ func (w *state) loseViews(object, by *graph.Value) bool {
 	if base == nil {
 		return false
 	}
-	w.loseAt(w.lossOf(base), by)
-	spread{w}.mutation().stale(base, by, nothing, nil, nil)
+	loss := w.lossOf(base)
+	w.loseAt(loss, by)
+	w.changed(loss)
+	spread{w}.mutation().renew(base, by, nothing)
 	return true
+}
+
+// Revisions of a literal keep their storage after its size becomes unknown.
+// Slicing a call result gives no additional reason to replace that result.
+func (w *ways) revisedLiteral(v *graph.Value) bool {
+	g := w.views[v]
+	return g != nil && w.losses[v] != &g.lost && g.base.first.Kind == collectionKind
+}
+
+// Aliases held on every path must use the same join as the current backing
+// value. The first such slot creates it in out. Rebinding breaks this proof.
+func (w *merging) joinStorage(base, out *env, envs []*env, values []*graph.Value) (*graph.Value, bool) {
+	g := w.views[values[0]]
+	if g == nil || w.losses[values[0]] == &g.lost {
+		return w.joined(values), false
+	}
+	for i, e := range envs {
+		if e.kept(&g.base) != values[i] {
+			return w.joined(values), false
+		}
+	}
+	if current := out.cell(&g.base); current.at != base.cell(&g.base).at {
+		return current.value, true
+	}
+	v := w.joined(values)
+	w.views[v], w.losses[v] = g, w.lossOf(values[0])
+	out.set(&g.base, v, w.tick())
+	return v, false
 }

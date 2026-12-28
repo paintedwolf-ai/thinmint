@@ -26,6 +26,11 @@ func TestRangeViewStorage(t *testing.T) {
 		{"tail:=data[1:]; change:=func(){tail[0]=true}; change()", "data[1]", maybe},
 		{"tail:=data[1:]; tail=[]bool{false}; tail[0]=true", "data[1]", always},
 		{"tail:=data[1:]; if use {_=tail[0]}", "data[1]", always},
+		{"tail:=data[1:]; if use {data[0]=true}; tail[0]=true", "data[1]", maybe},
+		{"tail:=data[1:]; alias:=data; if use {data[0]=true}; tail[0]=true", "alias[1]", maybe},
+		{"tail:=data[1:]; alias:=data; if use {alias=[]bool{false,false}}; tail[0]=true", "alias[1]", maybe},
+		{"if use {tail:=data[1:]; tail[0]=true}", "data[1]", maybe},
+		{"tail:=data[1:]; if use {data=[]bool{false,false}} else {data=[]bool{false,false}}; tail[0]=true", "data[1]", always},
 	} {
 		body := setup + c.action + "\nif !" + c.read + " {return}"
 		if got := returned(testOf(t, "go", body, "func enabled() bool\nvar use = enabled()")); got != c.want {
@@ -150,9 +155,9 @@ func TestRangeRecordWrittenThroughBase(t *testing.T) {
 }
 
 func TestBackingResultAfterViewWrite(t *testing.T) {
-	for _, before := range []string{"", "tail[0]=true;", "data[0]=true;", "data[0]=true;tail[0]=false;"} {
+	for _, before := range []string{"", "tail[0]=true;", "data[0]=true;", "data[0]=true;tail[0]=false;", "if use {data[0]=true};", "if use {data[0]=true}; tail[0]=false;"} {
 		g := lowerFiles(t, map[string]string{
-			"shop.go":      "package shop\nfunc Fill(x []bool) {for i:=range x {x[i]=true}}",
+			"shop.go":      "package shop\nvar use bool\nfunc Fill(x []bool) {for i:=range x {x[i]=true}}",
 			"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T){ data:=[]bool{false,false}; tail:=data[1:]; " + before + " Fill(tail); if data==nil {t.Fatal()}; if !data[1] {t.Fatal()} }",
 		}, "shop_test.go")
 		op := operationNamed(t, g, "Fill")
@@ -163,6 +168,37 @@ func TestBackingResultAfterViewWrite(t *testing.T) {
 			if len(c.Operands) == 0 || !c.Operands[0].Unknown || c.Operands[0].PossibleWriter != op {
 				t.Errorf("%s: %s misses the possible write", before, c.Kind)
 			}
+		}
+	}
+}
+
+func TestWritesThroughIndexedReceiver(t *testing.T) {
+	const rest = "type Item struct{ Price int }\nfunc Load() []Item"
+	for _, source := range []string{"Load()", "[]Item{{Price:1},{Price:2}}"} {
+		for _, c := range []struct{ write, read, want string }{
+			{"tail[0].Price=2", "tail[0].Price", always},
+			{"tail[0].Price=2; data[1].Price=5", "tail[0].Price", maybe},
+			{"tail[0].Price=5; data[1].Price=2; tail[0].Price=6", "data[1].Price", maybe},
+			{"tail[0].Price=2; data[1].Price++", "tail[0].Price", maybe},
+			{"tail[0].Price=2; other:=Item{}; other.Price=5", "tail[0].Price", always},
+		} {
+			body := "data:=" + source + "; tail:=data[1:]; " + c.write + "; if " + c.read + "==2 {return}"
+			if got := returned(testOf(t, "go", body, rest)); got != c.want {
+				t.Errorf("%s: %s, want %s", body, got, c.want)
+			}
+		}
+	}
+}
+
+func TestResultAfterPossibleRangeWrite(t *testing.T) {
+	for _, arg := range []string{"result", "result[1:]"} {
+		g := lowerFiles(t, map[string]string{
+			"shop.go":      "package shop\nfunc Encode() []byte {return []byte{0,0}}",
+			"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T){ result:=Encode(); consume(" + arg + "); if result==nil { t.Fatal() } }\nfunc consume([]byte)",
+		}, "shop_test.go")
+		op := operationNamed(t, g, "Encode")
+		if len(op.Results) != 1 || len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 || g.Checks[0].Operands[0] != op.Results[0] {
+			t.Errorf("%s: lost the producing operation", arg)
 		}
 	}
 }
