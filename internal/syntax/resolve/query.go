@@ -42,7 +42,7 @@ func (q *query) resolve(n syntax.Node) Identity {
 			if id, ok := q.compared(f, d); ok {
 				return id
 			}
-			return q.declared(f, d)
+			return q.declared(f, d, anySpace)
 		}
 	case syntax.Member:
 		return q.memberNode(f, n).usedAt(n)
@@ -155,7 +155,7 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 		return unknown("a word of the language")
 	}
 	if d := f.said[n]; d != nil {
-		return q.declared(f, d)
+		return q.declared(f, d, anySpace)
 	}
 	if imp, key := f.importAround(n); imp.Valid() {
 		return q.inImport(f, imp, key, n)
@@ -217,6 +217,14 @@ const (
 	rootSpace // type lookup that also needs evidence for absence at the crate root
 )
 
+func inType(n syntax.Node) bool {
+	up := n.Parent()
+	for up.Valid() && up.Kind() == syntax.Member {
+		up = up.Parent()
+	}
+	return up.Valid() && up.Kind() == syntax.Type
+}
+
 func (f *file) role(n syntax.Node) role {
 	switch n.Attr(syntax.AttrSpace) {
 	case "type":
@@ -228,11 +236,18 @@ func (f *file) role(n syntax.Node) role {
 	switch parent.Kind() {
 	case syntax.Type, syntax.Class:
 		return typeSpace
+	case syntax.Member:
+		if inType(n) {
+			return typeSpace
+		}
 	case syntax.Call:
 		if parent.One(syntax.PartCallee) != n {
 			break
 		}
 		if parent.Attr(syntax.AttrForm) == "construct" {
+			if slices.Contains(f.rules.Construct.By, language.Keyword) {
+				return valueSpace
+			}
 			return typeSpace
 		}
 		return functionSpace
@@ -258,6 +273,9 @@ func (f *file) holds(d *decl, r role) bool {
 	case r == typeSpace:
 		return isType || !apart(language.Type)
 	case isType && apart(language.Type):
+		if space := d.node().Attr(syntax.AttrSpace); d.kind == class && (space == "value" || space == "open") {
+			return r == valueSpace || r == functionSpace
+		}
 		// A call of a type can make an instance.
 		return r == functionSpace && slices.Contains(f.rules.Construct.By, language.Call) && d.node().Attr(syntax.AttrForm) != "namespace"
 	}

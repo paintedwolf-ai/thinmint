@@ -80,7 +80,7 @@ func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 	if ds = slices.DeleteFunc(ds, func(d *decl) bool { return d.kind != field }); len(ds) != 1 {
 		return unknown(absent), true
 	}
-	return q.declared(q.fileOf(ds[0].node()), ds[0]), true
+	return q.declared(q.fileOf(ds[0].node()), ds[0], valueSpace), true
 }
 
 // A bare key of an external type has to name a field if it has no other
