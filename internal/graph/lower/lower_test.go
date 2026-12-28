@@ -564,16 +564,15 @@ func TestParent(t *testing.T) {
 		unsettled := &graph.Test{Name: gt.Name}
 		for _, u := range gt.Unknowns {
 			unsettled.Unknowns = append(unsettled.Unknowns, &graph.Unknown{
-				Reason:     u.Reason,
-				Site:       u.Site,
-				Extent:     u.Extent,
-				Call:       u.Call,
-				Reach:      u.Reach,
-				MayCheck:   u.MayCheck,
-				MayExit:    u.MayExit,
-				Jumps:      u.Jumps,
-				MayReplace: u.MayReplace,
-				OfPath:     u.OfPath,
+				Reason:   u.Reason,
+				Site:     u.Site,
+				Extent:   u.Extent,
+				Call:     u.Call,
+				Reach:    u.Reach,
+				MayCheck: u.MayCheck,
+				MayExit:  u.MayExit,
+				Jumps:    u.Jumps,
+				OfPath:   u.OfPath,
 			})
 		}
 		want[ti] = make([]expected, len(gt.Values))

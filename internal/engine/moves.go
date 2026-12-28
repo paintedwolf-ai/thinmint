@@ -210,6 +210,10 @@ type priorEvidence struct {
 	unmatched map[*graph.Test]string
 }
 
+func sameBindings(a, b *graph.Test) bool {
+	return slices.EqualFunc(a.Parameters, b.Parameters, func(x, y graph.Parameter) bool { return x.Name == y.Name })
+}
+
 // pair resolves shared uncertainty once per file. Identical bytes permit
 // site comparisons. Across edits an unresolved row leaves its family open.
 func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
@@ -244,14 +248,15 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 	// An unchanged site can be enrolled through another file. Use the
 	// same source relation on its parent when it registers via a helper.
 	settled := map[registration]string{}
-	families := map[string]bool{}
+	// A nil family is open. Otherwise keep a prior named row as its binding domain.
+	families := map[string]*graph.Test{}
 	for _, f := range []registrationFile{p.sites.after, p.sites.before} {
 		for _, reg := range f.source.code[f.owner].Registrations {
 			family := familyKey(reg.FullName(), reg.Container())
 			at := registration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
 			if !at.fixed {
 				if reg.RowsUnknown {
-					families[family] = true
+					families[family] = nil
 				}
 				continue
 			}
@@ -300,7 +305,14 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 			if k.fixed {
 				settled[registration{k.siteKey, scopedKey(t, caseName(t))}] = "ambiguous"
 			} else {
-				families[scopedKey(t, caseName(t))] = true
+				families[scopedKey(t, caseName(t))] = nil
+			}
+		} else if !k.fixed && len(t.Parameters) > 0 && t.Parameters[0].Name != "" {
+			family := scopedKey(t, caseName(t))
+			if prior, ok := families[family]; !ok {
+				families[family] = t
+			} else if prior != nil && !sameBindings(prior, t) {
+				families[family] = nil
 			}
 		}
 	}
@@ -329,8 +341,11 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		if k.fixed {
 			p.unmatched[t] = settled[registration{k.siteKey, family}]
 		}
+		// If the declaration and binding keys both changed, novelty is unproved.
+		prev, known := families[family]
+		open := known && (prev == nil || prev.DeclarationHash != t.DeclarationHash && !sameBindings(prev, t))
 		_, possible := seen[p.sites.after.candidate(t, true)]
-		if k.open || possible || declared.other(k.name, k.path) || k.fixed && p.unmatched[t] == "" || families[family] || sources.families.other(familyOrigin{domain, family}, from) {
+		if k.open || possible || declared.other(k.name, k.path) || k.fixed && p.unmatched[t] == "" || open || sources.families.other(familyOrigin{domain, family}, from) {
 			p.unmatched[t] = "ambiguous"
 		}
 	}

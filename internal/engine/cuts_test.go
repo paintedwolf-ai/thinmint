@@ -70,12 +70,12 @@ func TestGateCutRequiresLostAnswers(t *testing.T) {
 func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
 	row := func(path string, representative bool) *graph.Test {
 		return &graph.Test{Name: "cases[0]", RowKind: graph.IndexedRow, LiteralRowHash: &[32]byte{1}, Span: graph.Span{Path: "cases.go", Start: 100, End: 140},
-			Parameters: []*graph.Value{{Kind: "collection", Span: graph.Span{Path: path, Start: 20, End: 40}, ValueSemantics: graph.ValueSemantics{Representative: representative}}}}
+			Parameters: []graph.Parameter{{Value: &graph.Value{Kind: "collection", Span: graph.Span{Path: path, Start: 20, End: 40}, ValueSemantics: graph.ValueSemantics{Representative: representative}}}}}
 	}
 	old := row("cases.go", false)
 	current := row("cases.go", false)
 	current.Name = "cases[1]"
-	current.Parameters[0].Start = 24
+	current.Parameters[0].Value.Start = 24
 	if pairTests([]*graph.Test{old}, []*graph.Test{current}, registrationSites{})[current] != old {
 		t.Fatal("display position displaced the same literal")
 	}
@@ -87,7 +87,7 @@ func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
 	lost, failed, killed := row("cases.go", false), row("cases.go", false), row("cases.go", false)
 	lost.Lose()
 	failed.Fail()
-	killed.Parameters[0].Killed = true
+	killed.Parameters[0].Value.Killed = true
 	for _, unsafe := range []*graph.Test{lost, failed, killed, row("other.go", false), row("cases.go", true)} {
 		if pairKey(old).id == pairKey(unsafe).id || !pairKey(unsafe).open {
 			t.Error("an unsupported input inherited a literal identity")
