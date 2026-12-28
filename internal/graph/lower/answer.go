@@ -400,7 +400,16 @@ func (s *slot) memberName() string {
 
 func (w stage) openReceiver(s *slot) bool {
 	v := s.object
-	return v != nil && w.about[v].owner == nil && w.about[v].instance == nil && !v.Double && v.Kind != collectionKind
+	if v == nil || v.Double || v.Kind == collectionKind {
+		return false
+	}
+	// A seeded method is a function definition in the original slot.
+	// Looking a method up through an opaque receiver only yields a member.
+	if s.first != nil && s.first.Kind == functionKind {
+		return false
+	}
+	known := w.about[v]
+	return known.owner == nil && known.instance == nil
 }
 
 // An external name can reach the same binding through another root.
