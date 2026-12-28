@@ -1,8 +1,13 @@
 package lower
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 func checkUnknownFlags(t *testing.T, source string) (map[string]bool, int, int) {
@@ -329,15 +334,142 @@ def test_case():
 		}
 	})
 
-	t.Run("deeply nested map spread stays bounded", func(t *testing.T) {
+	t.Run("positional limit rejects unknown spread before keyword-bound first parameter with call reason", func(t *testing.T) {
 		t.Parallel()
-		// 40 nested mapping spreads exceed maxDepth=32 and fall back cleanly.
-		const depth = 40
-		nested := strings.Repeat("{**", depth) + `{"a": 1}` + strings.Repeat("}", depth)
-		source := "def test_case():\n    def f(a):\n        return len(a)\n    target = [1, 2]\n    f(**" + nested + ")\n    assert len(target) == 2\n"
-		test := lowerPythonTest(t, source)
-		if len(test.Checks) != 1 {
-			t.Fatalf("checks=%d, want 1", len(test.Checks))
+		impossible := lowerPythonTest(t, `def test_case(xs):
+    def f(a, b):
+        assert len(b) == 2
+    f(*xs, a=2)
+`)
+		if len(impossible.Checks) != 0 {
+			t.Fatalf("impossible call entered helper with %d checks", len(impossible.Checks))
+		}
+		var callUnknowns []*graph.Unknown
+		for _, u := range impossible.Unknowns {
+			if u.Extent == graph.CallExtent {
+				callUnknowns = append(callUnknowns, u)
+			}
+		}
+		if len(callUnknowns) != 1 ||
+			callUnknowns[0].Site.Line != 4 ||
+			callUnknowns[0].Reason != "call arguments do not match parameters" {
+			t.Fatalf("impossible call unknowns = %+v, want 1 CallExtent mismatch at line 4", callUnknowns)
+		}
+
+		valid := lowerPythonTest(t, `def test_case(xs):
+    def f(a, b):
+        assert len(b) == 2
+    f(*xs, b=[1, 2])
+`)
+		if len(valid.Checks) != 1 || valid.Checks[0].Span.Line != 3 {
+			t.Fatalf("valid reverse-keyword checks = %+v, want 1 check at line 3", valid.Checks)
+		}
+		for _, u := range valid.Unknowns {
+			if u.Extent == graph.CallExtent {
+				t.Fatalf("valid reverse-keyword emitted unexpected call unknown = %+v", u)
+			}
+		}
+	})
+
+	t.Run("spread depth and entry caps discriminate at exact boundaries while preserving lower bounds", func(t *testing.T) {
+		t.Parallel()
+		parseExpr := func(t *testing.T, expr string) syntax.Node {
+			t.Helper()
+			surface, _ := language.ForPath("test_caps.py")
+			tree, err := syntax.Parse("test_caps.py", surface, []byte("x = "+expr+"\n"))
+			if err != nil {
+				t.Fatalf("parse %s: %v", expr, err)
+			}
+			var found syntax.Node
+			var walk func(n syntax.Node)
+			walk = func(n syntax.Node) {
+				if found.Valid() || !n.Valid() {
+					return
+				}
+				if n.Kind() == syntax.Collection {
+					found = n
+					return
+				}
+				for _, child := range n.Children() {
+					walk(child)
+				}
+			}
+			walk(tree.Root())
+			if !found.Valid() {
+				t.Fatalf("no collection node found for %s", expr)
+			}
+			return found
+		}
+
+		// Map spread depth boundary: 32 is complete, 33 truncates while preserving outer keys.
+		mapDepth32 := strings.Repeat("{**", 32) + `{"leaf": 1}` + strings.Repeat("}", 32)
+		keys32, complete32, invalid32 := mapSpreadKeys(parseExpr(t, mapDepth32))
+		if !complete32 || invalid32 || len(keys32) != 1 || keys32[0] != "leaf" {
+			t.Fatalf("map depth 32 = (keys=%v, complete=%t, invalid=%t), want ([leaf], true, false)", keys32, complete32, invalid32)
+		}
+		mapDepth33 := `{"outer": 1, **` + strings.Repeat("{**", 32) + `{"leaf": 1}` + strings.Repeat("}", 32) + `}`
+		keys33, complete33, invalid33 := mapSpreadKeys(parseExpr(t, mapDepth33))
+		if complete33 || invalid33 || len(keys33) != 1 || keys33[0] != "outer" {
+			t.Fatalf("map depth 33 = (keys=%v, complete=%t, invalid=%t), want ([outer], false, false)", keys33, complete33, invalid33)
+		}
+
+		// Map spread entry boundary: 256 is complete, 257 truncates while preserving first 256 keys.
+		var mapEntries256, mapEntries257 strings.Builder
+		mapEntries256.WriteByte('{')
+		mapEntries257.WriteByte('{')
+		for i := range 256 {
+			if i > 0 {
+				mapEntries256.WriteString(", ")
+				mapEntries257.WriteString(", ")
+			}
+			entry := fmt.Sprintf(`"k%d": %d`, i, i)
+			mapEntries256.WriteString(entry)
+			mapEntries257.WriteString(entry)
+		}
+		mapEntries256.WriteByte('}')
+		mapEntries257.WriteString(`, "k256": 256}`)
+		keysE256, compE256, invE256 := mapSpreadKeys(parseExpr(t, mapEntries256.String()))
+		if !compE256 || invE256 || len(keysE256) != 256 {
+			t.Fatalf("map entries 256 = (len=%d, complete=%t, invalid=%t), want (256, true, false)", len(keysE256), compE256, invE256)
+		}
+		keysE257, compE257, invE257 := mapSpreadKeys(parseExpr(t, mapEntries257.String()))
+		if compE257 || invE257 || len(keysE257) != 256 {
+			t.Fatalf("map entries 257 = (len=%d, complete=%t, invalid=%t), want (256, false, false)", len(keysE257), compE257, invE257)
+		}
+
+		// List spread depth boundary: 32 is exact with minLen=1, 33 is inexact while preserving outer minLen=1.
+		listDepth32 := strings.Repeat("[*", 32) + "[1]" + strings.Repeat("]", 32)
+		min32, exact32 := listSpreadLen(parseExpr(t, listDepth32))
+		if !exact32 || min32 != 1 {
+			t.Fatalf("list depth 32 = (min=%d, exact=%t), want (1, true)", min32, exact32)
+		}
+		listDepth33 := "[0, *" + strings.Repeat("[*", 32) + "[1]" + strings.Repeat("]", 32) + "]"
+		min33, exact33 := listSpreadLen(parseExpr(t, listDepth33))
+		if exact33 || min33 != 1 {
+			t.Fatalf("list depth 33 = (min=%d, exact=%t), want (1, false)", min33, exact33)
+		}
+
+		// List spread entry boundary: 256 is exact (minLen=256), 257 is inexact while preserving minLen=256.
+		list256 := "[" + strings.Repeat("1, ", 255) + "1]"
+		minE256, exactE256 := listSpreadLen(parseExpr(t, list256))
+		if !exactE256 || minE256 != 256 {
+			t.Fatalf("list entries 256 = (min=%d, exact=%t), want (256, true)", minE256, exactE256)
+		}
+		list257 := "[" + strings.Repeat("1, ", 256) + "1]"
+		minE257, exactE257 := listSpreadLen(parseExpr(t, list257))
+		if exactE257 || minE257 != 256 {
+			t.Fatalf("list entries 257 = (min=%d, exact=%t), want (256, false)", minE257, exactE257)
+		}
+
+		// End-to-end behavioral contrast across depth boundary:
+		// depth 32 proves missing required parameter b -> call unknown; depth 33 falls back to unknown map spread -> enters helper.
+		atCap := lowerPythonTest(t, "def test_case():\n    def f(a, b):\n        assert len(a) == 1\n    f(**"+strings.Repeat("{**", 32)+`{"a": [1]}`+strings.Repeat("}", 32)+")\n")
+		if len(atCap.Checks) != 0 || len(atCap.Unknowns) == 0 {
+			t.Fatalf("depth 32 missing required b: checks=%d unknowns=%+v, want 0 checks + call unknown", len(atCap.Checks), atCap.Unknowns)
+		}
+		overCap := lowerPythonTest(t, "def test_case():\n    def f(a, b):\n        assert len(a) == 1\n    f(**"+strings.Repeat("{**", 33)+`{"a": [1]}`+strings.Repeat("}", 33)+")\n")
+		if len(overCap.Checks) != 1 {
+			t.Fatalf("depth 33 incomplete map spread fallback: checks=%d unknowns=%+v, want 1 check", len(overCap.Checks), overCap.Unknowns)
 		}
 	})
 }
