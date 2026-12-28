@@ -352,10 +352,15 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 	}
 	parseShownFacts := func(doc string) (map[shownFactKey][]string, error) {
 		got := map[shownFactKey][]string{}
-		var currentGroup string
+		var currentH2, currentGroup string
 		for _, line := range strings.Split(doc, "\n") {
 			if heading, ok := strings.CutPrefix(line, "## "); ok {
-				currentGroup = strings.TrimSpace(heading)
+				currentH2 = strings.TrimSpace(heading)
+				currentGroup = currentH2
+				continue
+			}
+			if sub, ok := strings.CutPrefix(line, "### "); ok {
+				currentGroup = currentH2 + "/" + strings.TrimSpace(sub)
 				continue
 			}
 			rest, ok := strings.CutPrefix(line, "- `")
@@ -416,9 +421,31 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 		}
 	}
 	groupOf := func(doc, fact string) string {
-		for _, g := range parseReferenceGroups(doc) {
-			if slices.Contains(g.Entries, fact) {
-				return g.Key
+		var currentH2, currentGroup string
+		for _, line := range strings.Split(doc, "\n") {
+			if heading, ok := strings.CutPrefix(line, "## "); ok {
+				currentH2 = strings.TrimSpace(heading)
+				currentGroup = currentH2
+				continue
+			}
+			if sub, ok := strings.CutPrefix(line, "### "); ok {
+				currentGroup = currentH2 + "/" + strings.TrimSpace(sub)
+				continue
+			}
+			rest, ok := strings.CutPrefix(line, "- `")
+			if !ok {
+				continue
+			}
+			end := strings.IndexByte(rest, '`')
+			if end <= 0 {
+				continue
+			}
+			token := rest[:end]
+			if paren := strings.IndexByte(token, '('); paren > 0 {
+				token = token[:paren]
+			}
+			if token == fact {
+				return currentGroup
 			}
 		}
 		return ""
