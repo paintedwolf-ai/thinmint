@@ -519,3 +519,167 @@ func TestParsedCheckInputsThroughHelper(t *testing.T) {
 	r.checkChange(files("(total == fee( ), { })"), before, 1, 1)
 	r.checkChange(files("(total == price( ), [ ])"), before, 1, 1)
 }
+
+func TestPriorHelperCoverage(t *testing.T) {
+	const opaque = "from outside import verify\n"
+	const known = "from test_checks import verify\n"
+	const wrapper = "def inner():verify()\ndef run():inner()\n"
+	const local = "    assert (1 == 2, 'local')\n"
+	const call = "    verify()\n"
+	const extra = "    separate()\n"
+	const start = "def test_price():\n"
+	const via = "from test_helpers import verify, separate\n" + start
+	const nested = "from test_helpers import run\n" + start + "    run()\n"
+	files := func(imports, body string) map[string]string {
+		return map[string]string{
+			"test_checks.py":  "def verify():assert (1 == 3, 'price')\n",
+			"test_helpers.py": imports + "def separate():assert (2 == 4, 'other')\n",
+			"test_price.py":   body,
+		}
+	}
+	for _, tc := range []struct {
+		name, before, after, from, to string
+		open                          int
+		fresh                         string
+	}{
+		{"reexport", opaque, known, via + call, via + call, 1, ""},
+		{"visible", "def verify():pass\n", known, via + call, via + call, 0, "test_checks.py"},
+		{"added direct", opaque, known, via + call, via + local + call, 1, "test_price.py"},
+		{"added helper", opaque, known, via + call, via + "    verify( ) # same call\n" + extra, 1, "test_helpers.py"},
+		{"added duplicate", opaque, known, via + call, via + call + call, 2, ""},
+		{"nested", opaque + wrapper, known + wrapper, nested, nested + local, 1, "test_price.py"},
+		{"moved behind wrapper", opaque, known + wrapper, via + call, nested, 1, ""},
+		{"nested gap removed", "from outside import log\ndef verify():\n    log('checking')\n    assert price()==3\ndef price():return 3\n", "def verify():assert (price()==3,'price')\ndef price():return 3\n", via + call, via + call, 0, "test_helpers.py"},
+		{"removed hidden", opaque, known, via + call, via + local, 0, "test_price.py"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, after := files(tc.before, tc.from), files(tc.after, tc.to)
+			repo := newIdentityRepo(t, before)
+			repo.replace(after)
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				if direct && tc.from == tc.to {
+					if r.Run.Tests != 0 {
+						t.Fatal("dependency selected in direct scan")
+					}
+					continue
+				}
+				if len(r.Groups) != 1 {
+					t.Fatalf("groups: %+v", r.Groups)
+				}
+				g := r.Groups[0]
+				open := 0
+				for _, f := range g.Findings {
+					if r.BaseUnknown(g, f.ID) {
+						if f.Span.Path != "test_checks.py" || r.IsNewFinding(g, f.ID) {
+							t.Errorf("wrong withheld claim: %+v", f)
+						}
+						open++
+					}
+				}
+				gated := r.GateFindings(true)
+				if open != tc.open || tc.fresh == "" && len(gated) != 0 || tc.fresh != "" && (len(gated) != 1 || gated[0].Span.Path != tc.fresh) {
+					t.Fatalf("direct=%t withheld=%d gates=%+v", direct, open, gated)
+				}
+			}
+		})
+	}
+}
+
+func TestPriorFixtureCalls(t *testing.T) {
+	const fixture = "import pytest\nfrom test_helpers import verify\n@pytest.fixture(autouse=True)\ndef setup():\n    verify()\n"
+	const body = "def test_shop():\n    assert 1!=2\n"
+	const local = "    assert (1==2,'local')\n"
+	files := func(hook, helper, test string) map[string]string {
+		return map[string]string{"conftest.py": hook, "test_helpers.py": helper, "test_shop.py": test}
+	}
+	for _, tc := range []struct {
+		name, hook, test string
+		gates            int
+	}{
+		{"test shifted", fixture, "# shop\n" + body, 0},
+		{"fixture shifted", "# setup\n" + fixture, body, 0},
+		{"independent check", fixture, body + local, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(fixture, "from outside import verify\n", body))
+			repo.replace(files(tc.hook, "def verify():assert (2==3,'price')\n", tc.test))
+			r := repo.scan(engine.Options{Base: "HEAD"})
+			if len(r.Groups) != 1 || len(r.GateFindings(true)) != tc.gates {
+				t.Fatalf("groups=%d gates=%v", len(r.Groups), r.GateFindings(true))
+			}
+			g := r.Groups[0]
+			seen := false
+			for _, f := range g.Findings {
+				if f.Span.Path == "test_helpers.py" {
+					seen = r.BaseUnknown(g, f.ID)
+				}
+			}
+			if !seen {
+				t.Fatal("missing uncertainty for previously unread fixture call")
+			}
+		})
+	}
+}
+
+func TestRemovedHelperCoverage(t *testing.T) {
+	const body = "from test_checks import verify\ndef test_price():verify()\n"
+	files := func(check string) map[string]string {
+		return map[string]string{"test_price.py": body, "test_checks.py": check}
+	}
+	for _, to := range []string{"from outside import verify\n", "def verify():pass\n"} {
+		repo := newIdentityRepo(t, files("def verify():assert (1==2, 'price')\n"))
+		repo.replace(files(to))
+		r := repo.scan(engine.Options{Base: "HEAD"})
+		if r.Run.Tests != 1 || (len(r.Resolved) == 1) != (to == "def verify():pass\n") {
+			t.Fatalf("changed to %q: tests=%d resolved=%v", to, r.Run.Tests, r.Resolved)
+		}
+	}
+}
+
+func TestPriorHelperRegions(t *testing.T) {
+	const prod = "import sys\nCOLORS={'a':'red','b':'blue'}\ndef items():return ['a','b']\ndef pick(x):return COLORS[x]\ndef fetch():return sys.argv[1:]\n"
+	const setup = "from prod import items,pick,fetch\n"
+	const call = setup + "from test_helpers import verify\ndef test_shop():\n    verify()\n"
+	const known = setup + "def verify():\n"
+	const opaque = "from outside import verify\n"
+	const loop = "    for x in items():\n        y=pick(x)\n        assert y in ['red','blue']\n"
+	const empty = "    rows=fetch()\n    for row in rows:\n        assert row\n"
+	for _, tc := range []struct {
+		name, before, body, local, rule string
+		open, fresh                     int
+	}{
+		{"loop beside local", opaque, loop, loop, "T309", 1, 1},
+		{"added loop", known + "    pass\n", loop, "", "T309", 0, 1},
+		{"zero visit path", opaque, empty, "", "T621", 1, 0},
+		{"added path", known + "    pass\n", empty, "", "T621", 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := func(helper, local string) map[string]string {
+				return map[string]string{"test_shop.py": call + local, "test_helpers.py": helper, "prod.py": prod}
+			}
+			base := stageFixture(t, files(tc.before, ""), files(known+tc.body, tc.local))
+			r := mustScan(t, bundledPlanForTests(t), engine.Options{Base: base, Severity: "low"})
+			var open, fresh int
+			for _, g := range r.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID != tc.rule {
+						continue
+					}
+					if r.BaseUnknown(g, f.ID) {
+						open++
+					}
+					if r.IsNewFinding(g, f.ID) {
+						fresh++
+						if tc.local != "" && f.Span.Path != "test_shop.py" {
+							t.Errorf("wrong new finding: %v", f.Span)
+						}
+					}
+				}
+			}
+			if open != tc.open || fresh != tc.fresh {
+				t.Fatalf("%s open=%d new=%d", tc.rule, open, fresh)
+			}
+		})
+	}
+}

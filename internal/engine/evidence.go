@@ -440,6 +440,9 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		key.inputs, _ = operandKey(inputs, nil)
 		f.unkeyed = key.inputs == ""
 	}
+	if g.Change != "" && m.Rule.Scope != "change" {
+		f.subject = data
+	}
 	f.Assumed = a.assumed(data, m.Proof)
 	if g.pending != nil {
 		g.pending.keys = append(g.pending.keys, key)
