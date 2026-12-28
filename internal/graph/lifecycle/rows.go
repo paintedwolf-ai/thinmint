@@ -139,8 +139,8 @@ func product(sources [][]Row) ([]Row, bool) {
 func rowTargets(rows []Row) (out []syntax.Node, names []string) {
 	for _, r := range rows {
 		for _, c := range r.Cells {
-			if c.Key != nil && c.Key.Target.Valid() && !slices.Contains(out, c.Key.Target) {
-				out = append(out, c.Key.Target)
+			if key := c.keyTarget(); key.Valid() && !slices.Contains(out, key) {
+				out = append(out, key)
 			}
 			if c.Target.Valid() && !slices.Contains(out, c.Target) {
 				out = append(out, c.Target)
@@ -151,6 +151,68 @@ func rowTargets(rows []Row) (out []syntax.Node, names []string) {
 		}
 	}
 	return out, names
+}
+
+// RowOrder distinguishes an identical layout from names that crossed slots.
+// A rename alone proves neither.
+// The order of reads in the test body says nothing about registration.
+func (t *Test) RowOrder(other *Test) (same, crossed bool) {
+	targets := func(t *Test) []Cell {
+		if len(t.Rows) == 0 || len(t.Rows[0].Cells) < 2 || t.Rows[0].Cells[0].Name != "" {
+			return nil
+		}
+		first := t.Rows[0].Cells
+		for _, row := range t.Rows[1:] {
+			if !slices.EqualFunc(first, row.Cells, func(a, b Cell) bool {
+				return a.Target == b.Target && a.keyTarget() == b.keyTarget()
+			}) {
+				return nil
+			}
+		}
+		return first
+	}
+	positions := func(cells []Cell) map[string]int {
+		out := map[string]int{}
+		for i, c := range cells {
+			for k, n := range [...]syntax.Node{c.Target, c.keyTarget()} {
+				if !n.Valid() {
+					if k == 0 {
+						return nil
+					}
+					continue
+				}
+				switch n.Kind() {
+				case syntax.Parameter:
+					n = n.One(syntax.PartTarget)
+				case syntax.Binding:
+					n = n.One(syntax.PartTargets)
+				}
+				if !n.Valid() || n.Kind() != syntax.Name || n.Name() == "" || out[n.Name()] != 0 {
+					return nil
+				}
+				out[n.Name()] = 2*i + k + 1
+			}
+		}
+		return out
+	}
+	left, right := positions(targets(t)), positions(targets(other))
+	same = len(left) != 0 && len(left) == len(right)
+	for name, pos := range left {
+		if next := right[name]; next != pos {
+			same = false
+			if next != 0 {
+				return false, true
+			}
+		}
+	}
+	return same, false
+}
+
+func (c Cell) keyTarget() syntax.Node {
+	if c.Key != nil {
+		return c.Key.Target
+	}
+	return syntax.Node{}
 }
 
 // RowArities reports the producer signature for row cells: each loop target

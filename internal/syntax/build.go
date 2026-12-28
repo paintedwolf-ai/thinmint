@@ -146,14 +146,14 @@ func (a *arrays[T]) build(t *Tree, size treeSize, root *Draft) error {
 	}
 	b := builder[T]{arrays: a, tree: t, seen: size.seen}
 	b.text.Grow(int(size.payload))
-	if err := b.add(root, 0, 0); err != nil {
+	if err := b.add(root, 0, 0, false); err != nil {
 		return err
 	}
 	t.text = b.text.String()
 	return nil
 }
 
-func (b *builder[T]) add(d *Draft, parent T, part uint8) error {
+func (b *builder[T]) add(d *Draft, parent T, part uint8, inBody bool) error {
 	if err := d.check(); err != nil {
 		return fmt.Errorf("line %d: %w", d.Span.Line, err)
 	}
@@ -168,6 +168,9 @@ func (b *builder[T]) add(d *Draft, parent T, part uint8) error {
 	}
 	if d.Kind == Loss {
 		b.tree.losses++
+		if !inBody && b.tree.moduleLoss == (Position{}) {
+			b.tree.moduleLoss = Position{int32(len(b.nodes)) + 1}
+		}
 	}
 	at := T(len(b.nodes))
 	if b.tree.high != nil {
@@ -191,7 +194,7 @@ func (b *builder[T]) add(d *Draft, parent T, part uint8) error {
 	b.nodes = append(b.nodes, r)
 	for _, p := range shapes[d.Kind].parts {
 		for _, child := range d.Parts[p.name] {
-			if err := b.add(child, at, number(partNames, p.name)); err != nil {
+			if err := b.add(child, at, number(partNames, p.name), inBody || d.Kind == Function && p.name == PartBody); err != nil {
 				return err
 			}
 		}

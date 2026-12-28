@@ -200,6 +200,11 @@ func (w *walker) prepare(n syntax.Node) call {
 func (w *walker) prepared(n syntax.Node) func() {
 	if e, ok := w.asRow(n); ok && !unnamed(e, n) {
 		r := w.reading()
+		var gap *call
+		if len(e.Steps) == 0 && len(e.Gaps) != 0 {
+			c := w.prepare(n)
+			gap = &c
+		}
 		for i, s := range e.Steps {
 			if i > 0 && s.Row.OpenCompletion {
 				// The previous link has already evaluated its inputs.
@@ -217,6 +222,10 @@ func (w *walker) prepared(n syntax.Node) func() {
 		return func() {
 			live := w.now.live()
 			defer func() { callGapFollowed(w, n, live) }()
+			if gap != nil {
+				r.brokenChain(*gap, e)
+				return
+			}
 			r.steps(n, e)
 		}
 	}

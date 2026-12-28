@@ -97,6 +97,22 @@ func interruptsParent(l leaving) bool {
 
 // subtest runs a test that this one starts and waits for.
 func (c call) subtest() bool {
+	// An uninvoked function has no supplied arguments. Discovery still
+	// owns the child's checks, but this read starts no registration.
+	if !c.live() {
+		for _, a := range c.arguments {
+			fn := c.about[a.value].runs
+			if fn == nil {
+				continue
+			}
+			if child, _ := c.child(fn.node.One(syntax.PartBody)); child != nil && child.Provisional {
+				if within(fn.node, c.at) {
+					fn.read = true
+				}
+				return true
+			}
+		}
+	}
 	row, body, ok := c.registration()
 	if !ok || row.Registers != "test" {
 		return false
@@ -122,10 +138,6 @@ func (c call) subtest() bool {
 	}
 	if t == nil {
 		op.Total = c.part(row, fn)
-		return true
-	}
-	// Reading the checks of an uninvoked closure does not start a test.
-	if t.Provisional && !c.now.live() {
 		return true
 	}
 	rows := []*lifecycle.Row{nil}
@@ -291,14 +303,4 @@ func (m *memory) sharedBy(paths []path) path {
 		out.known, out.unknown = m.shared(out.known, p.known), out.unknown && p.unknown
 	}
 	return out
-}
-
-// started reads a call on a handle of the running test that starts a test in it
-// or registers code for its end.
-func (r *reading) started(c call) *graph.Value {
-	c.receiver = r.receiver(c.at)
-	if !c.subtest() && !c.registers() {
-		return nil
-	}
-	return r.made(c.at, "id")
 }
