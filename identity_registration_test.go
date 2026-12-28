@@ -733,21 +733,27 @@ func TestSubtestEmptyIteration(t *testing.T) {
 func TestSubtestRegistrationAcrossHelpers(t *testing.T) {
 	const header = "package shop\nimport \"testing\"\n"
 	const child = `t.Run("rate",func(t *testing.T){if false {t.Fatal()}})`
-	const siblings = `t.Run("one",func(t *testing.T){call(t)}); t.Run("two",func(t *testing.T){call(t)})`
-	for _, through := range []string{child, "verify(t)"} {
+	const first = `t.Run("one",func(t *testing.T){call(t)})`
+	const second = `t.Run("two",func(t *testing.T){call(t)})`
+	for _, tc := range []struct{ name, through, body, direct string }{
+		{"local", child, first + ";" + second + ";verify(t)", "TestShop/rate"},
+		{"helper", "verify(t)", first + ";" + second + ";verify(t)", "TestShop/rate"},
+		{"nearer first", "verify(t)", `t.Run("one",func(t *testing.T){verify(t);call(t)});` + second, "TestShop/one/rate"},
+		{"nearer last", "verify(t)", `t.Run("one",func(t *testing.T){call(t);verify(t)});` + second, "TestShop/one/rate"},
+	} {
 		for _, table := range []string{"[]int{}", "[]int{1}"} {
-			t.Run(through+table, func(t *testing.T) {
+			t.Run(tc.name+table, func(t *testing.T) {
 				r := newIdentityRepo(t, map[string]string{
 					"go.mod":         "module shop\n\ngo 1.24\n",
 					"shop_test.go":   header + "func TestShop(t *testing.T){check(t)}\n",
-					"helper_test.go": header + "func verify(t *testing.T){" + child + "}\nfunc check(t *testing.T){call:=func(t *testing.T){for range " + table + "{" + through + "}};" + siblings + ";verify(t)}\n",
+					"helper_test.go": header + "func verify(t *testing.T){" + child + "}\nfunc check(t *testing.T){call:=func(t *testing.T){for range " + table + "{" + tc.through + "}};" + tc.body + "}\n",
 				}).scan(engine.Options{})
-				// Direct verify always runs. A check inside the loop belongs to
-				// each sibling's own subtest, never to the sibling itself.
-				want := []string{"TestShop/rate"}
+				// The direct call and the loop can both register one/rate.
+				want := []string{tc.direct}
 				if table == "[]int{1}" {
-					want = []string{"TestShop/one/rate", "TestShop/rate", "TestShop/two/rate"}
+					want = append(want, "TestShop/one/rate", "TestShop/two/rate")
 				}
+				slices.Sort(want)
 				var got []string
 				for _, g := range r.Groups {
 					got = append(got, g.Test)

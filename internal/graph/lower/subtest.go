@@ -45,43 +45,48 @@ func (r registrations) add(t *lifecycle.Test) {
 // to the registration. Discovery records them from the outside in.
 func (c call) child(body syntax.Node) (found *lifecycle.Test, excluded bool) {
 	// A local function declared by an outer test can run in a child.
-	var candidates []*lifecycle.Test
-	for owner := c.current; owner != nil && len(candidates) == 0; owner = owner.Parent {
+	// An unrelated call of the same helper does not settle ownership.
+	owner := c.current
+	for depth := len(c.callers); owner != nil; depth-- {
 		for _, path := range owner.Excluded[c.at] {
-			if c.via(owner, path) {
+			if c.via(depth, path) {
 				return nil, true
 			}
 		}
-		candidates = c.family.started[owner][c.at]
-	}
-	for _, t := range candidates {
-		if t.Body != body || !c.via(t.Parent, t.Via) {
-			continue
+		for _, t := range c.family.started[owner][c.at] {
+			if t.Body != body || !c.via(depth, t.Via) {
+				continue
+			}
+			if found != nil {
+				c.test.Unresolvable("the subtest registration is ambiguous")
+				return nil, false
+			}
+			found = t
 		}
-		if found != nil {
-			c.test.Unresolvable("the subtest registration is ambiguous")
-			return nil, false
+		if found != nil || depth == 0 {
+			break
 		}
-		found = t
+		owner = c.callers[depth-1].owner
 	}
 	return found, false
 }
 
-// Discovery records the calls it follows into declared helpers. Lowering
-// also enters literals on that path, so only the recorded sites must match.
-func (c call) via(owner *lifecycle.Test, calls []syntax.Node) bool {
-	test, region := c.current, c.region
-	for i := len(c.callers); ; i-- {
+// Match back to the owning activation. Lowering also enters literals
+// on that path, so only the sites recorded by discovery must match.
+func (c call) via(depth int, calls []syntax.Node) bool {
+	region := c.region
+	for i := len(c.callers); len(calls) > 0; i-- {
 		for r := region; r != nil && len(calls) > 0; r = r.Parent {
 			if r.Kind == "helper" && r.Span == spanOf(calls[len(calls)-1]) {
 				calls = calls[:len(calls)-1]
 			}
 		}
-		if test == owner || i == 0 {
-			return test == owner && len(calls) == 0
+		if i == depth {
+			break
 		}
-		test, region = c.callers[i-1].owner, c.callers[i-1].region
+		region = c.callers[i-1].region
 	}
+	return len(calls) == 0
 }
 
 // A child can fail locally. Process termination or an escaping panic can
