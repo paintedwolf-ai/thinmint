@@ -127,10 +127,10 @@ func TestEventMembershipWork(t *testing.T) {
 			if got := w.everywhere(tc.check); got != tc.want {
 				t.Fatalf("complete history gave %v, want %v", got, tc.want)
 			}
-			w.budget = w.cost.Work + 1
+			w.maker.budget = w.cost.Work + 1
 			seen := map[*event]verdict{}
-			if got := w.has(last, tc.check, seen); got != perhaps || len(seen) != 0 || w.cost.Work != w.budget+1 {
-				t.Fatalf("stopped history gave %v, stored %d joins, work %d at limit %d", got, len(seen), w.cost.Work, w.budget)
+			if got := w.has(last, tc.check, seen); got != perhaps || len(seen) != 0 || w.cost.Work != w.maker.budget+1 {
+				t.Fatalf("stopped history gave %v, stored %d joins, work %d at limit %d", got, len(seen), w.cost.Work, w.maker.budget)
 			}
 			if w.everywhere(tc.check) != perhaps || !w.test.Incomplete() || !slices.Contains(w.test.Cost.Limits, graph.WorkLimit) {
 				t.Fatal("stopped walk certified membership or lost its boundary")
@@ -150,7 +150,7 @@ func TestEventFailureOnInterruptedHistory(t *testing.T) {
 		}
 		w.failedOn(&w.now, of)
 		w.now.paths[0].last = w.now.paths[0].last.then(c).then(c)
-		w.budget = w.cost.Work + 1
+		w.maker.budget = w.cost.Work + 1
 		w.failedOn(&w.now, of)
 		w.finish()
 		p := w.test.Paths[0]
