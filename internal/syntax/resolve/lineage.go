@@ -166,32 +166,8 @@ func (q *kinship) next(s step) (after []step) {
 		}
 		return step{at: at, base: id, depth: s.depth + 1, assumed: s.assumed}
 	}
-	for _, b := range q.bases(s.parts) {
-		id := q.identity(b)
-		if id.Outcome == Definite && id.Decl.Kind() != syntax.Class {
-			id = unknown("the base is a value")
-		}
-		after = append(after, from(b, id, s.static))
-	}
-	return after
-}
-
-// leaning lists what a lineage assumes as far as the class that has a declaration.
-func leaning(steps []step, home syntax.Node) (out []Assumption) {
-	for _, s := range steps {
-		out = also(out, s.assumed)
-		if s.has(home) {
-			break
-		}
-	}
-	return out
-}
-
-// bases lists the nodes that name the bases of a class, from all of its parts
-// and from the declarations that add a base to it.
-func (q *kinship) bases(parts []part) []syntax.Node {
-	var out []syntax.Node
-	take := func(n syntax.Node) {
+	added := q.added(s.parts, "")
+	take := func(n syntax.Node, applies bool) {
 		for _, b := range n.All(syntax.PartBases) {
 			if b.Kind() == syntax.Argument {
 				if b.Label() != "" {
@@ -202,15 +178,33 @@ func (q *kinship) bases(parts []part) []syntax.Node {
 			for b.Kind() == syntax.Index {
 				b = b.One(syntax.PartObject)
 			}
-			out = append(out, b)
+			id := unknown("the implementation may not apply")
+			if applies {
+				id = q.identity(b)
+				if id.Outcome == Definite && id.Decl.Kind() != syntax.Class {
+					id = unknown("the base is a value")
+				}
+			}
+			after = append(after, from(b, id, s.static))
 		}
 	}
-	for _, p := range parts {
-		take(p.node)
+	for _, p := range s.parts {
+		take(p.node, true)
 	}
-	for _, a := range q.added(parts, "") {
+	for _, a := range added {
 		if a.kind == class {
-			take(a.node)
+			take(a.node, a.applies(s.parts))
+		}
+	}
+	return after
+}
+
+// leaning lists what a lineage assumes as far as the class that has a declaration.
+func leaning(steps []step, home syntax.Node) (out []Assumption) {
+	for _, s := range steps {
+		out = also(out, s.assumed)
+		if s.has(home) {
+			break
 		}
 	}
 	return out
@@ -248,7 +242,7 @@ func (q *kinship) search(steps []step, name string, r role, at syntax.Node) (ds 
 		}
 		if len(own) > 0 {
 			if missing {
-				open = append(open, Base{At: s.at, Identity: unknown("a base may supply a default method")})
+				open = append(open, Base{At: s.at, Identity: unknown("the applicable implementation is not established")})
 			}
 			ds = append(ds, own...)
 			if !embedded {

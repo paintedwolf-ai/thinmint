@@ -904,8 +904,11 @@ requires `default()` and provides no other method.
 A visible inherent method on a non-generic type takes precedence at the same
 receiver step. An associated path such as `A::bytes` needs no receiver
 adjustment, so a possible trait default does not prevent that choice. The
-resolver proves visibility by lexical ancestry. It does not resolve generic
-bounds, rank different borrows or establish visibility across files.
+resolver proves visibility by lexical ancestry. A generic owner or a
+specialized target leaves the implementation's methods and inherited defaults
+uncertain, even for a sole candidate. The resolver cannot prove which type
+arguments satisfy the bounds. It does not rank different borrows or establish
+visibility across files.
 Implementations written through a differently named type alias can be missed.
 
 With `member.promotes: embedded`, the members of an embedded field come after the
