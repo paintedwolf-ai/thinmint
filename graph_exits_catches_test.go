@@ -333,7 +333,8 @@ def test_ordered_match():
 			t.Fatalf("matching first clause must keep post-try check reachable (no T409), groups=%+v", matched.Groups)
 		}
 
-		// Uncertain control: unresolved risky() may raise OSError caught by first clause -> T409 must not fire.
+		// Uncertain control: normal completion returns inside try, so the ONLY
+		// route to the post-try check is through the uncertain OSError handler.
 		uncertain := lossScan(t, nil, map[string]string{
 			"prod.py": "def compute(x):\n    return x + 1\n",
 			"test_ordered_uncertain.py": `from prod import compute
@@ -341,15 +342,37 @@ def test_ordered_match():
 def test_ordered_uncertain():
     try:
         risky()
+        return
     except OSError:
         pass
     except Exception:
-        raise
+        return
     assert compute(1) == 2
 `,
 		})
 		if hasRule(uncertain, "T409") {
-			t.Fatalf("uncertain first clause on unresolved call must withhold T409, groups=%+v", uncertain.Groups)
+			t.Fatalf("uncertain first clause on unresolved call must withhold T409 even when normal completion returns, groups=%+v", uncertain.Groups)
+		}
+
+		// Paired control: when risky() is resolved to raise ValueError (not OSError)
+		// and normal completion returns inside try, no route reaches the check -> T409 fires.
+		resolvedNoCatch := lossScan(t, nil, map[string]string{
+			"prod.py": prod,
+			"test_ordered_no_catch.py": `from prod import compute, risky
+
+def test_ordered_no_catch():
+    try:
+        risky()
+        return
+    except OSError:
+        pass
+    except Exception:
+        return
+    assert compute(1) == 2
+`,
+		})
+		if !hasRule(resolvedNoCatch, "T409") {
+			t.Fatalf("resolved non-matching handler with normal-return try must report T409, groups=%+v", resolvedNoCatch.Groups)
 		}
 	})
 
