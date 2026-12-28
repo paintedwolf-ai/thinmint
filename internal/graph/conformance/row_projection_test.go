@@ -167,3 +167,30 @@ func TestArrayTableDeclarationGapExtentAtLowering(t *testing.T) {
 		}
 	}
 }
+
+func TestHeldRowArguments(t *testing.T) {
+	plan := *pairPlan(t)
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			for _, method := range []string{"each", "for"} {
+				for _, head := range []string{"test." + method + "([0,1])", "const run = test." + method + "([0,1]); run"} {
+					src := "import {test,expect} from 'vitest'; " + head + "('present', n => { expect(n).toBeTruthy() })"
+					files := map[string]string{"rates.test." + ext: src}
+					got, detail, r := answer(plan, pair{Surface: ext, Rule: "T405"}, &pairCase{Expect: "clear", files: files})
+					if got != "clear" || len(r.all()) != 2 {
+						t.Fatalf("%s: expected two rows without a finding, got %s (%s)", head, got, detail)
+					}
+					for i, g := range r.all() {
+						if len(g.Parameters) != 1 || len(g.Checks) != 1 || len(g.Checks[0].Operands) != 1 {
+							t.Fatalf("%s: missing checked row %d", head, i)
+						}
+						cell := g.Parameters[0].Value
+						if cell != g.Checks[0].Operands[0] || cell.Raw != []string{"0", "1"}[i] {
+							t.Errorf("%s: wrong input to check %d", head, i)
+						}
+					}
+				}
+			}
+		})
+	}
+}
