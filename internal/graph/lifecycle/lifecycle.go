@@ -65,6 +65,17 @@ type Condition struct {
 	Is bool
 }
 
+// Build reports whether the build decides this condition. An unresolved
+// build flag is never a runtime expression.
+func (c Condition) Build() bool {
+	arm := c.At.Parent()
+	if !arm.Valid() || arm.Kind() != syntax.Arm || arm.One(syntax.PartTest) != c.At {
+		return false
+	}
+	branch := arm.Parent()
+	return branch.Valid() && branch.Attr(syntax.AttrDecided) == "build"
+}
+
 // Verdict says whether something applies. The zero value is not known. With
 // conditions it applies only if all of them hold.
 type Verdict struct {
@@ -112,7 +123,15 @@ type Row struct {
 // Cell gives one parameter or loop variable its value.
 type Cell struct {
 	Target, Value syntax.Node
+	Key           *LoopKey
 	Name          string // resolved key of a named binding, empty for ordered inputs
+}
+
+// LoopKey identifies a dense position or a written map key. A discarded
+// map key still identifies the entry, but has no binding target.
+type LoopKey struct {
+	Loop, Target, Map syntax.Node
+	Position          int
 }
 
 // Result says how the framework judges what the body returns.

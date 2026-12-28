@@ -216,3 +216,78 @@ func TestBuildKeepsEachChildOccurrence(t *testing.T) {
 		t.Fatal("nested loss lost its owner or attributes")
 	}
 }
+
+func TestReadSettingsTOMLContinuations(t *testing.T) {
+	t.Parallel()
+	const hdr = "[tool.pytest.ini_options]"
+	for name, tc := range map[string]struct {
+		input        string
+		wantOK       bool
+		wantKeys     []string
+		wantHeadings []string
+		wantAsync    string
+		wantFirstVal string
+	}{
+		"basic quoted open bracket":    {hdr + "\nmarkers = [\"slow: [network\"]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, `["slow: [network"]`},
+		"escaped quote with bracket":   {hdr + "\nmarkers = [\"say \\\"[hi\\\"\"]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
+		"literal quoted open bracket":  {hdr + "\nmarkers = ['slow: [network']\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
+		"multiline comment bracket":    {hdr + "\nmarkers = [\n  \"slow\", # [todo\n]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, "[\n\"slow\", # [todo\n]"},
+		"trailing comment bracket":     {hdr + "\nmarkers = [\"slow\"] # [note\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
+		"quoted close bracket in list": {hdr + "\nmarkers = [\n  \"a]b\",\n  \"c\",\n]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, "[\n\"a]b\",\n\"c\",\n]"},
+		"nested arrays with brackets":  {hdr + "\nitems = [\n  [\"a[\", [\"b]\"]],\n  [\"c\"], # ]\n]\nasyncio_mode = \"auto\"\n", true, []string{"items", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
+		"multiline string in array":    {hdr + "\nmarkers = [\n  \"\"\"\n  [\n  \"\"\",\n]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
+		"triple literal fake assign":   {hdr + "\nmarkers = '''\n[\nasyncio_mode = \"strict\"\n'''\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
+		"later project heading":        {hdr + "\nmarkers = [\"slow: [network\"]\n[project]\nname = \"shop\"\n", true, []string{"markers", "name"}, []string{hdr, "[project]"}, "", ""},
+		"unclosed array":               {hdr + "\nmarkers = [\n  \"slow\"\nasyncio_mode = \"auto\"\n", false, nil, nil, "", ""},
+		"unclosed multiline string":    {hdr + "\nmarkers = \"\"\"\nslow\nasyncio_mode = \"auto\"\n", false, nil, nil, "", ""},
+		"unclosed quote in array":      {hdr + "\nmarkers = [\"slow\n]\nasyncio_mode = \"auto\"\n", false, nil, nil, "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var keys, headings []string
+			var gotAsync, gotFirstVal string
+			ok := syntax.ReadSettings([]byte(tc.input), true, func(s syntax.Setting) {
+				if s.Heading != "" {
+					headings = append(headings, s.Heading)
+				}
+				if s.Key != "" {
+					if len(keys) == 0 {
+						gotFirstVal = s.Value
+					}
+					keys = append(keys, s.Key)
+					if s.Key == "asyncio_mode" {
+						gotAsync = s.Value
+					}
+				}
+			})
+			if ok != tc.wantOK {
+				t.Fatalf("ReadSettings ok = %t, want %t (keys=%v headings=%v)", ok, tc.wantOK, keys, headings)
+			}
+			if !tc.wantOK {
+				return
+			}
+			if !slices.Equal(headings, tc.wantHeadings) || !slices.Equal(keys, tc.wantKeys) || gotAsync != tc.wantAsync {
+				t.Errorf("got headings=%v keys=%v async=%q, want headings=%v keys=%v async=%q",
+					headings, keys, gotAsync, tc.wantHeadings, tc.wantKeys, tc.wantAsync)
+			}
+			if tc.wantFirstVal != "" && gotFirstVal != tc.wantFirstVal {
+				t.Errorf("first value = %q, want %q", gotFirstVal, tc.wantFirstVal)
+			}
+		})
+	}
+}
+
+func TestReadSettingsINIIndentationPreserved(t *testing.T) {
+	t.Parallel()
+	got := map[string]string{}
+	if !syntax.ReadSettings([]byte("[pytest]\naddopts = -q\n  --cov\nasyncio_mode = auto\n"), false, func(s syntax.Setting) {
+		if s.Key != "" {
+			got[s.Key] = s.Value
+		}
+	}) {
+		t.Fatal("ReadSettings INI returned false")
+	}
+	if got["addopts"] != "-q\n--cov" || got["asyncio_mode"] != "auto" {
+		t.Fatalf("INI settings = %v", got)
+	}
+}

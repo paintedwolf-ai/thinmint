@@ -1,8 +1,10 @@
 package lifecycle
 
 import (
+	"slices"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
@@ -50,6 +52,79 @@ names:
 		found, open := discover(p, set, nil, tree)
 		if len(open) != 0 || len(found) != 1 || len(found[0].Gaps) != c.gaps || p.types != c.queries {
 			t.Errorf("%+v: tests %q, open %v, type queries %d", c, under(found), open, p.types)
+		}
+	}
+}
+
+func TestArrayTableTwoPositionalValuesAndDeclarationGaps(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		path := "pairs.test." + ext
+		for _, runner := range []string{"@jest/globals", "vitest"} {
+			discoverOne := func(body string) *Test {
+				t.Helper()
+				source := "import {test, describe} from '" + runner + "'; " + body
+				tests, _, err := discoverIn(t, frameworks.Builtin(), path, map[string]string{path: source})
+				if err != nil || len(tests) != 1 {
+					t.Fatalf("%s %s: %d tests, err=%v", path, body, len(tests), err)
+				}
+				return tests[0]
+			}
+
+			for _, body := range []string{
+				"test.each([[1, 2], [3, 4]])('pair', (x, y) => {})",
+				"describe.each([[1, 2], [3, 4]])('group', (x, y) => { test('reads', () => {}) })",
+			} {
+				test := discoverOne(body)
+				hasRowGap := slices.ContainsFunc(test.Gaps, func(g Gap) bool { return g.Rows })
+				if test.RowsUnknown || hasRowGap || len(test.Rows) != 2 {
+					t.Fatalf("%s %s: unknown=%t rowGap=%t rows=%d", path, body, test.RowsUnknown, hasRowGap, len(test.Rows))
+				}
+				want := [][2][2]string{
+					{{"x", "1"}, {"y", "2"}},
+					{{"x", "3"}, {"y", "4"}},
+				}
+				for i, row := range test.Rows {
+					if len(row.Cells) != 2 {
+						t.Fatalf("%s %s row %d: got %d cells, want 2", path, body, i, len(row.Cells))
+					}
+					for j, cell := range row.Cells {
+						gotName := parameterName(cell.Target)
+						gotVal := cell.Value.Tree().Source(cell.Value.Span())
+						if gotName != want[i][j][0] || gotVal != want[i][j][1] {
+							t.Errorf("%s %s row %d cell %d: got (%s=%s), want (%s=%s)",
+								path, body, i, j, gotName, gotVal, want[i][j][0], want[i][j][1])
+						}
+					}
+				}
+			}
+
+			// Mixed whole-row fallback binds whole element to the first parameter without dropping rows.
+			mixed := discoverOne("test.each([[1, 2], 5])('mixed', (x, y) => {})")
+			if mixed.RowsUnknown || len(mixed.Rows) != 2 || len(mixed.Rows[0].Cells) != 1 || len(mixed.Rows[1].Cells) != 1 {
+				t.Fatalf("%s mixed: unknown=%t rows=%+v", path, mixed.RowsUnknown, mixed.Rows)
+			}
+			if got := mixed.Rows[0].Cells[0].Value.Tree().Source(mixed.Rows[0].Cells[0].Value.Span()); got != "[1, 2]" {
+				t.Errorf("%s mixed row 0 = %q, want \"[1, 2]\"", path, got)
+			}
+			if got := mixed.Rows[1].Cells[0].Value.Tree().Source(mixed.Rows[1].Cells[0].Value.Span()); got != "5" {
+				t.Errorf("%s mixed row 1 = %q, want \"5\"", path, got)
+			}
+
+			// Unknown and variadic tables must carry both RowsUnknown and a declaration row gap.
+			for _, bad := range []string{
+				"test.each([1])('rest', (...x) => {})",
+				"test.each([[1, 2]])('rest', (a, ...x) => {})",
+				"test.each([[2], make()])('hidden', x => {})",
+				"test.each([[2], ...more])('spread', x => {})",
+			} {
+				test := discoverOne(bad)
+				hasRowGap := slices.ContainsFunc(test.Gaps, func(g Gap) bool { return g.Rows })
+				if !test.RowsUnknown || len(test.Rows) != 0 || !hasRowGap {
+					t.Errorf("%s %s: unknown=%t rows=%d rowGap=%t, want unknown=true rows=0 rowGap=true",
+						path, bad, test.RowsUnknown, len(test.Rows), hasRowGap)
+				}
+			}
 		}
 	}
 }

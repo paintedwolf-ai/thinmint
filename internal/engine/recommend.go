@@ -316,6 +316,9 @@ func groundedExpectedForOperation(fileTests []*graph.Test, curTest *graph.Test, 
 			if c == nil || c.Kind == "inert" || s.IsIdle(c) || c.Kind != "equal" || len(c.Operands) < 2 {
 				continue
 			}
+			if slices.ContainsFunc(s.EnclosingRegions(c), func(reg *graph.Region) bool { return reg.Kind == "expected_failure" }) {
+				continue
+			}
 			subj := c.Operands[0]
 			if subj == nil || subj.Origin == nil || graph.SizeOf(subj) != nil {
 				continue

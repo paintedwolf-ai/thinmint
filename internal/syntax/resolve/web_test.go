@@ -118,3 +118,24 @@ check(1) //2
 		})
 	}
 }
+
+func TestIteratedType(t *testing.T) {
+	const src = `class Store {}
+function visit(stores: Store[]) {
+    for (const key in stores) {
+        consume(key) //1
+    }
+    for (const item of stores) {
+        consume(item) //2
+    }
+}`
+	for _, file := range []string{"visit.ts", "visit.tsx"} {
+		p := project(t, nil, map[string]string{file: src})
+		if key := p.Type(at(t, p, file, "//1", "key")); key.Outcome != Unknown {
+			t.Errorf("%s: unexpected key type %s", file, said(key))
+		}
+		if item := p.Type(at(t, p, file, "//2", "item")); item.Outcome != Definite || item.Decl.Kind() != syntax.Class {
+			t.Errorf("%s: expected Store item, got %s", file, said(item))
+		}
+	}
+}
