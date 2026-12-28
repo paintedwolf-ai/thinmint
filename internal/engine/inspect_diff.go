@@ -49,6 +49,84 @@ type FactDiff struct {
 	Diffs      []FactDiffRow     `json:"diffs"`
 }
 
+// InspectFactsDiff inspects both declarations with full entity metadata, aligns
+// them structurally, and projects the resulting diff to the requested filters.
+func InspectFactsDiff(o Options, leftTarget, rightTarget, entityFilter, factFilter string) (*FactDiff, error) {
+	if err := validateInspectFilters(entityFilter, factFilter); err != nil {
+		return nil, err
+	}
+	left, err := InspectFacts(o, leftTarget, "", "")
+	if err != nil {
+		return nil, err
+	}
+	right, err := InspectFacts(o, rightTarget, "", "")
+	if err != nil {
+		return nil, err
+	}
+	return FilterFactDiff(DiffFacts(left, right), entityFilter, factFilter), nil
+}
+
+// FilterFactDiff projects a full FactDiff onto the requested entity kind and/or
+// fact name without losing cross-kind alignment computed on the full reports.
+func FilterFactDiff(diff *FactDiff, entityFilter, factFilter string) *FactDiff {
+	if diff == nil || (entityFilter == "" && factFilter == "") {
+		return diff
+	}
+	effectiveEntity := entityFilter
+	if effectiveEntity == "" && factFilter != "" {
+		if sig := Registry().Facts[factFilter]; len(sig) > 0 {
+			effectiveEntity = sig[0]
+		}
+	}
+	keepKind := func(kind string) bool {
+		return effectiveEntity == "" || strings.EqualFold(kind, effectiveEntity)
+	}
+	out := &FactDiff{
+		Left:  diff.Left,
+		Right: diff.Right,
+	}
+	for _, a := range diff.Alignments {
+		if keepKind(a.Kind) {
+			out.Alignments = append(out.Alignments, a)
+		}
+	}
+	for _, u := range diff.Unmatched {
+		if keepKind(u.Kind) {
+			out.Unmatched = append(out.Unmatched, u)
+		}
+	}
+	for _, d := range diff.Diffs {
+		if !keepKind(d.EntityKind) {
+			continue
+		}
+		if factFilter != "" && d.Fact != factFilter {
+			continue
+		}
+		out.Diffs = append(out.Diffs, d)
+	}
+	for _, w := range diff.Warnings {
+		if keepDiffWarning(w, effectiveEntity) {
+			out.Warnings = append(out.Warnings, w)
+		}
+	}
+	return out
+}
+
+func keepDiffWarning(w, effectiveEntity string) bool {
+	if effectiveEntity == "" {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(w, "alignment note: shifted "); ok {
+		kind, _, hasHash := strings.Cut(rest, "#")
+		return hasHash && strings.EqualFold(kind, effectiveEntity)
+	}
+	if rest, ok := strings.CutPrefix(w, "alignment warning: unmatched "); ok {
+		kind, _, hasSpace := strings.Cut(rest, " ")
+		return hasSpace && strings.EqualFold(kind, effectiveEntity)
+	}
+	return true
+}
+
 // fact whose truth value differs (with unknown counted as a value).
 func DiffFacts(left, right *FactReport) *FactDiff {
 	out := &FactDiff{
@@ -531,6 +609,22 @@ func indexFactEntries(entries []FactEntry, remap map[string]string, unmatchedPre
 	return m
 }
 
+func isEntityRef(s string) bool {
+	kind, idx, ok := strings.Cut(s, "#")
+	if !ok || idx == "" {
+		return false
+	}
+	if !inspectableKinds[kind] && kind != "Region" && kind != "Exit" {
+		return false
+	}
+	for i := 0; i < len(idx); i++ {
+		if idx[i] < '0' || idx[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func canonicalizeArg(arg string, remap map[string]string, unmatchedPrefix string, sideRefs map[string]bool) string {
 	if arg == "" {
 		return arg
@@ -539,7 +633,7 @@ func canonicalizeArg(arg string, remap map[string]string, unmatchedPrefix string
 		if mapped, ok := remap[part]; ok {
 			return mapped, mapped != part
 		}
-		if unmatchedPrefix != "" && sideRefs[part] {
+		if unmatchedPrefix != "" && (sideRefs[part] || isEntityRef(part)) {
 			return unmatchedPrefix + part, true
 		}
 		return part, false
