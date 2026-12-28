@@ -502,6 +502,33 @@ func TestSubtestOwner(t *testing.T) {
 		}
 	}
 }
+
+func TestSubtestInRecoveredCaller(t *testing.T) {
+	const header = "package shop\nimport \"testing\"\n"
+	const helper = "helper_test.go"
+	const check = header + `func check(t *testing.T){t.Run("unit",func(t *testing.T){if t.Name()=="" {t.Fatal()}})}`
+	files := map[string]string{
+		"go.mod":       "module example.org/shop\n\ngo 1.24\n",
+		"shop_test.go": header + "func TestShop(t *testing.T){check(t)}\nvar broken =\n",
+		helper:         check,
+	}
+	repo := newIdentityRepo(t, files)
+	for _, direct := range []bool{false, true} {
+		o := engine.Options{Base: "HEAD", Direct: direct, Paths: []string{"shop_test.go"}}
+		files[helper] = check + "\n// unchanged registration\n"
+		repo.replace(files)
+		if r := repo.scan(o); r.Run.Tests != 0 || len(r.Run.Warnings) == 0 {
+			t.Fatalf("direct=%t: layout changed selection or lost the parse warning: %+v", direct, r.Run)
+		}
+		files[helper] = strings.Replace(check, `t.Name()==""`, "false", 1)
+		repo.replace(files)
+		r := repo.scan(o)
+		if len(gatedRules(r)) != 1 || len(r.Groups) != 1 || r.Groups[0].Change != "modified" || r.Groups[0].Declaration.Path != helper {
+			t.Fatalf("direct=%t: expected a modified gated subtest in its helper, got %v", direct, r.Groups)
+		}
+	}
+}
+
 func TestNestedHelperEnrollment(t *testing.T) {
 	const header = "package shop\nimport \"testing\"\n"
 	file := func(caller, other, helper, rows string) map[string]string {
