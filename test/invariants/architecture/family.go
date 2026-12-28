@@ -13,6 +13,7 @@ import (
 )
 
 var allowedCheckFields = map[string]bool{
+	"Accepts":          true,
 	"Binding":          true,
 	"SameType":         true,
 	"Comparison":       true,
