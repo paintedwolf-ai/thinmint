@@ -38,14 +38,18 @@ func (r doubles) configure(on *graph.Value, s checks.Step, original *graph.Value
 	case g.how == "" && s.Row.Original != "not_called":
 		g.how = "unknown"
 	}
-	if from := r.someOf[on]; on.IndexAccess && from != nil && from.Kind == graph.JoinKind {
+	possible, transient := (stage{&r.state}).affected(on)
+	if len(possible) > 0 {
 		member := givesMember
 		if s.Row.Once {
 			member = nextMember
 		}
-		for _, d := range (stage{&r.state}).among(from, map[*graph.Value]bool{}) {
+		for _, d := range possible {
 			spread{&r.state}.lose(r.memberSlot(d.value, member), on)
 		}
+	}
+	if transient {
+		return
 	}
 	at := r.memberSlot(on, givesMember)
 	if before := r.now.env.get(at); before != nil && !s.Row.Once {
@@ -112,6 +116,16 @@ func (c call) answering() (*graph.Value, bool) {
 		from = c.slotOf(c.Identity(callee).Binding)
 	}
 	in := c.standing.in[from]
+	if possible := (stage{&c.state}).possible(is); len(possible) != 0 {
+		v := c.operation()
+		if !c.byProduction() {
+			for _, d := range possible {
+				d.made.Replacement.Possible = append(d.made.Replacement.Possible, v.Origin)
+			}
+		}
+		c.unclear(v, "a double may answer this call")
+		return v, true
+	}
 	if len(in) == 0 {
 		if sure && (c.about[is].answers || c.standing.loose[is]) {
 			v := c.operation()
@@ -355,6 +369,71 @@ func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
 	}
 }
 
+// readSlot takes the possible replacements at selection. A saved method
+// can be called after a restore, or saved before a later installation.
+func (w stage) readSlot(at *slot, n syntax.Node) *graph.Value {
+	possible := w.overlap(at)
+	if len(possible) == 0 {
+		return w.now.env.get(at)
+	}
+	for _, d := range w.standing.in[at] {
+		if !d.absent(w.now) {
+			possible = append(possible, d)
+		}
+	}
+	v := w.uncertain(n)
+	if w.standing.selected == nil {
+		w.standing.selected = make(map[*graph.Value][]*double)
+	}
+	w.standing.selected[v] = possible
+	return v
+}
+
+// A held object has its own slot even if its origin is unknown. Another
+// receiver can denote the same object, but only for the same member while
+// the replacement stands. Local variables can hold earlier, saved methods.
+func (w stage) overlap(from *slot) []*double {
+	if len(w.standing.begun) == 0 || from == nil {
+		return nil
+	}
+	name := from.memberName()
+	if name == "" {
+		return nil
+	}
+	var possible []*double
+	w.cost.Work += len(w.standing.begun)
+	for _, d := range w.standing.begun {
+		if d.at == from || d.at.memberName() != name || !w.openReceiver(d.at) && !w.openReceiver(from) {
+			continue
+		}
+		if v, sure := w.settled(w.now.env.get(d.at)); (!sure || v == d.value || v.Unknown) && !d.absent(w.now) {
+			possible = append(possible, d)
+		}
+	}
+	return possible
+}
+
+func (s *slot) memberName() string {
+	if b := s.name; b.Scope.Valid() && (b.Scope.Kind() == syntax.Module || b.Scope.Kind() == syntax.Class) {
+		return b.Name
+	}
+	return s.member
+}
+
+func (w stage) openReceiver(s *slot) bool {
+	v := s.object
+	if v == nil || v.Double || v.Kind == collectionKind {
+		return false
+	}
+	// A seeded method is a function definition in the original slot.
+	// Looking a method up through an opaque receiver only yields a member.
+	if s.first != nil && s.first.Kind == functionKind {
+		return false
+	}
+	known := w.about[v]
+	return known.owner == nil && known.instance == nil
+}
+
 // An external name can reach the same binding through another root.
 // Without a public module name, only the selected member can be compared.
 // Neither observation establishes that the double actually answered.
@@ -373,9 +452,7 @@ func (c call) mayBeReplaced(made []*graph.Operation) {
 	}
 	for _, d := range c.standing.begun {
 		maybe := name != "" && strings.HasSuffix(d.away, "."+name) ||
-			d.module && member != "" && d.at.name.Name == member ||
-			c.from != nil && c.from.member != "" && d.at != nil && c.from.member == d.at.member &&
-				d.owner != nil && d.owner.Origin != nil && d.owner.Origin.Unknown
+			d.module && member != "" && d.at.name.Name == member
 		if !maybe || c.now.env.get(d.at) != d.value {
 			continue
 		}
