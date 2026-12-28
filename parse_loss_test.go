@@ -359,6 +359,7 @@ def test_uses_fixture(shared):
 // Repairing syntax can expose a whole declaration or just a nested test.
 // Only an unpaired finding from the damaged file lacks a reliable baseline.
 func TestUnpairedWithBaseSyntaxLoss(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const start = "package shop\nimport \"testing\"\nimport \"github.com/stretchr/testify/assert\"\n"
 	const check = "assert.True(t, true)"
@@ -541,6 +542,7 @@ func TestUnavailableSourceNeedsPositiveEquality(t *testing.T) {
 }
 
 func TestCoverageViaSharedSource(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const header = "package p\nimport \"testing\"\n"
 	const reader = header + "func TestReads(t *testing.T){_ = limit; if false {t.Fatal()}}\n"
