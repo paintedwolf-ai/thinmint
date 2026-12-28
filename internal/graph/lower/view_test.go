@@ -412,4 +412,16 @@ func TestAddressThroughViewSelection(t *testing.T) {
 			t.Errorf("%s: %s, want %s", body, got, c.want)
 		}
 	}
+	for _, c := range []struct{ action, changed string }{
+		{"p:=&tail[0].Flag; items[0]=other; *p=true", "item"},
+		{"items[0]=other; p:=&tail[0].Flag; *p=true", "other"},
+		{"p:=&tail[0].Flag; items[0]=other; fill(p)", "item"},
+		{"items[0]=other; fill(&tail[0].Flag)", "other"},
+	} {
+		body := setup + c.action + "; if !" + c.changed + ".Flag {return}; if value()!=3 {t.Error()}"
+		g := testOf(t, "go", body, rest+"\nfunc value() int {return 3}")
+		if len(g.Checks) != 1 || g.IsIdle(g.Checks[0]) {
+			t.Errorf("%s: a live check was lost after element replacement", body)
+		}
+	}
 }
