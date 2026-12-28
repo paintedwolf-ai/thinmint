@@ -335,6 +335,7 @@ func TestConditionalFieldMarkXfailLowersDeclarationUnknown(t *testing.T) {
 	cases := []struct {
 		name        string
 		src         string
+		wantChecks  int
 		wantUnknown bool
 	}{
 		{
@@ -346,6 +347,7 @@ if dynamic:
 def test_a():
     assert 1 == 1
 `,
+			wantChecks:  1,
 			wantUnknown: true,
 		},
 		{
@@ -357,6 +359,7 @@ if False:
 def test_a():
     assert 1 == 1
 `,
+			wantChecks:  1,
 			wantUnknown: false,
 		},
 		{
@@ -369,6 +372,95 @@ pytestmark = []
 def test_a():
     assert 1 == 1
 `,
+			wantChecks:  1,
+			wantUnknown: false,
+		},
+		{
+			name: "unconditional strict xfail adds expected failure check without unknown",
+			src: `import pytest
+pytestmark = [pytest.mark.xfail(strict=True, reason="x")]
+def test_a():
+    assert 1 == 1
+`,
+			wantChecks:  2,
+			wantUnknown: false,
+		},
+		{
+			name: "conditional append of unrelated mark preserves strict xfail check",
+			src: `import os
+import pytest
+pytestmark = [pytest.mark.xfail(strict=True, reason="x")]
+if os.environ.get("TAG"):
+    pytestmark += [pytest.mark.slow]
+def test_a():
+    assert 1 == 1
+`,
+			wantChecks:  2,
+			wantUnknown: false,
+		},
+		{
+			name: "conditional env append of strict xfail records declaration unknown",
+			src: `import os
+import pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True, reason="x")]
+def test_a():
+    assert 1 == 1
+`,
+			wantChecks:  1,
+			wantUnknown: true,
+		},
+		{
+			name: "conditional env replace strict to empty records declaration unknown",
+			src: `import os
+import pytest
+pytestmark = [pytest.mark.xfail(strict=True, reason="x")]
+if os.environ.get("CLEAR"):
+    pytestmark = []
+def test_a():
+    assert 1 == 1
+`,
+			wantChecks:  1,
+			wantUnknown: true,
+		},
+		{
+			name: "conditional env replace empty to strict records declaration unknown",
+			src: `import os
+import pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark = [pytest.mark.xfail(strict=True, reason="x")]
+def test_a():
+    assert 1 == 1
+`,
+			wantChecks:  1,
+			wantUnknown: true,
+		},
+		{
+			name: "unreachable false append of strict xfail leaves declaration complete",
+			src: `import pytest
+pytestmark = []
+if False:
+    pytestmark += [pytest.mark.xfail(strict=True, reason="x")]
+def test_a():
+    assert 1 == 1
+`,
+			wantChecks:  1,
+			wantUnknown: false,
+		},
+		{
+			name: "final clear after conditional strict xfail leaves declaration complete",
+			src: `import os
+import pytest
+pytestmark = []
+if os.environ.get("STRICT"):
+    pytestmark += [pytest.mark.xfail(strict=True, reason="x")]
+pytestmark = []
+def test_a():
+    assert 1 == 1
+`,
+			wantChecks:  1,
 			wantUnknown: false,
 		},
 	}
@@ -376,6 +468,9 @@ def test_a():
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			x := lowered(t, python(tc.src))
+			if len(x.Checks) != tc.wantChecks {
+				t.Errorf("checks=%d, want %d", len(x.Checks), tc.wantChecks)
+			}
 			hasDeclUnknown := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool {
 				return u.Extent == graph.DeclarationExtent
 			})
