@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"maps"
@@ -20,7 +19,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-var usage = errors.New(cli.Usage())
+var usage = cli.ErrUsage
 
 // Keep control sequences from a checkout or policy out of terminals.
 func terminal(text string) string {
@@ -64,48 +63,27 @@ func main() {
 	}
 }
 
-func commandFlags(name string, bindings *flag.FlagSet, options []cli.FlagSpec) *flag.FlagSet {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	for _, option := range options {
-		binding := bindings.Lookup(option.Name)
-		fs.Var(binding.Value, option.Name, option.Usage)
-		fs.Lookup(option.Name).DefValue = binding.DefValue
-	}
-	// Parse errors may contain raw command-line input. Only the explicit
-	// help path can print trusted defaults directly.
-	fs.SetOutput(io.Discard)
-	fs.Usage = func() {}
-	return fs
-}
-
-func parseFlags(fs *flag.FlagSet, args []string) error {
-	err := fs.Parse(args)
-	if err == flag.ErrHelp {
-		fs.SetOutput(os.Stderr)
-		fmt.Fprintln(os.Stderr, "Usage of", fs.Name()+":")
-		fs.PrintDefaults()
-	}
-	return err
-}
-
 func run(args []string) error {
 	return runTo(args, os.Stdout)
 }
 
 func runTo(args []string, stdout io.Writer) error {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "help" || args[0] == "-h" {
+	parsed, err := cli.Parse(args)
+	if err != nil {
+		return err
+	}
+	if parsed.TopLevelHelp {
 		fmt.Println(usage)
 		return nil
 	}
-	cmd := args[0]
-	spec, ok := cli.Lookup(cmd)
-	if !ok {
-		return usage
+	if parsed.HelpFlagSet != nil {
+		parsed.HelpFlagSet.SetOutput(os.Stderr)
+		fmt.Fprintln(os.Stderr, "Usage of", parsed.HelpFlagSet.Name()+":")
+		parsed.HelpFlagSet.PrintDefaults()
+		return nil
 	}
+	cmd := parsed.Command
 	if cmd == "version" {
-		if len(args) > 1 {
-			return errors.New("version takes no arguments")
-		}
 		plan, err := compile("", false)
 		if err != nil {
 			return err
@@ -113,71 +91,32 @@ func runTo(args []string, stdout io.Writer) error {
 		info, _ := debug.ReadBuildInfo()
 		return writeVersion(os.Stdout, info, plan.Digest)
 	}
-	bindings := flag.NewFlagSet(cmd, flag.ContinueOnError)
-	var o engine.Options
-	path := bindings.String("rules-file", "", "")
-	tables := bindings.String("frameworks-file", "", "")
-	ackPath := bindings.String("acknowledged", "", "")
-	gate := bindings.Bool("gate", false, "")
-	format := bindings.String("format", "text", "")
-	entityFilter := bindings.String("entity", "", "")
-	factFilter := bindings.String("fact", "", "")
-	diffMode := bindings.Bool("diff", false, "")
-	byOrder := bindings.String("by", "entity", "")
-	bindings.IntVar(&o.Workers, "workers", 0, "")
-	bindings.IntVar(&o.Limit, "limit", 0, "")
-	bindings.BoolVar(&o.Direct, "direct", false, "")
-	bindings.StringVar(&o.Base, "changed", "", "")
-	bindings.StringVar(&o.Severity, "severity", "low", "")
-	bindings.Func("rule", "", func(id string) error { o.Rules = append(o.Rules, id); return nil })
-	fs := commandFlags(cmd, bindings, spec.Flags)
-	if err := parseFlags(fs, args[1:]); err != nil {
-		if err == flag.ErrHelp {
-			return nil
-		}
-		return err
+	opts := parsed.Options
+	path := &opts.RulesFile
+	tables := &opts.FrameworksFile
+	ackPath := &opts.Acknowledged
+	gate := &opts.Gate
+	format := &opts.Format
+	entityFilter := &opts.Entity
+	factFilter := &opts.Fact
+	diffMode := &opts.Diff
+	byOrder := &opts.By
+	o := engine.Options{
+		Workers:  opts.Workers,
+		Limit:    opts.Limit,
+		Direct:   opts.Direct,
+		Base:     opts.Changed,
+		Severity: opts.Severity,
+		Rules:    opts.Rules,
 	}
-	rest := fs.Args()
-	allowed := spec.Options(rest)
-	var rejected error
-	fs.Visit(func(f *flag.Flag) {
-		if (f.Name == "entity" || f.Name == "fact") && f.Value.String() == "" {
-			rejected = fmt.Errorf("--%s requires a nonempty filter", f.Name)
-		} else if !slices.ContainsFunc(allowed, func(option cli.FlagSpec) bool { return option.Name == f.Name }) {
-			rejected = fmt.Errorf("--%s does not apply to this %s request", f.Name, cmd)
-		}
-	})
-	if rejected != nil {
-		return rejected
-	}
-	if cmd == "rules" && len(rest) > 0 && (rest[0] == "test" || rest[0] == "reference") {
-		sub := commandFlags("rules "+rest[0], bindings, allowed)
-		if err := parseFlags(sub, rest[1:]); err != nil {
-			if err == flag.ErrHelp {
-				return nil
-			}
-			return err
-		}
-		rest = append([]string{rest[0]}, sub.Args()...)
-	}
-	if len(spec.Formats) > 0 && !spec.SupportsFormat(*format) {
-		return fmt.Errorf("invalid format %q", *format)
-	}
-	if cmd == "explain" && len(rest) > 0 && strings.Contains(rest[0], "::") {
-		if len(o.Rules) != 1 || len(rest) != 1 {
-			return errors.New("explain requires one --rule and one PATH::TEST")
-		}
-		if *format != "text" && *format != "json" {
-			return fmt.Errorf("invalid format %q for explain --rule", *format)
-		}
-	}
+	rest := parsed.Rest
 	conventions, err := frameworks.Extended(*tables)
 	if err != nil {
 		return err
 	}
 	if cmd == "frameworks" {
-		if len(rest) > 0 {
-			return usage
+		if err := cli.ValidateFrameworksArgs(rest); err != nil {
+			return err
 		}
 		fmt.Print(describeFrameworks(conventions))
 		return nil
@@ -190,10 +129,10 @@ func runTo(args []string, stdout io.Writer) error {
 				return err
 			}
 		}
+		if err := cli.ValidateFactsArgs(*diffMode, rest); err != nil {
+			return err
+		}
 		if *diffMode {
-			if len(rest) != 2 {
-				return errors.New("facts --diff requires two PATH::TEST arguments")
-			}
 			diff, err := engine.InspectFactsDiff(o, targets[0], targets[1], *entityFilter, *factFilter)
 			if err != nil {
 				return err
@@ -202,9 +141,6 @@ func runTo(args []string, stdout io.Writer) error {
 				return json.NewEncoder(stdout).Encode(diff)
 			}
 			return writeFactDiff(stdout, diff)
-		}
-		if len(rest) != 1 {
-			return errors.New("facts requires one PATH::TEST argument")
 		}
 		rep, err := engine.InspectFacts(o, targets[0], *entityFilter, *factFilter)
 		if err != nil {
@@ -216,8 +152,8 @@ func runTo(args []string, stdout io.Writer) error {
 		return writeFactReport(stdout, rep)
 	}
 	if cmd == "languages" {
-		if len(rest) > 0 {
-			return usage
+		if err := cli.ValidateLanguagesArgs(rest); err != nil {
+			return err
 		}
 		plan, err := compile("", false)
 		if err != nil {
@@ -240,13 +176,10 @@ func runTo(args []string, stdout io.Writer) error {
 		return nil
 	}
 	if cmd == "rules" && len(rest) >= 1 && rest[0] == "reference" {
-		if len(rest) > 1 {
-			return usage
+		if err := cli.ValidateRulesReferenceArgs(*byOrder, rest); err != nil {
+			return err
 		}
 		order := *byOrder
-		if order != "entity" && order != "question" {
-			return fmt.Errorf("invalid --by value %q (expected entity or question)", order)
-		}
 		plan, err := compile("", false)
 		if err != nil {
 			return err
@@ -263,15 +196,9 @@ func runTo(args []string, stdout io.Writer) error {
 		return nil
 	}
 	if cmd == "rules" && len(rest) >= 1 && rest[0] == "test" {
-		testPath := *path
-		subRest := rest[1:]
-		if len(subRest) == 1 {
-			if testPath != "" {
-				return errors.New("specify one rule bundle path")
-			}
-			testPath = subRest[0]
-		} else if len(subRest) > 1 {
-			return errors.New("rules test takes at most one path")
+		testPath, err := cli.ValidateRulesTestArgs(*path, rest)
+		if err != nil {
+			return err
 		}
 		plan, err := compile(testPath, false)
 		if err != nil {
@@ -300,12 +227,12 @@ func runTo(args []string, stdout io.Writer) error {
 		}
 		return nil
 	}
-	validate := cmd == "rules" && len(rest) == 2 && rest[0] == "validate"
+	validatePath, validate, err := cli.ValidateRulesValidateArgs(*path, rest)
+	if err != nil {
+		return err
+	}
 	if validate {
-		if *path != "" || rest[1] == "" {
-			return errors.New("specify one validation path")
-		}
-		*path = rest[1]
+		*path = validatePath
 	}
 	plan, err := compile(*path, validate)
 	if err != nil {
@@ -319,11 +246,9 @@ func runTo(args []string, stdout io.Writer) error {
 		return nil
 	}
 	if cmd == "rules" || cmd == "predicates" {
-		var id string
-		if len(rest) == 2 && rest[0] == "show" {
-			id = rest[1]
-		} else if len(rest) > 0 {
-			return usage
+		id, err := cli.ValidateDescribeArgs(rest)
+		if err != nil {
+			return err
 		}
 		out, err := plan.Describe(cmd, id)
 		if err == nil {
@@ -332,8 +257,8 @@ func runTo(args []string, stdout io.Writer) error {
 		return err
 	}
 	if cmd == "explain" {
-		if len(rest) < 1 {
-			return errors.New("expected a finding ID or PATH::TEST with --rule")
+		if err := cli.ValidateExplainArgs(rest); err != nil {
+			return err
 		}
 		if len(o.Rules) == 1 && strings.Contains(rest[0], "::") {
 			target, err := engine.ResolveDeclaration(rest[0])
