@@ -205,10 +205,10 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 		}
 		for _, target := range expectedTargets {
 			for name, body := range map[string]string{
-				target:               "binary-" + target + "\n",
-				target + ".version":  "revision deadbeef\n",
+				target:                "binary-" + target + "\n",
+				target + ".version":   "revision deadbeef\n",
 				target + ".scan.json": "{\"ok\":true}\n",
-				target + ".notices":  "thinmint license\n",
+				target + ".notices":   "thinmint license\n",
 			} {
 				if err := os.WriteFile(filepath.Join(dist, name), []byte(body), 0o600); err != nil {
 					t.Fatal(err)
