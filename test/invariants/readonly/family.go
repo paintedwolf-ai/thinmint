@@ -3,13 +3,18 @@ package readonly
 
 import (
 	"go/ast"
+	"go/constant"
+	"go/token"
 	"go/types"
 	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/snib"
+	"github.com/paintedwolf-ai/snib/arch"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
+
+var productionScope = arch.Packages("./...").Except("test/...")
 
 var forbiddenNetworkPackages = []string{
 	"net",
@@ -29,6 +34,18 @@ var processExecTargets = []invariants.Identity{
 	{Pkg: "os", Name: "StartProcess"},
 }
 
+// forbiddenCmdMutatedFields are the os/exec.Cmd fields whose mutation outside
+// gitCommand would bypass the fixed executable, hardened Git flags, restricted
+// environment, or working directory even when the *exec.Cmd came from gitCommand.
+// I/O plumbing fields (Stderr, Stdout, Stdin) remain legal for callers such as
+// listingLimits.output.
+var forbiddenCmdMutatedFields = map[string]bool{
+	"Path": true,
+	"Args": true,
+	"Env":  true,
+	"Dir":  true,
+}
+
 // forbiddenWriteTargets lists the write functions and methods of os (and
 // io/ioutil) with these names as of Go 1.26; review when the Go version moves.
 var forbiddenWriteTargets = []invariants.Identity{
@@ -46,6 +63,9 @@ var forbiddenWriteTargets = []invariants.Identity{
 	{Pkg: "os", Name: "Link"},
 	{Pkg: "os", Name: "Chmod"},
 	{Pkg: "os", Name: "Chown"},
+	{Pkg: "os", Name: "Lchown"},
+	{Pkg: "os", Name: "Chtimes"},
+	{Pkg: "os", Name: "CopyFS"},
 	{Pkg: "os", Name: "Truncate"},
 	{Pkg: "os", Recv: "File", Name: "Chmod"},
 	{Pkg: "os", Recv: "File", Name: "Chown"},
@@ -62,6 +82,8 @@ var forbiddenWriteTargets = []invariants.Identity{
 	{Pkg: "os", Recv: "Root", Name: "Link"},
 	{Pkg: "os", Recv: "Root", Name: "Chmod"},
 	{Pkg: "os", Recv: "Root", Name: "Chown"},
+	{Pkg: "os", Recv: "Root", Name: "Lchown"},
+	{Pkg: "os", Recv: "Root", Name: "Chtimes"},
 	{Pkg: "io/ioutil", Name: "WriteFile"},
 	{Pkg: "io/ioutil", Name: "TempFile"},
 	{Pkg: "io/ioutil", Name: "TempDir"},
@@ -92,6 +114,23 @@ func isNetworkPackage(p string) bool {
 		}
 	}
 	return false
+}
+
+func isExecCmdType(t types.Type, allowPointer bool) bool {
+	if t == nil {
+		return false
+	}
+	u := types.Unalias(t)
+	if allowPointer {
+		if ptr, ok := u.(*types.Pointer); ok {
+			u = types.Unalias(ptr.Elem())
+		}
+	}
+	named, ok := u.(*types.Named)
+	if !ok || named.Obj() == nil || named.Obj().Pkg() == nil {
+		return false
+	}
+	return named.Obj().Pkg().Path() == "os/exec" && named.Obj().Name() == "Cmd"
 }
 
 // forwardsParameters requires the checked verb and argument slice to be
@@ -131,6 +170,84 @@ func forwardsParameters(info *types.Info, file *ast.File, call *ast.CallExpr) bo
 	return false
 }
 
+// checkDirectCmdConstructionAndMutation rejects direct os/exec.Cmd construction
+// (composite literals, new(exec.Cmd), zero-value var declarations, including
+// through type aliases) everywhere in production code, and rejects assignments
+// to Cmd.{Path,Args,Env,Dir} outside gitCommand.
+//
+// Note: arch.ConstructionBoundary requires at least one active owner and flags
+// unused owners as stale_exemption; because gitCommand constructs *exec.Cmd via
+// exec.Command("git", ...) rather than a direct Cmd literal, direct construction
+// is forbidden everywhere while arch.ExclusiveOwner enforces processExecTargets
+// ownership and build-context / unexamined-file coverage.
+func checkDirectCmdConstructionAndMutation(r *invariants.Run, tp *snib.TypedPackage, f *snib.GoFile, syn *ast.File, door *ast.FuncDecl, seen map[string]bool) {
+	inDoor := func(pos token.Pos) bool {
+		return door != nil && pos >= door.Pos() && pos <= door.End()
+	}
+	reportOnce := func(pos token.Pos, id invariants.ID, format string, args ...any) {
+		p := r.Go().Fset.Position(pos)
+		k := f.Rel + ":" + strconv.Itoa(p.Line) + ":" + strconv.Itoa(p.Column) + ":" + id.Call + ":" + id.Finding + ":" + id.Key
+		if seen[k] {
+			return
+		}
+		seen[k] = true
+		r.ReportAt(pos, id, format, args...)
+	}
+
+	ast.Inspect(syn, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.ImportSpec:
+			return false
+		case *ast.CompositeLit:
+			if isExecCmdType(tp.Info.TypeOf(node), false) || (node.Type == nil && isExecCmdType(tp.Info.TypeOf(node), true)) {
+				site := f.Site(node.Pos())
+				reportOnce(node.Pos(), invariants.ID{Call: "cmd_boundary", Finding: "construction", Key: site + ":os/exec.Cmd"}, "direct construction of os/exec.Cmd outside exec.Command")
+			}
+		case *ast.CallExpr:
+			if id, ok := ast.Unparen(node.Fun).(*ast.Ident); ok && len(node.Args) == 1 {
+				if b, ok := tp.Info.Uses[id].(*types.Builtin); ok && b.Name() == "new" {
+					if tv := tp.Info.Types[node.Args[0]]; tv.IsType() && isExecCmdType(tv.Type, false) {
+						site := f.Site(node.Pos())
+						reportOnce(node.Pos(), invariants.ID{Call: "cmd_boundary", Finding: "construction", Key: site + ":os/exec.Cmd"}, "direct new(os/exec.Cmd) outside exec.Command")
+					}
+				}
+			}
+		case *ast.GenDecl:
+			if node.Tok != token.VAR {
+				return true
+			}
+			for _, spec := range node.Specs {
+				vs, ok := spec.(*ast.ValueSpec)
+				if !ok || len(vs.Values) > 0 {
+					continue
+				}
+				for _, name := range vs.Names {
+					obj := tp.Info.Defs[name]
+					if obj != nil && isExecCmdType(obj.Type(), false) {
+						site := f.Site(name.Pos())
+						reportOnce(name.Pos(), invariants.ID{Call: "cmd_boundary", Finding: "construction", Key: site + ":os/exec.Cmd"}, "direct zero-value os/exec.Cmd declaration outside exec.Command")
+					}
+				}
+			}
+		case *ast.AssignStmt:
+			if inDoor(node.Pos()) {
+				return true
+			}
+			for _, lhs := range node.Lhs {
+				sel, ok := ast.Unparen(lhs).(*ast.SelectorExpr)
+				if !ok || !forbiddenCmdMutatedFields[sel.Sel.Name] {
+					continue
+				}
+				if isExecCmdType(tp.Info.TypeOf(sel.X), true) {
+					site := f.Site(sel.Pos())
+					reportOnce(sel.Pos(), invariants.ID{Call: "cmd_boundary", Finding: "cmd_mutation", Key: site + ":Cmd." + sel.Sel.Name}, "mutating os/exec.Cmd.%s outside gitCommand", sel.Sel.Name)
+				}
+			}
+		}
+		return true
+	})
+}
+
 // Family is the read-only invariant table.
 var Family = invariants.Family{
 	Name: "read-only",
@@ -141,7 +258,6 @@ var Family = invariants.Family{
 			// Keep these keys distinct from the bare site used to report
 			// function values and nonconstant arguments inside the helpers.
 			Exempt: []invariants.Exemption{
-				{Call: "git_door", Finding: "process_exec", Key: "internal/engine/repository.go:gitCommand:process", Reason: "permanent: gitCommand starts Git with a restricted environment and fixed executable."},
 				{Call: "git_door", Finding: "forward", Key: "internal/engine/repository.go:git:forward", Reason: "permanent: git forwards both parameters to gitCommand after its callers have supplied a read-only verb."},
 			},
 			Anchors: []invariants.Anchor{
@@ -151,80 +267,115 @@ var Family = invariants.Family{
 			Check: func(r *invariants.Run) {
 				enginePkg := r.Go().Pkg("internal/engine")
 				door := r.FuncDecl("internal/engine", "gitCommand")
+
+				// Enforce process-execution ownership across all Layout.Contexts
+				// and fail closed on any unexamined production file.
+				arch.ExclusiveOwner(r, "git_door_exec", productionScope, processExecTargets,
+					arch.Func(invariants.Identity{Pkg: enginePkg, Name: "gitCommand"}, "permanent: gitCommand starts Git with a restricted environment and fixed executable."),
+				)
+
 				targets := append(
 					append([]invariants.Identity(nil), processExecTargets...),
 					invariants.Identity{Pkg: enginePkg, Name: "git"},
 					invariants.Identity{Pkg: enginePkg, Name: "gitCommand"},
 				)
 
-				pkgs := r.TypedPackages(".")
-				visited := map[string]bool{}
-				for _, pkg := range pkgs {
-					for i, f := range pkg.Files {
-						if f.IsTest {
-							continue
-						}
-						visited[f.Rel] = true
-						r.CallsTo(f, pkg.Syntax()[i], snib.ReportUse("call process and Git functions directly"), func(call *ast.CallExpr, id invariants.Identity) {
-							site := f.Site(call.Pos())
-							if id.Pkg != enginePkg {
-								r.ReportAt(call.Pos(), invariants.ID{Call: "git_door", Finding: "process_exec", Key: site + ":process"}, "process execution %s outside the Git door", id)
-								// The permission covers starting a process. The executable
-								// inside gitCommand is subject to a separate check.
-								if call.Pos() < door.Pos() || call.End() > door.End() {
-									return
-								}
-								if id.Pkg != "os/exec" || (id.Name != "Command" && id.Name != "CommandContext") {
-									r.ReportAt(call.Pos(), invariants.ID{Call: "git_door", Finding: "wrong_exec_api", Key: site}, "gitCommand must use os/exec.Command, not %s", id)
-									return
-								}
-								index := 0
-								if id.Name == "CommandContext" {
-									index = 1
-								}
-								arg := r.Argument(call, index)
-								if exe, status := r.StringValue(f, arg, snib.ReportUse("use a constant Git executable")); status == snib.StringConstant && exe != "git" {
-									r.ReportAt(arg.Pos(), invariants.ID{Call: "git_door", Finding: "non_git_executable", Key: site}, "gitCommand must execute git, got %q", exe)
-								}
-								return
-							}
-
-							// git forwards the subcommand checked at its callers.
-							if r.Exempt(invariants.ID{Call: "git_door", Finding: "forward", Key: site + ":forward"}) {
-								if id.Name != "gitCommand" || !forwardsParameters(pkg.Info, pkg.Syntax()[i], call) {
-									r.ReportAt(call.Pos(), invariants.ID{Call: "git_door", Finding: "invalid_forward", Key: site}, "forward the checked verb and arguments directly to gitCommand")
-								}
-								return
-							}
-							arg := r.Argument(call, 0)
-							subcmd, status := r.StringValue(f, arg, snib.ReportUse("use a constant read-only Git verb"))
-							if status != snib.StringConstant {
-								return
-							}
-							if !allowedReadOnlyGitSubcommands[subcmd] {
-								r.ReportAt(arg.Pos(), invariants.ID{Call: "git_door", Finding: "disallowed_subcommand", Key: site + ":" + subcmd}, "%s subcommand %q is not in the read-only Git allowlist", id.Name, subcmd)
-							}
-							for _, arg := range call.Args[1:] {
-								flag, status := r.StringValue(f, arg, snib.AcceptUse("Git operands include paths and object IDs selected at runtime"))
-								if status == snib.StringConstant && (forbiddenGitFlags[flag] || strings.HasPrefix(flag, "--textconv=") || strings.HasPrefix(flag, "--upload-pack=")) {
-									r.ReportAt(arg.Pos(), invariants.ID{Call: "git_door", Finding: "forbidden_flag", Key: site + ":" + flag}, "%s passes forbidden Git flag %q", id.Name, flag)
-								}
-							}
-						}, targets...)
-					}
+				targetSet := make(map[invariants.Identity]bool, len(targets))
+				for _, t := range targets {
+					targetSet[t] = true
 				}
-				// Also inspect build-tagged production files excluded from the current host's build tags.
-				for _, f := range r.GoFiles(invariants.Production, ".") {
-					if visited[f.Rel] || strings.HasPrefix(f.Rel, "test/") {
-						continue
+				constStringInPkg := func(tp *snib.TypedPackage, expr ast.Expr) (string, bool) {
+					tv, ok := tp.Info.Types[expr]
+					if !ok || tv.Value == nil || tv.Value.Kind() != constant.String {
+						return "", false
 					}
-					for _, spec := range f.Syntax().Imports {
-						p, err := strconv.Unquote(spec.Path.Value)
-						if err != nil {
-							continue
-						}
-						if p == "os/exec" {
-							r.ReportAt(spec.Pos(), invariants.ID{Call: "git_door", Finding: "tagged_exec_import", Key: f.Rel + ":os/exec"}, "build-tagged production file imports %s outside the Git door", p)
+					return constant.StringVal(tv.Value), true
+				}
+
+				seenFiles := map[string]bool{}
+				seenCmdFindings := map[string]bool{}
+				for _, prog := range r.Corpus.Programs() {
+					for _, pkgPath := range prog.Order {
+						pkg := prog.Packages[pkgPath]
+						for i, f := range pkg.Files {
+							if f.IsTest || strings.HasPrefix(f.Rel, "test/") {
+								continue
+							}
+							syn := pkg.Syntax()[i]
+							checkDirectCmdConstructionAndMutation(r, pkg, f, syn, door, seenCmdFindings)
+
+							// Skip duplicate evaluation of the same file across contexts.
+							if seenFiles[f.Rel] {
+								continue
+							}
+							seenFiles[f.Rel] = true
+							r.RefsInPackage(pkg, f, syn, func(ref invariants.Reference) {
+								if !targetSet[ref.Object] {
+									return
+								}
+								id := ref.Object
+								site := f.Site(ref.Pos)
+								if ref.Use != snib.RefCall {
+									// Outside-door processExecTargets value uses are already
+									// reported by arch.ExclusiveOwner; still report value uses
+									// of git/gitCommand everywhere and of processExecTargets
+									// inside gitCommand.
+									if id.Pkg != enginePkg && (ref.Pos < door.Pos() || ref.Pos > door.End()) {
+										return
+									}
+									r.ReportAt(ref.Pos, invariants.ID{Call: "calls_to", Finding: "value_use", Key: site}, "call process and Git functions directly")
+									return
+								}
+								call := ref.Node.(*ast.CallExpr)
+								if id.Pkg != enginePkg {
+									// Outside-door references are already reported by
+									// arch.ExclusiveOwner; inside gitCommand verify the
+									// exact API and constant "git" executable.
+									if call.Pos() < door.Pos() || call.End() > door.End() {
+										return
+									}
+									if id.Pkg != "os/exec" || (id.Name != "Command" && id.Name != "CommandContext") {
+										r.ReportAt(call.Pos(), invariants.ID{Call: "git_door", Finding: "wrong_exec_api", Key: site}, "gitCommand must use os/exec.Command, not %s", id)
+										return
+									}
+									index := 0
+									if id.Name == "CommandContext" {
+										index = 1
+									}
+									arg := r.Argument(call, index)
+									exe, ok := constStringInPkg(pkg, arg)
+									if !ok {
+										r.ReportAt(arg.Pos(), invariants.ID{Call: "string_value", Finding: "not_constant", Key: site}, "use a constant Git executable")
+										return
+									}
+									if exe != "git" {
+										r.ReportAt(arg.Pos(), invariants.ID{Call: "git_door", Finding: "non_git_executable", Key: site}, "gitCommand must execute git, got %q", exe)
+									}
+									return
+								}
+
+								// git forwards the subcommand checked at its callers.
+								if r.Exempt(invariants.ID{Call: "git_door", Finding: "forward", Key: site + ":forward"}) {
+									if id.Name != "gitCommand" || !forwardsParameters(pkg.Info, syn, call) {
+										r.ReportAt(call.Pos(), invariants.ID{Call: "git_door", Finding: "invalid_forward", Key: site}, "forward the checked verb and arguments directly to gitCommand")
+									}
+									return
+								}
+								arg := r.Argument(call, 0)
+								subcmd, ok := constStringInPkg(pkg, arg)
+								if !ok {
+									r.ReportAt(arg.Pos(), invariants.ID{Call: "string_value", Finding: "not_constant", Key: site}, "use a constant read-only Git verb")
+									return
+								}
+								if !allowedReadOnlyGitSubcommands[subcmd] {
+									r.ReportAt(arg.Pos(), invariants.ID{Call: "git_door", Finding: "disallowed_subcommand", Key: site + ":" + subcmd}, "%s subcommand %q is not in the read-only Git allowlist", id.Name, subcmd)
+								}
+								for _, arg := range call.Args[1:] {
+									if flag, ok := constStringInPkg(pkg, arg); ok && (forbiddenGitFlags[flag] || strings.HasPrefix(flag, "--textconv=") || strings.HasPrefix(flag, "--upload-pack=")) {
+										r.ReportAt(arg.Pos(), invariants.ID{Call: "git_door", Finding: "forbidden_flag", Key: site + ":" + flag}, "%s passes forbidden Git flag %q", id.Name, flag)
+									}
+								}
+							})
 						}
 					}
 				}
@@ -253,29 +404,12 @@ var Family = invariants.Family{
 			Claim:   "Production code cannot call filesystem mutation APIs, so analysis leaves the scanned tree intact.",
 			Anchors: []invariants.Anchor{invariants.Package("internal/engine")},
 			Check: func(r *invariants.Run) {
-				pkgs := r.TypedPackages(".")
-				for _, pkg := range pkgs {
-					for i, f := range pkg.Files {
-						if f.IsTest {
-							continue
-						}
-						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
-							site := f.Site(ref.Pos)
-							r.ReportAt(ref.Pos, invariants.ID{Call: "filesystem_writes", Finding: "forbidden_write", Key: site + ":" + ref.Object.Name}, "filesystem write %s in production code", ref.Object)
-						}, forbiddenWriteTargets...)
-					}
-				}
+				arch.ForbidReferences(r, "filesystem_writes", productionScope, forbiddenWriteTargets...)
 			},
 		},
 		{
 			Name:  "no-policy-from-scanned-tree",
 			Claim: "Only explicit policy entry points load external rules, so scanned files cannot select policy.",
-			Exempt: []invariants.Exemption{
-				{Call: "policy_loaders", Finding: "forbidden_reference", Key: "internal/query/load.go:LoadModules", Reason: "permanent: The explicit module loader delegates document decoding to docload."},
-				{Call: "policy_loaders", Finding: "forbidden_reference", Key: "internal/query/pack.go:Load", Reason: "permanent: Explicit rules paths may name a single module."},
-				{Call: "policy_loaders", Finding: "forbidden_reference", Key: "internal/query/pack.go:loadPack", Reason: "permanent: Explicit pack directories require their manifest."},
-				{Call: "policy_loaders", Finding: "forbidden_reference", Key: "internal/query/pack.go:packModule", Reason: "permanent: The pack loader reads the modules named in its manifest."},
-			},
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/query", "Load"),
 				invariants.Func("internal/query", "LoadModules"),
@@ -286,27 +420,28 @@ var Family = invariants.Family{
 				invariants.Func("internal/docload", "LoadFile"),
 			},
 			Check: func(r *invariants.Run) {
-				pkgs := r.TypedPackages("internal/engine", "internal/graph", "internal/query")
+				queryPkg := r.Go().Pkg("internal/query")
+				policyScope := arch.Packages(
+					"internal/engine/...",
+					"internal/graph/...",
+					"internal/index/...",
+					"internal/query/...",
+				)
 				targets := []invariants.Identity{
-					{Pkg: r.Go().Pkg("internal/query"), Name: "Load"},
-					{Pkg: r.Go().Pkg("internal/query"), Name: "LoadModules"},
+					{Pkg: queryPkg, Name: "Load"},
+					{Pkg: queryPkg, Name: "LoadModules"},
 					{Pkg: r.Go().Pkg("internal/frameworks"), Name: "Load"},
 					{Pkg: r.Go().Pkg("internal/frameworks"), Name: "Extended"},
 					{Pkg: r.Go().Pkg("internal/docload"), Name: "Load"},
 					{Pkg: r.Go().Pkg("internal/docload"), Name: "LoadWithLimits"},
 					{Pkg: r.Go().Pkg("internal/docload"), Name: "LoadFile"},
 				}
-				for _, pkg := range pkgs {
-					for i, f := range pkg.Files {
-						if f.IsTest {
-							continue
-						}
-						r.RefsTo(f, pkg.Syntax()[i], func(ref invariants.Reference) {
-							site := f.Site(ref.Pos)
-							r.ReportAt(ref.Pos, invariants.ID{Call: "policy_loaders", Finding: "forbidden_reference", Key: site}, "external policy loader %s referenced inside analysis packages", ref.Object)
-						}, targets...)
-					}
-				}
+				arch.ExclusiveOwner(r, "policy_loaders", policyScope, targets,
+					arch.Func(invariants.Identity{Pkg: queryPkg, Name: "LoadModules"}, "permanent: The explicit module loader delegates document decoding to docload."),
+					arch.Func(invariants.Identity{Pkg: queryPkg, Name: "Load"}, "permanent: Explicit rules paths may name a single module."),
+					arch.Func(invariants.Identity{Pkg: queryPkg, Name: "loadPack"}, "permanent: Explicit pack directories require their manifest."),
+					arch.Func(invariants.Identity{Pkg: queryPkg, Name: "packModule"}, "permanent: The pack loader reads the modules named in its manifest."),
+				)
 			},
 		},
 	},

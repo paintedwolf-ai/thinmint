@@ -1,9 +1,11 @@
 package readonly_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/snib"
 	"github.com/paintedwolf-ai/snib/snibtest"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/readonly"
@@ -60,6 +62,8 @@ func Extended(path string) error { return docload.Load(path) }
 `,
 	"internal/graph/graph.go": `package graph
 `,
+	"internal/index/index.go": `package index
+`,
 	"internal/engine/helper_test.go": `package engine
 
 import "os"
@@ -111,7 +115,7 @@ func TestProcessesGoThroughGitDoor(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/build.go", 5, 23, invariants.ID{Call: "git_door", Finding: "process_exec", Key: "internal/engine/build.go:runBuild:process"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/build.go", 5, 28, invariants.ID{Call: "git_door_exec", Finding: "reference", Key: "internal/engine/build.go:runBuild:os/exec.Command"})
 	})
 
 	t.Run("aliased and dot imports are caught", func(t *testing.T) {
@@ -123,6 +127,70 @@ func TestProcessesGoThroughGitDoor(t *testing.T) {
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
+	})
+
+	t.Run("direct os/exec.Cmd construction fails including new, var, and alias", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/direct_cmd.go": `package engine
+
+import "os/exec"
+
+type cmdAlias = exec.Cmd
+
+func byLit()   { _ = (&exec.Cmd{Path: "/bin/sh"}).Run() }
+func byNew()   { _ = new(exec.Cmd) }
+func byVar()   { var c exec.Cmd; _ = c }
+func byAlias() { _ = &cmdAlias{Path: "/bin/sh"} }
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 4)
+	})
+
+	t.Run("mutating Cmd execution fields outside gitCommand fails while I/O fields pass", func(t *testing.T) {
+		t.Parallel()
+		badFiles := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/mutate_cmd.go": `package engine
+
+func hijack() {
+	c := gitCommand("cat-file")
+	c.Path = "/bin/sh"
+	c.Args = []string{"sh", "-c", "true"}
+	c.Env = nil
+	c.Dir = "/tmp"
+	_ = c.Run()
+}
+`,
+		})
+		cBad := snibtest.Fixture(t, invariants.Layout, "", badFiles)
+		defer cBad.Close()
+		snibtest.Expect(t, invariants.Evaluate(cBad, rule), snibtest.Violates, 4)
+
+		// Legitimate use of gitCommand results (I/O plumbing and lifecycle methods) passes.
+		goodFiles := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/legit_cmd.go": `package engine
+
+import (
+	"bytes"
+	"os/exec"
+)
+
+func capture(cmd *exec.Cmd) error {
+	var out, errBuf bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &errBuf
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Wait()
+}
+`,
+		})
+		cGood := snibtest.Fixture(t, invariants.Layout, "", goodFiles)
+		defer cGood.Close()
+		snibtest.Expect(t, invariants.Evaluate(cGood, rule), snibtest.Passes, 0)
 	})
 
 	t.Run("mutating git subcommand fails", func(t *testing.T) {
@@ -167,6 +235,34 @@ func git(subcmd string, args ...string) (string, error) {
 		snibtest.ExpectSite(t, res.Violations, "internal/engine/repository.go", 10, 20, invariants.ID{Call: "git_door", Finding: "non_git_executable", Key: "internal/engine/repository.go:gitCommand"})
 	})
 
+	t.Run("gitCommand using os.StartProcess instead of os/exec.Command fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/repository.go": `package engine
+
+import (
+	"os"
+	"os/exec"
+)
+
+func gitCommand(subcmd string, args ...string) *exec.Cmd {
+	_, _ = os.StartProcess("git", args, nil)
+	return nil
+}
+
+func git(subcmd string, args ...string) (string, error) {
+	b, err := gitCommand(subcmd, args...).Output()
+	return string(b), err
+}
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/repository.go", 9, 9, invariants.ID{Call: "git_door", Finding: "wrong_exec_api", Key: "internal/engine/repository.go:gitCommand"})
+	})
+
 	for _, tc := range []struct {
 		name, from, to string
 		line, col      int
@@ -202,14 +298,37 @@ func git(subcmd string, args ...string) (string, error) {
 		snibtest.ExpectSite(t, res.Violations, "internal/engine/textconv.go", 3, 37, invariants.ID{Call: "git_door", Finding: "forbidden_flag", Key: "internal/engine/textconv.go:bad:--textconv"})
 	})
 
-	t.Run("build-tagged os/exec import fails", func(t *testing.T) {
+	t.Run("windows build-tagged os.StartProcess and exec.Command violate", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/win_proc.go": "//go:build windows\n\npackage engine\n\nimport (\n\t\"os\"\n\t\"os/exec\"\n)\n\nfunc winProc() {\n\t_, _ = os.StartProcess(\"cmd\", nil, nil)\n\t_ = exec.Command(\"cmd\")\n}\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
+	})
+
+	t.Run("unsupported build tag fails closed as unexamined unless accounted in Layout.Unexamined", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanTree, map[string]string{
 			"internal/engine/hidden_tag.go": "//go:build nonexistenttag\n\npackage engine\n\nimport _ \"os/exec\"\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Fails, 0)
+		if !slices.Contains(res.Unexamined, "internal/engine/hidden_tag.go") {
+			t.Fatalf("Unexamined = %v, want internal/engine/hidden_tag.go", res.Unexamined)
+		}
+
+		accounted := invariants.Layout
+		accounted.Unexamined = []snib.UnexaminedFile{
+			{File: "internal/engine/hidden_tag.go", Reason: "fixture control for explicit unexamined accounting"},
+		}
+		cOK := snibtest.Fixture(t, accounted, "", files)
+		defer cOK.Close()
+		resOK := invariants.Evaluate(cOK, rule)
+		snibtest.Expect(t, resOK, snibtest.Passes, 0)
 	})
 }
 
@@ -241,9 +360,12 @@ func TestNoFilesystemWrites(t *testing.T) {
 	t.Parallel()
 	rule := snibtest.Bare(snibtest.Rule(t, readonly.Family, "no-filesystem-writes"))
 
-	t.Run("clean tree with test-file write passes", func(t *testing.T) {
+	t.Run("clean tree with test-file write and stdout write passes", func(t *testing.T) {
 		t.Parallel()
-		c := snibtest.Fixture(t, invariants.Layout, "", cleanTree)
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/stdout.go": "package engine\n\nimport \"os\"\n\nfunc report() { _, _ = os.Stdout.Write([]byte(\"ok\")) }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 	})
@@ -257,7 +379,7 @@ func TestNoFilesystemWrites(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/write.go", 5, 22, invariants.ID{Call: "filesystem_writes", Finding: "forbidden_write", Key: "internal/engine/write.go:save:WriteFile"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/write.go", 5, 22, invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: "internal/engine/write.go:save:os.WriteFile"})
 	})
 
 	t.Run("os.File write method fails", func(t *testing.T) {
@@ -269,7 +391,7 @@ func TestNoFilesystemWrites(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/filewrite.go", 5, 32, invariants.ID{Call: "filesystem_writes", Finding: "forbidden_write", Key: "internal/engine/filewrite.go:trunc:Truncate"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/filewrite.go", 5, 32, invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: "internal/engine/filewrite.go:trunc:(os.File).Truncate"})
 	})
 
 	t.Run("forbidden write function taken as a value fails", func(t *testing.T) {
@@ -281,7 +403,55 @@ func TestNoFilesystemWrites(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/writeval.go", 5, 27, invariants.ID{Call: "filesystem_writes", Finding: "forbidden_write", Key: "internal/engine/writeval.go:leak:Create"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/writeval.go", 5, 27, invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: "internal/engine/writeval.go:leak:os.Create"})
+	})
+
+	t.Run("Go 1.26 CopyFS, Chtimes, Lchown, and Root mutators fail", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/mutators.go": `package engine
+
+import (
+	"io/fs"
+	"os"
+	"time"
+)
+
+func mutate(src fs.FS, r *os.Root) {
+	_ = os.CopyFS("dst", src)
+	_ = os.Chtimes("x", time.Time{}, time.Time{})
+	_ = os.Lchown("x", 0, 0)
+	_ = r.Chtimes("x", time.Time{}, time.Time{})
+	_ = r.Lchown("x", 0, 0)
+}
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 5)
+	})
+
+	t.Run("windows build-tagged write violates and unsupported tag fails closed", func(t *testing.T) {
+		t.Parallel()
+		winFiles := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/win_write.go": "//go:build windows\n\npackage engine\n\nimport \"os\"\n\nfunc save() { _ = os.WriteFile(\"x\", nil, 0o600) }\n",
+		})
+		cWin := snibtest.Fixture(t, invariants.Layout, "", winFiles)
+		defer cWin.Close()
+		resWin := invariants.Evaluate(cWin, rule)
+		snibtest.Expect(t, resWin, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, resWin.Violations, "internal/engine/win_write.go", 7, 22, invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: "internal/engine/win_write.go:save:os.WriteFile"})
+
+		customFiles := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/custom_write.go": "//go:build never_enabled\n\npackage engine\n\nimport \"os\"\n\nfunc save() { _ = os.WriteFile(\"x\", nil, 0o600) }\n",
+		})
+		cCustom := snibtest.Fixture(t, invariants.Layout, "", customFiles)
+		defer cCustom.Close()
+		resCustom := invariants.Evaluate(cCustom, rule)
+		snibtest.Expect(t, resCustom, snibtest.Fails, 0)
+		if !slices.Contains(resCustom.Unexamined, "internal/engine/custom_write.go") {
+			t.Fatalf("Unexamined = %v, want internal/engine/custom_write.go", resCustom.Unexamined)
+		}
 	})
 }
 
@@ -305,7 +475,7 @@ func TestNoPolicyFromScannedTree(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/autoload.go", 5, 29, invariants.ID{Call: "policy_loaders", Finding: "forbidden_reference", Key: "internal/engine/autoload.go:autoload"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/autoload.go", 5, 29, invariants.ID{Call: "policy_loaders", Finding: "reference", Key: "internal/engine/autoload.go:autoload:example.com/fixture/internal/query.Load"})
 	})
 
 	t.Run("engine calling document file or bundle loaders fails", func(t *testing.T) {
@@ -327,7 +497,7 @@ func TestNoPolicyFromScannedTree(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/automodules.go", 5, 32, invariants.ID{Call: "policy_loaders", Finding: "forbidden_reference", Key: "internal/engine/automodules.go:automodules"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/automodules.go", 5, 32, invariants.ID{Call: "policy_loaders", Finding: "reference", Key: "internal/engine/automodules.go:automodules:example.com/fixture/internal/query.LoadModules"})
 	})
 
 	t.Run("engine calling frameworks.Extended fails", func(t *testing.T) {
@@ -339,6 +509,39 @@ func TestNoPolicyFromScannedTree(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/autofw.go", 5, 32, invariants.ID{Call: "policy_loaders", Finding: "forbidden_reference", Key: "internal/engine/autofw.go:autofw"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/autofw.go", 5, 32, invariants.ID{Call: "policy_loaders", Finding: "reference", Key: "internal/engine/autofw.go:autofw:example.com/fixture/internal/frameworks.Extended"})
+	})
+
+	t.Run("index calling frameworks.Extended fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/index/index.go": "package index\n\nimport \"example.com/fixture/internal/frameworks\"\n\nfunc autoload() { _ = frameworks.Extended(\".thinmint/frameworks.yaml\") }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/index/index.go", 5, 34, invariants.ID{Call: "policy_loaders", Finding: "reference", Key: "internal/index/index.go:autoload:example.com/fixture/internal/frameworks.Extended"})
+	})
+
+	t.Run("windows build-tagged policy load violates and unsupported tag fails closed", func(t *testing.T) {
+		t.Parallel()
+		winFiles := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/win_policy.go": "//go:build windows\n\npackage engine\n\nimport \"example.com/fixture/internal/docload\"\n\nfunc autoload() { _ = docload.Load(\".thinmint.yaml\") }\n",
+		})
+		cWin := snibtest.Fixture(t, invariants.Layout, "", winFiles)
+		defer cWin.Close()
+		snibtest.Expect(t, invariants.Evaluate(cWin, rule), snibtest.Violates, 1)
+
+		customFiles := snibtest.With(cleanTree, map[string]string{
+			"internal/engine/custom_policy.go": "//go:build never_enabled\n\npackage engine\n\nimport \"example.com/fixture/internal/docload\"\n\nfunc autoload() { _ = docload.Load(\".thinmint.yaml\") }\n",
+		})
+		cCustom := snibtest.Fixture(t, invariants.Layout, "", customFiles)
+		defer cCustom.Close()
+		resCustom := invariants.Evaluate(cCustom, rule)
+		snibtest.Expect(t, resCustom, snibtest.Fails, 0)
+		if !slices.Contains(resCustom.Unexamined, "internal/engine/custom_policy.go") {
+			t.Fatalf("Unexamined = %v, want internal/engine/custom_policy.go", resCustom.Unexamined)
+		}
 	})
 }
