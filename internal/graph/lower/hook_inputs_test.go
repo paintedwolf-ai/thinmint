@@ -65,15 +65,16 @@ func TestGeneratorProviderHandoff(t *testing.T) {
 		{"generator", "yield from inner()", true},
 		{"before plain", "yield from values\n    yield 7", true},
 		{"after plain", "yield 7\n    yield from values", true},
-		{"nested expression", "yield (yield from inner())", true},
+		{"nested expression", "yield ((yield from values) or 7)", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := `import pytest
 def inner():
     yield 7
-    assert False
+    assert True
 @pytest.fixture
 def item():
+    values = []
     ` + tc.body + `
     assert True
 def test_item(item):
@@ -109,7 +110,9 @@ func TestDelegatedFixtureMutations(t *testing.T) {
 @pytest.fixture
 def box():
     global ready
-    yield [True]
+    saved = [True]
+    yield saved
+    if saved[0]: assert saved
     assert ready
 def work(box):
     global ready
@@ -125,18 +128,20 @@ def test_box(box):
     if box[0]: assert box
 `
 		g := branchTest(t, "py", "test_state.py", src)
-		if len(g.Checks) != 2 || g.Checks[0].Line != 18 || g.Checks[1].Line != 6 {
+		if len(g.Checks) != 3 || g.Checks[0].Line != 20 || g.Checks[1].Line != 7 || g.Checks[2].Line != 8 {
 			t.Fatalf("%s: expected test and outer cleanup, got %v", tc.body, g.Checks)
 		}
-		checked, skipped := false, false
-		for _, path := range g.Paths {
-			checked = checked || slices.Contains(path.Checks, g.Checks[0])
-			skipped = skipped || !slices.Contains(path.Checks, g.Checks[0])
+		for _, c := range g.Checks[:2] {
+			checked, skipped := false, false
+			for _, path := range g.Paths {
+				checked = checked || slices.Contains(path.Checks, c)
+				skipped = skipped || !slices.Contains(path.Checks, c)
+			}
+			if !checked || skipped != tc.open {
+				t.Errorf("%s: line %d checked=%v, skipped=%v", tc.body, c.Line, checked, skipped)
+			}
 		}
-		if !checked || skipped != tc.open {
-			t.Errorf("%s: checked=%v, skipped=%v", tc.body, checked, skipped)
-		}
-		if v := g.Checks[1].Operands[0]; v.Unknown != tc.open || !tc.open && v.Raw != "true" {
+		if v := g.Checks[2].Operands[0]; v.Unknown != tc.open || !tc.open && v.Raw != "true" {
 			t.Errorf("%s: state at cleanup = %+v", tc.body, v)
 		}
 	}
