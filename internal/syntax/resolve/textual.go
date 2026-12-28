@@ -1,10 +1,15 @@
 package resolve
 
-import "github.com/paintedwolf-ai/thinmint/internal/syntax"
+import (
+	"slices"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
 
 func (f *file) extendsMacros(a syntax.Node) bool {
 	if a.Kind() != syntax.Annotation {
-		return false
+		// Conditional attributes can extend the scope on some builds.
+		return slices.ContainsFunc(a.Children(), f.extendsMacros)
 	}
 	v := a.One(syntax.PartValue)
 	return v.Valid() && v.Kind() == syntax.Name && v.Name() == f.rules.ImportPath.MacroUse

@@ -1376,3 +1376,39 @@ is: external std::assert_eq
 mod outer { mod tests; macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
 --- src/outer/tests.rs
 fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== a wildcard cannot supply an assertion over a textual shadow
+none: the textual macro may be selected instead of the glob
+--- src/lib.rs
+mod names { pub use std::assert_eq; }
+use names::*;
+#[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== a conditional extension may hide a standard assertion
+none: the module exports its textual scope on some builds
+--- src/lib.rs
+#[cfg_attr(feature="replace", macro_use)] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== each nested module extends scope
+none: the inner definition can reach both enclosing scopes
+--- src/lib.rs
+#[macro_use] mod outer {
+    #[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+}
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== nested module extension stops at a private boundary
+is: external std::assert_eq
+--- src/lib.rs
+mod outer {
+    #[macro_use] mod helpers { macro_rules! assert_eq { ($a:expr, $b:expr) => {} } }
+}
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== module annotation extends only matching macro names
+is: external std::assert_eq
+--- src/lib.rs
+#[macro_use] mod helpers { macro_rules! compare { ($a:expr, $b:expr) => {} } }
+fn check() { assert_eq!(1, 2); } //? assert_eq
