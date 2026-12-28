@@ -109,7 +109,8 @@ func (e *reader) chainRoles(n syntax.Node, chain []step, depth int) (roles []rol
 		if !ok {
 			var lost bool
 			if roles, m, ok, lost = e.made(surface(n), id, depth); lost {
-				return []role{{at: n, id: id, unknown: []string{"registers"}}}, open
+				missing := resolve.Identity{Outcome: resolve.Unknown, Reason: "the held registration cannot be established", Candidates: []syntax.Node{id.Decl}}
+				return []role{{at: n, id: missing, unknown: []string{"registers"}}}, open
 			}
 		}
 		if !ok {
