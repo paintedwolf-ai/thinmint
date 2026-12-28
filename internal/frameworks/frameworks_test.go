@@ -69,7 +69,7 @@ func TestLoad(t *testing.T) {
 		{"marks read by no member", "", strings.Replace(marks, "read_by: [get], ", "", 1) + "  T: {by: annotation}", "read_by"},
 		{"option without settings", "", strings.Replace(head, "names:", "marks: {read_by: [get], objects: [a.B], configured: [-m]}\nnames:", 1) + "  T: {by: annotation, modifies: [tag]}", "no table states the settings of a"},
 		{"mark that an option gives, without settings", "", head + "  T: {by: annotation, marks: {given: {option: mode, value: auto}}}", "no table states the settings of a"},
-		{"option of a convention, without settings", "", head + "  T: {registers: test, by: convention, convention: {kind: function, configured: [names]}}", "no table states the settings of a"},
+		{"option of a convention, without settings", "", head + "  T: {registers: test, by: convention, convention: {kind: function, files: [case.py], file_option: cases}}", "no table states the settings of a"},
 		{"settings without sections", "", strings.Replace(set, ", sections: [a]", "", 1) + "  T: {registers: test, by: call}", "sections"},
 		{"settings in two tables", set + "  eq: {effect: check, kind: equal, subject: {argument: 1}, operands: [{expected: 0}]}", set + "  T: {registers: test, by: call}", "another table states the settings of a"},
 		{"provider that runs after", "", head + "  T: {registers: provider, by: call, when: after}", "only a provider that runs unasked"},

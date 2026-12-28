@@ -1773,8 +1773,6 @@ started at the nearest one.
 On a `convention`, `files` supplies the default filename patterns. Set
 `file_option` to the runner option that replaces them, such as pytest's
 `python_files`. See [supported patterns](analysis.md#selected-declarations).
-Use `configured` for other options the scanner cannot follow. The scan lists
-each one the project sets because tests can be missing.
 
 A `factory` returns tests. Each registering call in what it returns is a test
 with its own checks. If the returned value cannot be read, the factory is one
