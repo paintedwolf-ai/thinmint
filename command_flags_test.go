@@ -11,6 +11,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
 )
 
@@ -162,24 +163,41 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 			t.Errorf("%v: exit %d, stdout=%q stderr=%q", args, code, out, stderr)
 		}
 	}
-	// Verify --rule selects actual rule-specific facts on rules reference in both placements.
-	shownFacts := func(args ...string) (string, map[string]bool) {
+	// Verify --rule selects actual rule-specific facts with nonempty registered surface IDs in both placements.
+	knownSurfaces := map[string]bool{}
+	for _, s := range language.Surfaces() {
+		knownSurfaces[s.Name] = true
+	}
+	shownFacts := func(args ...string) (string, map[string][]string) {
 		t.Helper()
 		code, out, stderr := runBinary(t, bin, dir, args...)
 		if code != 0 || stderr != "" || out == "" {
 			t.Fatalf("%v: exit %d, stderr=%q", args, code, stderr)
 		}
-		got := map[string]bool{}
+		got := map[string][]string{}
 		for _, line := range strings.Split(out, "\n") {
-			if !strings.Contains(line, "[shown on:") {
+			rest, ok := strings.CutPrefix(line, "- `")
+			if !ok || !strings.HasSuffix(line, "]") {
 				continue
 			}
-			rest, ok := strings.CutPrefix(line, "- `")
+			paren := strings.IndexByte(rest, '(')
+			open := strings.LastIndexByte(line, '[')
+			if paren <= 0 || open < 0 {
+				continue
+			}
+			_, rawList, ok := strings.Cut(line[open+1:len(line)-1], ":")
 			if !ok {
 				continue
 			}
-			if paren := strings.IndexByte(rest, '('); paren > 0 {
-				got[rest[:paren]] = true
+			var surfaces []string
+			for _, tok := range strings.Split(rawList, ",") {
+				id := strings.TrimSpace(tok)
+				if id != "" && knownSurfaces[id] {
+					surfaces = append(surfaces, id)
+				}
+			}
+			if len(surfaces) > 0 {
+				got[rest[:paren]] = surfaces
 			}
 		}
 		return out, got
@@ -189,16 +207,16 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 	if refA1 != refA2 {
 		t.Error("prefix and suffix --rule T405 outputs differ for rules reference")
 	}
-	if !setA["empty_value"] || !setA["true_literal"] || setA["accepts"] {
-		t.Errorf("rules reference --rule T405 shown facts mismatch: empty_value=%v true_literal=%v accepts=%v", setA["empty_value"], setA["true_literal"], setA["accepts"])
+	if len(setA["empty_value"]) == 0 || len(setA["true_literal"]) == 0 || len(setA["accepts"]) != 0 {
+		t.Errorf("rules reference --rule T405 shown surfaces mismatch: empty_value=%v true_literal=%v accepts=%v", setA["empty_value"], setA["true_literal"], setA["accepts"])
 	}
 	refB1, setB := shownFacts("rules", "reference", "--rule", "T306")
 	refB2, _ := shownFacts("rules", "--rule", "T306", "reference")
 	if refB1 != refB2 {
 		t.Error("prefix and suffix --rule T306 outputs differ for rules reference")
 	}
-	if !setB["accepts"] || setB["empty_value"] || setB["true_literal"] {
-		t.Errorf("rules reference --rule T306 shown facts mismatch: accepts=%v empty_value=%v true_literal=%v", setB["accepts"], setB["empty_value"], setB["true_literal"])
+	if len(setB["accepts"]) == 0 || len(setB["empty_value"]) != 0 || len(setB["true_literal"]) != 0 {
+		t.Errorf("rules reference --rule T306 shown surfaces mismatch: accepts=%v empty_value=%v true_literal=%v", setB["accepts"], setB["empty_value"], setB["true_literal"])
 	}
 }
 
