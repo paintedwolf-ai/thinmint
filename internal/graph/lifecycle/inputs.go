@@ -12,15 +12,16 @@ const maxProviders = 32 // providers that take providers
 // inputs finds what supplies the parameters, fields and names of one test.
 type inputs struct {
 	*engine
-	scopes []*scope                // around the test, outermost first
-	active []declared              // the providers being made, outermost first
-	plan   *schedule               // established before resolving provider dependencies
-	ran    map[syntax.Node]bool    // the providers already scheduled
-	taken  map[syntax.Node][]Input // what each provider takes. It is made once, and the first that takes it decides
-	rows   []string                // the names that the rows of the test fill, also for its providers
-	test   *Test                   // which relies on what its providers rely on
-	gaps   *[]Gap
-	noRows bool // rows that are not known may fill any of the parameters
+	scopes    []*scope                // around the test, outermost first
+	active    []declared              // the providers being made, outermost first
+	plan      *schedule               // established before resolving provider dependencies
+	ran       map[syntax.Node]bool    // the providers already scheduled
+	taken     map[syntax.Node][]Input // what each provider takes. It is made once, and the first that takes it decides
+	rows      []string                // the names that the rows of the test fill, also for its providers
+	test      *Test                   // which relies on what its providers rely on
+	gaps      *[]Gap
+	unplaced  []syntax.Node // the table may supply these, but its width is unknown
+	openNames bool          // unknown columns may override any provider dependency
 }
 
 // within looks from one of the scopes around the test instead of the innermost.
@@ -37,12 +38,12 @@ func (in *inputs) within(s *scope) *inputs {
 // the others that take it.
 func (in *inputs) making(d declared) *inputs {
 	out := *in
-	out.active, out.noRows = append(slices.Clip(in.active), d), false
+	out.active = append(slices.Clip(in.active), d)
 	return &out
 }
 
 func (in *inputs) gap(at syntax.Node, reason string) {
-	*in.gaps = append(*in.gaps, Gap{At: at, Reason: reason, Rows: in.noRows})
+	*in.gaps = append(*in.gaps, Gap{At: at, Reason: reason, Rows: slices.Contains(in.unplaced, at)})
 }
 
 const unsupplied = "nothing in the tree supplies this parameter"
@@ -65,29 +66,62 @@ func (in *inputs) fields() []Input {
 	return out
 }
 
-// callback reserves the arguments of a row wrapper before matching runner
-// inputs. A whole row takes one position even when its value is unknown.
+// reserve keeps the targets of every unread source before providers are
+// scheduled. A loop binds its own variables and a suite its own parameters.
+func (in *inputs) reserve(f *found) []syntax.Node {
+	var out []syntax.Node
+	var setup syntax.Node
+	for _, r := range f.sources() {
+		if r.row == nil {
+			continue
+		}
+		rows := r.row.Rows
+		params := r.params
+		switch {
+		case r.unknownField("rows"):
+			in.openNames, setup = true, r.at
+		case rows == nil:
+			continue
+		case rows.Reach == "names" && len(rows.Names) > 0:
+			names, _ := columnNames(in.reader, r.role)
+			// Generated columns can run their providers. Unknown names
+			// also leave open which providers the test needs.
+			if len(names) == 0 || rows.Source == "generated" {
+				setup = r.at
+			}
+			if len(names) == 0 {
+				in.openNames = true
+				break
+			}
+			in.rows = append(in.rows, names...)
+			for _, p := range params {
+				if slices.Contains(names, parameterName(p)) {
+					out = append(out, p)
+				}
+			}
+			continue
+		case rows.Reach == "value" && len(params) > 0 && !slices.ContainsFunc(params, variadic):
+			out = append(out, params[0])
+			continue
+		}
+		in.unplaced = append(in.unplaced, params...)
+	}
+	if setup.Valid() && f.row != nil && f.row.Through == "parameter" && f.row.Matched == "name" {
+		in.gap(setup, "a table may require provider setup that is not followed")
+	}
+	return out
+}
+
 func (in *inputs) callback(f *found, supplied []syntax.Node) []Input {
-	var wrapper *role
-	for i := range f.others {
-		r := &f.others[i]
+	wrapped := false
+	for _, r := range f.others {
 		if !r.registers("rows") {
 			continue
 		}
-		if wrapper != nil || r.row.RowArgumentsOnly || r.unknownField("row_arguments_only") {
+		if wrapped || r.row.RowArgumentsOnly || r.unknownField("row_arguments_only") {
 			return in.of(f.body, role{}, supplied)
 		}
-		wrapper = r
-	}
-	if wrapper != nil && in.noRows {
-		params := f.body.parameters()
-		rows := wrapper.row.Rows
-		if rows == nil || wrapper.unknownField("rows") || rows.Reach != "value" ||
-			len(params) == 0 || slices.ContainsFunc(params, variadic) {
-			return in.of(f.body, role{}, supplied)
-		}
-		supplied = append(supplied, params[0])
-		in.noRows = false
+		wrapped = true
 	}
 	return in.of(f.body, f.role, supplied)
 }
@@ -107,7 +141,11 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 		if slices.Contains(supplied, p) {
 			continue
 		}
-		if t := parameterType(p); matched == "position" && !provided && r.row.Provides != "" && t.Valid() && is(in.Identity(t), r.row.Provides) {
+		// A runner can identify its own handle by type among generated
+		// arguments. A separate row wrapper has no such guarantee.
+		unplaced := slices.Contains(in.unplaced, p)
+		typed := !unplaced || r.registers("test") && !r.unknownField("rows") && r.row.Rows != nil && r.row.Rows.Source == "generated" && r.row.Rows.Reach == ""
+		if t := parameterType(p); typed && matched == "position" && !provided && r.row.Provides != "" && t.Valid() && is(in.Identity(t), r.row.Provides) {
 			provided = true // its type says which one it is
 			out = append(out, Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: r.row.Provides})
 			continue
@@ -115,13 +153,15 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 		switch {
 		case open:
 			in.gap(p, "what the framework passes here is not known")
-		case matched == "position" && !provided && !in.noRows:
+		case matched == "position" && !provided && !unplaced:
 			provided = true
 			out = append(out, Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: r.row.Provides})
 		case p.One(syntax.PartDefault).Valid():
-		case matched == "name" && !in.noRows:
+		case unplaced:
+			in.gap(p, unsupplied)
+		case matched == "name":
 			out = append(out, in.named(p, r))
-		case matched == "type" && !in.noRows:
+		case matched == "type":
 			out = append(out, in.typed(p))
 		default:
 			in.gap(p, unsupplied)
@@ -133,13 +173,13 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 // named finds the provider with the name of a parameter.
 func (in *inputs) named(p syntax.Node, r role) Input {
 	input := Input{Target: p, Name: parameterName(p), Through: "parameter"}
-	if len(in.active) > 0 && slices.Contains(in.rows, input.Name) {
-		in.gap(p, "a row of the test replaces what a provider takes")
-		return input
-	}
 	d, reason := in.provider(input.Name, r.row.Searched)
 	if reason != "" {
 		in.gap(p, reason)
+		return input
+	}
+	if d.row == nil {
+		in.gap(p, "a row of the test replaces what a provider takes")
 		return input
 	}
 	in.test.assume(d.role)
@@ -181,6 +221,15 @@ func (in *inputs) named(p syntax.Node, r role) Input {
 // test first. A provider that is being made is passed over, so one that takes its
 // own name, itself or through others, gets the next one further out.
 func (in *inputs) provider(name string, searched []string) (declared, string) {
+	if in.openNames {
+		return declared{}, "an unknown column may replace this provider"
+	}
+	if slices.Contains(in.rows, name) {
+		if in.test.RowsUnknown {
+			return declared{}, "a table column may replace this provider"
+		}
+		return declared{}, "" // a direct column requires no provider setup
+	}
 	making := 0
 	for _, d := range in.active {
 		if slices.Contains(d.names, name) {
