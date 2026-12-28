@@ -203,6 +203,13 @@ child that the mapping did not read, and a `loss` for each parse error found
 where no part could hold it. They count as evaluated last, after the other parts.
 A node with an `unread` part is not complete.
 
+A range index without `view` on a known list makes a shallow copy. Replacing
+a known slot in the copy leaves the original slot alone. Writing through
+an element can still change an object held in the original list, even after
+the original slot is replaced. Without a known list, the absence of `view`
+alone does not establish a copy. A write through the selection can then
+reach both current and previously held elements.
+
 A `type` with a `form` other than `named` is built into the language and has no
 name to resolve: `[]int` is a `list` of `int`. A `function` type holds its
 `parameter` nodes and then its result. Several or named results are a `tuple`.

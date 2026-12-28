@@ -16,11 +16,15 @@ const (
 	unknownStorage
 	collectionStorage
 	recordStorage
-	sequenceStorage // a list or a pointer to an array
-	arrayStorage    // an array copied like a record
+	sequenceStorage  // a list or a pointer to an array
+	projectedStorage // a source sequence with slots for mutable elements
+	shallowStorage   // a range with independent slots
+	arrayStorage     // an array copied like a record
 )
 
-func (s storageKind) indexed() bool { return s == sequenceStorage || s == arrayStorage }
+func (s storageKind) indexed() bool {
+	return s == sequenceStorage || s == projectedStorage || s == shallowStorage || s == arrayStorage
+}
 
 func (s storageKind) recordLike() bool { return s == recordStorage || s == arrayStorage }
 
@@ -147,22 +151,73 @@ type viewGroup struct {
 	lost slot
 }
 
-// Ranges need not start at zero. Keep distinct element slots for each
-// projection, sharing only the history of possible writes.
-func (w *ways) shareView(n syntax.Node, object, v *graph.Value) {
-	if n.One(syntax.PartKeys).Kind() != syntax.Range || object.Type == graph.TextType {
+// A selection with no known key can outlive a change to its source.
+// Give mutable list elements ordinary slots once, so renewal updates
+// their identities even if a slice still refers to the original list.
+func (e evaluation) project(n syntax.Node, object, v *graph.Value) {
+	if object.Type == graph.TextType {
+		return
+	}
+	if n.Attr(syntax.AttrView) == "" {
+		e.exposeElements(object)
+		if e.someOf[v] == object && e.about[object].storage != projectedStorage {
+			if e.projected == nil {
+				e.projected = make(map[*graph.Value][]*slot)
+			}
+			if _, ok := e.projected[object]; !ok {
+				e.projected[object] = nil
+			}
+		}
+	}
+	if n.One(syntax.PartKeys).Kind() != syntax.Range {
 		return
 	}
 	switch n.Attr(syntax.AttrView) {
 	case "range":
+		e.linkView(object, v)
 	case "list":
-		if !w.indexedStorage(object) {
-			return
+		if e.indexedStorage(object) {
+			e.linkView(object, v)
 		}
-	default:
+	case "":
+		// An ordinary range of a list copies slots, not their contents.
+		if s := e.about[object].storage; s == projectedStorage || s == shallowStorage {
+			a := e.about[v]
+			a.storage = shallowStorage
+			e.about[v] = a
+		}
+	}
+}
+
+func (e evaluation) exposeElements(object *graph.Value) {
+	a := e.about[object]
+	if a.storage != sequenceStorage {
 		return
 	}
-	w.linkView(object, v)
+	if object.Kind == collectionKind && object.Name == "list" {
+		e.cost.Work += len(object.Args)
+		if e.overBudget() {
+			return
+		}
+		parts, _ := e.parts(object)
+		for _, p := range parts {
+			if !p.known || e.referenceCollection(p.value) == no {
+				continue
+			}
+			e.cost.Work += 1 + len(e.holders[p.value])
+			if e.overBudget() {
+				return
+			}
+			s := e.memberSlot(object, p.key)
+			if s.first == nil {
+				// This is the literal's initial value on every path.
+				// Even losses before the selection take precedence.
+				e.initial(s, p.value, 0)
+			}
+		}
+	}
+	a.storage = projectedStorage
+	e.about[object] = a
 }
 
 func (w *ways) indexedStorage(object *graph.Value) bool {
@@ -232,44 +287,115 @@ func (w *mutation) nestedWrite(object, by *graph.Value, target syntax.Node) {
 	w.changed(nil)
 }
 
+// An unresolved selection can retain a slot's old occupant. Renew a
+// shallow list on the first subsequent write, sharing one source across
+// all preceding reads. Its original elements remain possible aliases.
+func (w *mutation) replaceSlot(object, by *graph.Value, name string) *graph.Value {
+	displaced, selected := w.projected[object]
+	if selected && w.about[object].storage == shallowStorage {
+		w.cost.Work += len(w.byObject[object])
+		if w.overBudget() {
+			return object
+		}
+		current := w.stale(object, by, entries, nil, nil)
+		w.someOf[current] = w.someOf[object]
+		return current
+	}
+	current := w.renew(object, by, entries)
+	if !selected || current != object {
+		return current
+	}
+	// An unknown receiver may copy or share storage. Keep the old
+	// occupant live alongside the current slot through later mutations.
+	old := w.now.env.kept(w.memberSlot(object, name))
+	if old == nil || old == by || w.about[old].literal != nil {
+		return current
+	}
+	w.cost.Work += 1 + len(w.holders[old])
+	if w.overBudget() {
+		return current
+	}
+	// Unlike live members, these holders do not share the source's
+	// slot losses. Repeated stores of the same alias need only one.
+	for _, h := range w.holders[old] {
+		if h.slot.object == object && h.slot.losses == nil && h.root == old && h.live(w.now.env) {
+			return current
+		}
+	}
+	kept := &slot{at: w.nextSlot(), object: object}
+	w.put(w.now.env, kept, old)
+	w.projected[object] = append(displaced, kept)
+	return current
+}
+
 // A write to an element can reach the backing storage through any live
 // element slot, even when the element was read earlier. Follow only the
 // evaluated receiver chain. Literal parents are handled by stale.
-func (w *mutation) loseViews(object, by *graph.Value, target syntax.Node) bool {
-	if len(w.views) == 0 {
+func (w *mutation) loseProjections(object, by *graph.Value, target syntax.Node) bool {
+	// Replacing a slot of a shallow copy cannot change the old
+	// element. Mutating through that slot or escaping it can.
+	if target.Valid() && w.about[object].storage == shallowStorage {
+		return false
+	}
+	if len(w.views) == 0 && len(w.someOf) == 0 {
 		return false
 	}
 	if w.about[object].address != nil && w.someOf[object] != nil {
 		w.nestedWrite(object, by, target)
 	}
 	for v := object; v != nil; {
-		w.cost.Work += 1 + len(w.holders[v])
+		source := w.someOf[v]
+		w.cost.Work++
+		if len(w.views) != 0 {
+			w.cost.Work += len(w.holders[v])
+		}
+		if source != nil {
+			w.cost.Work += len(source.Args) + len(source.Deps) + len(w.byObject[source]) + len(w.storedBy[source]) + len(w.projected[source])
+		}
 		if w.overBudget() {
 			return false
 		}
-		for _, h := range w.holders[v] {
-			parent := h.slot.object
-			if w.views[parent] == nil || !h.live(w.now.env) {
-				continue
+		if source != nil && w.about[v].address == nil && (v == object || w.views[v] == nil && w.views[source] == nil) {
+			w.loseHeld(source, by, false)
+			// The source itself may already have escaped without the
+			// selection. Only the latter reaches displaced occupants.
+			for _, slot := range w.projected[source] {
+				w.loseMembers(w.now.env.kept(slot), by)
 			}
-			if v.Kind == "member" {
-				w.nestedWrite(parent, by, target)
-			}
-			if w.loseGroup(parent, by) && target.Valid() && h.root == v {
-				// This is still the very element being written.
-				w.set(h.slot, v)
-			}
+		}
+		if len(w.views) != 0 {
+			w.loseHolders(v, by, target)
+		}
+		if v.Kind == "id" && w.about[v].storage == shallowStorage {
+			v = source
+			continue
 		}
 		if v.Kind != "member" || len(v.Args) == 0 {
 			break
 		}
-		if selected := w.someOf[v]; selected != nil && w.views[v] == nil {
-			w.nestedWrite(selected, by, target)
-			w.loseGroup(selected, by)
+		if source != nil && w.views[v] == nil {
+			w.nestedWrite(source, by, target)
+			w.loseGroup(source, by)
 		}
 		v = v.Args[0]
 	}
 	return w.loseGroup(object, by)
+}
+
+func (w *mutation) loseHolders(v, by *graph.Value, target syntax.Node) {
+	for _, h := range w.holders[v] {
+		parent := h.slot.object
+		if w.views[parent] == nil || !h.live(w.now.env) {
+			continue
+		}
+		if v.Kind == "member" {
+			w.nestedWrite(parent, by, target)
+		}
+		if w.loseGroup(parent, by) && target.Valid() && h.root == v {
+			// This is still the very element being written.
+			w.set(h.slot, v)
+		}
+	}
 }
 
 // A view can change any slot of the base, including unread literals.
@@ -295,7 +421,8 @@ func (w *mutation) loseGroup(object, by *graph.Value) bool {
 // Slicing a call result gives no additional reason to replace that result.
 func (w *ways) revisedLiteral(v *graph.Value) bool {
 	g := w.views[v]
-	return g != nil && w.losses[v] != &g.lost && g.base.first.Kind == collectionKind
+	return v.Kind == "id" && w.about[v].storage == projectedStorage ||
+		g != nil && w.losses[v] != &g.lost && g.base.first.Kind == collectionKind
 }
 
 // Aliases held on every path must use the same join as the current backing
