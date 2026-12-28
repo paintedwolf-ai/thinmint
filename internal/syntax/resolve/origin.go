@@ -136,7 +136,9 @@ func (q *naming) marked(f *file, d *decl, own Identity) Identity {
 	if f.rules.NameReplaces != language.Yes {
 		return own
 	}
-	for _, a := range slices.Backward(d.node.All(syntax.PartAnnotations)) {
+	annotations := d.node.All(syntax.PartAnnotations)
+	kept := 0
+	for _, a := range slices.Backward(annotations) {
 		if a.Kind() != syntax.Annotation {
 			continue
 		}
@@ -152,6 +154,8 @@ func (q *naming) marked(f *file, d *decl, own Identity) Identity {
 			if other, ok := q.replaces(id.Decl); ok {
 				if other.names() {
 					other.Binding, own = own.Binding, other
+				} else if id.runs() {
+					kept++
 				}
 				continue
 			}
@@ -161,6 +165,9 @@ func (q *naming) marked(f *file, d *decl, own Identity) Identity {
 			continue
 		}
 		own = own.assuming([]Assumption{{Reason: AnnotationKeeps, Name: d.name, At: a}})
+	}
+	if d.node.Kind() == syntax.Class && kept > 0 && kept == len(annotations) {
+		own.flags |= flagKeptClass
 	}
 	return own
 }
