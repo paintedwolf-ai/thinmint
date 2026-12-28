@@ -256,12 +256,12 @@ func (e *reader) restRows(r role, params []syntax.Node) ([]Row, bool) {
 	if r.row.Rows.Reach == "value" {
 		return e.eachRow(args, r, params)
 	}
-	row, ok := cells(r.at, args, params)
+	row, ok := cells(r.at, args, params, nil)
 	return []Row{row}, ok
 }
 
 func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]Row, bool) {
-	targets, ok := e.targets(r, params)
+	targets, positions, ok := e.targets(r, params)
 	if !ok || len(targets) == 0 || len(items) > maxRows {
 		return nil, false
 	}
@@ -279,7 +279,7 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 				return nil, false
 			}
 		}
-		row, ok := cells(item, values, targets)
+		row, ok := cells(item, values, targets, positions)
 		if !ok {
 			return nil, false
 		}
@@ -289,17 +289,17 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 }
 
 // targets lists the parameters that a row fills, in its order.
-func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
+func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, []int, bool) {
 	if r.row.Rows.Reach != "names" {
-		return params, true
+		return params, nil, true
 	}
 	at, _ := e.first(r.at, r.row.Takes, r.row.Rows.Names)
 	if !at.Valid() {
-		return nil, false
+		return nil, nil, false
 	}
 	c, ok := e.Constant(at)
 	if !ok {
-		return nil, false
+		return nil, nil, false
 	}
 	var names []string
 	if c.Literal.Form == "text" {
@@ -309,26 +309,32 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 		names = append(names, item.Literal.Value)
 	}
 	var out []syntax.Node
+	var positions []int
 	for _, name := range names {
 		if name = strings.TrimSpace(name); name == "" {
 			continue
 		}
 		p := parameterNamed(params, name)
-		if !p.Valid() {
-			return nil, false
+		if !p.Valid() || slices.Contains(out, p) {
+			return nil, nil, false
 		}
 		out = append(out, p)
+		positions = append(positions, slices.Index(params, p)+1)
 	}
-	return out, true
+	return out, positions, true
 }
 
-func cells(at syntax.Node, values, targets []syntax.Node) (Row, bool) {
+func cells(at syntax.Node, values, targets []syntax.Node, positions []int) (Row, bool) {
 	row := Row{At: at}
-	if len(values) > len(targets) {
+	if len(values) > len(targets) || positions != nil && len(values) != len(positions) {
 		return row, false
 	}
 	for i, v := range values {
-		row.Cells = append(row.Cells, Cell{Target: targets[i], Value: v})
+		c := Cell{Target: targets[i], Value: v}
+		if positions != nil {
+			c.Position = positions[i]
+		}
+		row.Cells = append(row.Cells, c)
 	}
 	return row, true
 }

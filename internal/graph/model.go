@@ -25,6 +25,11 @@ const (
 	UnidentifiedRows
 )
 
+type Parameter struct {
+	Value    *Value
+	Position int // one-based formal slot for named inputs, zero for ordered inputs
+}
+
 type Test struct {
 	DeclarationHash [32]byte
 	LiteralRowHash  *[32]byte
@@ -49,7 +54,7 @@ type Test struct {
 	Paths         []*Path
 	Regions       []*Region
 	Exits         []*Exit
-	Parameters    []*Value
+	Parameters    []Parameter
 	Cost          Cost
 	checkOrder    map[*Check]int
 	compileChecks map[Span]struct{}
