@@ -1,0 +1,100 @@
+// Copyright 2026 Painted Wolf LLC
+// SPDX-License-Identifier: Apache-2.0
+
+// Package testgit runs Git commands isolated from inherited repository-routing
+// environment variables so temporary fixtures and test readers stay scoped to
+// their target checkout without mutating process-wide environment state.
+package testgit
+
+import (
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+// StripEnv returns a copy of env with all GIT_* variables removed so inherited
+// repository, index, work-tree, and config overrides cannot redirect commands.
+func StripEnv(env []string) []string {
+	out := make([]string, 0, len(env))
+	for _, entry := range env {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "GIT_") {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
+// Env returns an isolated per-command environment based on os.Environ with all
+// inherited GIT_* variables stripped, global/system Git config disabled, and
+// extra appended last.
+func Env(extra ...string) []string {
+	base := StripEnv(os.Environ())
+	out := make([]string, 0, len(base)+3+len(extra))
+	out = append(out, base...)
+	out = append(out,
+		"GIT_CONFIG_GLOBAL="+os.DevNull,
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_TERMINAL_PROMPT=0",
+	)
+	out = append(out, extra...)
+	return out
+}
+
+// Command returns an exec.Cmd for git scoped to dir (when non-empty) with an
+// isolated per-command environment.
+func Command(dir string, args ...string) *exec.Cmd {
+	full := make([]string, 0, len(args)+2)
+	if dir != "" {
+		full = append(full, "-C", dir)
+	}
+	full = append(full, args...)
+	cmd := exec.Command("git", full...)
+	cmd.Env = Env()
+	return cmd
+}
+
+// FixtureCommand returns an exec.Cmd for git fixture setup scoped to dir with
+// hooks disabled, deterministic author/committer identity, and isolated env.
+func FixtureCommand(dir string, args ...string) *exec.Cmd {
+	full := make([]string, 0, len(args)+4)
+	if dir != "" {
+		full = append(full, "-C", dir)
+	}
+	full = append(full, "-c", "core.hooksPath=/dev/null")
+	full = append(full, args...)
+	cmd := exec.Command("git", full...)
+	cmd.Env = Env(
+		"GIT_AUTHOR_NAME=Test",
+		"GIT_AUTHOR_EMAIL=test@example.invalid",
+		"GIT_COMMITTER_NAME=Test",
+		"GIT_COMMITTER_EMAIL=test@example.invalid",
+	)
+	return cmd
+}
+
+// Run executes a fixture Git command scoped to dir and fails t on error.
+func Run(t testing.TB, dir string, args ...string) string {
+	t.Helper()
+	return run(t, FixtureCommand(dir, args...), args)
+}
+
+// RunWithEnv executes a fixture Git command scoped to dir with extra env vars
+// appended to the isolated environment, failing t on error.
+func RunWithEnv(t testing.TB, dir string, extra []string, args ...string) string {
+	t.Helper()
+	cmd := FixtureCommand(dir, args...)
+	cmd.Env = append(cmd.Env, extra...)
+	return run(t, cmd, args)
+}
+
+func run(t testing.TB, cmd *exec.Cmd, args []string) string {
+	t.Helper()
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v failed: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}

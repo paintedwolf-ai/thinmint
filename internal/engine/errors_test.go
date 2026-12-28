@@ -51,7 +51,7 @@ func TestRevisionLoweringInputs(t *testing.T) {
 			if tc.unread {
 				old.bad = map[string]bool{"conftest.py": true}
 			}
-			if err := newReport("").analyzeFiles(&query.Plan{}, Options{Workers: 1}, current, old); err != nil {
+			if err := newReport("").analyzeFiles(&query.Plan{}, Options{Workers: 1}, current, old, matchFiles(old, current)); err != nil {
 				t.Fatal(err)
 			}
 			if calls != tc.want {

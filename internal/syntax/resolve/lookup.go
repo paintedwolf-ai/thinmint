@@ -117,7 +117,7 @@ func (c *climb) seen(s syntax.Node, got sight) (Identity, bool) {
 	}
 	id := c.pick(got.ds, c.asking)
 	if c.file.leaks(c.name, s, c.at) {
-		return Identity{Reason: several, Binding: id.Binding, Candidates: []syntax.Node{got.ds[0].node}}, true
+		return Identity{Reason: several, Binding: id.Binding, Candidates: []syntax.Node{got.ds[0].node()}}, true
 	}
 	if s.Kind() == syntax.Module {
 		id = c.importing.overtaken(c.file, id, c.file.lastWilds(c.wilds, got.ds), c.name, c.role, !got.maybe)
@@ -196,7 +196,8 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 	}
 	var seen, later []*decl
 	early, inDefault := false, c.inDefault(s)
-	for _, d := range own.named(c.name) {
+	group := own.named(c.name)
+	for i, d := range group {
 		if d.from == c.at || !c.file.holds(d, c.role) || c.covered(s, d) || part == syntax.PartOver && d.from == s || inDefault && !d.header {
 			continue
 		}
@@ -220,7 +221,7 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 		if owned && (ahead || !c.file.before(d, c.at, s) || otherArm(s, d.from, c.at)) {
 			early = true
 		} else if c.file.before(d, c.at, s) {
-			seen = append(seen, d)
+			seen = selectDecl(seen, group, i)
 		} else if slices.Contains(c.file.rules.ScopeHoists.Later, hoisted[d.kind]) {
 			later = append(later, d)
 		}
@@ -305,7 +306,7 @@ func (f *file) before(d *decl, use, s syntax.Node) bool {
 		return declared.Start <= at
 	case syntax.Binding, syntax.Import:
 		if f.rules.ScopeAssignment == language.Declares {
-			return d.node.Span().Start <= at
+			return d.node().Span().Start <= at
 		}
 		return declared.End <= at
 	}

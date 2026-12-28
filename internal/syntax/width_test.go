@@ -27,6 +27,19 @@ func sizedTree(t *testing.T, root *Draft, narrow bool) *Tree {
 	return tree
 }
 
+func TestLocalPositions(t *testing.T) {
+	root := &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: {{Kind: Name}}}}
+	tree, other := sizedTree(t, root, true), sizedTree(t, root, true)
+	if tree.At(Position{}).Valid() || tree.Position(Node{}) != (Position{}) {
+		t.Fatal("missing position acquired a node")
+	}
+	for pos, n := range tree.Preorder() {
+		if tree.Position(n) != pos || tree.At(pos) != n || other.Position(n) != (Position{}) {
+			t.Fatal("position lost its source", n.Kind())
+		}
+	}
+}
+
 func TestSubtreeEndWidth(t *testing.T) {
 	for _, count := range []int{65535, 65536} {
 		entry := &Draft{Kind: Name}
@@ -43,7 +56,7 @@ func TestSubtreeEndWidth(t *testing.T) {
 			t.Fatalf("loss count %d, locations %d", tree.LossCount(), len(losses))
 		}
 		if len(children) != count-1 || children[0] != losses[0] || children[count-2] != losses[1] ||
-			losses[1].Parent() != tree.Root() || losses[1].Attr(AttrForm) != "missing" {
+			tree.At(tree.Position(losses[1])) != losses[1] || losses[1].Parent() != tree.Root() || losses[1].Attr(AttrForm) != "missing" {
 			t.Fatal("wrong subtree end or missing last child", count)
 		}
 	}

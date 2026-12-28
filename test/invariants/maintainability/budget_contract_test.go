@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/test/invariants/internal/sizebudget"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 const zeroSHA = "0000000000000000000000000000000000000000"
@@ -109,7 +110,7 @@ func runBudgetCheck(cfg checkConfig) (*checkOutcome, error) {
 	// Outside enforce mode, default base to HEAD if available so ordinary local
 	// `go test ./...` stays usable while still checking uncommitted edits.
 	if base == "" {
-		out, err := exec.Command("git", "-C", cfg.Root, "rev-parse", "--verify", "HEAD^{commit}").Output()
+		out, err := testgit.Command(cfg.Root, "rev-parse", "--verify", "HEAD^{commit}").Output()
 		if err != nil {
 			// No git history (for example, an archive checkout): validate policy and
 			// measurement completeness only.
@@ -229,18 +230,7 @@ func TestStructuralBudgets(t *testing.T) {
 
 func gitRun(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(),
-		"GIT_AUTHOR_NAME=Test",
-		"GIT_AUTHOR_EMAIL=test@example.com",
-		"GIT_COMMITTER_NAME=Test",
-		"GIT_COMMITTER_EMAIL=test@example.com",
-	)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v failed: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
+	return testgit.Run(t, dir, args...)
 }
 
 func generateGoFile(pkg, funcPrefix string, bodyLines int) string {
@@ -322,10 +312,11 @@ exceptions:
 	}
 	cmd := exec.Command("go", "test", "-count=1", "./test/invariants/maintainability", "-run", "^TestStructuralBudgets$")
 	cmd.Dir = checkoutRoot
-	// The fixture has its own history and must never write the caller's report.
-	env := slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
+	// The fixture has its own history and must never write the caller's report
+	// or inherit repository-routing GIT_* overrides.
+	env := testgit.StripEnv(slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
 		return strings.HasPrefix(entry, "THINMINT_BUDGET_")
-	})
+	}))
 	cmd.Env = append(env,
 		"THINMINT_BUDGET_ROOT="+dir,
 		"THINMINT_BUDGET_BASE="+baseSHA,
@@ -469,5 +460,91 @@ exceptions: {}
 	}
 	if !foundExcFail {
 		t.Fatalf("expected ExceptionChanged failure for self-granted pkg/ok.go exception, got failures=%+v", excOut.Failures)
+	}
+}
+
+func TestStructuralBudgetsIsolatedFromInheritedGitEnv(t *testing.T) {
+	smallPolicy := `limits:
+  source_files: {warn: 8, limit: 15}
+  test_files: {warn: 8}
+  source_directories: {warn: 2, limit: 4}
+  test_directories: {warn: 2, limit: 4}
+  go_struct_fields: {warn: 2, limit: 4}
+  go_receiver_methods: {warn: 2, limit: 4}
+  go_receiver_lines: {warn: 8, limit: 15}
+exceptions: {}
+`
+	runFixture := func(t *testing.T, dir string) []sizebudget.Finding {
+		t.Helper()
+		gitRun(t, dir, "init", "-q")
+		writeFixture(t, dir, map[string]string{
+			policyPath:      smallPolicy,
+			"pkg/legacy.go": generateGoFile("pkg", "Legacy", 18), // 22 > 15
+		})
+		gitRun(t, dir, "add", ".")
+		gitRun(t, dir, "commit", "-q", "-m", "base")
+		baseSHA := gitRun(t, dir, "rev-parse", "HEAD")
+
+		writeFixture(t, dir, map[string]string{
+			"pkg/legacy.go": generateGoFile("pkg", "Legacy", 20), // grew 22 -> 24
+		})
+		out, err := runBudgetCheck(checkConfig{Root: dir, Base: baseSHA, Enforce: true})
+		if err != nil {
+			t.Fatalf("runBudgetCheck: %v", err)
+		}
+		return out.Failures
+	}
+
+	// Clean no-override control.
+	controlFailures := runFixture(t, t.TempDir())
+	if len(controlFailures) != 1 || controlFailures[0].Kind != sizebudget.OverLimit {
+		t.Fatalf("clean control failures = %+v, want 1 over_limit", controlFailures)
+	}
+
+	for _, tc := range []struct {
+		name  string
+		apply func(t *testing.T, foreign string)
+	}{
+		{
+			name: "index-only override",
+			apply: func(t *testing.T, foreign string) {
+				t.Setenv("GIT_INDEX_FILE", filepath.Join(foreign, ".git", "index"))
+			},
+		},
+		{
+			name: "full override",
+			apply: func(t *testing.T, foreign string) {
+				t.Setenv("GIT_DIR", filepath.Join(foreign, ".git"))
+				t.Setenv("GIT_WORK_TREE", foreign)
+				t.Setenv("GIT_INDEX_FILE", filepath.Join(foreign, ".git", "index"))
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			foreign := t.TempDir()
+			gitRun(t, foreign, "init", "-q")
+			writeFixture(t, foreign, map[string]string{"foreign.go": "package foreign\n"})
+			gitRun(t, foreign, "add", ".")
+			gitRun(t, foreign, "commit", "-q", "-m", "foreign")
+			beforeCommits := gitRun(t, foreign, "rev-list", "--all")
+			beforeRefs := gitRun(t, foreign, "show-ref")
+			beforeIndex := gitRun(t, foreign, "ls-files", "--stage")
+
+			tc.apply(t, foreign)
+
+			got := runFixture(t, t.TempDir())
+			if len(got) != len(controlFailures) || got[0].Kind != controlFailures[0].Kind || got[0].ID != controlFailures[0].ID {
+				t.Fatalf("failures under %s = %+v, want clean control %+v", tc.name, got, controlFailures)
+			}
+			if after := gitRun(t, foreign, "rev-list", "--all"); after != beforeCommits {
+				t.Errorf("foreign commits changed: got %q, want %q", after, beforeCommits)
+			}
+			if after := gitRun(t, foreign, "show-ref"); after != beforeRefs {
+				t.Errorf("foreign refs changed: got %q, want %q", after, beforeRefs)
+			}
+			if after := gitRun(t, foreign, "ls-files", "--stage"); after != beforeIndex {
+				t.Errorf("foreign index changed: got %q, want %q", after, beforeIndex)
+			}
+		})
 	}
 }

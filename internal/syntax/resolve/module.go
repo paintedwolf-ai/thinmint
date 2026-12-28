@@ -412,7 +412,7 @@ func (p *Program) hides(module syntax.Node, name string, from syntax.Node) bool 
 		case imported:
 			return !d.from.Has(syntax.IsReexport)
 		case function, class:
-			return !d.node.Has(syntax.IsPublic)
+			return !d.node().Has(syntax.IsPublic)
 		}
 		return false
 	}) {
