@@ -398,3 +398,93 @@ func TestMutationCanAlsoReachTheWholeObject(t *testing.T) {
 		}
 	}
 }
+
+func TestWholeModuleLossInsideSkipsWalkWhenOverBudget(t *testing.T) {
+	t.Parallel()
+	w, _ := newWalk()
+	root := &graph.Value{Kind: collectionKind}
+	child := &graph.Value{Kind: collectionKind}
+	root.Args = []*graph.Value{child}
+	w.storedBy[child] = []*graph.Value{root}
+	w.reached = map[string]bool{}
+	w.ways.budget = 10
+	w.cost.Work = 11
+	wholeModuleLossInside(spread{w}, []*graph.Value{root})
+	if w.cost.Work != 11 {
+		t.Fatalf("over-budget wholeModuleLossInside still performed work: %d", w.cost.Work)
+	}
+	if len(w.test.Unknowns) == 0 {
+		t.Fatalf("expected work limit unknown to be recorded")
+	}
+}
+
+func TestRenewStoredByChainIsLinear(t *testing.T) {
+	t.Parallel()
+	w, _ := newWalk()
+	w.rules = &language.Rules{}
+	w.knowledge.maker = w.maker
+	b := binder{walker: &walker{state: *w}}
+	target := &graph.Value{Kind: "id", Name: "target"}
+	unrelated := &graph.Value{Kind: "id", Name: "unrelated"}
+	first := &graph.Value{Kind: collectionKind}
+	b.about[first] = about{storage: recordStorage, sized: &extents{0, 0}}
+	// Attach an overwritten byObject slot ("k") on the initial object and a
+	// dynamic storedBy entry; subsequent real b.write renewals on "k" must
+	// preserve target in O(1) per write without marking first in stored[] or
+	// leaking the overwritten historical byObject field.
+	holder := b.slot(slot{name: resolve.Binding{Name: "box"}})
+	b.set(holder, first)
+	b.set(b.memberSlot(first, "k"), unrelated)
+	b.rememberStored(first, target)
+
+	const steps = 100
+	cur := first
+	for i := 0; i < steps; i++ {
+		val := &graph.Value{Kind: "id", Name: "v"}
+		b.write(syntax.Node{}, cur, "k", val)
+		next := b.now.env.get(holder)
+		if next == nil || next == cur {
+			t.Fatalf("step %d: expected b.write to renew collection value", i)
+		}
+		if len(b.storedBy[next]) != 0 {
+			t.Fatalf("step %d: renewed storedBy copied %d entries, want O(1) storedPrev link", i, len(b.storedBy[next]))
+		}
+		if b.storedPrev[next] != cur {
+			t.Fatalf("step %d: storedPrev[%p] = %p, want %p", i, next, b.storedPrev[next], cur)
+		}
+		cur = next
+	}
+	if b.stored[first] {
+		t.Fatalf("original object was falsely marked in stored[]")
+	}
+	if len(b.storedBy[first]) != 1 || b.storedBy[first][0] != target {
+		t.Fatalf("original alias storedBy mutated: %+v", b.storedBy[first])
+	}
+	reached := spread{&b.state}.inside([]*graph.Value{cur})
+	var foundTarget, foundUnrelated bool
+	for _, v := range reached {
+		if v == target {
+			foundTarget = true
+		}
+		if v == unrelated {
+			foundUnrelated = true
+		}
+	}
+	if !foundTarget {
+		t.Fatalf("inside() did not reach target through %d real b.write renewals", steps)
+	}
+	if foundUnrelated {
+		t.Fatalf("inside() leaked overwritten historical byObject field from prior revision")
+	}
+	aliasReached := spread{&b.state}.inside([]*graph.Value{first})
+	aliasFound := false
+	for _, v := range aliasReached {
+		if v == target {
+			aliasFound = true
+			break
+		}
+	}
+	if !aliasFound {
+		t.Fatalf("original alias lost reachability to target")
+	}
+}
