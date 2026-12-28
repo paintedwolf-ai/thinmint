@@ -144,14 +144,6 @@ func checkExpandedGitArgs(
 		ident, ok := ast.Unparen(expr).(*ast.Ident)
 		return ok && tp.Info.ObjectOf(ident) == obj
 	}
-	hasSeparator := func(exprs []ast.Expr) bool {
-		for _, expr := range exprs {
-			if s, ok := constStr(expr); ok && isGitOptionSeparator(s) {
-				return true
-			}
-		}
-		return false
-	}
 	extractAppend := func(rhs ast.Expr) ([]ast.Expr, bool) {
 		callRHS, ok := ast.Unparen(rhs).(*ast.CallExpr)
 		if !ok || len(callRHS.Args) < 2 || !isSameObj(callRHS.Args[0]) {
@@ -168,38 +160,35 @@ func checkExpandedGitArgs(
 		return callRHS.Args[1:], true
 	}
 
-	var current []ast.Expr
-	var branchGroups [][]ast.Expr
-	reset := func(elts []ast.Expr) {
-		current = append([]ast.Expr(nil), elts...)
-		branchGroups = nil
+	type flaggedArg struct {
+		pos  token.Pos
+		flag string
 	}
-	applyAssign := func(lhs, rhs ast.Expr, conditional bool) {
+	baseSep := *afterSeparator
+	var flagged []flaggedArg
+	recordFlag := func(pos token.Pos, flag string) {
+		flagged = append(flagged, flaggedArg{pos: pos, flag: flag})
+	}
+	applyAssign := func(lhs, rhs ast.Expr, conditional bool, sep *bool) {
 		if !isSameObj(lhs) {
 			return
 		}
 		if elts, ok := extractAppend(rhs); ok {
-			if conditional {
-				branchGroups = append(branchGroups, elts)
-			} else {
-				current = append(current, elts...)
-			}
-			return
-		}
-		if lit, ok := ast.Unparen(rhs).(*ast.CompositeLit); ok {
-			if !conditional {
-				reset(lit.Elts)
-			} else {
-				branchGroups = append(branchGroups, lit.Elts)
-			}
+			checkGitFlagExprs(elts, sep, constStr, recordFlag)
 			return
 		}
 		if !conditional {
-			reset(nil)
+			flagged = nil
+			*sep = baseSep
+		} else {
+			*sep = baseSep
+		}
+		if lit, ok := ast.Unparen(rhs).(*ast.CompositeLit); ok {
+			checkGitFlagExprs(lit.Elts, sep, constStr, recordFlag)
 		}
 	}
-	var walkBlock func(stmts []ast.Stmt, conditional bool)
-	walkBlock = func(stmts []ast.Stmt, conditional bool) {
+	var walkBlock func(stmts []ast.Stmt, conditional bool, sep *bool)
+	walkBlock = func(stmts []ast.Stmt, conditional bool, sep *bool) {
 		for _, stmt := range stmts {
 			if stmt.Pos() >= call.Pos() {
 				break
@@ -208,7 +197,7 @@ func checkExpandedGitArgs(
 			case *ast.AssignStmt:
 				for i, lhs := range s.Lhs {
 					if i < len(s.Rhs) {
-						applyAssign(lhs, s.Rhs[i], conditional)
+						applyAssign(lhs, s.Rhs[i], conditional, sep)
 					}
 				}
 			case *ast.DeclStmt:
@@ -226,35 +215,34 @@ func checkExpandedGitArgs(
 							continue
 						}
 						if i < len(vs.Values) {
-							applyAssign(name, vs.Values[i], conditional)
+							applyAssign(name, vs.Values[i], conditional, sep)
 						} else if !conditional {
-							reset(nil)
+							flagged = nil
+							*sep = baseSep
 						}
 					}
 				}
 			case *ast.IfStmt:
 				if s.Body != nil {
-					walkBlock(s.Body.List, true)
+					thenSep := *sep
+					walkBlock(s.Body.List, true, &thenSep)
 				}
 				switch e := s.Else.(type) {
 				case *ast.BlockStmt:
-					walkBlock(e.List, true)
+					elseSep := *sep
+					walkBlock(e.List, true, &elseSep)
 				case *ast.IfStmt:
-					walkBlock([]ast.Stmt{e}, true)
+					elseSep := *sep
+					walkBlock([]ast.Stmt{e}, true, &elseSep)
 				}
 			}
 		}
 	}
-	walkBlock(body.List, false)
 
-	// Evaluate the outer sequence first, then each conditional branch starting
-	// from the outer separator state so a branch-local separator never leaks
-	// into later outer appends.
-	outerSep := *afterSeparator
-	checkGitFlagExprs(current, &outerSep, constStr, reportFlag)
-	for _, group := range branchGroups {
-		branchSep := *afterSeparator || hasSeparator(current)
-		checkGitFlagExprs(group, &branchSep, constStr, reportFlag)
+	outerSep := baseSep
+	walkBlock(body.List, false, &outerSep)
+	for _, item := range flagged {
+		reportFlag(item.pos, item.flag)
 	}
 	*afterSeparator = outerSep
 }
