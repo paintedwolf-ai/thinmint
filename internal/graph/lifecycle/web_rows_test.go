@@ -114,22 +114,61 @@ func TestTablesThatAreChanged(t *testing.T) {
 		"of another file, changed there": {imported, kept + "cases.push([make(3)])\n", 0},
 		"of another file, changed here":  {"rows.push([make(3)])\n" + imported, kept, 0},
 	} {
-		trees := map[string]*syntax.Tree{}
-		for path, source := range map[string]string{"a.test.ts": c.source, "cases.ts": c.other} {
-			tree, err := syntax.Parse(path, st.Surface(t, "ts"), []byte(source))
-			if err != nil {
-				t.Fatal(err)
+		source := "import * as v from 'vitest'\n"
+		if c.other != "" {
+			source += "import {cases as rows} from './cases'\n"
+		}
+		files := map[string]string{"a.test.ts": source + c.source}
+		if c.other != "" {
+			files["cases.ts"] = "export " + c.other
+		}
+		checkTable(t, name, files, "a.test.ts", c.rows)
+	}
+}
+
+func checkTable(t *testing.T, name string, files map[string]string, path string, want int) {
+	t.Helper()
+	tests, _, err := discoverIn(t, frameworks.Builtin(), path, files)
+	if err != nil || len(tests) == 0 {
+		t.Fatalf("%s: no test found, err=%v", name, err)
+	}
+	x := tests[0]
+	if len(x.Rows) != want || x.RowsUnknown != (want == 0) || slices.ContainsFunc(x.Gaps, func(g Gap) bool { return g.Rows }) != (want == 0) {
+		t.Errorf("%s: %s has %d rows, unknown %t, gaps %q", name, x.Name, len(x.Rows), x.RowsUnknown, gaps(x))
+	}
+}
+
+func TestTableConsumersAcrossFiles(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, table := range []string{"[[1],[2]]", "[[make(1)],[make(2)]]", "[{run:()=>1},{run:()=>2}]"} {
+			for use, rows := range map[string]int{
+				"const local = cases[0]":                2,
+				"test.each(cases)('also', x => {})":     2,
+				"cases[0] = [3]":                        0,
+				"cases.push([3])":                       0,
+				"const ref = cases; ref[1] = [4]":       0,
+				"change(cases)":                         0,
+				"test.skipIf(cases)('other', () => {})": 0,
+			} {
+				checkConsumers(t, ext, table, use, rows)
 			}
-			trees[path] = tree
 		}
-		d := &double{imports: map[string]string{"v": "vitest"}, alias: map[string]string{"rows": "cases"}, trees: trees}
-		tests, _ := discover(d, frameworks.Builtin(), nil, trees["a.test.ts"])
-		if len(tests) == 0 {
-			t.Fatalf("%s: no test was found", name)
-		}
-		x := tests[0]
-		if unknown := strings.Contains(gaps(x), "the rows of the test are not known"); len(x.Rows) != c.rows || unknown != (c.rows == 0) {
-			t.Errorf("%s: %s has %d rows, gaps %q", name, x.Name, len(x.Rows), gaps(x))
+		for _, table := range []string{"[[1],[2]]", "[[make(1)],[make(2)]]"} {
+			for _, use := range []string{"cases[0][0] = compute(1)", "cases[0].push(2)", "const row = cases[0]; row[0] = 3", "change(cases[0])"} {
+				checkConsumers(t, ext, table, use, 0)
+			}
 		}
 	}
+}
+
+func checkConsumers(t *testing.T, ext, table, use string, rows int) {
+	t.Helper()
+	path := "suite.test." + ext
+	const runner = "import {test} from 'vitest';"
+	checkTable(t, ext+" "+table+" "+use, map[string]string{
+		path:          runner + "import './edit'; import {cases as saved} from './data'; test.each(saved)('checks', x => {})",
+		"data." + ext: "export const cases=" + table,
+		"edit." + ext: runner + "import {cases} from './data';" + use,
+	}, path, rows)
 }
