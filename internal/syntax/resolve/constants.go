@@ -61,6 +61,10 @@ func (q evaluation) read(n syntax.Node, busy map[syntax.Node]bool, entries bool)
 	return Constant{}, false
 }
 
+func opaqueEntry(n syntax.Node) bool {
+	return n.Valid() && (n.Kind() == syntax.Call || n.Kind() == syntax.Function || n.Kind() == syntax.Lambda)
+}
+
 func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool, opaque bool) (Constant, bool) {
 	out := Constant{At: n, Items: []Constant{}}
 	written := n.All(syntax.PartEntries)
@@ -73,10 +77,10 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool, opaq
 	entryValue := func(e syntax.Node) (Constant, bool) {
 		v := e.One(syntax.PartValue)
 		if opaque && v.Valid() {
-			switch v.Kind() {
-			case syntax.Call, syntax.Function, syntax.Lambda:
+			switch {
+			case opaqueEntry(v):
 				return Constant{At: v}, true
-			case syntax.Collection:
+			case v.Kind() == syntax.Collection:
 				return q.read(v, busy, true)
 			}
 		}

@@ -151,23 +151,37 @@ func TestTableConsumersAcrossFiles(t *testing.T) {
 				"change(cases)":                         0,
 				"test.skipIf(cases)('other', () => {})": 0,
 			} {
-				checkConsumers(t, ext, table, use, rows)
+				checkConsumers(t, ext, "each", table, use, rows)
+			}
+		}
+		checkConsumers(t, ext, "each", "[[1],[2]]", "change(cases[0][0])", 2)
+		for _, value := range []string{"make(1)", "()=>1"} {
+			for _, row := range []struct{ entry, read string }{{value, "cases[0]"}, {"[" + value + "]", "cases[0][0]"}} {
+				for use, count := range map[string]int{
+					"const x = " + row.read:            1,
+					"change(" + row.read + ")":         0,
+					"const x = " + row.read + ";x.y=1": 0,
+					row.read + ".y.push(1)":            0,
+					"change(" + row.read + "[key])":    0,
+				} {
+					checkConsumers(t, ext, "for", "["+row.entry+"]", use, count)
+				}
 			}
 		}
 		for _, table := range []string{"[[1],[2]]", "[[make(1)],[make(2)]]"} {
 			for _, use := range []string{"cases[0][0] = compute(1)", "cases[0].push(2)", "const row = cases[0]; row[0] = 3", "change(cases[0])"} {
-				checkConsumers(t, ext, table, use, 0)
+				checkConsumers(t, ext, "each", table, use, 0)
 			}
 		}
 	}
 }
 
-func checkConsumers(t *testing.T, ext, table, use string, rows int) {
+func checkConsumers(t *testing.T, ext, method, table, use string, rows int) {
 	t.Helper()
 	path := "suite.test." + ext
 	const runner = "import {test} from 'vitest';"
 	checkTable(t, ext+" "+table+" "+use, map[string]string{
-		path:          runner + "import './edit'; import {cases as saved} from './data'; test.each(saved)('checks', x => {})",
+		path:          runner + "import './edit'; import {cases as saved} from './data'; test." + method + "(saved)('checks', x => {})",
 		"data." + ext: "export const cases=" + table,
 		"edit." + ext: runner + "import {cases} from './data';" + use,
 	}, path, rows)
@@ -181,6 +195,7 @@ func TestTableArguments(t *testing.T) {
 		"@pytest.mark.parametrize(names,rows, ids=['c','d'])\ndef test_other(x): pass": 2,
 		"@pytest.mark.parametrize('y',[1], ids=names)\ndef test_other(y): pass":        0,
 		"@pytest.mark.parametrize('y',[3,4], ids=rows)\ndef test_other(y): pass":       0,
+		"@pytest.mark.parametrize('y',rows,ids=rows)\ndef test_other(y): pass":         0,
 		"names.append('z')": 0,
 		"rows.append(3)":    0,
 	} {

@@ -69,7 +69,7 @@ func (e *reader) entryIdentity(at syntax.Node) resolve.Identity {
 
 // Passing a row or part of one can change a table just as passing it whole can.
 func (e *reader) mayChange(c resolve.Constant) bool {
-	return slices.ContainsFunc(c.Shared, e.mayWrite) || slices.ContainsFunc(c.Items, e.mayChange)
+	return slices.ContainsFunc(c.Shared, e.mayWrite) || slices.ContainsFunc(c.Keys, e.mayChange) || slices.ContainsFunc(c.Items, e.mayChange)
 }
 
 // Only an argument used as a known source of rows or their names is a reader.
