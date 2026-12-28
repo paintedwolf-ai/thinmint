@@ -50,6 +50,7 @@ type expressions struct {
 	forms         []term
 	operand       map[string]*expressions // by a form, for its second operand
 	means         string                  // source that means something else than its term, in the language itself
+	allowLoss     string                  // documented grammar/mapping opaque patterns permitted when both renderings fail
 	absent        map[string]string       // operators of the mapping that no form has, with the reason
 }
 
@@ -104,7 +105,8 @@ var surfaces = map[string]*expressions{
 			left(1, "||"), left(2, "&&"), left(3, "==, !=, <, <=, >, >="), left(4, "+, -, |, ^"), left(5, "*, /, %, <<, >>, &, &^"),
 			unary(6, 6, "!·", "-·", "+·", "^·", "*·", "&·", "<-·"), unary(7, 7, "·.m", "·.g(h)", "·[i]", "·.(T)", "·.g[int, T](h)"),
 		),
-		means: `&&\S|\+\+|--`,
+		means:     `&&\S|\+\+|--`,
+		allowLoss: `\*g\[int, T\]\(d\)`, // go.yaml marks *g[A, B](x) opaque (parsed as conversion)
 	},
 	// ECMAScript, 13.4 to 13.14. ?? does not mix with || and &&, and ** takes no
 	// prefix operator on its left.
@@ -112,15 +114,17 @@ var surfaces = map[string]*expressions{
 	// TypeScript handbook, Type Assertions, for as and satisfies: like <.
 	"ts": {
 		path: "x.ts", before: "async function f() { x = ", after: "; }",
-		atoms: []string{"a", "b.c", "f(d)", "1", "g<T>(d)"},
-		forms: slices.Concat(webForms, unary(8, 8, "· as T", "· satisfies T"), unary(14, 14, "·!", "·.g<T>(h)")),
-		means: `\+\+|--|<[^<>()&|=]*> ?\(|!=* *=|(as|satisfies) T [&|<]`,
+		atoms:     []string{"a", "b.c", "f(d)", "1", "g<T>(d)"},
+		forms:     slices.Concat(webForms, unary(8, 8, "· as T", "· satisfies T"), unary(14, 14, "·!", "·.g<T>(h)")),
+		means:     `\+\+|--|<[^<>()&|=]*> ?\(|! =|(as|satisfies) T [&|<]`,
+		allowLoss: `< \(-1\)`, // tree-sitter-typescript parses < (-1) === as ambiguous generic
 	},
 	"tsx": {
 		path: "x.tsx", before: "async function f() { x = ", after: "; }",
-		atoms: []string{"a", "b.c", "f(d)", "1", "g<T>(d)"},
-		forms: slices.Concat(webForms, unary(8, 8, "· as T", "· satisfies T"), unary(14, 14, "·!", "·.g<T>(h)")),
-		means: `\+\+|--|<[^<>()&|=]*> ?\(|!=* *=|(as|satisfies) T [&|<]`,
+		atoms:     []string{"a", "b.c", "f(d)", "1", "g<T>(d)"},
+		forms:     slices.Concat(webForms, unary(8, 8, "· as T", "· satisfies T"), unary(14, 14, "·!", "·.g<T>(h)")),
+		means:     `\+\+|--|<[^<>()&|=]*> ?\(|! =|(as|satisfies) T [&|<]`,
+		allowLoss: `< \(-1\)`, // tree-sitter-tsx parses < (-1) === as ambiguous generic
 	},
 	// Python reference, 6.17. Comparisons form a chain, so a second one needs
 	// parentheses.
@@ -132,7 +136,8 @@ var surfaces = map[string]*expressions{
 			alone(5, "<, <=, >, >=, ==, !=, in, not in, is, is not"), left(6, "|"), left(7, "^"), left(8, "&"), left(9, "<<, >>"), left(10, "+, -"),
 			left(11, "*, /, //, %, @"), unary(12, 12, "-·", "+·", "~·"), infixes(13, "**", 14, 12), unary(14, 15, "await ·"), unary(15, 15, "·.m", "·.g(h)", "·[i]"),
 		),
-		absent: map[string]string{"<>": "only Python 2 has it"},
+		allowLoss: `await .*\*\*|& ~g\[T\]\(d\)`, // tree-sitter-python grammar limits on await ** and ~ after &
+		absent:    map[string]string{"<>": "only Python 2 has it"},
 	},
 	// Rust reference, Expression precedence.
 	"rs": {
@@ -143,7 +148,8 @@ var surfaces = map[string]*expressions{
 			left(10, "+, -"), left(11, "*, /, %"), unary(12, 12, "· as T"), unary(13, 13, "-·", "*·", "!·", "&·", "&mut ·"),
 			unary(14, 14, "·?", "·.m", "·.g(h)", "·[i]", "·.g::<T>(h)", "·.await"),
 		),
-		means: `as T <|&&\S`,
+		means:     `as T <|&&\S`,
+		allowLoss: `\.\. <T as D>::e\(a\)|\.\. &mut `, // rs.yaml marks range before < opaque; &(...) .. &mut is grammar-ambiguous
 	},
 }
 
@@ -220,7 +226,12 @@ var afterNumber = regexp.MustCompile(`\b1(\??\.|\[)`)
 func (e *expressions) check(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
 	means := regexp.MustCompile(e.means)
-	parsed, differ, lost := 0, map[string]int{}, map[string]int{}
+	var allowLoss *regexp.Regexp
+	if e.allowLoss != "" {
+		allowLoss = regexp.MustCompile(e.allowLoss)
+	}
+	parsed, differ, lostBoth, lostOne := 0, map[string]int{}, map[string]int{}, map[string]int{}
+	seen := map[string]int{}
 	for tries := 0; parsed < 2000 && tries < 10_000; tries++ {
 		x := e.make(r, 1+r.Intn(3))
 		short, full := x.write(false), x.write(true)
@@ -230,11 +241,27 @@ func (e *expressions) check(t *testing.T) {
 		got, ok := e.read(t, short)
 		want, also := e.read(t, full)
 		if !ok || !also {
-			if lost[x.form]++; lost[x.form] == 1 {
-				t.Logf("not read: %s | %s", short, full)
+			qualified := allowLoss != nil && (allowLoss.MatchString(short) || allowLoss.MatchString(full))
+			if ok != also {
+				if qualified {
+					lostOne[x.form]++
+					continue
+				}
+				if lostOne[x.form]++; lostOne[x.form] <= 2 {
+					t.Errorf("one-sided loss for %s: %s (ok=%v) | %s (ok=%v)", x.form, short, ok, full, also)
+				}
+				continue
+			}
+			if qualified {
+				lostBoth[x.form]++
+				continue
+			}
+			if lostBoth[x.form]++; lostBoth[x.form] <= 2 {
+				t.Errorf("unqualified loss for %s: %s | %s", x.form, short, full)
 			}
 			continue
 		}
+		seen[x.form]++
 		if parsed++; got == want {
 			continue
 		}
@@ -245,7 +272,33 @@ func (e *expressions) check(t *testing.T) {
 	if parsed < 2000 {
 		t.Errorf("only %d expressions parse", parsed)
 	}
-	t.Logf("%d parsed, differ %v, lost %v", parsed, differ, lost)
+	for _, f := range e.forms {
+		if seen[f.form] == 0 && (e.means == "" || !means.MatchString(f.form)) {
+			t.Errorf("form %s was never read in both renderings", f.form)
+		}
+	}
+	t.Logf("%d parsed, differ %v, lostBoth %v, lostOne %v", parsed, differ, lostBoth, lostOne)
+}
+
+// Supported cast and conversion forms must survive both compact and fully
+// parenthesized renderings with identical trees.
+func TestSupportedConversionsSurviveBothRenderings(t *testing.T) {
+	t.Parallel()
+	for surface, pairs := range map[string][][2]string{
+		"go":  {{"-a.(T)", "-(a.(T))"}},
+		"ts":  {{"a as T + b", "(a as T) + b"}, {"a satisfies T + b", "(a satisfies T) + b"}, {"a! + b", "(a!) + b"}, {"a.g<T>(h) + b", "(a.g<T>(h)) + b"}},
+		"tsx": {{"a as T + b", "(a as T) + b"}, {"a satisfies T + b", "(a satisfies T) + b"}, {"a! + b", "(a!) + b"}, {"a.g<T>(h) + b", "(a.g<T>(h)) + b"}},
+		"rs":  {{"a as T * b", "(a as T) * b"}, {"a as T + b", "(a as T) + b"}},
+	} {
+		e := surfaces[surface]
+		for _, pair := range pairs {
+			got, ok := e.read(t, pair[0])
+			want, also := e.read(t, pair[1])
+			if !ok || !also || got != want {
+				t.Errorf("%s %q vs %q: ok=(%v,%v)\n got %s\nwant %s", surface, pair[0], pair[1], ok, also, got, want)
+			}
+		}
+	}
 }
 
 // Every operator that a mapping gives a meaning is part of the expressions.
