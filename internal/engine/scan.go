@@ -463,12 +463,6 @@ func (r *Report) evaluateTest(p *query.Plan, o Options, tests []*graph.Test, t *
 			if o.Diagnostics {
 				g.trace = a.operationTrace(t, g)
 			}
-			if a.observationLimit {
-				r.cut(g, query.Cut{Limit: observationLimit})
-			}
-			if a.sliceLimit {
-				r.cut(g, query.Cut{Limit: assertionSliceLimit})
-			}
 		}
 	}, t)
 }
@@ -493,12 +487,6 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 					}
 				} else if change != nil {
 					r.collect(g, a, p.Eval("change", a.revision(change), a.fact))
-					if a.observationLimit {
-						r.cut(g, query.Cut{Limit: observationLimit})
-					}
-					if a.sliceLimit {
-						r.cut(g, query.Cut{Limit: revisionSliceLimit})
-					}
 				}
 			} else if g.AmbiguousBase {
 				g.Reasons = append(g.Reasons, "unpaired declaration")
@@ -528,6 +516,10 @@ func (r *Report) cut(g *Group, c query.Cut) {
 	} else {
 		r.Run.addCut(c.Limit, g.Declaration, g.ID)
 	}
+	r.explainCut(g, c)
+}
+
+func (r *Report) explainCut(g *Group, c query.Cut) {
 	reason := c.String()
 	g.because(reason, string(c.Limit))
 	if c.Limit.OmitsAnswers() && g.gates(c.Rule) {

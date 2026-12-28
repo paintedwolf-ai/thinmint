@@ -42,24 +42,14 @@ func (f *revisionFile) absence(p *query.Plan, rule query.Rule, t *graph.Test, sa
 func (f *revisionFile) checkAbsence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any, *calleeTransfers) bool) baseState {
 	a := f.arena()
 	roots := fields{"test": a.wrap(t)}
-	result, err := p.EvalRule(rule.ID, rule.Scope, roots, a.fact)
+	result, err := p.EvalRule(rule.ID, rule.Scope, roots, a.fact, func(n *node) bool {
+		return n.Data == nil || same(n.Data, f.report.transfers)
+	})
 	if slices.ContainsFunc(result.Cuts, func(c query.Cut) bool { return c.Limit.OmitsAnswers() }) {
 		return capped
 	}
-	if err != nil || a.observationLimit || a.sliceLimit {
+	if err != nil || result.Unknown != 0 {
 		return undecided
-	}
-	if result.Unknown == 0 {
-		return absent
-	}
-	trace, err := p.TraceRule(rule.ID, rule.Scope, roots, a.fact)
-	if err != nil || trace.Incomplete || trace.BudgetExhausted || trace.BindingsTruncated {
-		return undecided
-	}
-	for _, b := range trace.Bindings {
-		if b.Truth == query.Unknown && same(b.Subject.Data, f.report.transfers) {
-			return undecided
-		}
 	}
 	return absent
 }
@@ -73,7 +63,7 @@ type comparison struct {
 
 func (c *comparison) sameClaim(f Finding, owner, path string) func(any, *calleeTransfers) bool {
 	return func(data any, prior *calleeTransfers) bool {
-		candidate := Finding{Rule: f.Rule, Evidence: evidence(data)}
+		candidate := Finding{Rule: f.Rule}
 		subject := digest(f.Rule.ID, owner, bindingKey(data, candidate, path))
 		if f.key.subject == subject {
 			return true

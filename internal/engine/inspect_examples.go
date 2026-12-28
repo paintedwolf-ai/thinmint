@@ -201,7 +201,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					a.fileTests = current.byFile[t.Path]
 					root := a.wrap(t)
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, holds(a, ex.Surface))
+					res, err := p.EvalRule(rule.ID, "test", fields{"test": root}, holds(a, ex.Surface), nil)
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true
@@ -243,7 +243,7 @@ func TestRuleExamples(p *query.Plan, o Options) (*ExampleTestReport, error) {
 					evaluated++
 					a.fileTests = current.byFile[t.Path]
 					g := &Group{Declaration: t.Span, Test: t.Name}
-					res, err := p.EvalRule(rule.ID, "change", a.revision(change), holds(a, ex.Surface))
+					res, err := p.EvalRule(rule.ID, "change", a.revision(change), holds(a, ex.Surface), nil)
 					if err != nil {
 						fail("error", err.Error())
 						evalErr = true

@@ -28,30 +28,30 @@ func (l *loss) evidence() string {
 
 // Compare a single call and its size projections. The result's local name
 // may change. A second call could introduce effects or ambiguous alignment.
-func (a *arena) revisionResult(t *graph.Test) (*graph.Value, []*constraintObservation) {
+func (a *arena) revisionResult(t *graph.Test) (*graph.Value, []*constraintObservation, query.Omission) {
 	if t.Skipped || t.HasWrites || !jointPath(t) {
-		return nil, nil
+		return nil, nil, 0
 	}
 	var result *graph.Value
 	for _, op := range t.Operations {
 		if len(op.Results) != 1 || op.ConfiguredReturn || effectFree(op) != query.True || op.Setup {
-			return nil, nil
+			return nil, nil, 0
 		}
 		v := op.Results[0]
 		if input := graph.SizeOf(v); input != nil && input == result {
 			continue
 		}
 		if result != nil || v.Kind != "call" || v.MemberCall || v.Unknown || v.Killed || v.Origin != op {
-			return nil, nil
+			return nil, nil, 0
 		}
 		result = v
 	}
 	if result == nil {
-		return nil, nil
+		return nil, nil, 0
 	}
 	info := a.insights(t)[result.Origin]
 	if info == nil || !info.complete() {
-		return nil, nil
+		return nil, nil, a.wrap(result.Origin).Gaps["observations"]
 	}
 	var observations []*constraintObservation
 	for _, o := range info.observations {
@@ -59,55 +59,55 @@ func (a *arena) revisionResult(t *graph.Test) (*graph.Value, []*constraintObserv
 			continue
 		}
 		if o.result != result || !o.direct || o.independent != query.True {
-			return nil, nil
+			return nil, nil, 0
 		}
 		observations = append(observations, o)
 	}
 	if len(observations) != len(t.Checks) {
-		return nil, nil
+		return nil, nil, 0
 	}
-	return result, observations
+	return result, observations, 0
 }
 
-func (a *arena) lostObservations(c *change) ([]*node, bool) {
+func (a *arena) lostObservations(c *change) ([]*node, query.Omission) {
 	if len(c.alternatives) != 0 || len(c.removed) == 0 || len(c.added) == 0 {
-		return nil, false
+		return nil, 0
 	}
 	for _, t := range []*graph.Test{c.before, c.after} {
 		if len(t.Checks) > 64 || len(t.Operations) > 65 {
 			a.observationLimit = true
-			return nil, true
+			return nil, query.ObservationBound
 		}
 	}
-	old, prior := a.revisionResult(c.before)
-	now, current := a.revisionResult(c.after)
+	old, prior, left := a.revisionResult(c.before)
+	now, current, right := a.revisionResult(c.after)
 	if len(prior) != 1 || len(current) == 0 || !sameSubject(old, now, a.written) || old.Type != now.Type || !identicalArguments(old, now) {
-		return nil, true
+		return nil, query.Partial | left | right
 	}
 	check := prior[0].check
 	if len(check.Operands) != 2 || !slices.Contains(check.Operands, old) {
-		return nil, false
+		return nil, 0
 	}
 	want := otherOperand(check, old)
 	if check.Kind != "equal" {
 		if !sameValue(check) {
-			return nil, false
+			return nil, 0
 		}
 		// A primitive string fixes content. Reference identity does not.
 		subject, p, ok := revisionConstraint(check)
 		if !ok || subject != old || p.want.Kind != "text" {
-			return nil, true
+			return nil, query.Partial
 		}
 	}
 	ref, alt, ok := a.replacementPair(c.after, now, want, check.Variant)
 	if !ok {
-		return nil, true
+		return nil, query.Partial
 	}
 	l := &loss{prior[0], current, ref, alt}
 	n := a.make("Loss", l)
 	a.field(n, "before", l.before)
 	n.Fields["after"] = many(a, l.after)
-	return []*node{n}, false
+	return []*node{n}, 0
 }
 
 func identicalArguments(old, now *graph.Value) bool {

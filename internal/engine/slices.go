@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Each projection retains the graph's original object identities. A known
@@ -17,12 +18,13 @@ func (a *arena) project(c *graph.Check, roots []*graph.Value) *node {
 	var values, operations, leaves []*node
 	seen := map[*graph.Value]bool{}
 	ops := map[*graph.Operation]bool{}
+	var gap query.Omission
 	partial := c.Kind == "condition" || len(roots) == 0
 	queue := slices.Clone(roots)
 	for len(queue) > 0 {
 		if a.edges >= 65536 || len(seen) >= 4096 {
 			a.sliceLimit = true
-			partial = true
+			gap = query.SliceBound
 			break
 		}
 		a.edges++
@@ -55,7 +57,7 @@ func (a *arena) project(c *graph.Check, roots []*graph.Value) *node {
 		}
 		if len(queue)+len(v.Deps)+len(v.Args) > 65536 {
 			a.sliceLimit = true
-			partial = true
+			gap = query.SliceBound
 			break
 		}
 		queue = append(queue, v.Deps...)
@@ -65,7 +67,8 @@ func (a *arena) project(c *graph.Check, roots []*graph.Value) *node {
 	}
 	n.Fields["values"], n.Fields["leaves"], n.Fields["operations"] = values, leaves, operations
 	if partial {
-		incomplete(n, "values", "leaves", "operations")
+		gap |= query.Partial
 	}
+	n.Mark(gap, "values", "leaves", "operations")
 	return n
 }
