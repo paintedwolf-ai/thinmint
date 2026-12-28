@@ -138,14 +138,21 @@ type DocCLI struct {
 	Invocations []DocInvocation
 }
 
+type docToken struct {
+	text   string
+	quoted bool
+}
+
 // splitDocInvocationTokens splits an inline documented `thinmint ...` example
 // into words, preserving literal single- or double-quoted path arguments
-// containing spaces. Grammar limit: this is not a shell parser (no backslash
-// escaping, variable expansion, or command substitution).
-func splitDocInvocationTokens(code string) []string {
-	var toks []string
+// containing spaces and recording whether each token was quoted. Grammar limit:
+// this is not a shell parser (no backslash escaping, variable expansion, or
+// command substitution).
+func splitDocInvocationTokens(code string) []docToken {
+	var toks []docToken
 	var cur strings.Builder
 	inToken := false
+	quotedToken := false
 	var quote byte
 	for i := 0; i < len(code); i++ {
 		ch := code[i]
@@ -160,20 +167,22 @@ func splitDocInvocationTokens(code string) []string {
 		switch ch {
 		case ' ', '\t':
 			if inToken {
-				toks = append(toks, cur.String())
+				toks = append(toks, docToken{text: cur.String(), quoted: quotedToken})
 				cur.Reset()
 				inToken = false
+				quotedToken = false
 			}
 		case '"', '\'':
 			quote = ch
 			inToken = true
+			quotedToken = true
 		default:
 			cur.WriteByte(ch)
 			inToken = true
 		}
 	}
 	if inToken {
-		toks = append(toks, cur.String())
+		toks = append(toks, docToken{text: cur.String(), quoted: quotedToken})
 	}
 	return toks
 }
@@ -198,14 +207,24 @@ func ExtractDocCLI(docs map[string]string) DocCLI {
 			code := strings.TrimSpace(span[1])
 			if strings.HasPrefix(code, "thinmint ") {
 				toks := splitDocInvocationTokens(code)
-				if len(toks) < 2 || !identTokenRe.MatchString(toks[1]) {
+				if len(toks) < 2 || toks[1].quoted || !identTokenRe.MatchString(toks[1].text) {
 					continue
 				}
-				cmd := toks[1]
+				cmd := toks[1].text
 				cmdSet[cmd] = true
-				invocations = append(invocations, DocInvocation{Command: cmd, Args: slices.Clone(toks[2:])})
+				args := make([]string, len(toks)-2)
+				for i, tok := range toks[2:] {
+					args[i] = tok.text
+				}
+				invocations = append(invocations, DocInvocation{Command: cmd, Args: args})
 				for _, tok := range toks[2:] {
-					m := longFlagTokenRe.FindStringSubmatch(tok)
+					if !tok.quoted && tok.text == "--" {
+						break
+					}
+					if tok.quoted {
+						continue
+					}
+					m := longFlagTokenRe.FindStringSubmatch(tok.text)
 					if len(m) == 2 && m[1] != "help" {
 						flagSet[m[1]] = true
 						if cmdFlagSet[cmd] == nil {
@@ -494,20 +513,35 @@ var Family = invariants.Family{
 				if !slices.Equal(names, ExpectedCommands) {
 					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "command_mismatch", Key: "commands"}, "commands %v, want %v", names, ExpectedCommands)
 				}
-				mainSyn, mainInfo := typedMainFile(r)
-				regs := ExtractMainFlagRegistrations(mainSyn, mainInfo)
-				implFlags := make([]string, len(regs))
-				boolFlags := make(map[string]bool, len(regs))
-				for i, reg := range regs {
-					implFlags[i] = reg.Name
-					if reg.AmbiguousArity {
-						r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "ambiguous_flag_arity", Key: "flag:" + reg.Name}, "flag --%s is registered with conflicting boolean and value arities in main.go", reg.Name)
-						continue
-					}
-					if reg.IsBool {
-						boolFlags[reg.Name] = true
+				type aritySeen struct{ sawBool, sawValue bool }
+				byFlag := map[string]aritySeen{}
+				for _, bf := range typedBinderFiles(r) {
+					for _, reg := range ExtractMainFlagRegistrations(bf.syn, bf.info) {
+						s := byFlag[reg.Name]
+						if reg.AmbiguousArity {
+							s.sawBool = true
+							s.sawValue = true
+						} else if reg.IsBool {
+							s.sawBool = true
+						} else {
+							s.sawValue = true
+						}
+						byFlag[reg.Name] = s
 					}
 				}
+				var implFlags []string
+				boolFlags := make(map[string]bool, len(byFlag))
+				for name, s := range byFlag {
+					implFlags = append(implFlags, name)
+					if s.sawBool && s.sawValue {
+						r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "ambiguous_flag_arity", Key: "flag:" + name}, "flag --%s is registered with conflicting boolean and value arities", name)
+						continue
+					}
+					if s.sawBool {
+						boolFlags[name] = true
+					}
+				}
+				slices.Sort(implFlags)
 				r.Expect(len(implFlags), "CLI flags registered in main.go")
 				for _, msg := range CheckFlagBidirectionalParity(flags, implFlags) {
 					r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "flag_mismatch", Key: "flags"}, "%s", msg)
