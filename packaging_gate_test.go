@@ -6,6 +6,7 @@ import (
 )
 
 func TestImportRootGate(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const project = "[project]\nname='shop'\nversion='1.0'\n"
 	const text = "[tool.example]\ndescription=\"\"\"\n[project]\n\"\"\"\n"
