@@ -12,16 +12,17 @@ import (
 // runs around it, or supplies its inputs or rows.
 // Of the places listed for one input, the first that is present is used.
 type LifecycleRow struct {
-	Registers string   `doc:"registers" oneof:"test suite section hook provider rows factory skip none"`
-	By        string   `doc:"by" oneof:"annotation call convention base"`
-	Title     []Source `doc:"title"` // each one present is a name
-	Body      []Source `doc:"body"`
-	Within    []Source `doc:"within"` // names the class around the test
-	Yields    string   `doc:"yields"` // the chain that continues here
-	Runs      string   `doc:"runs" oneof:"all one"`
-	Modifies  []string `doc:"modifies" oneof:"skip focus lenient rows tag must_fail"`
-	SkipWhen  string   `doc:"skip_when" oneof:"true false unknown"`
-	Condition []Source `doc:"condition"`
+	Registers   string   `doc:"registers" oneof:"test suite section hook provider rows factory skip none"`
+	By          string   `doc:"by" oneof:"annotation call convention base"`
+	FixedMethod bool     `doc:"fixed_method"`
+	Title       []Source `doc:"title"` // each one present is a name
+	Body        []Source `doc:"body"`
+	Within      []Source `doc:"within"` // names the class around the test
+	Yields      string   `doc:"yields"` // the chain that continues here
+	Runs        string   `doc:"runs" oneof:"all one"`
+	Modifies    []string `doc:"modifies" oneof:"skip focus lenient rows tag must_fail"`
+	SkipWhen    string   `doc:"skip_when" oneof:"true false unknown"`
+	Condition   []Source `doc:"condition"`
 
 	MessageArgument string `doc:"message_argument"`
 
@@ -177,6 +178,7 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 		{r.Registers == "none" && (r.By != "annotation" || len(n.Object) != 2), "registers: none requires only by: annotation"},
 		{r.Registers == "" && r.Modifies == nil && r.Through == "" && r.Instance == "" && r.Asks == nil && r.Marks == nil, "a lifecycle row registers, modifies, provides or asks for something"},
 		{(r.By == "convention") != (r.Convention != nil), "by: convention needs a convention, and nothing else takes one"},
+		{r.FixedMethod && (r.By != "call" || !(r.Registers == "test" || r.Registers == "hook" && r.When == "after" && r.Each != "scope") || !slices.ContainsFunc(r.Body, func(s Source) bool { return s.From == "argument" })), "fixed_method needs a test or cleanup registered by call with a body argument"},
 		{r.Registers == "hook" && r.When == "" || r.When != "" && r.Registers != "hook" && !unasked, "a hook needs when, and only a provider that runs unasked has when: before"},
 		{r.Completion != nil && (r.Registers != "hook" || r.Result != "settles"), "completion_parameter needs a nonnegative position on a hook with result: settles"},
 		{r.Order != "" && r.Registers != "hook", "only a hook has an order"},

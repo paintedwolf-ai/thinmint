@@ -153,3 +153,46 @@ func rate() int { return 2 }
 		})
 	}
 }
+
+func TestBoundCleanup(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		runs int
+	}{
+		{"t.Cleanup(done); sink.Use(t); t.Cleanup(done)", 2},
+		{"t.Cleanup(done); sink.Use(t); f := t.Cleanup; f(done)", 2},
+		{"defer t.Cleanup(done); t = nil", 1},
+		{"t = nil; defer t.Cleanup(done)", 0},
+		{"f := t.Cleanup; t = nil; f(done)", 1},
+		{"t = sink.Handle(); t.Cleanup(done)", 0},
+		{"other := &item{}; sink.Use(other); other.Cleanup(done)", 0},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			g := lowered(t, golang(`import ("testing"; "example.net/sink")
+type item struct { Cleanup func(func()) }
+func TestClose(t *testing.T) {
+	done := func(){ sink.Close() }
+	`+tc.body+`
+}`))
+			var registered, runs int
+			for _, r := range g.Regions {
+				for _, op := range r.Operations {
+					if op.Total && (op.Name == "t.Cleanup" || op.Name == "other.Cleanup" || op.Name == "f") {
+						registered++
+					}
+					if op.Name == "sink.Close" {
+						for parent := r; parent != nil; parent = parent.Parent {
+							if parent.Kind == "cleanup" {
+								runs++
+								break
+							}
+						}
+					}
+				}
+			}
+			if registered != tc.runs || runs != tc.runs {
+				t.Fatalf("registered %d, cleanup ran %d times, want %d", registered, runs, tc.runs)
+			}
+		})
+	}
+}

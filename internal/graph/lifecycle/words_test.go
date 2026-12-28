@@ -242,6 +242,7 @@ var said = map[string]string{
 	"runs all": "each test in a suite runs once", "skip_when false": "TestWhetherATestRuns",
 	"order reversed": "hooks after a test run so without it", "each test": "a hook runs for each test without it",
 	"registers rows": "TestRows", "modifiers public": "TestFirstHooksAndModifiers",
+	"fixed_method true": "conformance.TestBoundCleanup and TestCleanupMemberSelection compare a fixed and a mutable callback after handoff",
 }
 
 // TestEveryWord goes through all that a row can say, on parsed source. Each word

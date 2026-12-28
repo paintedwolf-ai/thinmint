@@ -1681,6 +1681,7 @@ inputs or supply its rows. One engine builds the scopes and assembles each test.
 |---|---|
 | `registers` | `test`, `suite`, `section`, `hook`, `provider`, `rows`, `factory`, `skip`, `none` |
 | `by` | `annotation`, `call`, `convention`, `base` |
+| `fixed_method` | A test or cleanup registered by call on a `provided` receiver, with a body argument. The method binds at selection and writes to the receiver cannot change it. Go’s testing handles have this guarantee. A replaceable function field does not. |
 | `title`, `body` | an operand source |
 | `runs` | `all`: each child runs once inside its parent. `one`: the parent runs again for each leaf. |
 
