@@ -291,8 +291,8 @@ test('price',()=>{
 				if loadLive.Origin == nil || loadLive.Origin.Unknown || !loadLive.Origin.Production || loadLive.Origin.ConfiguredReturn || loadLive.Origin.Target == "" || len(loadLive.Deps) != 1 || loadLive.Deps[0].Raw != "1" {
 					t.Fatalf("restored load binding origin=%+v deps=%v, want production target with 1", loadLive.Origin, loadLive.Deps)
 				}
-				if quoteLive.Origin == nil || quoteLive.Origin.Unknown || quoteLive.Origin.Production || !quoteLive.Origin.ConfiguredReturn || len(quoteLive.Deps) != 1 || quoteLive.Deps[0].Raw != "11" {
-					t.Fatalf("untouched sibling spy origin=%+v deps=%v, want configured 11", quoteLive.Origin, quoteLive.Deps)
+				if quoteLive.Origin == nil || quoteLive.Origin.Unknown || !quoteLive.Origin.Production || !quoteLive.Origin.ConfiguredReturn || len(quoteLive.Deps) != 1 || quoteLive.Deps[0].Raw != "11" {
+					t.Fatalf("untouched sibling spy origin=%+v deps=%v, want active spied production member with configured 11", quoteLive.Origin, quoteLive.Deps)
 				}
 			})
 		}
