@@ -42,7 +42,7 @@ type snapshot struct {
 	warnings  []string
 	index     *index.Index
 	code      map[string]index.Code
-	read      func(string, func([]graphlower.DeclarationRows)) ([]*graph.Test, error)
+	read      func(string, graphlower.Consumer) ([]*graph.Test, error)
 	failed    func() map[string]error
 	support   int
 	workers   int
@@ -468,7 +468,7 @@ func (s *snapshot) lower(path string) ([]*graph.Test, error) { return s.read(pat
 // on every file, so it waits until all are read. A comparison needs both
 // complete inventories even when only a copy is selected.
 func (s *snapshot) discover(open *index.Revision, limit uint64, compare bool) {
-	s.read = func(path string, consume func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
+	s.read = func(path string, consume graphlower.Consumer) ([]*graph.Test, error) {
 		return open.Read(path, limit, consume)
 	}
 	s.failed = open.Failed

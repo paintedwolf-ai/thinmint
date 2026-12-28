@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"unsafe"
+
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	graphlower "github.com/paintedwolf-ai/thinmint/internal/graph/lower"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -23,16 +25,21 @@ type pendingRow struct {
 	reporting  []Unanalyzed
 }
 
+const maxFileVisits query.Visits = 8_000_000 // 800 rule allowances
+
 type fullScan struct {
+	live   *graphlower.Retention
+	visits query.Visits
 	*Report
 	order caseOrder
 	slots [][]pendingRow
 }
 
 func (s *snapshot) fullFile(path string, p *query.Plan, o Options) (*Report, bool, error) {
-	f := fullScan{Report: newReport(p.Digest), order: newCaseOrder()}
+	f := fullScan{visits: maxFileVisits, Report: newReport(p.Digest), order: newCaseOrder()}
 	failed, found, readable := false, false, false
-	_, err := s.read(path, func(block []graphlower.DeclarationRows) {
+	_, err := s.read(path, func(block []graphlower.DeclarationRows, live *graphlower.Retention) error {
+		f.live = live
 		var tests []*graph.Test
 		for _, rows := range block {
 			if tests == nil {
@@ -42,15 +49,18 @@ func (s *snapshot) fullFile(path string, p *query.Plan, o Options) (*Report, boo
 			}
 		}
 		if len(tests) == 0 {
-			return
+			return nil
 		}
 		found = true
 		if s.parsing != nil && !readable {
 			readable = !s.lostTests(path, tests)
 		}
-		if !failed {
-			failed = !f.guardedFile(path, func() { f.evaluateBlock(p, o, block, tests) })
+		if failed {
+			return nil
 		}
+		var stop error
+		failed = !f.guardedFile(path, func() { stop = f.evaluateBlock(p, o, block, tests) })
+		return stop
 	})
 	if err != nil {
 		return nil, false, err
@@ -67,7 +77,10 @@ func (s *snapshot) fullFile(path string, p *query.Plan, o Options) (*Report, boo
 	}
 	f.Run.Errors = append(f.Run.Errors, later...)
 	if !failed && found {
-		failed = !f.guardedFile(path, func() { f.finish(path) })
+		failed = !f.guardedFile(path, func() { err = f.finish(path) })
+		if err != nil {
+			return nil, false, err
+		}
 	}
 	if failed {
 		return &Report{Run: Run{Errors: f.Run.Errors}}, lost, nil
@@ -80,10 +93,18 @@ func (s *snapshot) fullFile(path string, p *query.Plan, o Options) (*Report, boo
 
 // All tests sharing an operation are in the same sealed block. Their order
 // within it is discovery order, including for replay of a parent's result.
-func (f *fullScan) evaluateBlock(p *query.Plan, o Options, block []graphlower.DeclarationRows, tests []*graph.Test) {
+func (f *fullScan) evaluateBlock(p *query.Plan, o Options, block []graphlower.DeclarationRows, tests []*graph.Test) error {
 	for _, decl := range block {
 		if n := decl.Index + 1 - len(f.slots); n > 0 {
+			before := backing(f.slots)
 			f.slots = append(f.slots, make([][]pendingRow, n)...)
+			if err := f.live.Keep(backing(f.slots) - before); err != nil {
+				return err
+			}
+		}
+		const fixed = unsafe.Sizeof(pendingRow{}) + unsafe.Sizeof(Group{})
+		if err := f.live.Keep(uint64(len(decl.Tests)) * uint64(fixed)); err != nil {
+			return err
 		}
 		slot := make([]pendingRow, len(decl.Tests))
 		f.slots[decl.Index] = slot
@@ -97,7 +118,10 @@ func (f *fullScan) evaluateBlock(p *query.Plan, o Options, block []graphlower.De
 			row.group = g
 			f.count(t)
 			g.pending = row
-			f.evaluateTest(p, o, tests, t, g)
+			f.evaluateTest(p, o, tests, t, g, &f.visits)
+			if f.visits < 0 {
+				return &graph.FileRefusal{Path: f.live.Path, Resource: "evaluation visits", Limit: uint64(maxFileVisits)}
+			}
 			g.pending = nil
 			if f.failed[t] {
 				g.Incomplete = true
@@ -113,11 +137,16 @@ func (f *fullScan) evaluateBlock(p *query.Plan, o Options, block []graphlower.De
 			row.warnings, f.Run.Warnings = f.Run.Warnings, nil
 			row.gates, f.Run.GateCuts = f.Run.GateCuts, nil
 			row.reporting, f.Run.Errors = f.Run.Errors, nil
+			if err := f.live.Keep(row.retained()); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
 
-func (f *fullScan) finish(path string) {
+func (f *fullScan) finish(path string) error {
+	prev := uint64(0)
 	counts := map[string]int{}
 	warned := map[string]bool{}
 	for _, slot := range f.slots {
@@ -125,7 +154,11 @@ func (f *fullScan) finish(path string) {
 			row := &slot[i]
 			g := row.group
 			g.ID = f.order.id(path, row.identity.id, row.hash)
+			first := len(f.Run.Warnings)
 			f.Run.recordStops(g.Declaration, row.limits, g.ID, warned)
+			if err := f.live.Keep(uint64(len(g.ID)) + textSize(f.Run.Warnings[first:])); err != nil {
+				return err
+			}
 		}
 	}
 	for _, slot := range f.slots {
@@ -155,6 +188,16 @@ func (f *fullScan) finish(path string) {
 					f.Diagnostics = append(f.Diagnostics, *d)
 				}
 			})
+			now := backing(f.Groups) + backing(f.Diagnostics) + backing(f.Run.Errors) + backing(f.Run.GateCuts) + backing(f.Run.Warnings)
+			ids := uint64(len(g.Test))
+			for j := range g.Findings {
+				ids += uint64(len(g.Findings[j].key) + len(g.Findings[j].ID))
+			}
+			if err := f.live.Keep(now - prev + ids); err != nil {
+				return err
+			}
+			prev = now
 		}
 	}
+	return nil
 }

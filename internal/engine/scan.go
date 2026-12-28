@@ -450,13 +450,17 @@ func (r *Report) count(t *graph.Test) {
 	r.Run.Checks += t.CheckCount()
 }
 
-func (r *Report) evaluateTest(p *query.Plan, o Options, tests []*graph.Test, t *graph.Test, g *Group) {
+func (r *Report) evaluateTest(p *query.Plan, o Options, tests []*graph.Test, t *graph.Test, g *Group, visits *query.Visits) {
 	r.guarded("evaluating the test", func() {
 		if !t.Skipped {
 			a := newArena()
 			a.fileTests = tests
 			root := a.wrap(t)
-			r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
+			result, ok := p.EvalWithin("test", fields{"test": root}, a.fact, visits)
+			if !ok {
+				return
+			}
+			r.collect(g, a, result)
 			if o.Diagnostics {
 				g.trace = a.operationTrace(t, g)
 			}
@@ -473,7 +477,7 @@ func (r *Report) evaluateTest(p *query.Plan, o Options, tests []*graph.Test, t *
 func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group) {
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
-		r.evaluateTest(p, o, tests, t, g)
+		r.evaluateTest(p, o, tests, t, g, nil)
 		r.guarded("comparing the revisions", func() {
 			if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
 				if !prev.Incomplete() && t.Incomplete() {

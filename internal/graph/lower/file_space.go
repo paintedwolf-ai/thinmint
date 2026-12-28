@@ -6,7 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
-// A file keeps earlier families while reading the next. Charge records
+// Charge the graphs held together by one file read. Count records
 // before sharing, then the additional references and facts sharing creates.
 // Except for iterator sources, this omits spare capacity, maps, string payloads and the active walk itself.
 type fileSpace uint64
@@ -62,4 +62,36 @@ func (left *fileSpace) retain(t *graph.Test) bool {
 		}
 	}
 	return true
+}
+
+// Consumer borrows one block and charges the evidence it keeps to the file.
+// A nil consumer keeps all graphs for comparison instead.
+type Consumer func([]DeclarationRows, *Retention) error
+
+// Retention lasts through final numbering, after the last block is released.
+type Retention struct {
+	Path  string
+	Limit uint64
+	used  uint64
+}
+
+func (r *Retention) Keep(n uint64) error {
+	if n > r.Limit-r.used {
+		return &graph.FileRefusal{Path: r.Path, Resource: "graph and evidence storage", Limit: r.Limit}
+	}
+	r.used += n
+	return nil
+}
+
+// Full scans may turn over up to eight live allowances and spend eight
+// declaration allowances. Neither is replenished when a block is released.
+const (
+	maxTurnover = 8 * graph.FileLimit
+	maxFileWork = 8 * maxDeclWork
+)
+
+type effort struct {
+	path      string
+	remaining fileSpace
+	work      int
 }
