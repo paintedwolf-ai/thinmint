@@ -197,7 +197,7 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 		}
 	}
 	if len(roles) == 0 {
-		e.looksRegistering(n)
+		e.looksRegistering(n, p)
 		e.follow(n, p)
 		return false
 	}
@@ -209,12 +209,12 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 		i--
 	}
 	if i < 0 {
-		e.mayRegister(n, roles)
+		e.mayRegister(n, p, roles)
 		return false
 	}
 	r, others := roles[i], slices.Delete(slices.Clone(roles), i, i+1)
 	switch {
-	case e.mayRegister(n, []role{r}):
+	case e.mayRegister(n, p, []role{r}):
 		return false
 	case (p.inBody || ofInstance(r.origin.Bind)) && (r.registers("hook") || r.registers("provider")):
 		return false // a hook that a test or another hook registers is part of its body
@@ -241,7 +241,7 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 // the one that a row means, where the source does not settle that. A member
 // counts only if the call holds code to run, since any type can have a member
 // with that name.
-func (e *engine) looksRegistering(n syntax.Node) {
+func (e *engine) looksRegistering(n syntax.Node, p place) {
 	if n.Kind() != syntax.Call {
 		return
 	}
@@ -258,7 +258,7 @@ func (e *engine) looksRegistering(n syntax.Node) {
 			continue
 		}
 		if id := e.Identity(s.expr); id.Outcome == resolve.Unknown {
-			e.unclassified = append(e.unclassified, Unclassified{Declaration: n, At: s.expr, Missing: id})
+			e.unclassified = append(e.unclassified, Unclassified{Declaration: n, Parent: p.owner(), Via: p.via, At: s.expr, Missing: id})
 			return
 		}
 	}

@@ -2,13 +2,13 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 // Stage working files with private Git configuration and no hooks. Only
@@ -35,12 +35,7 @@ func stageFixture(t *testing.T, base, working map[string]string) string {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	git := func(args ...string) string {
 		t.Helper()
-		cmd := exec.Command("git", append([]string{"-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid"}, args...)...)
-		data, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, data)
-		}
-		return strings.TrimSpace(string(data))
+		return testgit.Run(t, dir, args...)
 	}
 	write := func(files map[string]string) {
 		for name, content := range files {

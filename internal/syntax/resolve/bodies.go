@@ -52,7 +52,7 @@ func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []synta
 			complete = complete && known && !q.misses(q.fileOf(n))
 			for _, d := range others {
 				if d.kind != function {
-					add(q.functions(d.value, seen))
+					add(q.functions(d.value(), seen))
 					complete = false
 				}
 			}
@@ -81,9 +81,9 @@ func (q *query) functions(n syntax.Node, seen map[syntax.Node]bool) (fns []synta
 // gives is the function or the expression that a declaration gives its name.
 func (d *decl) gives() syntax.Node {
 	if d.kind == function {
-		return d.node
+		return d.node()
 	}
-	return d.value
+	return d.value()
 }
 
 // misses reports whether a file in the language of f was not read. It could
@@ -95,8 +95,8 @@ func (p *Program) misses(f *file) bool {
 // written is the value that an assignment gives to a member.
 func (p *Program) written(member syntax.Node) syntax.Node {
 	for _, w := range p.members[member.One(syntax.PartName).Name()] {
-		if w.said == member {
-			return w.value
+		if w.said() == member {
+			return w.value()
 		}
 	}
 	return syntax.Node{}
@@ -129,7 +129,7 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 		}
 	case home.Kind() == syntax.Class && home.Attr(syntax.AttrForm) != "namespace" && !slices.Contains(asks.rules.MemberSelf.Base, n.Name()):
 		var flags identityFlags
-		if f.static(&decl{node: id.Decl, from: id.Decl}) {
+		if f.static(&decl{nodePos: f.tree.Position(id.Decl), from: id.Decl}) {
 			flags = flagItself
 		}
 		of = Identity{Outcome: Definite, Decl: home, from: current, flags: flags}
@@ -155,8 +155,8 @@ func (q *query) bodies(n syntax.Node, id Identity) (fns []syntax.Node, complete 
 			switch {
 			case d.kind != function:
 				complete = false
-			case !slices.Contains(fns, d.node):
-				fns = append(fns, d.node)
+			case !slices.Contains(fns, d.node()):
+				fns = append(fns, d.node())
 			}
 		}
 	}
