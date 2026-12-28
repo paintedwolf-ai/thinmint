@@ -119,3 +119,81 @@ func TestGoBuildConditionsThatAreNotRead(t *testing.T) {
 		}
 	}
 }
+
+// Every supported GOOS/GOARCH filename suffix agrees with go/build across
+// matching and mismatching target contexts, including combined and negative forms.
+func TestGoBuildSuffixOracle(t *testing.T) {
+	const src = "package p\n\nfunc F() {}\n"
+	systems := []string{
+		"aix", "android", "darwin", "dragonfly", "freebsd", "hurd", "illumos",
+		"ios", "js", "linux", "nacl", "netbsd", "openbsd", "plan9", "solaris",
+		"wasip1", "windows", "zos",
+	}
+	processors := []string{
+		"386", "amd64", "amd64p32", "arm", "armbe", "arm64", "arm64be",
+		"loong64", "mips", "mipsle", "mips64", "mips64le", "mips64p32",
+		"mips64p32le", "ppc", "ppc64", "ppc64le", "riscv", "riscv64",
+		"s390", "s390x", "sparc", "sparc64", "wasm",
+	}
+	check := func(path string, wantDecided bool, contexts [][2]string) {
+		t.Helper()
+		n, decided := condition(t, path, src)
+		if decided != wantDecided {
+			t.Errorf("%s: decided = %v, want %v", path, decided, wantDecided)
+			return
+		}
+		for _, pair := range contexts {
+			ctx := build.Context{
+				GOOS:     pair[0],
+				GOARCH:   pair[1],
+				Compiler: "gc",
+				OpenFile: func(string) (io.ReadCloser, error) {
+					return io.NopCloser(strings.NewReader(src)), nil
+				},
+			}
+			i := strings.LastIndex(path, "/") + 1
+			want, err := ctx.MatchFile(path[:i], path[i:])
+			if err != nil {
+				t.Fatalf("%s (%s/%s): %v", path, pair[0], pair[1], err)
+			}
+			if got := !decided || built(t, n, []string{pair[0], pair[1]}); got != want {
+				t.Errorf("%s for %s/%s: got %v, go/build says %v", path, pair[0], pair[1], got, want)
+			}
+		}
+	}
+
+	for _, osName := range systems {
+		otherOS := "linux"
+		if osName == "linux" {
+			otherOS = "windows"
+		}
+		contexts := [][2]string{{osName, "amd64"}, {otherOS, "amd64"}}
+		check("a_"+osName+".go", true, contexts)
+		check("a_"+osName+"_test.go", true, contexts)
+	}
+	for _, arch := range processors {
+		otherArch := "amd64"
+		if arch == "amd64" {
+			otherArch = "arm64"
+		}
+		contexts := [][2]string{{"linux", arch}, {"linux", otherArch}}
+		check("a_"+arch+".go", true, contexts)
+		check("a_"+arch+"_test.go", true, contexts)
+	}
+	for _, tc := range []struct {
+		path    string
+		decided bool
+		ctxs    [][2]string
+	}{
+		{"a_linux_riscv64.go", true, [][2]string{{"linux", "riscv64"}, {"linux", "amd64"}, {"windows", "riscv64"}}},
+		{"a_linux_riscv64_test.go", true, [][2]string{{"linux", "riscv64"}, {"linux", "amd64"}, {"darwin", "riscv64"}}},
+		{"a_wasip1_wasm.go", true, [][2]string{{"wasip1", "wasm"}, {"linux", "wasm"}, {"wasip1", "amd64"}}},
+		{"a_freebsd_arm64_test.go", true, [][2]string{{"freebsd", "arm64"}, {"linux", "arm64"}, {"freebsd", "amd64"}}},
+		{"a_riscv64_linux.go", true, [][2]string{{"linux", "amd64"}, {"linux", "riscv64"}, {"windows", "riscv64"}}},
+		{"a_unknownarch.go", false, [][2]string{{"linux", "amd64"}, {"windows", "riscv64"}}},
+		{"riscv64.go", false, [][2]string{{"linux", "amd64"}, {"linux", "riscv64"}}},
+		{"a_unix.go", false, [][2]string{{"linux", "amd64"}, {"windows", "amd64"}}},
+	} {
+		check(tc.path, tc.decided, tc.ctxs)
+	}
+}
