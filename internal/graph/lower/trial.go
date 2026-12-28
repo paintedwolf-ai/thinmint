@@ -1,7 +1,6 @@
 package lower
 
 import (
-	"cmp"
 	"slices"
 	"strconv"
 
@@ -19,6 +18,7 @@ type trial struct {
 	*walker
 	*lifecycle.Test
 	row    *lifecycle.Row
+	held   []*slot
 	self   *graph.Value                 // the object that the test and its hooks belong to
 	filled map[syntax.Node]*graph.Value // what an annotation passes to the test
 	given  map[syntax.Node]*slot        // later requests see mutations through earlier consumers
@@ -195,9 +195,20 @@ func (t *trial) run() {
 
 // fileCode runs the statements of the file that can end or skip its tests.
 func (t *trial) fileCode() {
-	for _, n := range t.Declaration.Tree().Root().All(syntax.PartItems) {
-		if t.skipsAt(n) {
+	root := t.Declaration.Tree().Root()
+	inputs := t.registrationInputs(root)
+	for _, n := range root.All(syntax.PartItems) {
+		switch {
+		case !t.skipsAt(n):
+			for _, i := range inputs[n] {
+				t.captureCell(i)
+			}
+		case len(inputs[n]) == 0:
 			t.walker.run(n)
+		default:
+			// A single statement both supplies inputs and can skip the file.
+			// Neither its entry nor its exit proves the values at registration.
+			t.unreadRegistration(unknown{at: n, reason: "the order of registration and file setup is not known", extent: graph.DeclarationExtent, mayExit: true, jumps: true})
 		}
 	}
 }
@@ -280,8 +291,8 @@ func (t *trial) gate() {
 		return
 	}
 	when := t.Runs.When
-	if !t.Runs.Runs && len(when) == 0 {
-		when = []lifecycle.Condition{{Is: true}}
+	if !t.Runs.Runs && len(when) == 0 || t.row != nil && t.row.MaySkip {
+		when = append(slices.Clip(when), lifecycle.Condition{Is: true})
 	}
 	for _, c := range when {
 		var v *graph.Value
@@ -437,133 +448,9 @@ func (t *trial) inputsOf(f *frame, inputs []lifecycle.Input, row *lifecycle.Row,
 	outer := t.place
 	t.place = place{frame: f}
 	t.receive(f)
-	t.bindRow(row)
+	t.bindRow(row, t.held)
 	t.inputs(inputs, rest)
 	t.place = outer
-}
-
-type rowSpecialization struct {
-	slot  *slot
-	prior *graph.Value
-	at    int
-	bound *graph.Value
-}
-
-func (w *walker) bindRow(row *lifecycle.Row) []rowSpecialization {
-	if row == nil {
-		return nil
-	}
-	var specs []rowSpecialization
-	params := make([]graph.Parameter, len(row.Cells))
-	for i, c := range row.Cells {
-		v := w.eval(c.Value)
-		if v == nil {
-			v = w.made(row.At, "id")
-			v.Unknown = true
-		}
-		params[i] = graph.Parameter{Value: v, Name: c.Name}
-		if key := c.Key; key != nil {
-			params[i].MapEntry = key.Map.Valid()
-			if sp, ok := (binder{w}).bindKey(&params[i], key, c.Value); ok {
-				specs = append(specs, sp)
-			}
-		}
-		if c.Target.Valid() {
-			if sp, ok := (binder{w}).bindRowTarget(&params[i], c.Target, c.Key, v); ok {
-				specs = append(specs, sp)
-			}
-		}
-	}
-	// Order only the identity projection. Evaluate and bind in source order.
-	if len(params) > 1 && params[0].Name != "" {
-		slices.SortFunc(params, func(a, b graph.Parameter) int { return cmp.Compare(a.Name, b.Name) })
-	}
-	w.test.Parameters = params
-	return specs
-}
-
-// Only specialize the loop item supplied by the loop, never a later write.
-func (b binder) bindRowTarget(p *graph.Parameter, dst syntax.Node, k *lifecycle.LoopKey, v *graph.Value) (rowSpecialization, bool) {
-	var matched *target
-	for _, loop := range slices.Backward(b.targets) {
-		if k != nil && loop.node == k.Loop {
-			matched = loop
-			break
-		}
-		if _, item := loop.node.IterationTargets(); item.Valid() && item == dst {
-			matched = loop
-			break
-		}
-	}
-	if matched == nil {
-		b.bind(dst, v)
-		return rowSpecialization{}, false
-	}
-	name := dst
-	if name.Kind() == syntax.Binding {
-		name = name.One(syntax.PartTargets)
-	}
-	if name.Kind() != syntax.Name {
-		b.bind(dst, v)
-		return rowSpecialization{}, false
-	}
-	id := b.Identity(name).Binding
-	if matched.item != nil && id.Scope.Valid() {
-		s := b.slotOf(id)
-		if cur, at, lost := b.now.env.last(s); len(lost) == 0 && cur == matched.item {
-			b.bind(dst, v)
-			return rowSpecialization{slot: s, prior: cur, at: at, bound: v}, true
-		}
-	}
-	p.Value = b.made(dst, "id")
-	p.Value.Unknown = true
-	b.test.RowKind = graph.UnidentifiedRows
-	b.test.LiteralRowHash = nil
-	b.unknown(unknown{reason: "the loop item at registration is not established", at: dst, extent: graph.VariableExtent})
-	return rowSpecialization{}, false
-}
-
-// A resolved item can come from a different literal. Never borrow its
-// enclosing key or evaluate a key expression again at registration.
-func (b binder) bindKey(p *graph.Parameter, k *lifecycle.LoopKey, item syntax.Node) (rowSpecialization, bool) {
-	if p.MapEntry {
-		entry := item.Parent()
-		if !entry.Valid() || entry.Kind() != syntax.Entry || entry.Parent() != k.Map || entry.One(syntax.PartValue) != item {
-			return rowSpecialization{}, false
-		}
-		key := entry.One(syntax.PartKey)
-		if !key.Valid() || key.Kind() != syntax.Literal || !key.Literal().Complete {
-			return rowSpecialization{}, false
-		}
-		p.Key = b.writtenLiteral(key)
-		if !k.Target.Valid() {
-			return rowSpecialization{}, false
-		}
-	}
-	// Only specialize the value supplied by the loop, never a later write.
-	for _, loop := range slices.Backward(b.targets) {
-		if loop.node != k.Loop {
-			continue
-		}
-		id := b.Identity(k.Target).Binding
-		if loop.key == nil || !id.Scope.Valid() {
-			break
-		}
-		s := b.slotOf(id)
-		cur, at, lost := b.now.env.last(s)
-		if len(lost) != 0 || cur != loop.key {
-			break
-		}
-		if !p.MapEntry {
-			p.Key = b.literal(k.Target, syntax.LiteralValue{Form: "number", Value: strconv.Itoa(k.Position), Complete: true})
-		}
-		b.bind(k.Target, p.Key)
-		return rowSpecialization{slot: s, prior: cur, at: at, bound: p.Key}, true
-	}
-	b.test.RowKind = graph.UnidentifiedRows
-	b.test.LiteralRowHash = nil
-	b.unknown(unknown{reason: "the loop key at registration is not established", at: k.Target, extent: graph.VariableExtent})
-	return rowSpecialization{}, false
 }
 
 // inputs gives each input its value and then runs the rest. A provider that
