@@ -89,6 +89,15 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 	}
 }
 
+type unresolvedRegistration struct{ written }
+
+func (w unresolvedRegistration) Identity(n syntax.Node) resolve.Identity {
+	if n.Kind() == syntax.Name && n.Name() == "begin" {
+		return resolve.Identity{Binding: resolve.Binding{Module: "?", Name: n.Name()}}
+	}
+	return w.written.Identity(n)
+}
+
 // Multiple indistinguishable registrations leave the parent open.
 func TestSubtestRegistrationAmbiguity(t *testing.T) {
 	tree := st.File(t, st.Surface(t, "py"), "test", st.Func("test", st.Call(st.Name("begin"), lambda(on("check", "item")))))
@@ -103,6 +112,10 @@ func TestSubtestRegistrationAmbiguity(t *testing.T) {
 	w := l.walk(outer, nil, 0, started, maxWork)
 	if len(w.ran[first]) != 1 || len(w.ran[first][0].Checks) != 1 {
 		t.Fatal("a unique registration lost its check")
+	}
+	open := with(unresolvedRegistration{written{tree.Root()}}).walk(outer, nil, 0, started, maxWork)
+	if len(open.ran) != 0 || !open.test.Incomplete() {
+		t.Fatal("an unresolved call selected the registration")
 	}
 	second := *first
 	second.Name = "second"
