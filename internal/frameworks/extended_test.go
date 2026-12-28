@@ -98,6 +98,7 @@ func TestExtendedNoPathIgnoresPlantedWorkingTreeFiles(t *testing.T) {
 	t.Chdir(dir)
 
 	soupID := resolve.Identity{Outcome: resolve.External, Module: "example.com/soup", Members: []string{"Same"}}
+	testifyID := resolve.Identity{Outcome: resolve.External, Module: "github.com/stretchr/testify/assert", Members: []string{"Equal"}}
 
 	defaultSet, err := Extended("")
 	if err != nil {
@@ -106,6 +107,9 @@ func TestExtendedNoPathIgnoresPlantedWorkingTreeFiles(t *testing.T) {
 	if _, ok := defaultSet.Row("go", soupID); ok {
 		t.Fatal("Extended(\"\") unexpectedly loaded planted framework table from working tree")
 	}
+	if _, ok := defaultSet.Row("go", testifyID); !ok {
+		t.Fatal("Extended(\"\") lost built-in testify table in working tree with planted config")
+	}
 
 	explicitSet, err := Extended(plantedHidden)
 	if err != nil {
@@ -113,5 +117,8 @@ func TestExtendedNoPathIgnoresPlantedWorkingTreeFiles(t *testing.T) {
 	}
 	if _, ok := explicitSet.Row("go", soupID); !ok {
 		t.Fatal("Extended(explicit) did not load the explicitly selected framework table")
+	}
+	if _, ok := explicitSet.Row("go", testifyID); !ok {
+		t.Fatal("Extended(explicit) lost built-in testify table alongside explicit config")
 	}
 }
