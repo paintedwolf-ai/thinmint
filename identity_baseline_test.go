@@ -380,12 +380,8 @@ func TestCollectionAfterReplacement(t *testing.T) {
 			for _, direct := range []bool{false, true} {
 				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
 				var gatedIDs []string
-				for _, g := range r.Groups {
-					for _, f := range g.Findings {
-						if f.Gates {
-							gatedIDs = append(gatedIDs, f.ID)
-						}
-					}
+				for _, f := range r.GateFindings(true) {
+					gatedIDs = append(gatedIDs, f.ID)
 				}
 				if !slices.Equal(gatedRules(r), []string{"GCONST"}) || !slices.Equal(gatedIDs, active) || len(r.Groups) != 1 || r.Groups[0].Declaration.Path != "test_rates.py" || r.Groups[0].Change != "modified" {
 					t.Fatalf("direct %t: expected activated finding %v to gate on test_rates.py, got gated=%v groups=%+v", direct, active, gatedIDs, r.Groups)
