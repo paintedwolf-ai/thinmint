@@ -84,11 +84,11 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 				}
 			}
 			familyWalk := fileWalk{Lowerer: with(written{tree.Root()}), started: started}
-			see("inside", familyWalk.walk(outer, nil, 0, maxWork), "outer/one")
+			see("inside", walkRow(&familyWalk, outer, nil, 0, maxWork, nil), "outer/one")
 			alone := *one
 			alone.Parent = nil
 			isolated := fileWalk{Lowerer: with(written{tree.Root()})}
-			see("alone", isolated.walk(&alone, nil, 0, maxWork), "one")
+			see("alone", walkRow(&isolated, &alone, nil, 0, maxWork, nil), "one")
 		}
 	}
 }
@@ -113,19 +113,19 @@ func TestSubtestRegistrationAmbiguity(t *testing.T) {
 	first := &lifecycle.Test{Name: "first", Declaration: at, Body: body, Parent: outer, Runs: lifecycle.Verdict{Runs: true}}
 	started.add(first)
 	l := fileWalk{Lowerer: with(written{tree.Root()}), started: started}
-	w := l.walk(outer, nil, 0, maxWork)
+	w := walkRow(&l, outer, nil, 0, maxWork, nil)
 	if len(w.ran[first]) != 1 || len(w.ran[first][0].Checks) != 1 {
 		t.Fatal("a unique registration lost its check")
 	}
 	unresolved := fileWalk{Lowerer: with(unresolvedRegistration{written{tree.Root()}}), started: started}
-	open := unresolved.walk(outer, nil, 0, maxWork)
+	open := walkRow(&unresolved, outer, nil, 0, maxWork, nil)
 	if len(open.ran) != 0 || !open.test.Incomplete() {
 		t.Fatal("an unresolved call selected the registration")
 	}
 	second := *first
 	second.Name = "second"
 	started.add(&second)
-	w = l.walk(outer, nil, 0, maxWork)
+	w = walkRow(&l, outer, nil, 0, maxWork, nil)
 	if len(w.ran) != 0 || !w.test.Incomplete() {
 		t.Fatal("ambiguous owner selected or test marked complete")
 	}
