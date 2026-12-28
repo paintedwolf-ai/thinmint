@@ -87,16 +87,18 @@ func TestOpaqueCallOnSavedAmbiguousSelection(t *testing.T) {
 				t.Parallel()
 				g := lowered(t, map[string]string{
 					"rates." + ext: "export function load(){return 1}",
-					"other." + ext: "export function save(){return 2}\nexport function keep(){return 3}",
+					"other." + ext: "export function save(){return 2}",
+					"third." + ext: "export function keep(){return 3}",
 					"rates.test." + ext: `import {test,expect,jest} from '@jest/globals'
 import * as rates from './rates'
 import * as other from './other'
+import * as third from './third'
 import {inject,mutate} from 'settings'
 test('load',()=>{
  const service=inject()
  const a=jest.spyOn(service,'load').mockReturnValue(5)
  const b=jest.spyOn(rates,'load').mockReturnValue(7)
- const c=jest.spyOn(other,'keep').mockReturnValue(9)
+ const c=jest.spyOn(third,'keep').mockReturnValue(9)
  ` + tc.step + `
  expect(a()).toBeDefined()
  expect(b()).toBeDefined()
