@@ -214,27 +214,20 @@ func (r doubles) place(at checks.Replaced) (*slot, *graph.Value, resolve.Identit
 		return nil, nil, resolve.Identity{}
 	}
 	object := r.valueOf(at.Object)
-	if object == nil || r.joinedReceiver(object) {
+	if object == nil {
 		return nil, nil, resolve.Identity{}
 	}
+	object = r.represented(object)
 	s, id := stage{&r.state}.placeOf(object, r.text(at.Member))
-	return s, r.stands(s, at.Object, id), id
-}
-
-// A replacement on a choice of receivers cannot be installed in a
-// fresh slot. The choice may be the result of a summarized helper.
-func (r doubles) joinedReceiver(v *graph.Value) bool {
-	for range maxDepth {
-		v = r.represented(v)
-		if v.Kind == graph.JoinKind {
-			return true
+	// A choice or opaque return could be a namespace with another binding.
+	// Only install locally when the receiver or its method is established.
+	if s.object != nil {
+		known := r.about[object]
+		if known.owner == nil && known.instance == nil && !object.Double && object.Kind != collectionKind && r.about[r.now.env.get(s)].runs == nil {
+			return nil, nil, id
 		}
-		if v.Origin == nil || v.Origin.Returned == nil {
-			return false
-		}
-		v = v.Origin.Returned
 	}
-	return true
+	return s, r.stands(s, at.Object, id), id
 }
 
 // text is what a constant text says, or empty.
