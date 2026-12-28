@@ -63,17 +63,31 @@ func (t *Tree) Surface() *language.Surface { return t.surface }
 func (t *Tree) Root() Node                 { return Node{t, 0} }
 
 // Position identifies a node within a single tree.
-type Position struct{ at int32 }
+// Its zero value represents an absent node, distinct from the root.
+type Position struct{ index int32 }
+
+// Position returns the local position of n, or zero if n is absent or foreign.
+func (t *Tree) Position(n Node) Position {
+	if n.tree == nil || n.tree != t {
+		return Position{}
+	}
+	return Position{n.at + 1}
+}
 
 // At returns the node at a position obtained from this tree.
-func (t *Tree) At(pos Position) Node { return Node{t, pos.at} }
+func (t *Tree) At(pos Position) Node {
+	if pos.index == 0 {
+		return Node{}
+	}
+	return Node{t, pos.index - 1}
+}
 
 // Preorder visits the root and every descendant in child order.
 func (t *Tree) Preorder() iter.Seq2[Position, Node] {
 	return func(yield func(Position, Node) bool) {
 		for i := range t.count() {
-			pos := Position{int32(i)}
-			if !yield(pos, t.At(pos)) {
+			n := Node{t, int32(i)}
+			if !yield(t.Position(n), n) {
 				return
 			}
 		}
