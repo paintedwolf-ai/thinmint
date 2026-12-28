@@ -177,7 +177,7 @@ func (w *mutation) nestedWrite(object, by *graph.Value, target syntax.Node) {
 	w.backing[g] = true
 	base := w.now.env.get(&g.base)
 	if base == g.base.first && base.Kind == collectionKind && w.now.env.cell(&g.lost).loss == nil {
-		if _, visited := w.seen[base]; !visited {
+		if base != object {
 			w.cost.Work += 1 + len(base.Args) + len(base.Deps) + len(w.byObject[base]) + len(w.storedBy[base])
 			if w.overBudget() {
 				return

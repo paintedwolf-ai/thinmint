@@ -131,10 +131,13 @@ func (w *mutation) loseMembers(object, by *graph.Value) {
 // A change inside an object need not replace any member. Views still
 // share the contents of elements, even before an element is read.
 func (w *mutation) loseInside(object, by *graph.Value) {
-	if w.loseHeld(object, by, false) {
-		w.nestedWrite(object, by, syntax.Node{})
-		w.loseGroup(object, by)
+	if _, visited := w.seen[object]; object == nil || visited {
+		return
 	}
+	// Check the live backing before an element write can renew it.
+	w.nestedWrite(object, by, syntax.Node{})
+	w.loseHeld(object, by, false)
+	w.loseGroup(object, by)
 }
 
 func (w *mutation) loseHeld(object, by *graph.Value, whole bool) bool {
