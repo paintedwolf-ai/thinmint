@@ -410,7 +410,7 @@ func (w *state) plainAttribute(object *graph.Value, name string) bool {
 		return mn == name || slices.Contains(w.rules.MemberDynamic, mn) || slices.Contains(w.rules.MemberWriteHooks, mn)
 	}
 	for _, class := range classes {
-		if len(class.All(syntax.PartAnnotations)) > 0 {
+		if w.replacedByAnnotation(class) {
 			return false
 		}
 		for _, m := range class.All(syntax.PartMembers) {
