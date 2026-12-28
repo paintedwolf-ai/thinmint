@@ -291,8 +291,8 @@ func (t *trial) gate() {
 		return
 	}
 	when := t.Runs.When
-	if !t.Runs.Runs && len(when) == 0 {
-		when = []lifecycle.Condition{{Is: true}}
+	if !t.Runs.Runs && len(when) == 0 || t.row != nil && t.row.MaySkip {
+		when = append(slices.Clip(when), lifecycle.Condition{Is: true})
 	}
 	for _, c := range when {
 		var v *graph.Value

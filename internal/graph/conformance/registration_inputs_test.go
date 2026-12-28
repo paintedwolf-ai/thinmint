@@ -154,3 +154,36 @@ func TestRegistrationInsideFileSetup(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistrationRowEligibility(t *testing.T) {
+	const start = "import pytest, vendorlib\n@pytest.mark.parametrize('a', ["
+	const end = "])\n@pytest.mark.parametrize('b', [2])\ndef test_pair(a,b): assert a == b\n"
+	for _, c := range []struct {
+		item    string
+		maySkip bool
+	}{
+		{"pytest.param(1, marks=pytest.mark.skip)", true},
+		{"pytest.param(vendorlib.value())", false},
+		{"vendorlib.value()", false},
+	} {
+		r, err := readCore(python(start + c.item + ", 3" + end))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := r.all()
+		if len(rows) != 2 {
+			t.Fatalf("%s: got %d rows", c.item, len(rows))
+		}
+		for i, row := range rows {
+			if row.Failed() || row.Skipped || len(row.Checks) != 1 || len(row.Operations) != 0 || len(row.Parameters) != 2 {
+				t.Fatalf("%s row %d: expected only the body check: %+v", c.item, i, row)
+			}
+			if row.MaySkip != (i == 0 && c.maySkip) {
+				t.Errorf("%s row %d: unexpected skip uncertainty %t", c.item, i, row.MaySkip)
+			}
+			if row.Parameters[0].Value.Unknown != (i == 0) {
+				t.Errorf("%s row %d: wrong input certainty", c.item, i)
+			}
+		}
+	}
+}

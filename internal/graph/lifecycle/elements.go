@@ -42,8 +42,8 @@ func (e *reader) elements(n syntax.Node, accept func(syntax.Node) bool) (items [
 		}
 		return items, table, true
 	case syntax.Call:
-		items, ok = e.packed(n, "value")
-		return items, table, ok
+		items, state := e.packed(n, "value")
+		return items, table, state == packedValues
 	}
 	c, ok := e.program.Entries(n)
 	if !ok || accept != nil && !accept(c.At) {
@@ -175,11 +175,6 @@ func wholeRows(items []syntax.Node) (whole, known bool) {
 
 // unpack lists the arguments for one row under the table's binding convention.
 func (e *reader) unpack(n syntax.Node, targets []syntax.Node, reach string, whole bool) ([]syntax.Node, bool) {
-	if reach != "arrays" {
-		if values, ok := e.packed(n, "position"); ok {
-			return values, true
-		}
-	}
 	if whole {
 		return []syntax.Node{n}, true
 	}
@@ -207,22 +202,39 @@ func (e *reader) unpack(n syntax.Node, targets []syntax.Node, reach string, whol
 	return nil, false
 }
 
-// packed lists the arguments of a call that only holds them, as its row says.
-func (e *reader) packed(call syntax.Node, reach string) ([]syntax.Node, bool) {
+type packing uint8
+
+const (
+	ordinaryItem packing = iota
+	packedValues
+	unreadPack
+)
+
+// A recognized row wrapper can carry marks even when its arguments
+// cannot be unpacked. An ordinary call supplies only a value.
+func (e *reader) packed(call syntax.Node, reach string) ([]syntax.Node, packing) {
 	if call.Kind() != syntax.Call || !call.One(syntax.PartCallee).Valid() {
-		return nil, false
+		return nil, ordinaryItem
 	}
 	id := e.Identity(call.One(syntax.PartCallee))
 	m, ok := e.Row(surface(call), id)
 	if !ok {
-		return nil, false
+		return nil, ordinaryItem
 	}
 	r := e.roleOf(m, call, id)
 	e.relied = append(e.relied, r.id.Assumed...)
-	if !r.registers("rows") || r.row.Rows == nil || r.row.Rows.Reach != reach || len(r.row.Rows.At) != 1 || r.row.Rows.At[0].From != "rest" {
-		return nil, false
+	if !r.registers("rows") {
+		return nil, ordinaryItem
 	}
-	return e.rest(call, r.row.Takes, r.row.Rows.At[0])
+	rows := r.row.Rows
+	if r.unfit || r.unknownField("rows") || rows == nil || rows.Reach != reach || len(rows.At) != 1 || rows.At[0].From != "rest" {
+		return nil, unreadPack
+	}
+	values, ok := e.rest(call, r.row.Takes, rows.At[0])
+	if !ok {
+		return nil, unreadPack
+	}
+	return values, packedValues
 }
 
 // rest lists arguments, and is false if they are not all written out.
