@@ -77,6 +77,14 @@ func (w spread) loseMembers(object, by *graph.Value, seen map[*graph.Value]bool)
 	}
 	w.renew(object, by, nothing)
 	w.loseInside(w.someOf[object], by, seen)
+	// An opaque call on a saved selection can configure or restore it.
+	for _, d := range w.standing.selected[object] {
+		w.cost.Work++
+		if !d.absent(w.now) {
+			stage{w.state}.doubted(d, by)
+		}
+		w.loseMembers(d.value, by, seen)
+	}
 }
 
 // loseInside does so for the objects that an object holds or leads to, but not
