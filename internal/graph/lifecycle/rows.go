@@ -256,16 +256,17 @@ func (e *reader) restRows(r role, params []syntax.Node) ([]Row, bool) {
 	if r.row.Rows.Reach == "value" {
 		return e.eachRow(args, r, params)
 	}
-	row, ok := cells(r.at, args, params, nil)
+	row, ok := cells(r.at, args, params, false)
 	return []Row{row}, ok
 }
 
 func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]Row, bool) {
-	targets, positions, ok := e.targets(r, params)
+	targets, ok := e.targets(r, params)
 	if !ok || len(targets) == 0 || len(items) > maxRows {
 		return nil, false
 	}
-	whole := r.row.Rows.Reach == "names" && len(targets) == 1
+	named := r.row.Rows.Reach == "names"
+	whole := named && len(targets) == 1
 	if r.row.Rows.Reach == "value" {
 		targets, whole = targets[:1], true
 	}
@@ -279,7 +280,7 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 				return nil, false
 			}
 		}
-		row, ok := cells(item, values, targets, positions)
+		row, ok := cells(item, values, targets, named)
 		if !ok {
 			return nil, false
 		}
@@ -289,17 +290,17 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 }
 
 // targets lists the parameters that a row fills, in its order.
-func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, []int, bool) {
+func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	if r.row.Rows.Reach != "names" {
-		return params, nil, true
+		return params, true
 	}
 	at, _ := e.first(r.at, r.row.Takes, r.row.Rows.Names)
 	if !at.Valid() {
-		return nil, nil, false
+		return nil, false
 	}
 	c, ok := e.Constant(at)
 	if !ok {
-		return nil, nil, false
+		return nil, false
 	}
 	var names []string
 	if c.Literal.Form == "text" {
@@ -308,31 +309,38 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, []int, bo
 	for _, item := range c.Items {
 		names = append(names, item.Literal.Value)
 	}
+	available := make(map[string]syntax.Node, len(params))
+	for _, p := range params {
+		name := parameterName(p)
+		if _, repeated := available[name]; repeated {
+			p = syntax.Node{}
+		}
+		available[name] = p
+	}
 	var out []syntax.Node
-	var positions []int
 	for _, name := range names {
 		if name = strings.TrimSpace(name); name == "" {
 			continue
 		}
-		p := parameterNamed(params, name)
-		if !p.Valid() || slices.Contains(out, p) {
-			return nil, nil, false
+		p := available[name]
+		delete(available, name)
+		if !p.Valid() {
+			return nil, false
 		}
 		out = append(out, p)
-		positions = append(positions, slices.Index(params, p)+1)
 	}
-	return out, positions, true
+	return out, true
 }
 
-func cells(at syntax.Node, values, targets []syntax.Node, positions []int) (Row, bool) {
+func cells(at syntax.Node, values, targets []syntax.Node, named bool) (Row, bool) {
 	row := Row{At: at}
-	if len(values) > len(targets) || positions != nil && len(values) != len(positions) {
+	if len(values) > len(targets) || named && len(values) != len(targets) {
 		return row, false
 	}
 	for i, v := range values {
 		c := Cell{Target: targets[i], Value: v}
-		if positions != nil {
-			c.Position = positions[i]
+		if named {
+			c.Name = parameterName(c.Target)
 		}
 		row.Cells = append(row.Cells, c)
 	}

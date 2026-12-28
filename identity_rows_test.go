@@ -528,3 +528,33 @@ def test_row(x, y): assert True
 		})
 	}
 }
+
+func TestNamedRowDeclaration(t *testing.T) {
+	const path = "test_columns.py"
+	files := func(binding, params string) map[string]string {
+		return map[string]string{path: fmt.Sprintf("import pytest\n@pytest.mark.parametrize(%s)\ndef test_row(%s): assert True\n", binding, params)}
+	}
+	for _, tc := range []struct {
+		label, before, params, after, updated, change string
+		same                                          bool
+	}{
+		{"prefix fixture", "'x',[1]", "x", "'x',[1]", "tmp_path,x", "modified", true},
+		{"suffix fixture", "'x',[1]", "x", "'x',[1]", "x,tmp_path", "modified", true},
+		{"product", "'x',[1])\n@pytest.mark.parametrize('y',[2]", "x,y", "'y',[2])\n@pytest.mark.parametrize('x',[1]", "x,y", "modified", true},
+		{"signature permutation", "'x,y',[(1,2)]", "x,y", "'x,y',[(1,2)]", "y,x", "modified", true},
+		{"changed key", "'x',[1]", "x", "'total',[1]", "total", "ambiguous", false},
+		{"changed value", "'x',[1]", "x", "'x',[2]", "tmp_path,x", "added", false},
+		{"collection", "'x',[[1]]", "x", "'x',[[1]]", "tmp_path,x", "ambiguous", true},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(tc.before, tc.params))
+			before := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			repo.replace(files(tc.after, tc.updated))
+			after := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(before) != 1 || len(after) != 1 || slices.Equal(before, after) != tc.same {
+				t.Errorf("row identity %v -> %v", before, after)
+			}
+			repo.checkOrigin(path, tc.change)
+		})
+	}
+}

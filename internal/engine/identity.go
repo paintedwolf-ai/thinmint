@@ -32,14 +32,24 @@ func rowKey(t *graph.Test) (string, bool) {
 	if t.RowKind != graph.IndexedRow || len(t.Parameters) == 0 {
 		return "open", false
 	}
-	parts := make([]string, 0, 3*len(t.Parameters))
+	named := t.Parameters[0].Name != ""
+	fields := 3 * len(t.Parameters)
+	if named {
+		fields += len(t.Parameters) + 1
+	}
+	parts := make([]string, 0, fields)
+	if named {
+		parts = append(parts, "named")
+	}
 	for i, p := range t.Parameters {
-		// A composite of different binding domains has no common formal order.
-		if (p.Position == 0) != (t.Parameters[0].Position == 0) || i > 0 && p.Position != 0 && p.Position == t.Parameters[i-1].Position {
+		if (p.Name != "") != named {
 			return "open", false
 		}
-		if p.Position != 0 && p.Position != i+1 {
-			parts = append(parts, "slot", strconv.Itoa(p.Position))
+		if named {
+			if i > 0 && p.Name == t.Parameters[i-1].Name {
+				return "open", false
+			}
+			parts = append(parts, p.Name)
 		}
 		v := p.Value
 		if !stableInput(v) {
