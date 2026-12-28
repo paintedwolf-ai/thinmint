@@ -146,3 +146,129 @@ def test_a():
 		})
 	}
 }
+
+// Specializing a child must not overwrite a key the parent already bound.
+func TestLoopRowBinding(t *testing.T) {
+	check := func(children []*graph.Test, want []string) {
+		t.Helper()
+		if want == nil {
+			if len(children) != 1 || children[0].RowKind != graph.UnidentifiedRows || len(children[0].Parameters) != 0 {
+				t.Fatalf("expected an unexpanded registration, got %v", children)
+			}
+			for _, u := range children[0].Unknowns {
+				if u.Extent == graph.VariableExtent && u.Reason != "" {
+					return
+				}
+			}
+			t.Fatal("missing input uncertainty")
+		}
+		if len(children) != len(want) {
+			t.Fatalf("got %d children, want %d", len(children), len(want))
+		}
+		for i, g := range children {
+			if g.RowKind != graph.IndexedRow || len(g.Parameters) != 1 || len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 {
+				t.Fatalf("row %d: %v checks %v", i, g.Parameters, g.Checks)
+			}
+			v := g.Checks[0].Operands[0]
+			if v.Kind != "number" || v.Raw != want[i] {
+				t.Errorf("row %d: checked %q (%s), want %q", i, v.Raw, v.Kind, want[i])
+			}
+		}
+	}
+	for _, tc := range []struct {
+		loop, known string
+		values      []string
+	}{
+		{"for i:=range []int{10}", "0", []string{"0"}},
+		{"for i:=range [2]int{1:10,0:20}", "", []string{"0", "1"}},
+		{"var i int; for i=range []int{10}", "0", []string{"0"}},
+		{"m:=map[int]int{2:10}; for i:=range m", "2", nil},
+		{"for i:=range 3", "", nil},
+		{"const n=3;for i:=range n", "", nil},
+		{"for _,i:=range \"ab\"", "", nil},
+		{"for i:=range [0]int{}", "", []string{}},
+		{"for i:=range [2]int{}", "", nil},
+		{"for _,i:=range map[int]int{2:10}", "10", []string{"10"}},
+		{"for _,i:=range [2]int{1:20,0:10}", "", []string{"10", "20"}},
+	} {
+		t.Run(tc.loop, func(t *testing.T) {
+			const use = "assert.Equal(t,0,i)"
+			source := "package p\nimport (\"testing\";\"github.com/stretchr/testify/assert\")\nfunc TestValue(t *testing.T){" + tc.loop + "{" + use + ";t.Run(\"child\",func(t *testing.T){" + use + "})}}"
+			tests := lowerSource(t, map[string]string{"value_test.go": source})
+			if len(tests) == 0 {
+				t.Fatal("missing parent")
+			}
+			check(tests[1:], tc.values)
+			if tc.known != "" {
+				for _, g := range tests {
+					if len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 || g.Checks[0].Operands[0].Raw != tc.known {
+						t.Errorf("%s: expected checked input %s, got %v", g.Name, tc.known, g.Checks)
+					}
+				}
+			}
+		})
+	}
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for loop, want := range map[string][]string{"in {a:1}": nil, "in [10,20]": nil, "of 'ab'": nil, "of chars": nil, "of [10,20]": {"10", "20"}} {
+			t.Run(ext+"/"+loop, func(t *testing.T) {
+				src := "import {test,expect} from 'vitest'; const chars='ab'; for (const i " + loop + "){test('child',()=>{expect(i).toEqual(0)})}"
+				check(lowerSource(t, map[string]string{"a.test." + ext: src}), want)
+			})
+		}
+	}
+}
+
+func TestLoopPairInChild(t *testing.T) {
+	for source, rows := range map[string][][2]string{
+		"[]int{10}":              {{"0", "10"}},
+		"map[int]int{2:10}":      {{"2", "10"}},
+		"map[int]int{7:10,2:30}": {{"7", "10"}, {"2", "30"}},
+	} {
+		src := `package p
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestValue(t *testing.T) {
+	for k, v := range ` + source + ` {
+		t.Run("child", func(t *testing.T) {
+			assert.Equal(t, 1, k)
+			assert.Equal(t, 1, v)
+		})
+	}
+}`
+		tests := lowerSource(t, map[string]string{"value_test.go": src})
+		if len(tests) != 1+len(rows) {
+			t.Fatalf("%s: expected %d rows", source, len(rows))
+		}
+		for j, pair := range rows {
+			child := tests[j+1]
+			if child.RowKind != graph.IndexedRow || len(child.Checks) != 2 {
+				t.Fatalf("%s: row %d should check both variables", source, j)
+			}
+			for i, want := range pair {
+				got := child.Checks[i].Operands[0]
+				if got.Kind != "number" || got.Raw != want {
+					t.Errorf("%s row %d operand %d: got %s %q, want %s", source, j, i, got.Kind, got.Raw, want)
+				}
+			}
+		}
+	}
+}
+
+func TestReassignedLoopPosition(t *testing.T) {
+	const src = `package p
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestValue(t *testing.T){
+ for i := range []int{10,20} {
+   i = 99
+   t.Run("child", func(t *testing.T){ assert.Equal(t, 1, i) })
+ }
+}`
+	tests := lowerSource(t, map[string]string{"value_test.go": src})
+	if len(tests) != 3 {
+		t.Fatalf("got %d tests", len(tests))
+	}
+	for _, g := range tests[1:] {
+		if g.RowKind != graph.UnidentifiedRows || len(g.Checks) != 1 || g.Checks[0].Operands[0].Raw != "99" {
+			t.Errorf("%s: position replaced the value written before registration", g.Name)
+		}
+	}
+}
