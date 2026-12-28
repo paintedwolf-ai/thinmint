@@ -52,14 +52,16 @@ names:
   notDeepLooseEqual: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], compares: [deep, loose]}
   match: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], syntax: regex}
   doesNotMatch: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], syntax: regex, negates: next}
+  # In tape 5.11.0 (lib/test.js), passing a string as expected overwrites msg
+  # without shifting extra, so arg 2 is ignored and extra stays at arg 3.
   throws:
   - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_fail}
-  - {takes: {types: [any, text]}, effect: check, subject: {argument: 0}, operands: [{message: 1}, {arguments: 2}], use: must_fail}
+  - {takes: {types: [any, text]}, effect: check, subject: {argument: 0}, operands: [{message: 1}, {arguments: 3}], use: must_fail}
   - {takes: {types: [any, class]}, effect: check, subject: {argument: 0}, operands: [{failure: 1}, {message: 2}, {arguments: 3}], use: must_fail}
   - {takes: {types: [any, pattern]}, effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], use: must_fail, syntax: regex, view: text}
   doesNotThrow:
   - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_not_fail}
-  - {takes: {types: [any, text]}, effect: check, subject: {argument: 0}, operands: [{message: 1}, {arguments: 2}], use: must_not_fail}
+  - {takes: {types: [any, text]}, effect: check, subject: {argument: 0}, operands: [{message: 1}, {arguments: 3}], use: must_not_fail}
   fail: {effect: failure, operands: [{message: 0}, {arguments: 1}]}
   pass: {effect: none, operands: [{message: 0}, {arguments: 1}]}
   comment: {effect: output, operands: [{message: 0}]}
