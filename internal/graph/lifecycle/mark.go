@@ -78,10 +78,15 @@ func (e *engine) narrowed(m mark) mark {
 // under adds a condition to a mark.
 func (e *reader) under(m mark, at syntax.Node, is bool) mark {
 	var holds answer
-	m.assumed = slices.Concat(m.assumed, e.gather(func() { holds = e.truth(at) }))
+	c := Condition{At: at, Is: is}
+	if c.Build() {
+		holds = built(at, resolve.WithTests)
+	} else {
+		m.assumed = slices.Concat(m.assumed, e.gather(func() { holds = e.truth(at) }))
+	}
 	switch holds {
 	case unsettled:
-		m.when = append(slices.Clip(m.when), Condition{At: at, Is: is})
+		m.when = append(slices.Clip(m.when), c)
 	case yes:
 		m.never = m.never || !is
 	case no:
@@ -161,17 +166,13 @@ func (e *reader) arms(branch syntax.Node, m mark) []reached {
 	return out
 }
 
-// truth evaluates a condition from literals and the names the build settles.
+// truth evaluates a runtime condition.
 func (e *reader) truth(n syntax.Node) answer {
 	switch n.Kind() {
 	case syntax.Literal:
 		return boolean(n.Literal())
-	case syntax.Name:
-		if value, known := n.Tree().Surface().Rules.BuildNames[n.Name()]; known && inBuildCondition(n) {
-			return settled(value)
-		}
 	case syntax.OperatorNode:
-		return combined(n, e.truth)
+		return e.combined(n)
 	}
 	if c, ok := e.Constant(n); ok {
 		return boolean(c.Literal)
@@ -180,7 +181,7 @@ func (e *reader) truth(n syntax.Node) answer {
 }
 
 // combined evaluates an operator from what truth says of its operands.
-func combined(n syntax.Node, truth func(syntax.Node) answer) answer {
+func (e *reader) combined(n syntax.Node) answer {
 	ops, operands := n.Ops(), n.All(syntax.PartOperands)
 	if len(ops) == 0 {
 		return unsettled
@@ -188,7 +189,7 @@ func combined(n syntax.Node, truth func(syntax.Node) answer) answer {
 	var stops answer // the operand value that settles the whole
 	switch ops[0] {
 	case syntax.OpNot:
-		return truth(operands[0]).not()
+		return e.truth(operands[0]).not()
 	case syntax.OpAnd:
 		stops = no
 	case syntax.OpOr:
@@ -198,7 +199,7 @@ func combined(n syntax.Node, truth func(syntax.Node) answer) answer {
 	}
 	out := stops.not()
 	for _, o := range operands {
-		switch truth(o) {
+		switch e.truth(o) {
 		case stops:
 			return stops
 		case unsettled:
@@ -230,15 +231,4 @@ func boolean(v syntax.LiteralValue) answer {
 		return unsettled
 	}
 	return settled(v.Value == "true")
-}
-
-// inBuildCondition reports whether a name stands in the test of a branch that
-// the build decides.
-func inBuildCondition(n syntax.Node) bool {
-	for child, p := n, n.Parent(); p.Valid(); child, p = p, p.Parent() {
-		if p.Kind() == syntax.Arm {
-			return p.One(syntax.PartTest) == child && p.Parent().Attr(syntax.AttrDecided) == "build"
-		}
-	}
-	return false
 }

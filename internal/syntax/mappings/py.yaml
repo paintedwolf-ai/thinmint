@@ -195,7 +195,10 @@ kinds:
     - {when: [{has: {child: [keyword_separator, positional_separator, list_splat_pattern]}}], escape: python_parameters}
     - {when: [{has: {in: [{child: [typed_parameter]}, {child: [list_splat_pattern]}]}}], escape: python_parameters}
     - {child: [_parameter]}
-  lambda_parameters: {opaque: a lambda reads its parameters}
+  lambda_parameters:
+    cases:
+    - {when: [{has: {child: [keyword_separator, positional_separator, list_splat_pattern]}}], escape: python_parameters}
+    - {child: [_parameter]}
   typed_parameter:
     cases:
     - {when: [{has: {child: [identifier]}}], is: parameter, parts: {target: {child: [identifier]}, type: {field: type}}}
@@ -255,7 +258,7 @@ kinds:
     cases:
     - {when: [{parent: [argument_list]}], is: argument, set: {spread: map}, parts: {value: {child: [_expression]}}, ignores: {"'**'": the attribute says it}}
     - {is: entry, set: {spread: map}, parts: {value: {child: [_expression]}}, ignores: {"'**'": the attribute says it}}
-  lambda: {is: lambda, set: {value: last}, parts: {parameters: {in: [{field: parameters}, {child: [_parameter]}]}, body: {field: body, as: block}}}
+  lambda: {is: lambda, set: {value: last}, parts: {parameters: {field: parameters}, body: {field: body, as: block}}}
   await:
     cases:
     # The grammar reads `await a ** b` as `await (a ** b)`. Python binds `await` tighter.

@@ -11,7 +11,8 @@ import (
 )
 
 func arrayBytes[T width](a arrays[T]) uintptr {
-	return uintptr(cap(a.nodes))*unsafe.Sizeof(record[T]{}) + uintptr(cap(a.attrs))*unsafe.Sizeof(attr[T]{})
+	return uintptr(cap(a.nodes))*unsafe.Sizeof(record[T]{}) + uintptr(cap(a.names)) +
+		(uintptr(cap(a.ids))+uintptr(cap(a.ends)))*unsafe.Sizeof(T(0))
 }
 
 func retainedArrays(tree *Tree) uintptr {
@@ -141,5 +142,49 @@ func TestExtendedSourcePositions(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The same value can appear under different names. Empty and missing values
+// must remain distinguishable even beside duplicate flags.
+func TestSharedTextBoundaries(t *testing.T) {
+	t.Parallel()
+	for _, line := range []int{1, 65536} {
+		items := []*Draft{
+			{Kind: Name, Span: Span{Line: line}, Attrs: map[Attr]string{AttrText: "α"}},
+			{Kind: Literal, Flags: []Flag{IsComplete, IsComplete}, Attrs: map[Attr]string{AttrValue: ""}},
+			{Kind: Literal, Attrs: map[Attr]string{AttrValue: "αβ"}},
+			{Kind: Literal, Attrs: map[Attr]string{AttrValue: "α"}},
+			{Kind: Literal},
+		}
+		root := &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: items}}
+		tree := sizedTree(t, root, line == 1)
+		if cap(tree.small.ends)+cap(tree.large.ends) != 2 || len(tree.text) != len("ααβ") {
+			t.Fatal("expected one end and one copy per distinct nonempty text")
+		}
+		manual, err := Build("sample", nil, "", root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		singleItems := append([]*Draft(nil), items...)
+		singleItems[1] = &Draft{Kind: Literal, Flags: []Flag{IsComplete}, Attrs: map[Attr]string{AttrValue: ""}}
+		singleRoot := &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: singleItems}}
+		singleTree := sizedTree(t, singleRoot, line == 1)
+		singleNode := singleTree.Root().All(PartItems)[1]
+		for _, tr := range []*Tree{tree, manual} {
+			nodes := tr.Root().All(PartItems)
+			empty, present := nodes[1].lookup(string(AttrValue))
+			_, hasValue := nodes[4].lookup(string(AttrValue))
+			if nodes[0].Name() != "α" || !nodes[1].Has(IsComplete) || !present || empty != "" || hasValue ||
+				nodes[2].Literal().Value != "αβ" || nodes[3].Literal().Value != "α" {
+				t.Fatal(outline(tr.Root()))
+			}
+			if nodes[1].Attributes() != singleNode.Attributes() {
+				t.Fatalf("duplicate flags were not normalized: got %q, want %q", nodes[1].Attributes(), singleNode.Attributes())
+			}
+			if len(tr.small.names)+len(tr.large.names) != len(singleTree.small.names)+len(singleTree.large.names) {
+				t.Fatalf("duplicate flags left extra attribute slots: got %d, want %d", len(tr.small.names)+len(tr.large.names), len(singleTree.small.names)+len(singleTree.large.names))
+			}
+		}
 	}
 }
