@@ -284,7 +284,13 @@ func (t *trial) gate() {
 		when = []lifecycle.Condition{{Is: true}}
 	}
 	for _, c := range when {
-		v := t.eval(c.At)
+		var v *graph.Value
+		if c.Build() {
+			v = t.made(c.At, "id")
+			v.Unknown = true
+		} else {
+			v = t.eval(c.At)
+		}
 		if v == nil {
 			v = t.made(t.Declaration, "id")
 			v.Unknown = true

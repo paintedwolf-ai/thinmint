@@ -10,6 +10,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 // Inert gated policy. The scopes cover every way a finding gets its identity.
@@ -43,6 +44,7 @@ func newIdentityRepo(t *testing.T, files map[string]string) *identityRepo {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 	return &identityRepo{t: t, dir: dir, plan: plan}
 }
 

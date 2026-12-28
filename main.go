@@ -183,15 +183,10 @@ func run(args []string) error {
 			if len(rest) != 2 {
 				return errors.New("facts --diff requires two PATH::TEST arguments")
 			}
-			left, err := engine.InspectFacts(o, targets[0], *entityFilter, *factFilter)
+			diff, err := engine.InspectFactsDiff(o, targets[0], targets[1], *entityFilter, *factFilter)
 			if err != nil {
 				return err
 			}
-			right, err := engine.InspectFacts(o, targets[1], *entityFilter, *factFilter)
-			if err != nil {
-				return err
-			}
-			diff := engine.DiffFacts(left, right)
 			if *format == "json" {
 				return json.NewEncoder(os.Stdout).Encode(diff)
 			}

@@ -82,7 +82,7 @@ func onlyInTests(n syntax.Node) bool {
 		if n.Kind() != syntax.Arm || !branch.Valid() || branch.Attr(syntax.AttrDecided) != "build" {
 			continue
 		}
-		if taken(branch, n, false) == no && taken(branch, n, true) != no {
+		if taken(branch, n, resolve.WithoutTests) == no && taken(branch, n, resolve.WithTests) != no {
 			return true
 		}
 	}
@@ -90,13 +90,10 @@ func onlyInTests(n syntax.Node) bool {
 }
 
 // taken reports whether a build takes an arm of a branch.
-func taken(branch, arm syntax.Node, tests bool) answer {
+func taken(branch, arm syntax.Node, build resolve.Build) answer {
 	out := yes
 	for _, a := range branch.All(syntax.PartArms) {
-		takes := yes
-		if test := a.One(syntax.PartTest); test.Valid() {
-			takes = built(test, tests)
-		}
+		takes := built(a.One(syntax.PartTest), build)
 		if a != arm {
 			takes = takes.not()
 		}
@@ -113,18 +110,9 @@ func taken(branch, arm syntax.Node, tests bool) answer {
 	return out
 }
 
-// built evaluates a build condition for a build with or without the tests. The
-// names that the rules say hold are those that a build of the tests sets.
-func built(n syntax.Node, tests bool) answer {
-	switch n.Kind() {
-	case syntax.Literal:
-		return boolean(n.Literal())
-	case syntax.Name:
-		if holds, known := n.Tree().Surface().Rules.BuildNames[n.Name()]; known {
-			return settled(holds && tests)
-		}
-	case syntax.OperatorNode:
-		return combined(n, func(o syntax.Node) answer { return built(o, tests) })
+func built(n syntax.Node, build resolve.Build) answer {
+	if value, known := build.Holds(n); known {
+		return settled(value)
 	}
 	return unsettled
 }

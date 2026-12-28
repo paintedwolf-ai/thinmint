@@ -290,8 +290,9 @@ Modifiers are also closed: `async`, `generator`, `static`, `abstract`, `override
 - **A branch with `decided: build`** is conditional compilation, as in
   Rust's `cfg`. It may stand among items, fields, arguments, annotations
   and entries. A condition on an individual match arm goes in its `build`
-  part so the pattern and runtime guard stay together. A constant
-  condition, or a name in the rule `build.names`, takes one arm. Otherwise each
+  part so the pattern and runtime guard stay together. Complete boolean
+  literals and names in `build.names` can settle the condition, including
+  through negation, conjunction or disjunction. Otherwise each
   arm may be present: its declarations are candidates, and its statements are
   regions that may run. In an annotation list, as with Rust's `cfg_attr`, a
   selected arm contributes its annotations. An undecided arm can register a
@@ -1707,10 +1708,6 @@ output comment at the end of its body. Both `// Output:` and
 `// Unordered output:` qualify, even when the expected output is empty.
 An example without an output comment is omitted. If code follows an apparent
 output comment, thinmint can leave the example unresolved.
-
-`modifiers` lists what a declaration must also be, by annotation or convention:
-`[public]` where a runner passes over any other method. Without them it registers
-nothing.
 
 `escape` on a convention names a [lifecycle escape](#named-escapes) that must hold
 too, and that can state the output a test must have.
