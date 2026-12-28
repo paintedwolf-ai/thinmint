@@ -650,7 +650,7 @@ use shop::other as second;
 				files[library] = "export function price(x){return x+1}\nexport function other(x){return x+;}"
 				files["price.test."+surface] = `import * as shop from './shop';
 import {price as first, other as second} from './shop';
-import {test,expect} from 'vitest';
+import {test,expect,vi} from 'vitest';
 test('test_keep',()=>{expect(shop.price(2)).toBe(3)})
 test('test_keep_alias',()=>{expect(first(2)).toBe(3)})
 test('test_lost',()=>{expect(shop.other(2)).toBe(3)})
@@ -659,13 +659,18 @@ test('test_keep_key',()=>{expect(shop['price'](2)).toBe(3)})
 test('test_lost_key',()=>{expect(shop['other'](2)).toBe(3)})
 test('test_keep_pattern',()=>{const {price: f}=shop; expect(f(2)).toBe(3)})
 test('test_lost_pattern',()=>{const {other: f}=shop; expect(f(2)).toBe(3)})
-test('test_lost_all',()=>{expect(opaque(shop)).toBe(3)})`
+test('test_lost_all',()=>{expect(opaque(shop)).toBe(3)})
+test('test_keep_spy',()=>{vi.spyOn(shop,'price'); expect(shop.price(2)).toBe(3)})
+test('test_keep_replaced',()=>{vi.spyOn(shop,'other').mockReturnValue(3); expect(shop.other(2)).toBe(3)})
+test('test_keep_unused',()=>{vi.spyOn(shop,'other'); expect(shop.price(2)).toBe(3)})
+test('test_lost_spy',()=>{vi.spyOn(shop,'other'); expect(shop.other(2)).toBe(3)})
+test('test_lost_restore',()=>{vi.spyOn(shop,'other').mockRestore(); expect(shop.other(2)).toBe(3)})`
 			}
 			keep := []string{"test_keep", "test_keep_alias"}
 			lost := []string{"test_lost", "test_lost_alias"}
 			if surface != "rs" && surface != "py" {
-				keep = append(keep, "test_keep_key", "test_keep_pattern")
-				lost = append(lost, "test_lost_key", "test_lost_pattern", "test_lost_all")
+				keep = append(keep, "test_keep_key", "test_keep_pattern", "test_keep_spy", "test_keep_replaced", "test_keep_unused")
+				lost = append(lost, "test_lost_key", "test_lost_pattern", "test_lost_all", "test_lost_spy", "test_lost_restore")
 			}
 			got := diagnosticsByTest(lossScan(t, nil, files))
 			for _, name := range keep {

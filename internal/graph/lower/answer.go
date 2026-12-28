@@ -223,6 +223,8 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 			c.unclear(v, "what a double runs is not known")
 			return perhaps, nil
 		}
+		// Installing a spy can save a declaration without reading its body.
+		recordDeclarationLoss(&c.state, v, fn.node)
 		replaced, result := c.delegate(v.Origin, fn, c.apply)
 		if promise == perhaps {
 			v.Origin.Unknown = true
@@ -374,7 +376,14 @@ func (c call) mayBeAnswered(op *graph.Operation, reach []*graph.Value) {
 func (w stage) readSlot(at *slot, n syntax.Node) *graph.Value {
 	possible := w.overlap(at)
 	if len(possible) == 0 {
-		return w.now.env.get(at)
+		v := w.now.env.get(at)
+		if at != nil && at.stood != 0 && v == at.first {
+			// A restored original may have been installed by the spy itself.
+			if fn := w.about[v].runs; fn != nil {
+				recordDeclarationLoss(w.state, v, fn.node)
+			}
+		}
+		return v
 	}
 	for _, d := range w.standing.in[at] {
 		if !d.absent(w.now) {
