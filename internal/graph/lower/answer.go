@@ -379,6 +379,7 @@ func (w stage) overlap(from *slot) []*double {
 		return nil
 	}
 	var possible []*double
+	w.cost.Work += len(w.standing.begun)
 	for _, d := range w.standing.begun {
 		if d.at == from || d.at.memberName() != name || !w.openReceiver(d.at) && !w.openReceiver(from) {
 			continue

@@ -271,7 +271,7 @@ func TestReplacementThroughInjectedReceiver(t *testing.T) {
 		}{
 			{"", "", "service.load()", "configured", 1, 0},
 			{"const alias=service;", "", "alias.load()", "configured", 1, 0},
-			{"const saved=rates.load;", "", "saved()", "original", 0, 0},
+			{"const load=rates.load;", "", "load()", "original", 0, 0},
 			{"", "", "rates.price()", "original", 0, 0},
 			{"", "", "rates.load()", "unknown", 0, 1},
 			{"", "spy.mockRestore();", "rates.load()", "original", 0, 0},
