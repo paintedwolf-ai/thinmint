@@ -253,7 +253,9 @@ func diffFacts(left, right *FactReport, entityFilter, factFilter string) *FactDi
 
 	sharedContext := len(alignedOpSigs) > 0 || len(alignedValSigs) > 0 || (len(lg["Operation"]) == 0 && len(rg["Operation"]) == 0 && len(lg["Value"]) > 0 && len(rg["Value"]) > 0 && len(pairs) > 1)
 
-	// 4. Check: align by exact expression, aligned subject/operation relation, or subject root.
+	// 4. Check: align by exact expression, unique aligned subject/operation relation, or subject root.
+	chkL, chkR := lg["Check"], rg["Check"]
+	uniqTargetPair := uniqueCheckTargetPairs(chkL, chkR, alignedRightOfLeft)
 	uChkL, uChkR := matchKind("Check", 5, func(l, r EntityFacts) int {
 		sc := 0
 		if l.Label != "" && l.Label == r.Label {
@@ -262,7 +264,7 @@ func diffFacts(left, right *FactReport, entityFilter, factFilter string) *FactDi
 		if l.Signature != "" && l.Signature == r.Signature {
 			sc += 6
 		}
-		if checkSharesAlignedTarget(l, r, alignedRightOfLeft) {
+		if uniqTargetPair[[2]int{l.Index, r.Index}] {
 			sc += 5
 		}
 		if l.Role != "" && l.Role == r.Role {
@@ -538,6 +540,28 @@ func sigToken(sig, prefix string) string {
 		}
 	}
 	return ""
+}
+
+func uniqueCheckTargetPairs(ls, rs []EntityFacts, alignedRightOfLeft map[string]string) map[[2]int]bool {
+	lCount := make([]int, len(ls))
+	rCount := make([]int, len(rs))
+	var hits [][2]int
+	for li, l := range ls {
+		for ri, r := range rs {
+			if checkSharesAlignedTarget(l, r, alignedRightOfLeft) {
+				lCount[li]++
+				rCount[ri]++
+				hits = append(hits, [2]int{li, ri})
+			}
+		}
+	}
+	out := make(map[[2]int]bool, len(hits))
+	for _, h := range hits {
+		if lCount[h[0]] == 1 && rCount[h[1]] == 1 {
+			out[[2]int{ls[h[0]].Index, rs[h[1]].Index}] = true
+		}
+	}
+	return out
 }
 
 func checkSharesAlignedTarget(l, r EntityFacts, alignedRightOfLeft map[string]string) bool {
