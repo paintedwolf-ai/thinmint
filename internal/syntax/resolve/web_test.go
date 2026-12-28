@@ -25,6 +25,36 @@ func TestWebExportedClass(t *testing.T) {
 	}
 }
 
+func TestClassValueSpace(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.ts", "names.tsx"} {
+		const source = `export class Array {}
+abstract class Promise {}
+interface Set {}
+type Map = string
+interface Date {}
+function Date() {}
+use(Array) //1
+use(Promise) //2
+use(Set) //3
+use(Map) //4
+use(Date) //5
+let item: Array //6
+let stamp: Date //7
+`
+		p := project(t, nil, map[string]string{file: source})
+		expect(t, p, file, []want{
+			{"//1", "Array", file + ":1 class"},
+			{"//2", "Promise", file + ":2 class"},
+			{"//3", "Set", "external globalThis.Set"},
+			{"//4", "Map", "external globalThis.Map"},
+			{"//5", "Date", file + ":6 function"},
+			{"//6", "Array", file + ":1 class"},
+			{"//7", "Date", file + ":5 class"},
+		})
+	}
+}
+
 // A function is an object with items of its own here.
 func TestWebItemOfAFunction(t *testing.T) {
 	t.Parallel()
