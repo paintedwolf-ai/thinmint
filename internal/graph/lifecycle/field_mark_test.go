@@ -138,8 +138,8 @@ def test_outer():
     assert True
 `,
 			want: map[string][2]bool{
-				"TestInner/test_inner": {false, true},
-				"test_outer":           {true, false},
+				"test_inner": {false, true},
+				"test_outer": {true, false},
 			},
 		},
 		{
