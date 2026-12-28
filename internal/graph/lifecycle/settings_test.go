@@ -50,6 +50,10 @@ func TestAsyncTestsBySetting(t *testing.T) {
 		"a file that loses":         {map[string]string{"pytest.ini": "[pytest]\n", "pyproject.toml": ini + "\"auto\"\n"}, false, none},
 		"a file that wins":          {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode = auto\n", "pyproject.toml": ini + "\"strict\"\n"}, true, ""},
 		"a file without section":    {map[string]string{"tox.ini": "[tox]\nenvlist = py\n", "setup.cfg": "[tool:pytest]\nasyncio_mode = auto\n"}, true, ""},
+		"quoted bracket in list":    {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\"slow: [network\", \"say \\\"[hi\\\"\"]\nasyncio_mode = \"auto\"\n"}, true, ""},
+		"comment bracket in list":   {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\n  \"slow\", # [todo\n]\nasyncio_mode = \"auto\"\n"}, true, ""},
+		"quoted close in list":      {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\n  \"a]b\",\n  \"c\",\n]\nasyncio_mode = \"auto\"\n"}, true, ""},
+		"unclosed list is open":     {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\n  \"slow\"\nasyncio_mode = \"auto\"\n"}, false, open},
 	} {
 		files := map[string]string{"test_a.py": test}
 		maps.Copy(files, c.files)

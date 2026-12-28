@@ -93,6 +93,9 @@ type Doubling struct {
 	Clears   bool    `doc:"clears"`                               // the calls made before it no longer count
 }
 
+// HasResult reports whether an operand supplies the double's response.
+func (r *CheckRow) HasResult() bool { return r.has(AsResult) }
+
 // Assigned reports whether the row is about an assignment to its name, and means
 // nothing where the name is read.
 func (r *CheckRow) Assigned() bool {
