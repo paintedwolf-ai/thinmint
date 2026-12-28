@@ -298,7 +298,7 @@ func runtimeBindings(ds []*decl) []*decl {
 }
 
 // Rebindings lists functions and classes with competing definitions in an
-// ordered namespace. True means definitely replaced, false means uncertain.
+// ordered namespace. True means the binding was displaced, false means uncertain.
 func (s *linkedState) Rebindings(root syntax.Node) map[syntax.Node]bool {
 	f := s.files[root.Tree().Path()]
 	if f == nil || !f.ordered() {
