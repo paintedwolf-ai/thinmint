@@ -174,7 +174,9 @@ For tables registered before test setup, thinmint takes inputs before
 hooks and patches. Replacing a name during setup leaves the supplied
 reference intact. Mutating a shared object can still change what the
 test reads. A call that computes an input during registration leaves
-the value uncertain and contributes no test operation.
+the value uncertain and contributes no test operation. This includes
+constructor calls. Without separate type evidence, thinmint may be
+unable to resolve a method called on the supplied object.
 
 When a single test becomes a table or a table becomes a single test,
 an unpaired case at that registration has an ambiguous origin. This also
