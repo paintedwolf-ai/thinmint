@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -42,6 +44,51 @@ func TestAnalysisDocCapabilityMatrixCurrent(t *testing.T) {
 	want := support.Markdown()
 	if got != want {
 		t.Fatalf("docs/analysis.md supported-surfaces table is stale; regenerate with `thinmint languages --format markdown`\ngot:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestCapabilityMatrixCoversRegisteredSurfaces(t *testing.T) {
+	plan := bundledPlanForTests(t)
+	support, err := engine.MeasureSupport(plan, frameworks.Builtin())
+	if err != nil {
+		t.Fatalf("engine.MeasureSupport failed: %v", err)
+	}
+	registered := language.Surfaces()
+	if len(support.Languages) != len(registered) {
+		t.Fatalf("MeasureSupport returned %d languages, want %d registered surfaces", len(support.Languages), len(registered))
+	}
+	byName := make(map[string]engine.LanguageSupport, len(support.Languages))
+	for _, l := range support.Languages {
+		byName[l.Name] = l
+	}
+	md := support.Markdown()
+	for _, s := range registered {
+		l, ok := byName[s.Name]
+		if !ok {
+			t.Errorf("registered surface %q missing from MeasureSupport", s.Name)
+			continue
+		}
+		if l.DisplayName == "" || l.DisplayName != s.DisplayName {
+			t.Errorf("surface %q DisplayName = %q, want %q", s.Name, l.DisplayName, s.DisplayName)
+		}
+		if len(l.Extensions) == 0 || !slices.Equal(l.Extensions, s.Extensions) {
+			t.Errorf("surface %q Extensions = %v, want %v", s.Name, l.Extensions, s.Extensions)
+		}
+		if len(l.Frameworks) == 0 {
+			t.Errorf("surface %q has no bound frameworks in MeasureSupport", s.Name)
+		}
+		working := 0
+		for _, r := range support.Rules {
+			if r.Reasons[s.Name] == "" {
+				working++
+			}
+		}
+		if working == 0 {
+			t.Errorf("surface %q has 0 working rules in MeasureSupport", s.Name)
+		}
+		if wantRow := fmt.Sprintf("%s (`%s`)", l.DisplayName, l.Name); !strings.Contains(md, wantRow) {
+			t.Errorf("capability matrix markdown missing row for %s", wantRow)
+		}
 	}
 }
 

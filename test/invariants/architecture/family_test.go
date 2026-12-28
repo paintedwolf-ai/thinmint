@@ -87,6 +87,30 @@ func TestPackageBoundaries(t *testing.T) {
 		defer c.Close()
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
 	})
+
+	t.Run("index importing query fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/index/leak.go": "package index\n\nimport _ \"example.com/fixture/internal/query\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/index/leak.go", 3, "internal/index:internal/query")
+	})
+
+	t.Run("query importing graph fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/query/leak.go": "package query\n\nimport _ \"example.com/fixture/internal/graph\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/query/leak.go", 3, "internal/query:internal/graph")
+	})
 }
 
 func TestNoDetectorIDsInGo(t *testing.T) {
@@ -140,6 +164,21 @@ func TestNoDetectorIDsInGo(t *testing.T) {
 			t.Fatalf("expected T90 prefix violation, got %q", res.Violations[0])
 		}
 	})
+
+	t.Run("named constant concat and prefix fail while dynamic filter passes", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/engine/named_concat.go": "package engine\n\nconst pfx = \"T\"\n\nfunc specialConcat(id string) bool { return id == pfx+\"900\" }\n",
+			"internal/engine/named_prefix.go": "package engine\n\nimport \"strings\"\n\nconst pfx90 = \"T90\"\n\nfunc specialPrefix(id string) bool { return strings.HasPrefix(id, pfx90) }\n",
+			"internal/engine/filter.go":       "package engine\n\nfunc matchesFilter(id, userFilter string) bool { return userFilter == \"\" || id == userFilter }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 2)
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/named_concat.go", 5, "internal/engine/named_concat.go:specialConcat:T900")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/named_prefix.go", 7, "internal/engine/named_prefix.go:specialPrefix:T90")
+	})
 }
 
 func TestAdaptersEmitNoFindingsOrSeverity(t *testing.T) {
@@ -163,6 +202,18 @@ func TestAdaptersEmitNoFindingsOrSeverity(t *testing.T) {
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
 		snibtest.ExpectSite(t, res.Violations, "internal/graph/bad.go", 3, "internal/graph/bad.go:field:Severity")
+	})
+
+	t.Run("adapter declaring Finding type fails while benign type passes", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/graph/badtype.go": "package graph\n\ntype Finding struct{}\ntype Node struct{}\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/graph/badtype.go", 3, "internal/graph/badtype.go:type:Finding")
 	})
 }
 
@@ -314,6 +365,85 @@ func alternate() query.Registry { return query.Registry{} }
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
+
+	t.Run("zero-value var query.Registry fails while initialized var passes", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(typedBase, map[string]string{
+			"main.go": `package main
+
+import (
+	"example.com/fixture/internal/engine"
+	"example.com/fixture/internal/query"
+)
+
+func bad()  { var r query.Registry; _ = r }
+func good() { var r = engine.Registry(); _ = r }
+func main() { bad(); good() }
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "main.go", 8, "main.go:bad:query.Registry")
+	})
+
+	t.Run("named-result field initialization fails while forwarding, alias, and struct storage pass", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(typedBase, map[string]string{
+			"main.go": `package main
+
+import (
+	"example.com/fixture/internal/engine"
+	"example.com/fixture/internal/query"
+)
+
+type regAlias = query.Registry
+type holder struct{ reg query.Registry }
+
+func buildNamed() (r query.Registry) {
+	r.Facts = map[string][]string{"k": nil}
+	return
+}
+
+func buildNamedAlias() (r regAlias) {
+	r.Facts = map[string][]string{"k": nil}
+	return
+}
+
+func passThroughNamed(in query.Registry) (out query.Registry) {
+	out = in
+	return
+}
+
+func passThroughAlias(in regAlias) (out regAlias) {
+	out = in
+	return
+}
+
+func storeInStruct() holder {
+	var h holder
+	h.reg = engine.Registry()
+	return h
+}
+
+func main() {
+	r := engine.Registry()
+	_ = passThroughNamed(r)
+	_ = passThroughAlias(r)
+	_ = storeInStruct()
+	_ = buildNamed()
+	_ = buildNamedAlias()
+}
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 2)
+		snibtest.ExpectSite(t, res.Violations, "main.go", 12, "main.go:buildNamed:query.Registry")
+		snibtest.ExpectSite(t, res.Violations, "main.go", 17, "main.go:buildNamedAlias:query.Registry")
 	})
 }
 
