@@ -311,7 +311,7 @@ func sequenceLiteral(v *graph.Value) bool {
 // indexed includes named sequences without presenting their source entries
 // as a plain list to consumers that need every element written in order.
 func (w *knowledge) indexed(v *graph.Value) bool {
-	return v != nil && v.Kind == collectionKind && (v.Name == "list" || w.about[v].indexed)
+	return v != nil && v.Kind == collectionKind && (v.Name == "list" || w.about[v].storage.indexed())
 }
 
 // items are the elements of a value in order, if it is known what they are.
@@ -435,7 +435,7 @@ func (w spread) stale(v, by *graph.Value, kept keptBy, inside, became *graph.Val
 		out.Kind, out.Unknown, out.Deps = collectionKind, false, nil
 	}
 	next := about{instance: known.instance, failure: known.failure, from: known.from, storage: known.storage}
-	if kept == elements || known.storage == recordStorage && known.sized != nil { // an array keeps its length
+	if kept == elements || known.storage.recordLike() && known.sized != nil { // an array keeps its length
 		least, most := w.size(v)
 		next.sized = &extents{least, most}
 		out.Iterates(least, most)

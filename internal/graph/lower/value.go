@@ -467,7 +467,7 @@ func (w *state) method(v *graph.Value, n syntax.Node, object, given *graph.Value
 		switch {
 		case w.about[given].address != nil:
 			object = given
-		case w.about[given].storage == recordStorage && base.Kind() == syntax.Name:
+		case w.about[given].storage.recordLike() && base.Kind() == syntax.Name:
 			object = w.address(base, base, given)
 		}
 	}
