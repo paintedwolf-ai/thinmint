@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -208,6 +209,102 @@ func TestHeldRegistration(t *testing.T) {
 				}
 				if err != nil || under(tests) != tc.want || calls != tc.open || tc.open == 0 && len(open) != 0 {
 					t.Errorf("%s: got %q, %d open, error %v", tc.body, under(tests), len(open), err)
+				}
+			}
+		})
+	}
+}
+
+func TestHeldLostFocusSiblingAndAnchorOffsets(t *testing.T) {
+	t.Parallel()
+	for _, lang := range []string{"js", "ts", "tsx"} {
+		t.Run(lang, func(t *testing.T) {
+			t.Parallel()
+			surf := st.Surface(t, lang)
+			set := frameworks.Builtin()
+			for _, tc := range []struct {
+				name       string
+				body       string
+				want       string
+				wantAnchor string
+			}{
+				{
+					name: "intact_only_excludes_sibling",
+					body: "test('first', ()=>{}); const run = test.extend({}); run.only('a', ()=>{})",
+					want: "first never, a runs",
+				},
+				{
+					name:       "handoff_only_leaves_sibling_uncertain",
+					body:       "test('first', ()=>{}); const run = test.extend({}); handOff(run); run.only('a', ()=>{})",
+					want:       "first unknown",
+					wantAnchor: "run.only('a', ()=>{})",
+				},
+				{
+					name:       "alias_write_only_leaves_sibling_uncertain",
+					body:       "test('first', ()=>{}); const run = test.extend({}); const alias = run; alias.only = other; run.only('a', ()=>{})",
+					want:       "first unknown",
+					wantAnchor: "run.only('a', ()=>{})",
+				},
+				{
+					name:       "duplicate_text_anchors_final_call_offset",
+					body:       "test('first', ()=>{}); const note = \"run.only('a', ()=>{})\"; const run = test.extend({}); handOff(run); run.only('a', ()=>{})",
+					want:       "first unknown",
+					wantAnchor: "run.only('a', ()=>{})",
+				},
+				{
+					name: "handoff_plain_call_leaves_sibling_running",
+					body: "test('first', ()=>{}); const run = test.extend({}); handOff(run); run('a', ()=>{})",
+					want: "first runs, a runs",
+				},
+				{
+					name:       "unrelated_local_only_leaves_sibling_running",
+					body:       "test('first', ()=>{}); const local = makeObj(); local.only('a', ()=>{})",
+					want:       "first runs",
+					wantAnchor: "local.only('a', ()=>{})",
+				},
+				{
+					name:       "unreachable_handoff_only_leaves_sibling_running",
+					body:       "test('first', ()=>{}); const run = test.extend({}); handOff(run); if (false) { run.only('a', ()=>{}) }",
+					want:       "first runs",
+					wantAnchor: "run.only('a', ()=>{})",
+				},
+			} {
+				src := "import {test} from 'vitest'; " + tc.body
+				tree, err := syntax.Parse("a.test."+lang, surf, []byte(src))
+				if err != nil {
+					t.Fatal(err)
+				}
+				scan := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+				tests, open, err := scan.Discover(tree)
+				if err != nil {
+					t.Fatalf("%s: %v", tc.name, err)
+				}
+				if got := under(tests); got != tc.want {
+					t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+				}
+				if tc.wantAnchor == "" {
+					if len(open) != 0 {
+						t.Errorf("%s: unexpected open gaps: %d", tc.name, len(open))
+					}
+					continue
+				}
+				wantStart := strings.LastIndex(src, tc.wantAnchor)
+				wantEnd := wantStart + len(tc.wantAnchor)
+				matched := 0
+				for _, gap := range open {
+					if gap.Declaration.Kind() != syntax.Call {
+						continue
+					}
+					span := gap.Declaration.Span()
+					if span.Start == wantStart && span.End == wantEnd {
+						matched++
+					} else {
+						t.Errorf("%s: call gap span = [%d:%d] (%q), want [%d:%d]",
+							tc.name, span.Start, span.End, tree.Source(span), wantStart, wantEnd)
+					}
+				}
+				if matched != 1 {
+					t.Errorf("%s: matched %d call gaps at [%d:%d], want 1", tc.name, matched, wantStart, wantEnd)
 				}
 			}
 		})
