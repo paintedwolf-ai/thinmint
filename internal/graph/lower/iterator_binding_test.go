@@ -71,3 +71,80 @@ func TestChecksAroundIteration(t *testing.T) {
 		}
 	}
 }
+
+func TestBorrowedArrayIteration(t *testing.T) {
+	for _, tc := range []struct {
+		name, signature, setup, body string
+		count                        int // negative leaves entry unresolved
+	}{
+		{"empty", "&[i32]", "", "visit(&[])", 0},
+		{"single", "&[i32]", "", "visit(&[1])", 1},
+		{"several", "&[i32; 2]", "", "visit(&[1, 2])", 2},
+		{"nested reference", "&[&str]", "", `visit(&["a", "b"])`, 2},
+		{"rebound", "&[i32]", "items = unknown();", "visit(&[1])", -1},
+		{"opaque", "&[i32]", "", "visit(unknown())", -1},
+		{"repeat", "&[i32]", "", "visit(&[1; 2])", -1},
+		{"conditional", "&[i32]", "", "visit(&[#[cfg(unix)] 1])", -1},
+		{"optional attribute", "&[i32]", "", "visit(&[#[cfg_attr(unix, cfg(any()))] 1])", -1},
+		{"mutable", "&[i32]", "", "visit(&mut [1, 2])", -1},
+		{"raw", "&[i32]", "", "let data = [1, 2]; let p = &raw const data; unsafe { visit(&*p) }", -1},
+		{"changed backing", "&[i32]", "", "let mut data = [1, 2]; data[0] = 3; visit(&data)", -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "use external::{unknown, accepts}; fn visit(mut items: " + tc.signature + ") { " + tc.setup +
+				" for item in items { assert!(accepts(item)); } } #[test] fn sample() { " + tc.body + " }"
+			g := branchTest(t, "rs", "tests/items.rs", src)
+			if len(g.Loops) != 1 {
+				t.Fatalf("loops %d", len(g.Loops))
+			}
+			loop := g.Loops[0]
+			possible, known := graph.EmptyIteration(loop.Guard)
+			if tc.count < 0 {
+				if known {
+					t.Fatalf("unsupported reference decided empty possibility as %t", possible)
+				}
+				return
+			}
+			source, repeats := loop.ElementSource()
+			if !known || possible != (tc.count == 0) || repeats != (tc.count > 1) || source != loop.Guard {
+				t.Fatalf("possible=%t known=%t repeats=%t source=%+v", possible, known, repeats, source)
+			}
+			if len(g.Paths) != 1 || g.Paths[0].Unknown || len(g.Paths[0].Visits) != 1 {
+				t.Fatalf("paths %+v", g.Paths)
+			}
+			p := g.Paths[0]
+			if (p.Visits[0].Iterations == 0) != (tc.count == 0) || len(p.Checks) != min(1, tc.count) {
+				t.Fatalf("visit %+v, checks %d", p.Visits[0], len(p.Checks))
+			}
+		})
+	}
+}
+
+// The same address can be iterated through different contracts.
+func TestBorrowedArrayErasure(t *testing.T) {
+	g := branchTest(t, "rs", "tests/erase.rs", `
+trait Marker {}
+impl Marker for [i32; 2] {}
+impl<'a> IntoIterator for &'a dyn Marker {
+    type Item = &'a i32;
+    type IntoIter = std::iter::Empty<Self::Item>;
+    fn into_iter(self) -> Self::IntoIter { std::iter::empty() }
+}
+fn typed(items: &[i32]) { for x in items { assert!(*x > 0); } }
+fn erased(items: &dyn Marker) { for x in items { assert!(*x > 0); } }
+#[test] fn inspect() {
+    let data = &[1, 2];
+    typed(data);
+    erased(data);
+    typed(data);
+}`)
+	if len(g.Loops) != 3 {
+		t.Fatalf("loops %d", len(g.Loops))
+	}
+	for i, loop := range g.Loops {
+		possible, known := graph.EmptyIteration(loop.Guard)
+		if known != (i != 1) || possible {
+			t.Errorf("loop %d possible=%t known=%t", i, possible, known)
+		}
+	}
+}
