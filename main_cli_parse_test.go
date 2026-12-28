@@ -16,9 +16,14 @@ func TestCLIRuntimeValidateLiteralDashHelpAndErrorOrdering(t *testing.T) {
 		if err := os.MkdirAll(bundleDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		validBundle := "schema: thinmint.rules/v1\nrules: []\npredicates: []\n"
-		if err := os.WriteFile(filepath.Join(bundleDir, "bundle.yaml"), []byte(validBundle), 0o600); err != nil {
-			t.Fatal(err)
+		for _, name := range []string{"helper.json", "rule.yaml"} {
+			src, err := os.ReadFile(filepath.Join("examples", "early-return", name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(bundleDir, name), src, 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
 		t.Chdir(dir)
 		var out bytes.Buffer
