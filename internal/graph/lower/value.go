@@ -786,8 +786,8 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 			v.Unknown = true
 			return v
 		}
-		if selected.Outcome == resolve.Definite && selected.Decl.Kind() == syntax.Class {
-			w.declared(v, selected, nil)
+		if selected.Outcome == resolve.Definite && selected.Decl == id.Decl {
+			w.method(v, n.One(syntax.PartValue), object, given, selected)
 		}
 		if s.object == nil {
 			return v

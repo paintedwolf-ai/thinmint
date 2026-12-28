@@ -111,11 +111,7 @@ func (c call) answering() (*graph.Value, bool) {
 		return nil, false
 	}
 	is, sure := c.settled(c.callee)
-	from := c.from
-	if callee.Kind() == syntax.Name {
-		from = c.slotOf(c.Identity(callee).Binding)
-	}
-	in := c.standing.in[from]
+	in := c.standing.in[c.from]
 	if possible := (stage{&c.state}).possible(is); len(possible) != 0 {
 		v := c.operation()
 		if !c.byProduction() {

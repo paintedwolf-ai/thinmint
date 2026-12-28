@@ -135,10 +135,10 @@ func (w *state) memberIdentity(n syntax.Node, object, given *graph.Value) (resol
 	return id, true
 }
 
-// A declaration cannot settle a value that the evaluated expression left
-// uncertain. This includes saved selections and joins across paths.
+// A written value must supply its own callable. Only the original
+// read can use the declaration to settle what the slot holds.
 func (c call) lexicalCallee() syntax.Node {
-	if c.callee != nil && c.callee.Unknown {
+	if c.callee != nil && (c.callee.Unknown || c.from != nil && c.from.first != c.callee) {
 		return syntax.Node{}
 	}
 	return c.at.One(syntax.PartCallee)
@@ -193,6 +193,9 @@ func (w *walker) prepared(n syntax.Node) func() {
 func (c call) perform() *graph.Value {
 	live := c.now.live()
 	defer func() { callGapFollowed(c.walker, c.at, live) }()
+	if callee := c.at.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Name && c.callee != nil && c.now.live() {
+		c.from = c.slotOf(c.Identity(callee).Binding)
+	}
 	if v, ok := c.answering(); ok {
 		return v
 	}

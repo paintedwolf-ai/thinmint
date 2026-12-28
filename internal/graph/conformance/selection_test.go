@@ -93,6 +93,10 @@ func TestDestructuredNamespace(t *testing.T) {
 			{"const spy=jest.spyOn(rates,'price').mockReturnValue(9);spy.mockRestore()", "const {price}=rates;expect(price(2)).toBe(4)", true, false},
 			{"jest.replaceProperty(app,'rates',fake)", "const {price}=app.rates;expect(price(2)).toBe(9)", false, false},
 			{"jest.replaceProperty(app,'rates',fake)", "expect(before(2)).toBe(4)", true, false},
+			{"jest.replaceProperty(app,'rates',{price:fake})", "expect(app.rates.price(2)).toBe(9)", false, false},
+			{"jest.replaceProperty(app,'rates',{price:fake})", "const {price}=app.rates;expect(price(2)).toBe(9)", false, false},
+			{"const handle=jest.replaceProperty(app,'rates',{price:fake});const saved=app.rates.price;handle.restore()", "expect(saved(2)).toBe(9)", false, false},
+			{"const handle=jest.replaceProperty(app,'rates',{price:fake});handle.restore()", "expect(app.rates.price(2)).toBe(4)", true, false},
 		} {
 			t.Run(ext+"/"+tc.setup+tc.read, func(t *testing.T) {
 				g := lowered(t, map[string]string{"rates." + ext: "export function price(n){return n*2}", "app." + ext: "import * as rates from './rates';export {rates}", "rates.test." + ext: `import {test,expect,jest} from '@jest/globals'
