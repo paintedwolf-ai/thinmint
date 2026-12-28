@@ -69,7 +69,27 @@ func (c call) pass(fn *closure) bool {
 		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed}
 	}
 	if c.rules.CallStrictArguments && fn.node != c.at {
-		return passStrict(c, fn, receiver, parameters, given)
+		plan, ok := planStrictArguments(receiver, parameters, given)
+		if !ok {
+			return false
+		}
+		for i, p := range parameters {
+			switch plan[i].kind {
+			case slotArg:
+				c.bind(p, c.arguments[plan[i].arg].value)
+			case slotVariadic:
+				c.bind(p, c.collected(p, plan[i].indices))
+			case slotDefault:
+				v, made := fn.defaults[p]
+				if !made {
+					v = c.value(p.One(syntax.PartDefault))
+				}
+				c.bind(p, v)
+			default:
+				c.bind(p, nil)
+			}
+		}
+		return true
 	}
 	sel := newArgSelector(given)
 	for _, p := range parameters {
@@ -90,7 +110,24 @@ func (c call) pass(fn *closure) bool {
 	return true
 }
 
-func passStrict(c call, fn *closure, receiver syntax.Node, parameters []syntax.Node, given []passed) bool {
+type slotKind uint8
+
+const (
+	slotUnknown slotKind = iota
+	slotArg
+	slotVariadic
+	slotDefault
+)
+
+type paramSlot struct {
+	kind    slotKind
+	arg     int
+	indices []int
+}
+
+// planStrictArguments resolves strict Python call-argument selection purely
+// over parameter and argument metadata, independent of graph lowering.
+func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given []passed) ([]paramSlot, bool) {
 	seen := map[string]bool{}
 	if receiver.Valid() && receiver.Attr(syntax.AttrBy) != "position" {
 		if name := parameterName(receiver); name != "" {
@@ -100,12 +137,12 @@ func passStrict(c call, fn *closure, receiver syntax.Node, parameters []syntax.N
 	for _, g := range given {
 		if !g.spread && g.label != "" {
 			if seen[g.label] {
-				return false
+				return nil, false
 			}
 			seen[g.label] = true
 		}
 	}
-	used, bound, hasBound := make([]bool, len(given)), make([]*graph.Value, len(parameters)), make([]bool, len(parameters))
+	used, plan, hasBound := make([]bool, len(given)), make([]paramSlot, len(parameters)), make([]bool, len(parameters))
 	hasList := slices.ContainsFunc(given, func(g passed) bool { return g.spread && !g.keyed })
 	hasMap := slices.ContainsFunc(given, func(g passed) bool { return g.spread && g.keyed })
 	for i, ai := 0, 0; i < len(parameters); i++ {
@@ -118,7 +155,7 @@ func passStrict(c call, fn *closure, receiver syntax.Node, parameters []syntax.N
 		if ai >= len(given) || given[ai].spread {
 			break
 		}
-		used[ai], bound[i], hasBound[i] = true, c.arguments[ai].value, true
+		used[ai], plan[i], hasBound[i] = true, paramSlot{kind: slotArg, arg: ai}, true
 		ai++
 	}
 	for i, p := range parameters {
@@ -131,9 +168,9 @@ func passStrict(c call, fn *closure, receiver syntax.Node, parameters []syntax.N
 				continue
 			}
 			if hasBound[i] {
-				return false
+				return nil, false
 			}
-			used[ai], bound[i], hasBound[i] = true, c.arguments[ai].value, true
+			used[ai], plan[i], hasBound[i] = true, paramSlot{kind: slotArg, arg: ai}, true
 			break
 		}
 	}
@@ -148,31 +185,24 @@ func passStrict(c call, fn *closure, receiver syntax.Node, parameters []syntax.N
 					idx = append(idx, ai)
 				}
 			}
-			bound[i], hasBound[i] = c.collected(p, idx), true
+			plan[i], hasBound[i] = paramSlot{kind: slotVariadic, indices: idx}, true
 		} else if !hasBound[i] {
 			by := p.Attr(syntax.AttrBy)
 			if (by != "name" && hasList) || (by != "position" && hasMap) {
 				acceptList, acceptMap, hasBound[i] = acceptList || by != "name", acceptMap || by != "position", true
 			} else if !p.One(syntax.PartDefault).Valid() {
-				return false
+				return nil, false
 			} else {
-				v, made := fn.defaults[p]
-				if !made {
-					v = c.value(p.One(syntax.PartDefault))
-				}
-				bound[i], hasBound[i] = v, true
+				plan[i], hasBound[i] = paramSlot{kind: slotDefault}, true
 			}
 		}
 	}
 	for ai, g := range given {
 		if !used[ai] && !(g.spread && ((g.keyed && acceptMap) || (!g.keyed && acceptList))) {
-			return false
+			return nil, false
 		}
 	}
-	for i, p := range parameters {
-		c.bind(p, bound[i])
-	}
-	return true
+	return plan, true
 }
 
 // passSelf binds the current object and returns the receiver and other parameters.
