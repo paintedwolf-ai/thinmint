@@ -104,6 +104,10 @@ type Region struct {
 	Checks     []*Check
 	Operations []*Operation
 	Exits      []*Exit
+	// Helpers also produce values and loops, including loops with no visits.
+	// The ranges in the test include nested helpers and exclude the end.
+	ValuesFrom, ValuesTo int
+	LoopsFrom, LoopsTo   int
 }
 
 // Exit is a control transfer leaving a region.
@@ -336,12 +340,29 @@ const (
 	NotSameBinding
 )
 
+// TypeDomain describes the accepted values before negation. A check can
+// assert a type without establishing which concrete values satisfy it.
+type TypeDomain uint8
+
+const (
+	UnknownDomain TypeDomain = iota
+	TextDomain
+	BooleanDomain
+	NumberDomain
+	IntegerOrBoolDomain
+	FloatDomain
+	ListDomain
+	ObjectDomain
+	PendingDomain
+)
+
 type Check struct {
 	Comparison *Value // condition split into operands during lowering
 	CallSite   Span
 	SameType   bool // equality requires the same operand type
 	Fatal      bool
 	Binding    BindingMatch
+	Accepts    TypeDomain
 	Caught     *Value
 	Span
 	Kind, Expr, Variant string
@@ -789,8 +810,9 @@ func (t *Test) Record(u *Unknown) {
 	}
 }
 
-// TruncateUnknowns removes speculative unknowns and their source locations.
-func (t *Test) TruncateUnknowns(n int) {
+// TruncateUnknowns restores the evidence from before a speculative walk.
+func (t *Test) TruncateUnknowns(n int, lost bool) {
+	t.lost = lost
 	if n >= len(t.Unknowns) {
 		return
 	}

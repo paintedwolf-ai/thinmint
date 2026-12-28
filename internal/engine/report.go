@@ -132,6 +132,7 @@ type Finding struct {
 	dedupKey    string
 	key         findingKey // subject and modeled inputs for comparison
 	unkeyed     bool       // input identity depends on declaration syntax
+	subject     any        // only during changed comparison
 
 	Binding          string       `json:"binding,omitempty"`
 	ID               string       `json:"id"`

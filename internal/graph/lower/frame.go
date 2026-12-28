@@ -264,7 +264,10 @@ func (c call) enter(fn *closure) *graph.Value {
 	if fn.node == c.at {
 		run() // it is written where it runs, so nothing is called
 	} else {
-		c.in("helper", c.at, false, func() { c.entered(run) })
+		values, loops := len(c.test.Values), len(c.test.Loops)
+		r := c.in("helper", c.at, false, func() { c.entered(run) })
+		r.ValuesFrom, r.ValuesTo = values, len(c.test.Values)
+		r.LoopsFrom, r.LoopsTo = loops, len(c.test.Loops)
 	}
 	if !c.speculative && len(c.test.Checks) == start+1 {
 		fn.check = c.test.Checks[start]

@@ -25,7 +25,7 @@ type shape struct {
 	attrs map[Attr][]string // the values allowed, nil for any text
 }
 
-const modifiers = " async generator static abstract override private public const"
+const modifiers = " async generator static abstract private public const"
 
 // The node set. In a part, * is a list, ! is required and :k allows only the
 // kind k. An attribute without values is a flag, and =text takes any text.
@@ -68,7 +68,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Spawn:         {"body!", ""},
 
 	Pattern: {"parts* type value", "form=any|bind|value|list|record|type|alternatives op=eq|same name=text"},
-	Type:    {"name arguments*", "nullable form=named|list|array|map|tuple|record|function|pointer|channel|union|intersection"},
+	Type:    {"name arguments*", "nullable space=value form=named|list|array|map|tuple|record|function|pointer|channel|union|intersection"},
 
 	Opaque: {"inside*", "reason=text complete jumps"},
 	Loss:   {"inside*", "form=error|missing"},

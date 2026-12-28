@@ -232,3 +232,33 @@ func TestModuleBuildConditions(t *testing.T) {
 		t.Error("file-level platform build predicates must produce distinct registration hashes")
 	}
 }
+
+func TestDeclarationModifiers(t *testing.T) {
+	t.Parallel()
+	hash := func(file, source string) [32]byte {
+		t.Helper()
+		scan, trees := scanOf(t, frameworks.Builtin(), map[string]string{file: source})
+		tests, open, err := scan.Discover(trees[0])
+		if err != nil || trees[0].HasLoss() || len(tests) != 1 || len(open) != 0 {
+			t.Fatalf("%s: %q, loss %t, tests %s, open %d, %v", file, source, trees[0].HasLoss(), summary(tests), len(open), err)
+		}
+		return tests[0].SourceHash()
+	}
+	for _, file := range []string{"shop.test.ts", "shop.test.tsx"} {
+		member := func(body string) [32]byte {
+			return hash(file, "import {test} from '@jest/globals'; test('price', () => { class Shop { n?: number; price() { return 1 } } abstract class Fake extends Shop { "+body+" } })")
+		}
+		plain := member("price() { return 2 }")
+		if plain != member("override price() { return 2 }") || plain == member("price() { return 3 }") || plain == member("static price() { return 2 }") {
+			t.Errorf("%s: override should preserve the method identity, changing the body or receiver should change it", file)
+		}
+		for _, suffix := range []string{"n: number", "n?: number"} {
+			if member("constructor("+suffix+") { super() }") == member("constructor(override "+suffix+") { super() }") {
+				t.Errorf("%s: parameter property missing for %s", file, suffix)
+			}
+		}
+		if member("abstract value: number") == member("value: number") {
+			t.Errorf("%s: lost the distinction between abstract and concrete fields", file)
+		}
+	}
+}
