@@ -222,7 +222,11 @@ func (c call) enter(fn *closure) *graph.Value {
 	var v *graph.Value
 	run := func() {
 		v = c.activate(f, func() *graph.Value {
-			c.pass(fn)
+			if !c.pass(fn) {
+				u := c.unresolved("call arguments do not match parameters")
+				u.Unknown = true
+				return u
+			}
 			return c.bodyOf(fn.node)
 		})
 	}
