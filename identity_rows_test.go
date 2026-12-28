@@ -555,6 +555,8 @@ func TestNamedRowDeclaration(t *testing.T) {
 		label, before, params, after, updated, change string
 		same                                          bool
 	}{
+		{"single column", "['x'],[(False,)]", "x", "('x',),[(True,)]", "x", "added", false},
+		{"whole tuple", "'x',[(False,)]", "x", "'x',[(True,)]", "x", "ambiguous", false},
 		{"prefix fixture", "'x',[1]", "x", "'x',[1]", "tmp_path,x", "modified", true},
 		{"suffix fixture", "'x',[1]", "x", "'x',[1]", "x,tmp_path", "modified", true},
 		{"product", "'x',[1])\n@pytest.mark.parametrize('y',[2]", "x,y", "'y',[2])\n@pytest.mark.parametrize('x',[1]", "x,y", "modified", true},
