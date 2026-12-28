@@ -123,7 +123,7 @@ def test_box(box):
     box[0] = True
 `
 		g := branchTest(t, "py", "test_state.py", src)
-		if len(g.Checks) != 2 || g.Checks[0].Line != 14 || g.Checks[1].Line != 6 {
+		if len(g.Checks) != 2 || g.Checks[0].Line != 15 || g.Checks[1].Line != 6 {
 			t.Fatalf("%s: expected test and outer cleanup, got %v", tc.body, g.Checks)
 		}
 		for _, c := range g.Checks {
@@ -144,8 +144,12 @@ func TestExplicitYieldHook(t *testing.T) {
 			hooks := []lifecycle.Hook{{Body: body, Around: body.One(syntax.PartItems)}}
 			test := &lifecycle.Test{Declaration: items[1], Body: items[1].One(syntax.PartBody), Before: hooks, After: hooks, Runs: lifecycle.Verdict{Runs: true}}
 			w := walkRow(&fileWalk{Lowerer: with(written{tree.Root()})}, test, nil, 0, maxWork, nil)
-			if w.test.Incomplete() != (form == "each") || len(w.test.Checks) == 0 || w.test.Checks[0].Operands[0].Raw != "body" || (len(w.test.Checks) == 2) != (form == "one") {
-				t.Errorf("%s %s: checks %v, gaps %v", lang, form, w.test.Checks, w.test.Reasons)
+			want := []graph.Span{spanOf(test.Body.One(syntax.PartItems))}
+			if form == "one" {
+				want = append(want, spanOf(body.All(syntax.PartItems)[1]))
+			}
+			if w.test.Incomplete() != (form == "each") || !slices.EqualFunc(w.test.Checks, want, func(c *graph.Check, at graph.Span) bool { return c.Span == at }) {
+				t.Errorf("%s %s: paths %v, gaps %v", lang, form, shown(w), w.test.Reasons)
 			}
 		}
 	}
