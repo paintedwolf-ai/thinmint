@@ -217,7 +217,6 @@ func (p *Plan) RuleSurfaceExclusions(id string, allSurfaces []string, factSurfac
 			}
 		}
 	}
-	visiting := map[string]bool{}
 	memo := map[string]map[string]string{}
 	var eval func(*expression) map[string]string
 	eval = func(e *expression) map[string]string {
@@ -238,12 +237,7 @@ func (p *Plan) RuleSurfaceExclusions(id string, allSurfaces []string, factSurfac
 			if cached, ok := memo[e.name]; ok {
 				return cached
 			}
-			if visiting[e.name] {
-				return nil
-			}
-			visiting[e.name] = true
 			out := eval(p.predicates[e.name])
-			delete(visiting, e.name)
 			memo[e.name] = out
 			return out
 		case "select", "exists":
