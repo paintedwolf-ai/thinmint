@@ -87,6 +87,9 @@ func TestOccurrenceOrderAndBoundaries(t *testing.T) {
 	for _, scope := range []syntax.Node{a, b} {
 		kids := scope.Children()
 		want := []syntax.Node{kids[2], kids[1], kids[3], kids[0]}
+		if got := w.inTree("x", scope.Tree()); !w.matches(got, append(want, kids[4])...) {
+			t.Fatalf("lost zero-width use at scope end or crossed trees: %v", got)
+		}
 		if got := w.that(Binding{Scope: scope, Name: "x"}); !w.matches(got, want...) {
 			t.Fatalf("window changed tied order or included the end: %v", got)
 		}

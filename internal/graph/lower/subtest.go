@@ -15,11 +15,19 @@ import (
 // they share variables and run in order, and each has facts of its own.
 type family struct {
 	current *lifecycle.Test
+	callers []registrationCaller
 	inChild bool // even when a helper starts a child without a separate registration
 	started registrations
 	ran     map[*lifecycle.Test][]*graph.Test
 	members []*graph.Test        // in the order in which they ended
 	perhaps map[*graph.Test]bool // it does not start on every path of its parent
+}
+
+// A child owns its regions. Only registration matching crosses into
+// the active caller's regions.
+type registrationCaller struct {
+	owner  *lifecycle.Test
+	region *graph.Region
 }
 
 // Each helper call can register the same body for a different test.
@@ -35,33 +43,48 @@ func (r registrations) add(t *lifecycle.Test) {
 
 // Calls of the same helper within a parent differ by the sites that led
 // to the registration. Discovery records them from the outside in.
-func (c call) child(body syntax.Node) *lifecycle.Test {
+func (c call) child(body syntax.Node) (found *lifecycle.Test, excluded bool) {
 	// A local function declared by an outer test can run in a child.
-	var candidates []*lifecycle.Test
-	for owner := c.current; owner != nil && len(candidates) == 0; owner = owner.Parent {
-		candidates = c.family.started[owner][c.at]
-	}
-	var found *lifecycle.Test
-	for _, t := range candidates {
-		if t.Body != body || !c.via(t.Via) {
-			continue
+	// An unrelated call of the same helper does not settle ownership.
+	owner := c.current
+	for depth := len(c.callers); owner != nil; depth-- {
+		for _, path := range owner.Excluded[c.at] {
+			if c.via(depth, path) {
+				return nil, true
+			}
 		}
-		if found != nil {
-			c.test.Unresolvable("the subtest registration is ambiguous")
-			return nil
+		for _, t := range c.family.started[owner][c.at] {
+			if t.Body != body || !c.via(depth, t.Via) {
+				continue
+			}
+			if found != nil {
+				c.test.Unresolvable("the subtest registration is ambiguous")
+				return nil, false
+			}
+			found = t
 		}
-		found = t
+		if found != nil || depth == 0 {
+			break
+		}
+		owner = c.callers[depth-1].owner
 	}
-	return found
+	return found, false
 }
 
-// Discovery records the calls it follows into declared helpers. Lowering
-// also enters literals on that path, so only the recorded sites must match.
-func (c call) via(calls []syntax.Node) bool {
-	for r := c.region; r != nil && len(calls) > 0; r = r.Parent {
-		if r.Kind == "helper" && r.Span == spanOf(calls[len(calls)-1]) {
-			calls = calls[:len(calls)-1]
+// Match back to the owning activation. Lowering also enters literals
+// on that path, so only the sites recorded by discovery must match.
+func (c call) via(depth int, calls []syntax.Node) bool {
+	region := c.region
+	for i := len(c.callers); len(calls) > 0; i-- {
+		for r := region; r != nil && len(calls) > 0; r = r.Parent {
+			if r.Kind == "helper" && r.Span == spanOf(calls[len(calls)-1]) {
+				calls = calls[:len(calls)-1]
+			}
 		}
+		if i == depth {
+			break
+		}
+		region = c.callers[i-1].region
 	}
 	return len(calls) == 0
 }
@@ -93,7 +116,10 @@ func (c call) subtest() bool {
 			c.unknown(unknown{reason: "a subtest may stop its caller", at: c.at, call: op, extent: graph.CallExtent, jumps: true})
 		}
 	}()
-	t := c.child(fn.node.One(syntax.PartBody))
+	t, excluded := c.child(fn.node.One(syntax.PartBody))
+	if excluded {
+		return true // no helper checks belong to the caller either
+	}
 	if t == nil {
 		op.Total = c.part(row, fn)
 		return true
@@ -170,7 +196,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) (*env, bool) {
 	w := s.walker
 	outer, test, hooked := w.state, w.test, w.hooked
 	block := s.fn.node.One(syntax.PartBody)
-	parent := w.current
+	w.callers = append(w.callers, registrationCaller{w.current, outer.region})
 	w.current = s.Test
 	w.test = &graph.Test{Name: test.Name + "/" + s.Name, Framework: s.Framework, Lang: test.Lang, Skipped: s.Runs.Never}
 	w.describes(s.Test, s.row, s.index)
@@ -219,7 +245,8 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) (*env, bool) {
 		after = w.stopped(base)
 	}
 	w.ran[s.Test] = append(w.ran[s.Test], w.test)
-	w.current = parent
+	w.current = w.callers[len(w.callers)-1].owner
+	w.callers = w.callers[:len(w.callers)-1]
 	reached, relied := w.reached, w.relies.Truncate(before)
 	w.test, w.region, w.controls, w.ends, w.bounds = test, outer.region, outer.controls, outer.ends, outer.bounds
 	w.conditional, w.level, w.handling, w.hooked, w.out, w.callGaps = outer.conditional, outer.level, outer.handling, hooked, outer.out, outer.callGaps
