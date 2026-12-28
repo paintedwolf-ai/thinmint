@@ -164,45 +164,50 @@ func relocate(target, path string) string {
 // Identical source can change which of two same-named calls registers a
 // test. Preserve its declaration site as well as the values of a table row.
 type candidateKey struct {
-	name       string
-	start, end int
-	open       bool
+	name string
+	siteKey
+	open bool
 }
 
-func declaration(name string, scope []string, site syntax.Span, fixed bool) candidateKey {
-	k := candidateKey{name: familyKey(name, scope)}
-	if fixed {
-		k.start, k.end = site.Start, site.End
+func declaration(name string, scope []string, at siteKey, source func() [32]byte, body bool) candidateKey {
+	k := candidateKey{siteKey: at, open: at.repeated}
+	if body {
+		h := source()
+		k.name = digest(name, string(h[:]))
+	} else {
+		k.name = familyKey(name, scope)
 	}
 	return k
 }
 
-func byBody(name string, hash [32]byte) candidateKey {
-	return candidateKey{name: digest(name, string(hash[:]))}
-}
-
-func candidate(t *graph.Test, fixed bool) candidateKey {
-	k := declaration(caseName(t), t.Container, registrationSite(t), fixed)
+func (f registrationFile) candidate(t *graph.Test, body bool) candidateKey {
+	at := f.siteKey(t.Path, registrationSite(t))
+	k := declaration(caseName(t), t.Container, at, func() [32]byte { return t.DeclarationHash }, body)
 	if t.RowKind != graph.SingleTest {
 		row, known := rowKey(t)
 		k.name = digest(k.name, row)
-		k.open = !known
+		k.open = k.open || !known
 	}
 	return k
 }
 
 // matchDeclarations pairs unique scoped names, then unchanged bodies across
 // edits, including moves between containers. Neither pass uses source order.
-func matchDeclarations[T any](before, after []*T, fixed bool, key func(*T, bool) candidateKey) map[*T]*T {
+func matchDeclarations[T any](before, after []*T, leftFile, rightFile registrationFile, key func(registrationFile, *T, bool) candidateKey) map[*T]*T {
 	out := map[*T]*T{}
 	paired := map[*T]bool{}
-	unique := func(tests []*T, body bool) map[candidateKey]*T {
+	unique := func(tests []*T, file registrationFile, body bool) map[candidateKey]*T {
 		m := map[candidateKey]*T{}
 		for _, t := range tests {
 			if paired[t] {
 				continue
 			}
-			k := key(t, body)
+			k := key(file, t, body)
+			if !body && file.aligned != nil && (k.fixed || k.repeated) {
+				// A fixed site still competes with its siblings for a
+				// scoped name. Do not pair the remainder by elimination.
+				m[candidateKey{name: k.name, siteKey: siteKey{path: k.path}}] = nil
+			}
 			if k.open {
 				continue
 			}
@@ -218,34 +223,28 @@ func matchDeclarations[T any](before, after []*T, fixed bool, key func(*T, bool)
 		if len(out) == len(before) || len(out) == len(after) {
 			break
 		}
-		left := unique(before, body)
-		for k, t := range unique(after, body) {
+		left := unique(before, leftFile, body)
+		for k, t := range unique(after, rightFile, body) {
 			if prev := left[k]; t != nil && prev != nil {
 				out[t] = prev
 				paired[t], paired[prev] = true, true
 			}
 		}
-		if fixed {
-			break
-		}
 	}
 	return out
 }
 
-func pairTests(before, after []*graph.Test, fixed bool) map[*graph.Test]*graph.Test {
-	return matchDeclarations(before, after, fixed, func(t *graph.Test, body bool) candidateKey {
-		if t.Unread() || body && t.RowKind != graph.SingleTest {
+func pairTests(before, after []*graph.Test, sites registrationSites) map[*graph.Test]*graph.Test {
+	return matchDeclarations(before, after, sites.before, sites.after, func(f registrationFile, t *graph.Test, body bool) candidateKey {
+		if t.Unread() {
 			return candidateKey{open: true}
 		}
-		if body {
-			return byBody(t.Name, t.DeclarationHash)
-		}
-		k := candidate(t, fixed)
+		k := f.candidate(t, body)
 		// A literal entry identifies an existing row only if the whole
 		// registration matches too. Unmatched collections stay open.
-		if entry := literalRow(t); entry != nil {
+		if entry := literalRow(t); entry != nil && !body {
 			k.name = digest(k.name, string(t.DeclarationHash[:]), string(entry[:]))
-			k.open = false
+			k.open = k.repeated
 		}
 		return k
 	})

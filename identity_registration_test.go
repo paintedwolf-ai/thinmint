@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -188,7 +189,7 @@ func TestMoveRequiresRegistration(t *testing.T) {
 	}
 }
 
-// Only the bridge changes. Both source locations have the same name, body
+// Only the bridge changes enrollment. Both sites have the same name, body
 // and policy violation, so a name or count cannot distinguish the swap.
 func TestEnrollmentThroughRunnerBinding(t *testing.T) {
 	const body = `import {test, other} from "vite-plus/test";
@@ -209,6 +210,39 @@ other("reads", () => { expect(true).toStrictEqual(true); });
 				"bridge." + ext:       module,
 			}
 		}
+		for _, tc := range []struct {
+			name, bridge, code string
+			gates              int
+		}{
+			{"trivia", plain + second, "\n" + strings.Replace(body, "other(", "other( /* note */ ", 1), 1},
+			{"sibling", plain + second, body + "export const balance=2;", 1},
+			{"stable", first + noop, body + "// layout", 0},
+			{"unresolved sibling", plain + second, "// layout\n" + body, 1},
+			{"dormant", plain + second, strings.Replace(body, "{ expect", "{ const unused=1; expect", 1), 1},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				path := "example.test." + ext
+				before, after := files(first+noop), files(tc.bridge)
+				after[path] = tc.code
+				if tc.name == "unresolved sibling" {
+					const sibling = "import {it} from './missing'; it('third',()=>{});\n"
+					before[path] += sibling
+					after[path] += sibling
+				}
+				repo := newIdentityRepo(t, before)
+				repo.replace(after)
+				changed := engine.Options{Base: "HEAD", Paths: []string{path}}
+				r := repo.scan(changed)
+				if len(gatedRules(r)) != tc.gates || r.Run.Tests != tc.gates || tc.gates > 0 && r.Groups[0].Change != "dependency" {
+					t.Fatalf("wrong enrollment: %d selected, gates %v", r.Run.Tests, gatedRules(r))
+				}
+				changed.Direct = true
+				if repo.scan(changed).Run.Tests != 0 {
+					t.Fatal("unexpected direct change")
+				}
+			})
+		}
+
 		for _, tc := range []struct {
 			name, before, after, change string
 			prior, enrolled             int
@@ -302,6 +336,315 @@ func TestImportedRowEnrollment(t *testing.T) {
 					t.Fatal("direct selected an imported row")
 				}
 			})
+		}
+	}
+}
+
+func TestSuiteChangePreservesRegistration(t *testing.T) {
+	const call = "check('w',()=>{expect(true).toStrictEqual(true)});"
+	const helper = "export function suite(name,fn){fn()} export {test as check} from 'vitest';"
+	const suite = "export { describe as suite, test as check } from 'vitest';"
+	const header = "import {suite,check} from './runner'; import {expect} from 'vitest';\n"
+	const body = "suite('A',()=>{" + call + "});"
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			path := "w.test." + ext
+			files := func(module, source string) map[string]string {
+				return map[string]string{"runner." + ext: module, path: header + source}
+			}
+			repo := newIdentityRepo(t, files(helper, body))
+			if len(findingIDs(repo.scan(engine.Options{}), "GCONST")) != 1 {
+				t.Fatal("expected existing check")
+			}
+			for _, tail := range []string{"", " // ordinary comment", "\nexport const n=7;"} {
+				repo.replace(files(suite, body+tail))
+				r := repo.scan(engine.Options{Paths: []string{path}, Base: "HEAD"})
+				if len(r.Groups) != 1 || r.Groups[0].Change != "moved" || r.Groups[0].AmbiguousBase || len(gatedRules(r)) != 0 {
+					t.Errorf("suite creation changed the assertion: %v, %v", r.Groups, gatedRules(r))
+				}
+			}
+		})
+	}
+}
+
+func TestMovingOutOfSkippedSuite(t *testing.T) {
+	const pre = "import {describe,test,expect} from 'vitest';\n"
+	const call = "test('w',()=>{expect(true).toStrictEqual(true)});"
+	const path = "w.test.ts"
+	for _, tc := range []struct {
+		name, outer, call, change string
+		gates                     int
+	}{
+		{"active", "describe", call, "moved", 0},
+		{"activated", "describe.skip", call, "modified", 1},
+		{"weakened", "describe", strings.Replace(call, "expect(true)", "expect(read())", 1), "added", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{path: pre + tc.outer + "('A',()=>{" + tc.call + "});"})
+			repo.replace(map[string]string{path: pre + call})
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				if direct && tc.gates == 0 {
+					if r.Run.Tests != 0 {
+						t.Error("pure move selected directly")
+					}
+				} else if len(r.Groups) != 1 || r.Groups[0].Change != tc.change || len(gatedRules(r)) != tc.gates {
+					t.Errorf("direct=%t expected %s and %d gates, got %v %v", direct, tc.change, tc.gates, r.Groups, gatedRules(r))
+				}
+			}
+		})
+	}
+}
+
+func TestSubtestOwner(t *testing.T) {
+	const caller, helper = "shop_test.go", "helper_test.go"
+	const header = "package shop\nimport \"testing\"\n"
+	files := func(prefix, condition string) map[string]string {
+		return map[string]string{
+			"go.mod": "module example.test/m\n\ngo 1.24\n",
+			caller:   header + "func TestShop(t *testing.T){check(t)}\n",
+			helper: header + prefix + `func check(t *testing.T){
+    for _,n := range []int{1,2} {
+      t.Run("rate",func(t *testing.T){_ = n; if ` + condition + ` {t.Fatal()}})
+    }
+   }`,
+		}
+	}
+	empty := files("", "false")
+	empty[caller] = header + "func TestShop(t *testing.T){}\n"
+	existing := newIdentityRepo(t, empty)
+	existing.replace(files("", "false"))
+	if r := existing.scan(engine.Options{Base: "HEAD", Direct: true}); len(gatedRules(r)) != 2 {
+		t.Errorf("new helper invocation missed: %v", r.Groups)
+	}
+
+	repo := newIdentityRepo(t, files("", "false"))
+	full := repo.scan(engine.Options{})
+	ids := findingIDs(full, "GCONST")
+	if full.Run.Tests != 3 || len(ids) != 2 || ids[0] == ids[1] {
+		t.Fatalf("subtests: %d tests, findings %v", full.Run.Tests, ids)
+	}
+	for _, paths := range [][]string{{caller}, {caller, helper}} {
+		r := repo.scan(engine.Options{Paths: paths})
+		if r.Run.Tests != 3 || !slices.Equal(findingIDs(r, "GCONST"), ids) {
+			t.Fatalf("%v: %d tests, findings %v", paths, r.Run.Tests, findingIDs(r, "GCONST"))
+		}
+	}
+	if r := repo.scan(engine.Options{Paths: []string{helper}}); r.Run.Tests != 0 {
+		t.Fatal("the helper cannot register a subtest on its own")
+	}
+	for _, g := range full.Groups {
+		if g.Declaration.Path != helper {
+			t.Errorf("%s: wrong declaration %v", g.Test, g.Declaration)
+		}
+		w, err := engine.ExplainRule(repo.plan, engine.Options{}, "GCONST", caller+"::"+g.Test)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(w.Bindings) != 1 || !w.Bindings[0].Emitted || w.Bindings[0].FindingID != g.Findings[0].ID {
+			t.Errorf("different finding for %s: %v", g.Test, w.Bindings)
+		}
+	}
+
+	for _, direct := range []bool{false, true} {
+		o := engine.Options{Base: "HEAD", Paths: []string{caller}, Direct: direct}
+		repo.replace(files("// context\n", "false"))
+		if r := repo.scan(o); r.Run.Tests != 0 {
+			t.Errorf("direct=%t: helper layout selected %d tests", direct, r.Run.Tests)
+		}
+		repo.replace(files("// context\n", "2 != 2"))
+		r := repo.scan(o)
+		if len(gatedRules(r)) != 2 {
+			t.Fatalf("direct=%t: missed changed assertions: %v", direct, r.Groups)
+		}
+		for _, g := range r.Groups {
+			if g.Declaration.Path != helper || g.Change != "modified" {
+				t.Errorf("direct=%t: %s in %s was %s", direct, g.Test, g.Declaration.Path, g.Change)
+			}
+		}
+		moved := files("", "false")
+		moved["other_test.go"] = moved[helper]
+		delete(moved, helper)
+		repo.replace(moved)
+		shifted := repo.scan(o)
+		if len(gatedRules(shifted)) != 0 || direct && len(shifted.Groups) != 0 || !direct && len(shifted.Groups) != 2 {
+			t.Fatalf("direct=%t: moved helper: %v", direct, shifted.Groups)
+		}
+		for _, g := range shifted.Groups {
+			if g.Change != "moved" {
+				t.Errorf("helper move: %s", g.Change)
+			}
+		}
+		extracted := files("", "false")
+		extracted[caller] += strings.TrimPrefix(extracted[helper], header)
+		delete(extracted, helper)
+		repo.replace(extracted)
+		r = repo.scan(o)
+		if len(gatedRules(r)) != 0 || !direct && len(r.Groups) != 2 {
+			t.Fatalf("direct=%t: inlined helper: %v", direct, r.Groups)
+		}
+		for _, g := range r.Groups {
+			if !g.AmbiguousBase {
+				t.Errorf("unproven helper transfer: %s", g.Change)
+			}
+		}
+		more := files("", "false")
+		more[caller] += "func TestNew(t *testing.T){check(t)}\n"
+		repo.replace(more)
+		r = repo.scan(o)
+		if len(gatedRules(r)) != 2 || len(r.Groups) != 2 {
+			t.Fatalf("direct=%t: new caller: %v", direct, r.Groups)
+		}
+		for _, g := range r.Groups {
+			if g.Change != "added" || !strings.HasPrefix(g.Test, "TestNew/") {
+				t.Errorf("direct=%t: %s was %s", direct, g.Test, g.Change)
+			}
+		}
+	}
+}
+func TestNestedHelperEnrollment(t *testing.T) {
+	const header = "package shop\nimport \"testing\"\n"
+	file := func(caller, other, helper, rows string) map[string]string {
+		return map[string]string{
+			"go.mod":         "module example.test/m\n\ngo 1.24\n",
+			"shop_test.go":   header + "func TestShop(t *testing.T){" + caller + "}\n" + other,
+			"helper_test.go": header + "func check(t *testing.T){" + helper + "}",
+			"rows.go":        "package shop\nvar rows=[]int{" + rows + "}",
+		}
+	}
+	const leaf = `t.Run("rate", func(t *testing.T){if false {t.Fatal()}})`
+	const nested = `t.Run("outer", func(t *testing.T){` + leaf + `})`
+	const caller = `t.Run("mid", func(t *testing.T){check(t)})`
+	const table = "for _,n:=range rows { _=n;" + leaf + "}"
+	const other = "func TestOther(t *testing.T){}"
+	for _, tc := range []struct {
+		name, prior, now, sibling, helper, change string
+	}{
+		{"new", "", "", other + "\nfunc TestNew(t *testing.T){check(t)}", nested, "added"},
+		{"existing", "", "check(t)", other, nested, "added"},
+		{"import", caller, caller, other, table, "dependency"},
+		{"sibling", caller, caller, "func TestOther(t *testing.T){_=3}", table, "dependency"},
+		{"caller", caller, "_=3;" + caller, other, table, "dependency"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, file(tc.prior, other, tc.helper, "1,2"))
+			rows := "1,2"
+			if tc.helper == table {
+				rows += ",3"
+			}
+			repo.replace(file(tc.now, tc.sibling, tc.helper, rows))
+			for _, direct := range []bool{false, true} {
+				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+				gates := gatedRules(r)
+				if direct && tc.change == "dependency" {
+					if len(gates) != 0 || len(r.Groups) != 0 {
+						t.Errorf("imported row selected directly: %v", r.Groups)
+					}
+				} else if len(r.Groups) != 1 || r.Groups[0].Change != tc.change || r.Groups[0].Declaration.Path != "helper_test.go" || !slices.Equal(gates, []string{"GCONST"}) {
+					t.Errorf("direct=%t want %s with one gated helper check, got %v %v", direct, tc.change, r.Groups, gates)
+				}
+			}
+		})
+	}
+	const loop = "for _,n:=range rows { _=n;" + caller + "}"
+	const twice = caller + ";" + caller
+	for _, tc := range []struct {
+		name, prior, now, before, after, helper, change string
+	}{
+		{"known parent", "", loop, "1,2", "1,2", nested, "added"},
+		{"empty parent", "", loop, "", "", nested, "ambiguous"},
+		{"opaque parent", "", loop, "1", "1", nested, "ambiguous"},
+		{"duplicate parents", twice, caller, "1,2", "1,2,3", table, "ambiguous"},
+		{"added row", caller, caller, "1,2", "1,2,3", table, "dependency"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, after := file(tc.prior, other, tc.helper, tc.before), file(tc.now, other, tc.helper, tc.after)
+			if tc.name == "opaque parent" {
+				after["rows.go"] = "package shop\nfunc load() []int { return []int{1} }; var rows = load()"
+			}
+			repo := newIdentityRepo(t, before)
+			for _, prefix := range []string{"", "// extra context\n"} {
+				after["helper_test.go"] = prefix + header + "func check(t *testing.T){" + tc.helper + "}"
+				repo.replace(after)
+				for _, direct := range []bool{false, true} {
+					r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+					if direct && tc.change != "added" {
+						if len(r.Groups) != 0 {
+							t.Errorf("helper %q selected directly: %v", prefix, r.Groups)
+						}
+						continue
+					}
+					gates := gatedRules(r)
+					if len(r.Groups) == 0 || (tc.change == "ambiguous" && len(gates) != 0) || (tc.change != "ambiguous" && !slices.Equal(gates, []string{"GCONST"})) {
+						t.Errorf("helper %q direct=%t: %v gates=%v", prefix, direct, r.Groups, gates)
+					}
+					for _, g := range r.Groups {
+						if g.Change != tc.change {
+							t.Errorf("helper %q direct=%t: %s was %s, want %s", prefix, direct, g.Test, g.Change, tc.change)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestEnrollmentLocation(t *testing.T) {
+	const path = "case.test.ts"
+	const expect = "import {expect} from 'vitest';\n"
+	const missing = "import {it} from './missing'; it('third',()=>{});\n"
+	const before = "import {test} from 'vitest'; import {noop as other} from './helper';\n"
+	const after = "import {test as other} from 'vitest'; import {noop as test} from './helper';\n"
+	for _, title := range []string{"reads", "writes"} {
+		for _, extra := range []string{"", missing} {
+			statements := fmt.Sprintf(`test("reads",()=>{expect(true).toStrictEqual(true)});
+other(%q,()=>{expect(true).toStrictEqual(true)});`, title)
+			files := func(imports string) map[string]string {
+				return map[string]string{
+					path: expect + imports + extra + statements, "helper.ts": "export function noop(name,fn){}",
+				}
+			}
+			repo := newIdentityRepo(t, files(before))
+			repo.replace(files(after + "// layout\n"))
+			r := repo.scan(engine.Options{Base: "HEAD"})
+			if len(gatedRules(r)) != 1 || len(r.Groups) != 1 || r.Groups[0].Change != "dependency" {
+				t.Errorf("title %s, sibling %q: expected one dependency, got %v", title, extra, r.Groups)
+			}
+			if r := repo.scan(engine.Options{Base: "HEAD", Direct: true}); r.Run.Tests != 0 {
+				t.Error("unchanged call selected directly")
+			}
+		}
+	}
+}
+
+func TestMovingRegisteredRows(t *testing.T) {
+	const path = "rows.test.ts"
+	const imports = "import {describe,test,expect} from 'vitest';\n"
+	suite := func(name, rows string) string {
+		return fmt.Sprintf(`describe(%q,()=>{test.each(%s)("reads",value=>{expect(true).toStrictEqual(true)})});`, name, rows)
+	}
+	files := func(body string) map[string]string { return map[string]string{path: imports + body} }
+	for _, rows := range []string{"[[1]]", "[[1],[2]]"} {
+		repo := newIdentityRepo(t, files(suite("A", rows)))
+		for _, tc := range []struct{ code, change string }{
+			{suite("B", rows), "moved"},
+			{suite("B", rows) + suite("C", rows), "ambiguous"},
+			{suite("B", "[[9]]"), "added"},
+		} {
+			repo.replace(files(tc.code))
+			r := repo.scan(engine.Options{Base: "HEAD"})
+			want := repo.scan(engine.Options{}).Run.Tests
+			if want == 0 || len(r.Groups) != want {
+				t.Fatalf("%s: expected %d groups, got %v", tc.code, want, r.Groups)
+			}
+			for _, g := range r.Groups {
+				if g.Change != tc.change || g.AmbiguousBase != (tc.change == "ambiguous") {
+					t.Errorf("%s: %s got %s, want %s", tc.code, g.Test, g.Change, tc.change)
+				}
+			}
+			if (len(gatedRules(r)) > 0) != (tc.change == "added") {
+				t.Errorf("%s: unexpected blockers %v", tc.code, gatedRules(r))
+			}
 		}
 	}
 }

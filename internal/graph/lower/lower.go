@@ -67,7 +67,7 @@ type summaryTable struct {
 func (t *summaryTable) functionName(n syntax.Node) string {
 	name, ok := t.functions.Load(n)
 	if !ok {
-		name, _ = t.functions.LoadOrStore(n, sync.OnceValue(func() string { return lifecycle.FunctionName(n) }))
+		name, _ = t.functions.LoadOrStore(n, sync.OnceValue(func() string { return lifecycle.SyntaxHash(n) }))
 	}
 	return name.(func() string)()
 }
