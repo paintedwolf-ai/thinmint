@@ -87,7 +87,8 @@ func (b *summarizer) handed(s *summary, fn, callee syntax.Node, arguments []synt
 	}
 	given := make([]passed, len(arguments))
 	for i, a := range arguments {
-		given[i] = passed{a.Label(), a.Attr(syntax.AttrSpread) != ""}
+		kind := a.Attr(syntax.AttrSpread)
+		given[i] = passed{label: a.Label(), spread: kind != "", keyed: kind == "map"}
 	}
 	for _, c := range s.changes {
 		does := func() {
