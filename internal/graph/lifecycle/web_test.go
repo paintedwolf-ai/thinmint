@@ -184,6 +184,9 @@ func TestHeldRegistration(t *testing.T) {
 				}
 				scan := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
 				tests, open, err := scan.Discover(tree)
+				if len(open) == 1 && (open[0].Settled() || open[0].Missing.Reason == "") {
+					t.Errorf("%s: registration uncertainty lost", tc.body)
+				}
 				if err != nil || under(tests) != tc.want || len(open) != tc.open {
 					t.Errorf("%s: got %q, %d open, error %v", tc.body, under(tests), len(open), err)
 				}
