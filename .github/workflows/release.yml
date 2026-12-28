@@ -134,8 +134,14 @@ jobs:
           workflow="${RELEASE_WORKFLOW:-../.github/workflows/release.yml}"
           test -f "$workflow"
           expected_text=$(
-            sed -nE 's/^[[:space:]]*-[[:space:]]*\{.*goos:[[:space:]]*([a-z0-9_]+),[[:space:]]*goarch:[[:space:]]*([a-z0-9_]+).*\}[[:space:]]*$/thinmint-\1-\2/p' "$workflow" |
-              LC_ALL=C sort
+            python3 - "$workflow" << 'PY' | LC_ALL=C sort
+          import sys, yaml
+          doc = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+          entries = doc["jobs"]["build"]["strategy"]["matrix"]["include"]
+          assert isinstance(entries, list) and entries, "empty build matrix"
+          for entry in entries:
+              print(f"thinmint-{entry['goos']}-{entry['goarch']}")
+          PY
           )
           test -n "$expected_text"
           expected=()
