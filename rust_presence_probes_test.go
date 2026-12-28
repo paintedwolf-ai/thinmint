@@ -145,7 +145,8 @@ func TestRustRootImportEvidence(t *testing.T) {
 
 func TestRustHolderGateEvidence(t *testing.T) {
 	dir := t.TempDir()
-	writeGateFiles(t, dir, map[string]string{"rules.yaml": constantGate})
+	equalityGate := strings.Replace(constantGate, "check.positive_constant", "check.equal_constant", 1)
+	writeGateFiles(t, dir, map[string]string{"rules.yaml": equalityGate})
 	plan, err := compile(filepath.Join(dir, "rules.yaml"), false)
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +159,7 @@ func TestRustHolderGateEvidence(t *testing.T) {
 		{"Box<Arc<A>>", "Box::new(Arc::new(A))", 0},
 	} {
 		t.Run(c.typ, func(t *testing.T) {
-			src := "use std::sync::Arc;\nstruct A;\n#[cfg(test)] impl A { fn check(&self) { assert!(true); } }\n" +
+			src := "use std::sync::Arc;\nstruct A;\n#[cfg(test)] impl A { fn check(&self) { assert_eq!(1, 1); } }\n" +
 				"#[test] fn case() { let a: " + c.typ + " = " + c.value + "; a.check(); }\n"
 			stageFixture(t, nil, map[string]string{
 				"Cargo.toml":      "[package]\nname='shop'\nversion='0.1.0'\nedition='2021'\n",
@@ -166,7 +167,7 @@ func TestRustHolderGateEvidence(t *testing.T) {
 			})
 			r := mustScan(t, plan, engine.Options{Workers: 1, Severity: "low"})
 			if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 || len(r.GateFindings(false)) != c.gates {
-				t.Fatalf("expected the constant check and %d blockers, got %+v", c.gates, r.Groups)
+				t.Fatalf("expected the constant check and %d blockers, got %+v (%+v)", c.gates, r.Groups, r.Run)
 			}
 			if c.gates == 0 {
 				a := r.Groups[0].Findings[0].Assumed
