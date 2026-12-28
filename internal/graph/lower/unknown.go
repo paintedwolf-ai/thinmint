@@ -8,6 +8,43 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
+// Reading a module needs its declarations, not every function body.
+// Check the selected binding separately, after resolving the receiver.
+func recordBindingLoss(w *state, v *graph.Value, id resolve.Identity) {
+	if id.Outcome != resolve.Definite || !id.Decl.Valid() || !id.Decl.Tree().HasLoss() {
+		return
+	}
+	root := id.Decl
+	if p := root.Parent(); p.Valid() && p.Kind() == syntax.Binding {
+		root = p
+	}
+	namespace := root.Kind() == syntax.Module
+	var find func(syntax.Node) syntax.Node
+	find = func(n syntax.Node) syntax.Node {
+		if n.Kind() == syntax.Loss {
+			return n
+		}
+		var body syntax.Node
+		if namespace && n.Kind() == syntax.Function {
+			body = n.One(syntax.PartBody)
+		}
+		for _, c := range n.Children() {
+			if c == body {
+				continue
+			}
+			if loss := find(c); loss.Valid() {
+				return loss
+			}
+		}
+		return syntax.Node{}
+	}
+	if loss := find(root); loss.Valid() {
+		v.Unknown = true
+		w.test.Lose()
+		w.unknown(unknown{reason: "source that could not be read", at: loss, extent: graph.DeclarationExtent})
+	}
+}
+
 // opaque reads source that has no model, by the names and calls inside it.
 func (w *walker) opaque(n syntax.Node) *graph.Value {
 	if n.Kind() == syntax.Loss {

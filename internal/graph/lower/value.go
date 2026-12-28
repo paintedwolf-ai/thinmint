@@ -318,11 +318,7 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 		kind = "type"
 	}
 	v := w.made(n, kind)
-	if loss := lossInBinding(id); loss.Valid() {
-		v.Unknown = true
-		w.test.Lose()
-		w.unknown(unknown{reason: "source that could not be read", at: loss, extent: graph.DeclarationExtent})
-	}
+	recordBindingLoss(w, v, id)
 	w.declared(v, id, nil)
 	if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Name && len(id.Writes) == 0 && !v.Unknown {
 		seedMethods(w, v, id.Decl)
@@ -343,31 +339,6 @@ func (w *state) isTypeIdentity(id resolve.Identity) bool {
 		return len(w.rules.ValueTypes[full]) > 0
 	}
 	return false
-}
-
-// lossInBinding returns the first syntax.Loss inside the binding that declares
-// id, if any.
-func lossInBinding(id resolve.Identity) syntax.Node {
-	if id.Outcome != resolve.Definite || !id.Decl.Valid() {
-		return syntax.Node{}
-	}
-	root := id.Decl
-	if p := root.Parent(); p.Valid() && p.Kind() == syntax.Binding {
-		root = p
-	}
-	var find func(syntax.Node) syntax.Node
-	find = func(n syntax.Node) syntax.Node {
-		if n.Kind() == syntax.Loss {
-			return n
-		}
-		for _, c := range n.Children() {
-			if l := find(c); l.Valid() {
-				return l
-			}
-		}
-		return syntax.Node{}
-	}
-	return find(root)
 }
 
 // importedLate says that code imports a name while it runs, after a double has
@@ -766,6 +737,9 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	}
 	doubt(v, object)
 	if n.Kind() == syntax.Member {
+		if owner := w.about[object].namespace(); owner != nil && owner.Outcome == resolve.Definite {
+			recordBindingLoss(&w.state, v, id)
+		}
 		w.method(v, n, object, given, id)
 		w.dependsOnMachine(v, n)
 		// An alias can reach a shared slot without independently resolving
