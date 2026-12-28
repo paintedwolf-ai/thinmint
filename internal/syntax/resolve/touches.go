@@ -112,13 +112,13 @@ func (t *touching) name(n syntax.Node, later bool) {
 	if n.Kind() == syntax.Name && up.Valid() && up.Kind() == syntax.Member && up.One(syntax.PartName) == n {
 		return
 	}
-	if d := f.said[n]; d != nil && d.kind == imported {
+	if d := f.saidAt(n); d != nil && d.kind == imported {
 		if !inScope(d.home, t.root) {
 			t.add(d.binding(f.rules), false, true, later)
 		}
 		return
 	}
-	if n.Kind() == syntax.Pattern && f.said[n] == nil {
+	if n.Kind() == syntax.Pattern && f.saidAt(n) == nil {
 		return
 	}
 	by, depth := target(n)

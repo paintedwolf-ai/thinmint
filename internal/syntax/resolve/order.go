@@ -396,7 +396,7 @@ func firstReferences(f *file) map[Binding]syntax.Node {
 			return
 		case syntax.Name:
 			up := n.Parent()
-			if f.said[n] != nil || up.Has(syntax.IsRemoves) ||
+			if f.saidAt(n) != nil || up.Has(syntax.IsRemoves) ||
 				up.Kind() == syntax.Member && up.One(syntax.PartName) == n ||
 				up.Kind() == syntax.Call && up.One(syntax.PartCallee) == n {
 				return

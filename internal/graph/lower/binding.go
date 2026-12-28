@@ -468,6 +468,11 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 		}
 	}
 	current := m.renew(object, by, entries)
+	if current != object && (len(b.storedBy[object]) > 0 || b.storedPrev[object] != nil) {
+		// Link current to its prior revision in O(1) without mutating stored[v]
+		// or exposing unrelated historical byObject slots.
+		b.storedPrev[current] = object
+	}
 	b.set(b.memberSlot(current, name), v)
 	if current != object && b.namedRecord(current) {
 		for _, s := range b.byObject[current] {

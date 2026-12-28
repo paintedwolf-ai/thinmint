@@ -180,7 +180,9 @@ func (w *state) heldBy(v *graph.Value) []*graph.Value {
 			out = append(out, x)
 		}
 	}
-	out = append(out, w.storedBy[v]...)
+	for cur := v; cur != nil; cur = w.storedPrev[cur] {
+		out = append(out, w.storedBy[cur]...)
+	}
 	return out
 }
 
