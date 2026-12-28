@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -141,8 +142,10 @@ def op_c(x):
     return x + 3
 def op_d(x):
     return x + 4
+def op_expected():
+    return 2
 `,
-		"test_align.py": `from prod import op_a, op_b, op_c, op_d
+		"test_align.py": `from prod import op_a, op_b, op_c, op_d, op_expected
 
 def test_shift0_left():
     a = op_a(1)
@@ -215,6 +218,66 @@ def test_ambig_right():
     b = op_b(2)
     assert (a + b) > 0
     assert (a - b) > 0
+
+def test_wrapper_left():
+    a = op_a(1)
+    b = op_b(2)
+    assert a + 1 == 3
+    assert b + 1 == 5
+
+def test_wrapper_reordered_right():
+    a = op_a(1)
+    b = op_b(2)
+    assert b + 2 > 0
+    assert a + 2 > 0
+
+def test_wrapper_stable_right():
+    a = op_a(1)
+    b = op_b(2)
+    assert a + 2 > 0
+    assert b + 2 > 0
+
+def test_singleton_lit_left():
+    a = op_a(1)
+    assert a == 2
+
+def test_singleton_lit_right():
+    c = op_c(3)
+    assert c == 2
+
+def test_singleton_helper_left():
+    a = op_a(1)
+    assert a == op_expected()
+
+def test_singleton_helper_right():
+    c = op_c(3)
+    assert c == op_expected()
+
+def test_weak_strong_lit_left():
+    a = op_a(1)
+    assert True
+
+def test_weak_strong_same_left():
+    a = op_a(1)
+    assert a is not None
+
+def test_weak_strong_right():
+    a = op_a(1)
+    assert a == 2
+
+def test_nonlit_expected_left():
+    a = op_a(1)
+    b = op_b(2)
+    exp = op_expected()
+    assert a == exp
+    assert b == 4
+
+def test_nonlit_expected_right():
+    c = op_c(3)
+    d = op_d(4)
+    exp = op_expected()
+    assert c == exp
+    assert d == 7
 `,
 	}
 	for name, body := range files {
@@ -249,6 +312,9 @@ def test_ambig_right():
 				got, ok := obj["right_index"]
 				if !ok || got != float64(0) {
 					t.Errorf("shifted-to-0 JSON missing right_index=0: %s", string(raw))
+				}
+				if shiftedVal, ok := obj["shifted"]; !ok || shiftedVal != true {
+					t.Errorf("shifted-to-0 JSON missing shifted=true: %s", string(raw))
 				}
 			}
 		}
@@ -363,15 +429,99 @@ def test_ambig_right():
 		}
 	})
 
+	assertUnmatchedChecks := func(t *testing.T, label string, diff *FactDiff, wantLeft, wantRight []int) {
+		t.Helper()
+		for _, a := range diff.Alignments {
+			if a.Kind == "Check" {
+				t.Errorf("%s: checks must not align: %+v", label, a)
+			}
+		}
+		var gotLeft, gotRight []int
+		for _, u := range diff.Unmatched {
+			if u.Kind != "Check" {
+				continue
+			}
+			switch u.Side {
+			case "left":
+				gotLeft = append(gotLeft, u.Index)
+			case "right":
+				gotRight = append(gotRight, u.Index)
+			}
+		}
+		if !reflect.DeepEqual(gotLeft, wantLeft) || !reflect.DeepEqual(gotRight, wantRight) {
+			t.Errorf("%s: unmatched Check indices = (left=%v, right=%v), want (left=%v, right=%v)", label, gotLeft, gotRight, wantLeft, wantRight)
+		}
+		if len(diff.Warnings) == 0 {
+			t.Errorf("%s: expected unmatched alignment warning, got none", label)
+		}
+	}
+
 	t.Run("ambiguous multi-target checks avoid arbitrary pairing", func(t *testing.T) {
 		for _, tc := range []struct{ ent, fact string }{{"", ""}, {"Check", "check_kind"}} {
 			diff, err := InspectFactsDiff(opts, "test_align.py::test_ambig_left", "test_align.py::test_ambig_right", tc.ent, tc.fact)
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, a := range diff.Alignments {
-				if a.Kind == "Check" {
-					t.Errorf("filter=(%q,%q): ambiguous multi-target checks must not arbitrarily pair: %+v", tc.ent, tc.fact, a)
+			assertUnmatchedChecks(t, fmt.Sprintf("ambig(%q,%q)", tc.ent, tc.fact), diff, []int{0, 1}, []int{0, 1})
+		}
+	})
+
+	t.Run("shared operator wrapper on distinct subjects preserves swapped and stable order", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, right string
+			want        map[int]int
+		}{
+			{"reordered", "test_align.py::test_wrapper_reordered_right", map[int]int{0: 1, 1: 0}},
+			{"stable", "test_align.py::test_wrapper_stable_right", map[int]int{0: 0, 1: 1}},
+		} {
+			for _, scope := range []struct{ ent, fact string }{{"", ""}, {"Check", "check_kind"}} {
+				diff, err := InspectFactsDiff(opts, "test_align.py::test_wrapper_left", tc.right, scope.ent, scope.fact)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := map[int]int{}
+				for _, a := range diff.Alignments {
+					if a.Kind == "Check" {
+						got[a.LeftIndex] = a.RightIndex
+					}
+				}
+				if !reflect.DeepEqual(got, tc.want) {
+					t.Errorf("%s filter=(%q,%q): Check pairs = %v, want %v", tc.name, scope.ent, scope.fact, got, tc.want)
+				}
+			}
+		}
+	})
+
+	t.Run("singleton fallback rejects disjoint subjects sharing only expected value while preserving weak-strong", func(t *testing.T) {
+		for _, tc := range []struct{ name, left, right string }{
+			{"shared_literal_only", "test_align.py::test_singleton_lit_left", "test_align.py::test_singleton_lit_right"},
+			{"shared_expected_helper_only", "test_align.py::test_singleton_helper_left", "test_align.py::test_singleton_helper_right"},
+		} {
+			for _, scope := range []struct{ ent, fact string }{{"", ""}, {"Check", "check_kind"}} {
+				diff, err := InspectFactsDiff(opts, tc.left, tc.right, scope.ent, scope.fact)
+				if err != nil {
+					t.Fatal(err)
+				}
+				assertUnmatchedChecks(t, fmt.Sprintf("%s(%q,%q)", tc.name, scope.ent, scope.fact), diff, []int{0}, []int{0})
+			}
+		}
+		for _, tc := range []struct{ name, left string }{
+			{"weak_literal_vs_strong", "test_align.py::test_weak_strong_lit_left"},
+			{"weak_nonnull_vs_strong", "test_align.py::test_weak_strong_same_left"},
+		} {
+			for _, scope := range []struct{ ent, fact string }{{"", ""}, {"Check", "check_kind"}} {
+				diff, err := InspectFactsDiff(opts, tc.left, "test_align.py::test_weak_strong_right", scope.ent, scope.fact)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var aligned []EntityAlignment
+				for _, a := range diff.Alignments {
+					if a.Kind == "Check" {
+						aligned = append(aligned, a)
+					}
+				}
+				if len(aligned) != 1 || aligned[0].LeftIndex != 0 || aligned[0].RightIndex != 0 {
+					t.Errorf("%s filter=(%q,%q): expected Check#0->#0 weak-strong alignment, got %+v", tc.name, scope.ent, scope.fact, aligned)
 				}
 			}
 		}
@@ -393,16 +543,17 @@ def test_ambig_right():
 		}
 	})
 
-	t.Run("different targets sharing named expected variable or constant do not align", func(t *testing.T) {
-		for _, tc := range []struct{ ent, fact string }{{"", ""}, {"Check", "check_kind"}} {
-			diff, err := InspectFactsDiff(opts, "test_align.py::test_same_const_left", "test_align.py::test_same_const_right", tc.ent, tc.fact)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, a := range diff.Alignments {
-				if a.Kind == "Check" {
-					t.Errorf("filter=(%q,%q): unrelated checks sharing expected variable/constant must not align: %+v", tc.ent, tc.fact, a)
+	t.Run("different targets sharing named expected variable, constant, or helper do not align", func(t *testing.T) {
+		for _, pair := range []struct{ name, left, right string }{
+			{"constant_and_var", "test_align.py::test_same_const_left", "test_align.py::test_same_const_right"},
+			{"nonliteral_helper", "test_align.py::test_nonlit_expected_left", "test_align.py::test_nonlit_expected_right"},
+		} {
+			for _, tc := range []struct{ ent, fact string }{{"", ""}, {"Check", "check_kind"}} {
+				diff, err := InspectFactsDiff(opts, pair.left, pair.right, tc.ent, tc.fact)
+				if err != nil {
+					t.Fatal(err)
 				}
+				assertUnmatchedChecks(t, fmt.Sprintf("%s(%q,%q)", pair.name, tc.ent, tc.fact), diff, []int{0, 1}, []int{0, 1})
 			}
 		}
 	})

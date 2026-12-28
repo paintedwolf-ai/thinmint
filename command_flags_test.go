@@ -269,6 +269,52 @@ func TestReportRenderersPropagateWriteErrors(t *testing.T) {
 	}
 }
 
+func TestWriteFactDiffRendersShiftedZeroIndex(t *testing.T) {
+	t.Parallel()
+	zero := 0
+	shifted := &engine.FactDiff{
+		Left:  "a.py::left",
+		Right: "a.py::right",
+		Diffs: []engine.FactDiffRow{{
+			EntityKind:  "Check",
+			EntityIndex: 1,
+			RightIndex:  &zero,
+			Shifted:     true,
+			Fact:        "check_kind",
+			Arg:         "equality",
+			Left:        query.True,
+			Right:       query.False,
+		}},
+	}
+	var shiftedBuf bytes.Buffer
+	if err := writeFactDiff(&shiftedBuf, shifted); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(shiftedBuf.String(), "Check#1->#0") {
+		t.Fatalf("shifted-to-zero diff output missing Check#1->#0:\n%s", shiftedBuf.String())
+	}
+
+	unshifted := &engine.FactDiff{
+		Left:  "a.py::left",
+		Right: "a.py::right",
+		Diffs: []engine.FactDiffRow{{
+			EntityKind:  "Check",
+			EntityIndex: 0,
+			Fact:        "check_kind",
+			Arg:         "equality",
+			Left:        query.True,
+			Right:       query.False,
+		}},
+	}
+	var unshiftedBuf bytes.Buffer
+	if err := writeFactDiff(&unshiftedBuf, unshifted); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(unshiftedBuf.String(), "Check#0 ") || strings.Contains(unshiftedBuf.String(), "Check#0->#") {
+		t.Fatalf("unshifted diff output unexpected:\n%s", unshiftedBuf.String())
+	}
+}
+
 func TestRunReportWriteErrorsMapToNonGateExit(t *testing.T) {
 	dir := initGitFixture(t, map[string]string{
 		"test_sample.py": "def test_one():\n    assert True\n\ndef test_two():\n    assert 1 == 2\n",

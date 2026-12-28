@@ -257,6 +257,9 @@ func diffFacts(left, right *FactReport, entityFilter, factFilter string) *FactDi
 	chkL, chkR := lg["Check"], rg["Check"]
 	uniqTargetPair := uniqueCheckTargetPairs(chkL, chkR, alignedRightOfLeft)
 	uChkL, uChkR := matchKind("Check", 5, func(l, r EntityFacts) int {
+		if (l.Label == "" || l.Label != r.Label) && hasDisjointSubjectOrigins(l, r, alignedRightOfLeft) {
+			return 0
+		}
 		sc := 0
 		if l.Label != "" && l.Label == r.Label {
 			sc += 10
@@ -265,7 +268,7 @@ func diffFacts(left, right *FactReport, entityFilter, factFilter string) *FactDi
 			sc += 6
 		}
 		if uniqTargetPair[[2]int{l.Index, r.Index}] {
-			sc += 5
+			sc += 8
 		}
 		if l.Role != "" && l.Role == r.Role {
 			sc += 2
@@ -274,8 +277,8 @@ func diffFacts(left, right *FactReport, entityFilter, factFilter string) *FactDi
 	})
 	// Fallback: if both tests share aligned setup (operations/values) and have a
 	// single remaining check on each side (e.g., assert True vs assert x == 1),
-	// align them so the diff surfaces the weak-vs-strong check contrast.
-	if sharedContext && len(uChkL) == 1 && len(uChkR) == 1 {
+	// align them unless both checks point only at unaligned subject origins.
+	if sharedContext && len(uChkL) == 1 && len(uChkR) == 1 && !bothSubjectsUnaligned(uChkL[0], uChkR[0], alignedRightOfLeft) {
 		recordPair(uChkL[0], uChkR[0])
 		uChkL, uChkR = nil, nil
 	}
@@ -595,6 +598,48 @@ func uniqueCheckTargetPairs(ls, rs []EntityFacts, alignedRightOfLeft map[string]
 		}
 	}
 	return out
+}
+
+// hasDisjointSubjectOrigins reports whether both checks carry known subject
+// targets (from Operands[0]) that share no aligned target across revisions.
+func hasDisjointSubjectOrigins(l, r EntityFacts, alignedRightOfLeft map[string]string) bool {
+	if len(l.alignTargets) == 0 || len(r.alignTargets) == 0 {
+		return false
+	}
+	rSet := make(map[string]bool, len(r.alignTargets))
+	for _, t := range r.alignTargets {
+		rSet[t] = true
+	}
+	for _, lt := range l.alignTargets {
+		if rt, ok := alignedRightOfLeft[lt]; ok && rSet[rt] {
+			return false
+		}
+	}
+	return true
+}
+
+// bothSubjectsUnaligned reports whether both checks carry known subject
+// targets (from Operands[0]) and neither side has any target aligned across
+// revisions (e.g., op_a vs op_c sharing only an expected literal or helper).
+func bothSubjectsUnaligned(l, r EntityFacts, alignedRightOfLeft map[string]string) bool {
+	if len(l.alignTargets) == 0 || len(r.alignTargets) == 0 {
+		return false
+	}
+	for _, lt := range l.alignTargets {
+		if _, ok := alignedRightOfLeft[lt]; ok {
+			return false
+		}
+	}
+	rAligned := make(map[string]bool, len(alignedRightOfLeft))
+	for _, rt := range alignedRightOfLeft {
+		rAligned[rt] = true
+	}
+	for _, rt := range r.alignTargets {
+		if rAligned[rt] {
+			return false
+		}
+	}
+	return true
 }
 
 func entityRefSet(entities []EntityFacts) map[string]bool {

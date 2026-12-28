@@ -286,7 +286,7 @@ func checkDescriptors(c *graph.Check, valueRefByPtr map[*graph.Value]string, opR
 			add(valueRefByPtr[v])
 			return
 		}
-		if v.Kind != "function" && v.Name != "" {
+		if v.Kind != "function" && v.Kind != "expression" && v.Name != "" {
 			add(valueRefByPtr[v])
 		}
 		for _, d := range deps(v) {
