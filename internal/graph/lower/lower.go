@@ -186,35 +186,44 @@ func (l *Lowerer) File(t *syntax.Tree, limit uint64) (tests []*graph.Test, open 
 	return tests, open, err
 }
 
-// tests lowers each test with those that it starts. A defect in the reading of
-// one leaves the others as they are.
-func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) (tests []*graph.Test, err error) {
-	l = l.running(found)
-	left := fileSpace(limit)
-	index := map[*lifecycle.Test]int{}
-	started := registrations{}
-	for i, t := range found {
-		index[t] = i
-		if t.Parent != nil && t.Body.Valid() {
-			started.add(t)
-		}
-	}
+// tests materializes the file in discovery order, including children that
+// needed a separate reading after the top-level tests.
+func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) ([]*graph.Test, error) {
 	lowered := make([][]*graph.Test, len(found))
-	for _, inner := range []bool{false, true} {
-		for i, t := range found {
-			if t.Provisional || (t.Parent != nil) != inner || len(lowered[i]) > 0 {
-				continue
-			}
-			own, ran, failed := l.guarded(t, started, &left)
-			if errors.Is(failed, graph.ErrFileLimit) {
-				return nil, fmt.Errorf("%s: %w (limit %d bytes)", display.Path(path), failed, limit)
-			}
-			if failed != nil {
-				err = errors.Join(err, fmt.Errorf("reading the test %s failed: %w", t.FullName(), failed))
-			}
-			lowered[i] = own
-			for child, all := range ran {
-				lowered[index[child]] = all
+	err := l.blocks(found, path, limit, func(block []declarationRows) {
+		for _, rows := range block {
+			lowered[rows.index] = rows.tests
+		}
+	})
+	if errors.Is(err, graph.ErrFileLimit) {
+		return nil, err
+	}
+	return slices.Concat(lowered...), err
+}
+
+type declarationRows struct {
+	index int
+	tests []*graph.Test
+}
+
+type fileWalk struct {
+	*Lowerer
+	left    fileSpace
+	started registrations
+	pending map[*lifecycle.Test]int
+	block   []declarationRows
+}
+
+// blocks delivers a declaration and all the tests it started together, in
+// discovery order within the block. The block slice is borrowed. A file
+// refusal invalidates all earlier results.
+func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, consume func([]declarationRows)) error {
+	f := fileWalk{Lowerer: l.running(found), left: fileSpace(limit), pending: map[*lifecycle.Test]int{}, started: registrations{}}
+	for i, t := range found {
+		if t.Parent != nil {
+			f.pending[t] = i
+			if t.Body.Valid() {
+				f.started.add(t)
 			}
 		}
 	}
@@ -222,36 +231,71 @@ func (l *Lowerer) tests(found []*lifecycle.Test, path string, limit uint64) (tes
 	if len(found) > 0 {
 		losses = found[0].Declaration.Tree().Losses()
 	}
-	for i, t := range found {
-		loss := slices.ContainsFunc(losses, func(n syntax.Node) bool { return within(n, t.Declaration) })
-		for _, r := range lowered[i] {
-			if loss {
-				r.Lose()
+	var err error
+	for _, inner := range []bool{false, true} {
+		for i, t := range found {
+			if t.Provisional || (t.Parent != nil) != inner {
+				continue
 			}
-			graph.Settle(r.Unknowns)
+			if _, pending := f.pending[t]; inner && !pending {
+				continue
+			}
+			if failed := f.guarded(t, i); errors.Is(failed, graph.ErrFileLimit) {
+				return fmt.Errorf("%s: %w (limit %d bytes)", display.Path(path), failed, limit)
+			} else if failed != nil {
+				err = errors.Join(err, fmt.Errorf("reading the test %s failed: %w", t.FullName(), failed))
+			}
+			slices.SortFunc(f.block, func(a, b declarationRows) int { return a.index - b.index })
+			for _, rows := range f.block {
+				decl := found[rows.index]
+				delete(f.pending, decl)
+				loss := slices.ContainsFunc(losses, func(n syntax.Node) bool { return within(n, decl.Declaration) })
+				for _, r := range rows.tests {
+					if loss {
+						r.Lose()
+					}
+					graph.Settle(r.Unknowns)
+				}
+			}
+			consume(f.block)
+			clear(f.block)
 		}
-		tests = append(tests, lowered[i]...)
 	}
 	if err != nil {
-		err = &fs.PathError{Op: "lower", Path: path, Err: err}
+		return &fs.PathError{Op: "lower", Path: path, Err: err}
 	}
-	return tests, err
+	return nil
 }
 
-// guarded records a failed reading on the test that started it.
-func (l *Lowerer) guarded(t *lifecycle.Test, started registrations, left *fileSpace) (own []*graph.Test, ran map[*lifecycle.Test][]*graph.Test, err error) {
+// guarded commits all rows or a single failed declaration. Until the whole
+// block is known, its children remain available for separate reading.
+func (f *fileWalk) guarded(t *lifecycle.Test, index int) (err error) {
 	defer func() {
 		if at := recover(); at != nil {
 			cause := defect.Describe(at)
 			placeholder := lost(t, cause)
-			if !left.retain(placeholder) {
-				own, ran, err = nil, nil, graph.ErrFileLimit
+			if !f.left.retain(placeholder) {
+				err = graph.ErrFileLimit
 				return
 			}
-			own, ran, err = []*graph.Test{placeholder}, nil, errors.New(cause)
+			clear(f.block)
+			f.block = append(f.block[:0], declarationRows{index, []*graph.Test{placeholder}})
+			err = errors.New(cause)
 		}
 	}()
-	return l.runs(t, started, left)
+	own, ran, err := f.runs(t, f.started, &f.left)
+	if err != nil {
+		return err
+	}
+	f.block = append(f.block[:0], declarationRows{index, own})
+	for child, all := range ran {
+		i, ok := f.pending[child]
+		if !ok || i == index {
+			panic("started a subtest without a pending registration")
+		}
+		f.block = append(f.block, declarationRows{i, all})
+	}
+	return nil
 }
 
 // lost is a test that was found and could not be read.
