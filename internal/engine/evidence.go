@@ -107,14 +107,14 @@ func evidence(x any) string {
 
 // withhold reports a finding that has no validated witness because an
 // operation on the result could reject every candidate.
-func (r *Report) withhold(g *Group, rule string, gap replayGap) {
+func (r *Report) withhold(g *Group, rule string, gap replayGap) string {
 	reason := rule + " withheld: " + gap.describe(g.Declaration.Path)
-	if slices.Contains(g.Reasons, reason) {
-		return
+	if !slices.Contains(g.Reasons, reason) {
+		g.because(reason, causeUnevaluatedUse)
+		r.Run.Unknowns.Causes[causeUnevaluatedUse]++
+		r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", display.Path(g.Declaration.Path), g.Declaration.Line, reason))
 	}
-	g.because(reason, causeUnevaluatedUse)
-	r.Run.Unknowns.Causes[causeUnevaluatedUse]++
-	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", display.Path(g.Declaration.Path), g.Declaration.Line, reason))
+	return reason
 }
 
 const causeUnevaluatedUse = "unevaluated use of the observed result"
@@ -150,294 +150,307 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 		r.cut(g, c)
 	}
 	for _, m := range result.Matches {
-		data := m.Subject.Data
-		if c := checkOf(data); c != nil && a.checkOwner[c].OnlyPerhapsRuns(c) {
-			r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: "check may not run"})
-			continue
+		r.collectMatch(g, a, m)
+	}
+}
+
+// collectMatch finalizes one matched binding into g, returning the exact
+// per-binding withholding cause at its decision point when no finding is emitted.
+func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
+	data := m.Subject.Data
+	if c := checkOf(data); c != nil && a.checkOwner[c].OnlyPerhapsRuns(c) {
+		const reason = "check may not run"
+		r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: reason})
+		return reason
+	}
+	f := Finding{Binding: a.binding(data), Rule: m.Rule, Proof: m.Proof}
+	f.Rule.Examples = nil
+	var caught *graph.Exit
+	if m.Rule.Witness == "feasible_path" {
+		var path *graph.Path
+		path, caught = a.pathWitness(m)
+		if path == nil {
+			const reason = "no path witness for the selected subject"
+			r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: reason})
+			return reason
 		}
-		f := Finding{Binding: a.binding(data), Rule: m.Rule, Proof: m.Proof}
-		f.Rule.Examples = nil
-		var caught *graph.Exit
-		if m.Rule.Witness == "feasible_path" {
-			var path *graph.Path
-			path, caught = a.pathWitness(m)
-			if path == nil {
-				r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: "no path witness for the selected subject"})
-				continue
+		f.addPath(data, g.Declaration, path, caught)
+	} else {
+		f.Span, f.Evidence = location(data), evidence(data)
+	}
+	if f.Span.Path == "" {
+		f.Span = g.Declaration
+	}
+	related := f.addSite
+	switch v := data.(type) {
+	case *loss:
+		observationSites(v.before, related)
+		for _, o := range v.after {
+			observationSites(o, related)
+		}
+		var rejKind, callName string
+		if v.before != nil {
+			rejKind = v.before.kind
+			if v.before.operation != nil {
+				callName = v.before.operation.Name
 			}
-			f.addPath(data, g.Declaration, path, caught)
-		} else {
-			f.Span, f.Evidence = location(data), evidence(data)
 		}
-		if f.Span.Path == "" {
-			f.Span = g.Declaration
-		}
-		related := f.addSite
-		switch v := data.(type) {
-		case *loss:
-			observationSites(v.before, related)
-			for _, o := range v.after {
-				observationSites(o, related)
-			}
-			var rejKind, callName string
-			if v.before != nil {
-				rejKind = v.before.kind
-				if v.before.operation != nil {
-					callName = v.before.operation.Name
+		f.Witness = &Witness{Type: "revision_pair", Value: v.candidate, Validated: true, ValidatedValue: v.candidate, RejectingKind: rejKind, CallName: callName, Assumptions: "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
+	case *constraintObservation:
+		proof, gap, ok := replayConstraintObservation(a, v)
+		if !ok {
+			if m.Rule.Claim == "admits" {
+				r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: gap.reason})
+				if gap.at.Path != "" {
+					return r.withhold(g, m.Rule.ID, gap)
 				}
-			}
-			f.Witness = &Witness{Type: "revision_pair", Value: v.candidate, Validated: true, ValidatedValue: v.candidate, RejectingKind: rejKind, CallName: callName, Assumptions: "Under standard value semantics, the original result and this alternative satisfy all revised checks. The base equality rejects the alternative."}
-		case *constraintObservation:
-			proof, gap, ok := replayConstraintObservation(a, v)
-			if !ok {
-				if m.Rule.Claim == "admits" {
-					r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: gap.reason})
-					if gap.at.Path != "" {
-						r.withhold(g, m.Rule.ID, gap)
-					}
-					continue
+				if gap.reason != "" {
+					return gap.reason
 				}
-				observationSites(v, related)
-				break
+				return "witness replay unsupported or unproved for admits claim"
 			}
 			observationSites(v, related)
-			trace := v.says()
-			if v.check != nil {
-				trace += ", independent expectation = " + string(v.independent)
-			}
-			var callName string
-			if v.operation != nil {
-				callName = v.operation.Name
-			}
-			alt := proof.first
-			if proof.second.Kind != "" {
-				f.Witness = proof.witness()
-				f.Witness.Value += "; " + trace
-				f.Witness.Cause, f.Witness.CallName = v.kind, callName
-				break
-			}
-			rejKind, groundSpan := rejectingKindForConstraintObservation(a.fileTests, v, alt)
-			assumptions := "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."
-			if v.part.v != nil {
-				assumptions = "Local to this operation and its modeled uses in this test. The alternative stands for " + v.part.v.Raw + " and satisfies every modeled check on it."
-			}
-			groundSite := ""
-			if groundSpan.Path != "" {
-				related(groundSpan)
-				groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
-				assumptions += " Grounded by sibling expectation at " + groundSite + "."
-			}
-			if alt.Kind == "collection" {
-				assumptions += " Element kinds follow the literal result, not a declared element type."
-			}
-			f.Witness = &Witness{Type: "observation_trace", traceText: alt.Kind == "text", Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
-			shown, _ := f.Witness.Example()
-			f.Witness.Value = trace + "; alternative " + shown
-		case *casePair:
-			related(v.a.Span)
-		case *graph.Check:
-			related(v.CallSite)
-			for _, op := range v.Operands {
-				related(op.Span)
+			break
+		}
+		observationSites(v, related)
+		trace := v.says()
+		if v.check != nil {
+			trace += ", independent expectation = " + string(v.independent)
+		}
+		var callName string
+		if v.operation != nil {
+			callName = v.operation.Name
+		}
+		alt := proof.first
+		if proof.second.Kind != "" {
+			f.Witness = proof.witness()
+			f.Witness.Value += "; " + trace
+			f.Witness.Cause, f.Witness.CallName = v.kind, callName
+			break
+		}
+		rejKind, groundSpan := rejectingKindForConstraintObservation(a.fileTests, v, alt)
+		assumptions := "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."
+		if v.part.v != nil {
+			assumptions = "Local to this operation and its modeled uses in this test. The alternative stands for " + v.part.v.Raw + " and satisfies every modeled check on it."
+		}
+		groundSite := ""
+		if groundSpan.Path != "" {
+			related(groundSpan)
+			groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
+			assumptions += " Grounded by sibling expectation at " + groundSite + "."
+		}
+		if alt.Kind == "collection" {
+			assumptions += " Element kinds follow the literal result, not a declared element type."
+		}
+		f.Witness = &Witness{Type: "observation_trace", traceText: alt.Kind == "text", Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
+		shown, _ := f.Witness.Example()
+		f.Witness.Value = trace + "; alternative " + shown
+	case *casePair:
+		related(v.a.Span)
+	case *graph.Check:
+		related(v.CallSite)
+		for _, op := range v.Operands {
+			related(op.Span)
+		}
+	}
+	subjectCheck, _ := data.(*graph.Check)
+	var (
+		hasRootFailure bool
+		matchedRegions []*graph.Region
+		fallibleOps    []*graph.Operation
+	)
+	for _, step := range m.Proof {
+		for _, arg := range step.Args {
+			if n := a.byID[arg]; n != nil {
+				related(location(n.Data))
+				switch item := n.Data.(type) {
+				case *graph.Check:
+					related(item.CallSite)
+				case *constraintObservation:
+					observationSites(item, related)
+				}
 			}
 		}
-		subjectCheck, _ := data.(*graph.Check)
-		var (
-			hasRootFailure bool
-			matchedRegions []*graph.Region
-			fallibleOps    []*graph.Operation
-		)
-		for _, step := range m.Proof {
-			for _, arg := range step.Args {
-				if n := a.byID[arg]; n != nil {
-					related(location(n.Data))
-					switch item := n.Data.(type) {
-					case *graph.Check:
-						related(item.CallSite)
-					case *constraintObservation:
-						observationSites(item, related)
-					}
+		if step.Truth != query.True {
+			continue
+		}
+		if step.Op == "accepts_iteration" && len(step.Args) == 2 {
+			l := a.byID[step.Args[1]].Data.(*graph.Loop)
+			if proof, ok := a.iterations[l]; ok {
+				f.Witness = &Witness{Type: proof.Kind, Value: proof.Raw, Validated: true, ValidatedValue: proof.Raw, CallName: proof.operation, Assumptions: proof.assumption}
+				f.Evidence = clip(proof.operation + " can give the same answer for every item")
+				f.ReplayScope = "loop"
+				f.loopKeys = []string{step.Args[1]}
+				for _, c := range l.Checks {
+					related(c.Span)
+				}
+				for _, span := range proof.sites {
+					related(span)
 				}
 			}
-			if step.Truth != query.True {
-				continue
-			}
-			if step.Op == "accepts_iteration" && len(step.Args) == 2 {
-				l := a.byID[step.Args[1]].Data.(*graph.Loop)
-				if proof, ok := a.iterations[l]; ok {
-					f.Witness = &Witness{Type: proof.Kind, Value: proof.Raw, Validated: true, ValidatedValue: proof.Raw, CallName: proof.operation, Assumptions: proof.assumption}
-					f.Evidence = clip(proof.operation + " can give the same answer for every item")
-					f.ReplayScope = "loop"
-					f.loopKeys = []string{step.Args[1]}
-					for _, c := range l.Checks {
-						related(c.Span)
-					}
-					for _, span := range proof.sites {
-						related(span)
-					}
-				}
-			}
-			if step.Op == "accepts_empty_collection" && len(step.Args) == 2 {
-				if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed empty collection [] against every modeled check on this result. Iterations and universal quantifiers over it hold vacuously."}
-					t := a.byID[step.Args[0]].Data.(*graph.Test)
-					val := a.byID[step.Args[1]].Data.(*graph.Value)
-					for _, l := range t.Loops {
-						if loopEmptyBehavior(a.depends, l.Guard, val) == loopEmptyOnEmpty {
-							related(l.Span)
-							for _, c := range l.Checks {
-								related(c.Span)
-							}
-						}
-					}
-					for _, c := range t.Checks {
-						if len(c.Operands) > 0 && c.Operands[0].Kind == "quantifier" && len(c.Operands[0].Args) == 2 && iteratesEmpty(c.Operands[0].Args[0], val, 0) {
+		}
+		if step.Op == "accepts_empty_collection" && len(step.Args) == 2 {
+			if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
+				f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed empty collection [] against every modeled check on this result. Iterations and universal quantifiers over it hold vacuously."}
+				t := a.byID[step.Args[0]].Data.(*graph.Test)
+				val := a.byID[step.Args[1]].Data.(*graph.Value)
+				for _, l := range t.Loops {
+					if loopEmptyBehavior(a.depends, l.Guard, val) == loopEmptyOnEmpty {
+						related(l.Span)
+						for _, c := range l.Checks {
 							related(c.Span)
 						}
 					}
 				}
+				for _, c := range t.Checks {
+					if len(c.Operands) > 0 && c.Operands[0].Kind == "quantifier" && len(c.Operands[0].Args) == 2 && iteratesEmpty(c.Operands[0].Args[0], val, 0) {
+						related(c.Span)
+					}
+				}
 			}
+		}
+		switch step.Op {
+		case "root_failure":
+			if len(step.Args) == 1 && subjectCheck != nil {
+				if n := a.byID[step.Args[0]]; n != nil && n.Data == subjectCheck {
+					hasRootFailure = true
+				}
+			}
+		case "region_kind":
+			if len(step.Args) == 2 && step.Args[1] == "expected_failure" && subjectCheck != nil {
+				if n := a.byID[step.Args[0]]; n != nil {
+					if r, ok := n.Data.(*graph.Region); ok && slices.Contains(r.Checks, subjectCheck) && !slices.Contains(matchedRegions, r) {
+						matchedRegions = append(matchedRegions, r)
+					}
+				}
+			}
+		case "fallible", "compatible_failure":
+			if len(step.Args) >= 1 {
+				if n := a.byID[step.Args[0]]; n != nil {
+					if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(fallibleOps, op) {
+						fallibleOps = append(fallibleOps, op)
+					}
+				}
+			}
+		}
+		if subjectCheck != nil && f.Witness == nil {
 			switch step.Op {
-			case "root_failure":
-				if len(step.Args) == 1 && subjectCheck != nil {
-					if n := a.byID[step.Args[0]]; n != nil && n.Data == subjectCheck {
-						hasRootFailure = true
-					}
+			case "check_operator":
+				if len(step.Args) == 2 && step.Args[1] == "constant" && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck {
+					f.Witness = positiveConstantWitness(subjectCheck)
 				}
-			case "region_kind":
-				if len(step.Args) == 2 && step.Args[1] == "expected_failure" && subjectCheck != nil {
-					if n := a.byID[step.Args[0]]; n != nil {
-						if r, ok := n.Data.(*graph.Region); ok && slices.Contains(r.Checks, subjectCheck) && !slices.Contains(matchedRegions, r) {
-							matchedRegions = append(matchedRegions, r)
-						}
-					}
+			case "truthy_object":
+				if len(step.Args) == 1 && len(subjectCheck.Operands) >= 1 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[0] {
+					f.Witness = positiveConstantWitness(subjectCheck)
 				}
-			case "fallible", "compatible_failure":
-				if len(step.Args) >= 1 {
-					if n := a.byID[step.Args[0]]; n != nil {
-						if op, ok := n.Data.(*graph.Operation); ok && !slices.Contains(fallibleOps, op) {
-							fallibleOps = append(fallibleOps, op)
-						}
-					}
-				}
-			}
-			if subjectCheck != nil && f.Witness == nil {
-				switch step.Op {
-				case "check_operator":
-					if len(step.Args) == 2 && step.Args[1] == "constant" && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck {
-						f.Witness = positiveConstantWitness(subjectCheck)
-					}
-				case "truthy_object":
-					if len(step.Args) == 1 && len(subjectCheck.Operands) >= 1 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[0] {
-						f.Witness = positiveConstantWitness(subjectCheck)
-					}
-				case "empty_value":
-					if len(step.Args) == 1 && (subjectCheck.Kind == "prefix" || subjectCheck.Kind == "suffix" || subjectCheck.Kind == "contains") && len(subjectCheck.Operands) >= 2 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[1] {
-						f.Witness = positiveConstantWitness(subjectCheck)
-					}
-				}
-			}
-			if step.Op == "iterated_membership" {
-				a.membershipSites(step.Args, related)
-			}
-			if step.Op == "consistent" && len(step.Args) == 3 && f.Witness == nil {
-				if x, ok := a.answers[step.Op+":"+step.Args[1]+":"+step.Args[2]]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: "argument", Assumptions: "Replayed against every modeled check that depends on this result (including aliases), holding unrelated checks fixed."}
-				}
-			}
-			if step.Op == "accepts" && len(step.Args) == 3 {
-				if x, ok := a.answers[step.Op+":"+step.Args[1]+step.Args[2]]; ok {
-					f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: step.Args[2], Assumptions: "Replayed on supported predicates. Unknown behavior may add constraints."}
+			case "empty_value":
+				if len(step.Args) == 1 && (subjectCheck.Kind == "prefix" || subjectCheck.Kind == "suffix" || subjectCheck.Kind == "contains") && len(subjectCheck.Operands) >= 2 && a.byID[step.Args[0]] != nil && a.byID[step.Args[0]].Data == subjectCheck.Operands[1] {
+					f.Witness = positiveConstantWitness(subjectCheck)
 				}
 			}
 		}
-		if len(matchedRegions) > 0 && (hasRootFailure || len(fallibleOps) >= 2) {
-			inMatchedRegion := func(op *graph.Operation) bool {
-				for _, r := range matchedRegions {
-					if slices.Contains(r.Operations, op) {
-						return true
-					}
-				}
-				return false
-			}
-			var scopedFallible []*graph.Operation
-			for _, op := range fallibleOps {
-				if inMatchedRegion(op) {
-					scopedFallible = append(scopedFallible, op)
-				}
-			}
-			if len(scopedFallible) >= 2 {
-				// Report both distinct fallible operations inside the matched check's
-				// own expected-failure region without guessing which call was intended.
-				first, second := scopedFallible[0], scopedFallible[1]
-				related(first.Span)
-				related(second.Span)
-				labelFirst := first.Name
-				if labelFirst == "" {
-					labelFirst = fmt.Sprintf("line %d", first.Span.Line)
-				}
-				labelSecond := second.Name
-				if labelSecond == "" {
-					labelSecond = fmt.Sprintf("line %d", second.Span.Line)
-				}
-				label := labelFirst + "; " + labelSecond
-				assumption := "At least two distinct operations with compatible modeled failure exits share this expected-failure scope."
-				if hasRootFailure {
-					assumption = "At least two distinct operations with modeled failure exits share this expected-failure scope."
-				}
-				f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: assumption}
+		if step.Op == "iterated_membership" {
+			a.membershipSites(step.Args, related)
+		}
+		if step.Op == "consistent" && len(step.Args) == 3 && f.Witness == nil {
+			if x, ok := a.answers[step.Op+":"+step.Args[1]+":"+step.Args[2]]; ok {
+				f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: "argument", Assumptions: "Replayed against every modeled check that depends on this result (including aliases), holding unrelated checks fixed."}
 			}
 		}
-		var subjectKey string
-		if a.comparison != nil {
-			subjectKey = a.revisionEvidence(&f, m)
-		}
-		if m.Rule.Witness == "typed_value" && f.Witness == nil {
-			r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: "no value is confirmed to pass every check"})
-			continue
-		}
-		if f.Evidence == "" {
-			f.Evidence = m.Rule.Risk
-		}
-		if f.Witness == nil {
-			f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence}
-		}
-		if path, ok := data.(*graph.Path); ok && caught == nil {
-			if len(path.Visits) > 0 {
-				for _, visit := range path.Visits {
-					if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {
-						f.loopKeys = append(f.loopKeys, a.nodes[visit.Loop].ID)
-					}
-				}
-				f.Witness.Assumptions = "Modeled path. A dynamic iterable may be empty unless an independent invariant rules that out."
+		if step.Op == "accepts" && len(step.Args) == 3 {
+			if x, ok := a.answers[step.Op+":"+step.Args[1]+step.Args[2]]; ok {
+				f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Cause: step.Args[2], Assumptions: "Replayed on supported predicates. Unknown behavior may add constraints."}
 			}
 		}
-		f.dedupKey = digest(m.Rule.ID, m.Rule.Scope, m.Subject.ID, f.Span.Path, strconv.Itoa(f.Span.Start), strconv.Itoa(f.Span.End), f.Witness.Value, f.Evidence)
-		if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {
-			continue
-		}
-		// A revision is identified by the changed checks. Its replayed
-		// example illustrates the change but does not identify it.
-		var inputs []*graph.Value
-		if subjectKey == "" {
-			subjectKey = bindingKey(data, f, g.Declaration.Path)
-			inputs = subjectInputs(data)
-		}
-		f.ID = digest(m.Rule.ID, g.ID, subjectKey)
-		f.key = f.ID
-		// An unknown base candidate can lack the resolved inputs. Use
-		// them to distinguish findings only after saving the coarse key.
-		if len(inputs) > 0 {
-			if key, _ := operandKey(inputs, nil); key != "" {
-				f.ID = digest(f.ID, key)
-			} else {
-				f.unkeyed = true
-			}
-		}
-
-		f.Assumed = a.assumed(data, m.Proof)
-		g.Findings = append(g.Findings, f)
 	}
+	if len(matchedRegions) > 0 && (hasRootFailure || len(fallibleOps) >= 2) {
+		inMatchedRegion := func(op *graph.Operation) bool {
+			for _, r := range matchedRegions {
+				if slices.Contains(r.Operations, op) {
+					return true
+				}
+			}
+			return false
+		}
+		var scopedFallible []*graph.Operation
+		for _, op := range fallibleOps {
+			if inMatchedRegion(op) {
+				scopedFallible = append(scopedFallible, op)
+			}
+		}
+		if len(scopedFallible) >= 2 {
+			// Report both distinct fallible operations inside the matched check's
+			// own expected-failure region without guessing which call was intended.
+			first, second := scopedFallible[0], scopedFallible[1]
+			related(first.Span)
+			related(second.Span)
+			labelFirst := first.Name
+			if labelFirst == "" {
+				labelFirst = fmt.Sprintf("line %d", first.Span.Line)
+			}
+			labelSecond := second.Name
+			if labelSecond == "" {
+				labelSecond = fmt.Sprintf("line %d", second.Span.Line)
+			}
+			label := labelFirst + "; " + labelSecond
+			assumption := "At least two distinct operations with compatible modeled failure exits share this expected-failure scope."
+			if hasRootFailure {
+				assumption = "At least two distinct operations with modeled failure exits share this expected-failure scope."
+			}
+			f.Witness = &Witness{Type: "source_span", Value: label, Assumptions: assumption}
+		}
+	}
+	var subjectKey string
+	if a.comparison != nil {
+		subjectKey = a.revisionEvidence(&f, m)
+	}
+	if m.Rule.Witness == "typed_value" && f.Witness == nil {
+		const reason = "no value is confirmed to pass every check"
+		r.undecided(1, query.Gap{Rule: m.Rule.ID, Name: reason})
+		return reason
+	}
+	if f.Evidence == "" {
+		f.Evidence = m.Rule.Risk
+	}
+	if f.Witness == nil {
+		f.Witness = &Witness{Type: m.Rule.Witness, Value: f.Evidence}
+	}
+	if path, ok := data.(*graph.Path); ok && caught == nil {
+		if len(path.Visits) > 0 {
+			for _, visit := range path.Visits {
+				if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {
+					f.loopKeys = append(f.loopKeys, a.nodes[visit.Loop].ID)
+				}
+			}
+			f.Witness.Assumptions = "Modeled path. A dynamic iterable may be empty unless an independent invariant rules that out."
+		}
+	}
+	f.dedupKey = digest(m.Rule.ID, m.Rule.Scope, m.Subject.ID, f.Span.Path, strconv.Itoa(f.Span.Start), strconv.Itoa(f.Span.End), f.Witness.Value, f.Evidence)
+	if slices.ContainsFunc(g.Findings, func(prev Finding) bool { return prev.dedupKey == f.dedupKey }) {
+		return ""
+	}
+	// A revision is identified by the changed checks. Its replayed
+	// example illustrates the change but does not identify it.
+	var inputs []*graph.Value
+	if subjectKey == "" {
+		subjectKey = bindingKey(data, f, g.Declaration.Path)
+		inputs = subjectInputs(data)
+	}
+	f.ID = digest(m.Rule.ID, g.ID, subjectKey)
+	f.key = f.ID
+	// An unknown base candidate can lack the resolved inputs. Use
+	// them to distinguish findings only after saving the coarse key.
+	if len(inputs) > 0 {
+		if key, _ := operandKey(inputs, nil); key != "" {
+			f.ID = digest(f.ID, key)
+		} else {
+			f.unkeyed = true
+		}
+	}
+
+	f.Assumed = a.assumed(data, m.Proof)
+	g.Findings = append(g.Findings, f)
+	return ""
 }
 
 func canonicalBinding(s string) string {

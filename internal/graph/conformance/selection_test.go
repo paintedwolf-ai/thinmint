@@ -434,7 +434,10 @@ func TestEscapedSpyOwner(t *testing.T) {
 				{local, "mutate({held:second})", "saved", ""},
 				{local, "mutate(other)", "saved", "7"},
 				{local, "consume(second)", "saved", "original"},
+				{"export {load} from './impl'", "", "saved", "7"},
 				{"export {load} from './impl'", "mutate(second)", "saved", ""},
+				{"export {load} from './impl'", "mutate(impl)", "saved", ""},
+				{"export {load} from './impl'", "mutate(other)", "saved", "7"},
 				{"export * from './impl'", "mutate(second)", "saved", ""},
 				{"export * from './impl'", "mutate(impl)", "saved", ""},
 				{"export * from './impl'", "mutate(other)", "saved", "7"},
@@ -464,11 +467,43 @@ test('quote',()=>{
 					v := g.Checks[0].Operands[0]
 					op := v.Origin
 					configured := tc.want != "" && tc.want != "original"
-					if op == nil || op.Unknown != (tc.want == "") || op.ConfiguredReturn != configured || tc.want == "original" && !op.Production {
+					if op == nil || op.Unknown != (tc.want == "") || op.ConfiguredReturn != configured || tc.want == "original" && (!op.Production || op.Target == "") {
 						t.Fatalf("checked use %+v", op)
 					}
 					if configured && (len(v.Deps) != 1 || v.Deps[0].Raw != tc.want) {
 						t.Fatalf("answer %v, want %s", v.Deps, tc.want)
+					}
+				})
+			}
+			for _, tc := range []struct{ name, step, want string }{
+				{"external-unescaped", "", "7"},
+				{"external-same-owner", "mutate(extSecond)", ""},
+				{"external-other-owner", "mutate(extOther)", "7"},
+			} {
+				t.Run(ext+"/"+fw[0]+"/"+tc.name, func(t *testing.T) {
+					g := lowered(t, map[string]string{
+						"quote.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
+import * as extFirst from 'pkg-a'
+import * as extSecond from 'pkg-a'
+import * as extOther from 'pkg-b'
+import {mutate} from 'external-helper'
+test('quote',()=>{
+ const saved=` + fw[0] + `.spyOn(extFirst,'load').mockReturnValueOnce(7)
+ ` + tc.step + `
+ expect(saved()).toBeGreaterThan(0)
+})`,
+					})
+					if g.Failed() || len(g.Checks) != 1 {
+						t.Fatal("missing checked call")
+					}
+					v := g.Checks[0].Operands[0]
+					op := v.Origin
+					configured := tc.want != ""
+					if op == nil || op.Unknown != !configured || op.ConfiguredReturn != configured {
+						t.Fatalf("external namespace checked use %+v", op)
+					}
+					if configured && (len(v.Deps) != 1 || v.Deps[0].Raw != tc.want) {
+						t.Fatalf("external namespace answer %v, want %s", v.Deps, tc.want)
 					}
 				})
 			}
