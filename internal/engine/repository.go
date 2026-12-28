@@ -554,8 +554,9 @@ func (s *snapshot) unchanged(old *snapshot, path string) bool {
 // completeness is uncertain. With an older revision it lists those
 // whose bytes changed or whose discovery lost resolved tests or gained
 // unsettled declarations.
-func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool) ([]Unanalyzed, error) {
+func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileMoves) ([]Unanalyzed, error) {
 	var out []Unanalyzed
+	routes := openRoutes{registrationFile: registrationFile{source: s, other: old, moves: moves}}
 	for _, path := range slices.Sorted(maps.Keys(s.code)) {
 		c := s.code[path]
 		// A named gap may already have required parsing its indexed source.
@@ -573,9 +574,7 @@ func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool) ([]Unanalyz
 			if !s.unchanged(old, path) {
 				why = c.Why
 			} else if old != nil {
-				if newWhy, changed := old.code[path].DiscoveryChangeReason(c); changed {
-					why = newWhy
-				}
+				why = routes.change(old.code[path], c)
 			}
 			if why != "" {
 				prefix := "may hold tests, "

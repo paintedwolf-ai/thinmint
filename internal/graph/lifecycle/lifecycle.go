@@ -139,6 +139,7 @@ type Gap struct {
 // resolves neither to a row nor into the tree.
 type Unclassified struct {
 	Declaration, At syntax.Node
+	Route           []syntax.Node // enclosing tests and the helper calls followed from them
 	Missing         resolve.Identity
 	Named           bool // it has the name that a runner looks for
 }

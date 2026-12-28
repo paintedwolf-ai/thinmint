@@ -226,13 +226,20 @@ func (r *Revision) UnreadSettings() []string { return r.scan.UnreadSettings() }
 // Code says whether a file holds test code.
 type Code struct {
 	Tests, Known bool
-	Convention   bool              // candidate under a configurable file convention
-	Excluded     bool              // ruled out by all configurable file conventions
-	Why          string            // what kept the file or any declaration in it from being known
-	Discovered   int               // resolved test declarations discovered in this file
-	OpenSites    map[string]string // declaration span -> reason for unsettled discoveries in this file
+	Convention   bool                  // candidate under a configurable file convention
+	Excluded     bool                  // ruled out by all configurable file conventions
+	Why          string                // what kept the file or any declaration in it from being known
+	Discovered   int                   // resolved test declarations discovered in this file
+	OpenSites    map[string][]OpenSite // by declaration span, including all callers
 
 	Registrations []*lifecycle.Test // read-only, borrowed from discovery
+}
+
+// OpenSite records an unsettled declaration in its discovery context.
+type OpenSite struct {
+	Declaration syntax.Node
+	Route       []syntax.Node
+	Reason      string
 }
 
 func openSite(path string, start, end int) string {
@@ -279,23 +286,6 @@ func (c Code) LostFileMatch(next Code) bool {
 	return c.Convention && next.Excluded && next.Discovered < c.Discovered
 }
 
-// DiscoveryChangeReason reports whether discovery in this file lost resolved
-// tests or gained unsettled declarations relative to an earlier revision,
-// returning the reason of a newly opened declaration when present.
-func (c Code) DiscoveryChangeReason(next Code) (string, bool) {
-	if len(next.OpenSites) > 0 {
-		for _, site := range slices.Sorted(maps.Keys(next.OpenSites)) {
-			if _, existed := c.OpenSites[site]; !existed {
-				return next.OpenSites[site], true
-			}
-		}
-	}
-	if next.Discovered < c.Discovered && !c.LostFileMatch(next) {
-		return next.Why, true
-	}
-	return "", false
-}
-
 // Code classifies a file. Outside the selection, the build alone can establish
 // test code without discovering declarations. Known stays false in that case.
 //
@@ -319,7 +309,7 @@ func (r *Revision) Code(path string, selected bool) Code {
 		return Code{Why: r.fail(path, err).Error()}
 	}
 	openWhy := ""
-	var openSites map[string]string
+	var openSites map[string][]OpenSite
 	for _, u := range open {
 		if !u.Settled() {
 			at := u.At
@@ -350,11 +340,9 @@ func (r *Revision) Code(path string, selected bool) Code {
 				sp := decl.Span()
 				site := openSite(decl.Tree().Path(), sp.Start, sp.End)
 				if openSites == nil {
-					openSites = map[string]string{}
+					openSites = map[string][]OpenSite{}
 				}
-				if _, dup := openSites[site]; !dup {
-					openSites[site] = why
-				}
+				openSites[site] = append(openSites[site], OpenSite{decl, u.Route, why})
 			}
 		}
 	}
