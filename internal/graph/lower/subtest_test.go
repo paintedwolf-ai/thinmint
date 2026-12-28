@@ -2,8 +2,10 @@ package lower
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -262,5 +264,69 @@ func TestDeclarationBlocks(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSubtestDeclarationLoss(t *testing.T) {
+	const library = `package shop
+func Price(n int) int {return n+1}
+func Fee(n int) int {return Price(n+)}
+func Tax(n int) int {return Price(n+)}
+`
+	const suite = `package shop
+import "testing"
+func TestShop(t *testing.T) {
+ saved := Fee
+ t.Run("Saved",func(t *testing.T){if saved(1)!=2 {t.Fatal()}})
+ t.Run("Tax",func(t *testing.T){if Tax(1)!=2 {t.Fatal()}})
+ t.Run("Clean",func(t *testing.T){if Price(1)!=2 {t.Fatal()}})
+ t.Run("Both",func(t *testing.T){
+   if Fee(1)!=2 {t.Fatal()}
+   if Tax(1)!=2 {t.Fatal()}
+ })
+ if Tax(1)!=2 {t.Fatal()}
+ if Fee(1)!=2 {t.Fatal()}
+}
+`
+	parse := func(path, source string) *syntax.Tree {
+		tree, err := syntax.Parse(path, st.Surface(t, "go"), []byte(source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tree
+	}
+	file := parse("shop_test.go", suite)
+	for _, source := range []string{library, strings.ReplaceAll(library, "n+)", "n)")} {
+		defs := parse("shop.go", source)
+		set := frameworks.Builtin()
+		l := New(resolve.New([]*syntax.Tree{defs, file}, nil, set, nil), set, nil)
+		tests, _, err := l.File(file, graph.FileLimit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string][]int{"TestShop": {3, 4}, "TestShop/Saved": {3}, "TestShop/Tax": {4}, "TestShop/Clean": nil, "TestShop/Both": {3, 4}}
+		for _, test := range tests {
+			lines, ok := want[test.Name]
+			if !ok || test.CheckCount() == 0 {
+				t.Fatalf("unexpected test or missing check: %s", test.Name)
+			}
+			delete(want, test.Name)
+			if source != library {
+				lines = nil
+			}
+			var got []int
+			for _, u := range test.Unknowns {
+				if u.Extent == graph.DeclarationExtent && u.Site.Path == defs.Path() {
+					got = append(got, u.Site.Line)
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, lines) || test.ParseLoss() != (len(lines) > 0) {
+				t.Errorf("%s declaration losses %v (unread=%t), want %v", test.Name, got, test.ParseLoss(), lines)
+			}
+		}
+		if len(want) != 0 {
+			t.Errorf("missing tests: %v", want)
+		}
 	}
 }
