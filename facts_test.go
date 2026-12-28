@@ -44,6 +44,7 @@ func initFactTestRepo(t *testing.T, files map[string]string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 }
 
 func findEntityFact(rep *engine.FactReport, kind, factName, arg string) (query.Truth, bool) {
