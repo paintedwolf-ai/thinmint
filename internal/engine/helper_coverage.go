@@ -168,9 +168,6 @@ func (c *comparison) hiddenSubjects(prev, t *graph.Test, findings []Finding) map
 		}
 		for _, op := range r.Operations {
 			mark(op)
-			for _, e := range op.Effects {
-				mark(e)
-			}
 		}
 	}
 	for _, p := range t.Paths {

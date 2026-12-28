@@ -183,3 +183,38 @@ func TestEnclosingUncertaintyUsesDeclaredFields(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistryWitnessSubjects(t *testing.T) {
+	const rule = `schema: thinmint.rules/v1
+rules:
+- {id: Selected, title: Selected item, scope: %s, severity: low, claim: cannot_fail,
+   select: {from: %s, as: item, where: {compare: [eq, 1, 1]}},
+   witness: %s, risk: Unchecked result, advice: Review the selected item.}
+`
+	reg := Registry()
+	// Only the outer selection supplies the witness. Each selectable kind
+	// has a collection directly on a scope root.
+	type selector struct{ scope, path string }
+	paths := map[string][]selector{}
+	for scope, roots := range reg.Scopes {
+		for root, typ := range roots {
+			for field, result := range reg.Fields[typ] {
+				paths[result] = append(paths[result], selector{scope, root + "." + field})
+			}
+		}
+	}
+	for witness, kinds := range reg.Witnesses {
+		for _, kind := range kinds {
+			selectors := paths["[]"+kind]
+			if len(selectors) == 0 {
+				t.Errorf("%s advertises %s without a selectable collection", witness, kind)
+			}
+			for _, sel := range selectors {
+				source := fmt.Sprintf(rule, sel.scope, sel.path, witness)
+				if _, err := query.Compile([]query.Source{{Name: "select.yaml", Data: []byte(source)}}, reg); err != nil {
+					t.Errorf("%s on %s: %v", witness, sel.path, err)
+				}
+			}
+		}
+	}
+}

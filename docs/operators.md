@@ -122,10 +122,10 @@ Schema `thinmint.rules/v1` using `thinmint.vocab/v1`.
 
 ## Witnesses and allowed subjects
 
-- `effect_trace(Operation, Effect)`
+- `effect_trace(Operation)`
 - `feasible_path(Path, Check)`
 - `observation_trace(ConstraintObservation)`
 - `paired_slice(Value, Operation, Check)`
-- `revision_pair(Loss, CasePair, Change, Check, Value)`
+- `revision_pair(Loss, CasePair, Check, Value)`
 - `source_span(Check, Value, Operation)`
 - `typed_value(Loop, Value, Check)`
