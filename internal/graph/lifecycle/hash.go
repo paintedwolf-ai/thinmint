@@ -76,7 +76,7 @@ func (r *reader) literalHash(row Row, decl, sequence syntax.Node) *[32]byte {
 			return nil
 		}
 		// Moving a value changes the input unless the loop discards the key.
-		if index := row.Cells[0].Index; index != nil {
+		if index := row.Cells[0].Key; index != nil {
 			fmt.Fprintf(h, " slot %d ", index.Position)
 		}
 		digestParts(h, entry, []syntax.Part{syntax.PartValue})

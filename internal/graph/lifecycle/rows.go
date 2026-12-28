@@ -21,7 +21,7 @@ func (e *reader) addRows(t *Test, f *found) {
 	for _, loop := range f.loops {
 		e.relied = append(e.relied, loop.assumed...)
 		rows := loop.rows()
-		sequence = loop.table
+		sequence = loop.table.sequence
 		if len(rows) == 0 {
 			t.unreadRows(loop.at, true)
 			return
@@ -139,8 +139,8 @@ func rowTargets(rows []Row) []syntax.Node {
 	var out []syntax.Node
 	for _, r := range rows {
 		for _, c := range r.Cells {
-			if c.Index != nil && !slices.Contains(out, c.Index.Target) {
-				out = append(out, c.Index.Target)
+			if c.Key != nil && c.Key.Target.Valid() && !slices.Contains(out, c.Key.Target) {
+				out = append(out, c.Key.Target)
 			}
 			if c.Target.Valid() && !slices.Contains(out, c.Target) {
 				out = append(out, c.Target)
@@ -159,7 +159,7 @@ type iteration struct {
 }
 
 type iterationInputs struct {
-	table   syntax.Node
+	table   entrySource
 	items   []syntax.Node
 	assumed []resolve.Assumption
 }
@@ -176,8 +176,8 @@ func (i *iteration) empty(e *reader) bool {
 			})
 		}
 	}
-	return i.table.Valid() && len(i.items) == 0 && len(i.assumed) == 0 &&
-		!i.at.Tree().HasLoss() && !i.table.Tree().HasLoss()
+	return i.table.sequence.Valid() && len(i.items) == 0 && len(i.assumed) == 0 &&
+		!i.at.Tree().HasLoss() && !i.table.sequence.Tree().HasLoss()
 }
 
 func (i iteration) rows() []Row {
@@ -185,18 +185,19 @@ func (i iteration) rows() []Row {
 	if key.Valid() && key.Kind() == syntax.Binding {
 		key = key.One(syntax.PartTargets)
 	}
-	position := i.table.Valid() && key.Valid() && !(key.Kind() == syntax.Pattern && key.Attr(syntax.AttrForm) == "any")
-	if position && key.Kind() != syntax.Name {
-		return nil
+	keyed := key.Valid() && i.table.other.Valid()
+	if key.Valid() && key.Kind() == syntax.Pattern && key.Attr(syntax.AttrForm) == "any" {
+		key = syntax.Node{}
 	}
-	if !value.Valid() && !position {
+	position := i.table.sequence.Valid() && key.Valid()
+	if !value.Valid() && !position || key.Valid() && key.Kind() != syntax.Name {
 		return nil
 	}
 	var out []Row
 	for p, item := range i.items {
 		cell := Cell{Target: value, Value: item}
-		if position {
-			cell.Index = &LoopIndex{Loop: i.at, Target: key, Position: p}
+		if position || keyed {
+			cell.Key = &LoopKey{Loop: i.at, Target: key, Map: i.table.other, Position: p}
 		}
 		out = append(out, Row{At: item, Cells: []Cell{cell}})
 	}

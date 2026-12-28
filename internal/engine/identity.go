@@ -51,35 +51,46 @@ func rowKey(t *graph.Test) (string, bool) {
 			}
 			parts = append(parts, p.Name)
 		}
-		if p.Index != nil {
-			if !stableInput(p.Index) {
+		if p.MapEntry {
+			parts = scalarParts(append(parts, "map"), p.Key)
+			if parts == nil {
 				return "open", false
 			}
-			parts = append(parts, "index", p.Index.Raw)
+		} else if p.Key != nil {
+			if !stableInput(p.Key) {
+				return "open", false
+			}
+			parts = append(parts, "index", p.Key.Raw)
 		}
-		v := p.Value
-		if !stableInput(v) {
+		parts = scalarParts(parts, p.Value)
+		if parts == nil {
 			return "open", false
 		}
-		raw := v.Raw
-		switch v.Kind {
-		case "number":
-			if v.NumberKind == graph.UnknownNumber {
-				return "open", false
-			}
-		case "text":
-			text, ok := v.StringValue()
-			if !ok {
-				return "open", false
-			}
-			raw = text
-		case "bool", "null":
-		default:
-			return "open", false
-		}
-		parts = append(parts, v.Kind, strconv.Itoa(int(v.NumberKind)), raw)
 	}
 	return digest(parts...), true
+}
+
+func scalarParts(parts []string, v *graph.Value) []string {
+	if !stableInput(v) {
+		return nil
+	}
+	raw := v.Raw
+	switch v.Kind {
+	case "number":
+		if v.NumberKind == graph.UnknownNumber {
+			return nil
+		}
+	case "text":
+		text, ok := v.StringValue()
+		if !ok {
+			return nil
+		}
+		raw = text
+	case "bool", "null":
+	default:
+		return nil
+	}
+	return append(parts, v.Kind, strconv.Itoa(int(v.NumberKind)), raw)
 }
 
 // A complete local entry can distinguish rows, but cannot prove that

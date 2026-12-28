@@ -219,7 +219,11 @@ func TestLoopRowBinding(t *testing.T) {
 }
 
 func TestLoopPairInChild(t *testing.T) {
-	for source, key := range map[string]string{"[]int{10}": "0", "map[int]int{2:10}": "2"} {
+	for source, rows := range map[string][][2]string{
+		"[]int{10}":              {{"0", "10"}},
+		"map[int]int{2:10}":      {{"2", "10"}},
+		"map[int]int{7:10,2:30}": {{"7", "10"}, {"2", "30"}},
+	} {
 		src := `package p
 import ("testing"; "github.com/stretchr/testify/assert")
 func TestValue(t *testing.T) {
@@ -231,13 +235,19 @@ func TestValue(t *testing.T) {
 	}
 }`
 		tests := lowerSource(t, map[string]string{"value_test.go": src})
-		if len(tests) != 2 || tests[1].RowKind != graph.IndexedRow || len(tests[1].Checks) != 2 {
-			t.Fatalf("%s: expected one row checking both variables", source)
+		if len(tests) != 1+len(rows) {
+			t.Fatalf("%s: expected %d rows", source, len(rows))
 		}
-		for i, want := range []string{key, "10"} {
-			got := tests[1].Checks[i].Operands[0]
-			if got.Kind != "number" || got.Raw != want {
-				t.Errorf("%s operand %d: got %s %q, want %s", source, i, got.Kind, got.Raw, want)
+		for j, pair := range rows {
+			child := tests[j+1]
+			if child.RowKind != graph.IndexedRow || len(child.Checks) != 2 {
+				t.Fatalf("%s: row %d should check both variables", source, j)
+			}
+			for i, want := range pair {
+				got := child.Checks[i].Operands[0]
+				if got.Kind != "number" || got.Raw != want {
+					t.Errorf("%s row %d operand %d: got %s %q, want %s", source, j, i, got.Kind, got.Raw, want)
+				}
 			}
 		}
 	}
