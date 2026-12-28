@@ -26,6 +26,10 @@ original charge, and unknowns that share a list of results from one sibling
 count that list once. Cardinality inputs include their record and the full
 capacity of the iterator source list. The active row can exceed the allowance
 before this check. Other spare capacity, maps, text payloads and graphs in other files or revisions are outside this count.
+Full scans evaluate each declaration with the subtests it started, then release
+those graphs while retaining the evidence for reporting in discovery order.
+Changed scans keep the file graphs for comparison. Both charge the same
+cumulative allowance through the end of the file.
 
 Exceeding any allowance stops the scan with exit 2 before it writes a report.
 These allowances cover specific allocation requests. Peak process memory also

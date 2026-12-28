@@ -12,6 +12,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	graphlower "github.com/paintedwolf-ai/thinmint/internal/graph/lower"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -145,7 +146,20 @@ func TestSpanKeyFacts(t *testing.T) {
 	}
 }
 
-// TestRuleEvaluationDoesNotMutateFacts drives Report.analyze over lowered
+func evaluateRows(t *testing.T, plan *query.Plan, opts Options, path string, tests []*graph.Test) *Report {
+	t.Helper()
+	s := &snapshot{read: func(_ string, consume func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
+		consume([]graphlower.DeclarationRows{{Tests: tests}})
+		return nil, nil
+	}}
+	r, lost, err := s.fullFile(path, plan, opts)
+	if err != nil || lost || r == nil {
+		t.Fatalf("%s: lost=%t, error %v", path, lost, err)
+	}
+	return r
+}
+
+// TestRuleEvaluationDoesNotMutateFacts evaluates lowered
 // *graph.Test objects for all bundled live-surface rule examples and verifies
 // that neither current nor base graph facts change, paired with multi-file
 // repeated stability and four defeating mutation controls.
@@ -195,10 +209,16 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 		}
 		return &snapshot{
 			files: files, selected: selected, tracked: tracked, index: idx,
-			lower: func(p string) ([]*graph.Test, error) { return byFile[p], nil }, failed: open.Failed,
+			failed: open.Failed,
 		}, byFile
 	}
 
+	verify := func(label string, r *Report, tests int) {
+		t.Helper()
+		if len(r.Run.Errors) != 0 || len(r.Diagnostics) != tests {
+			t.Fatalf("%s: got %d diagnostics for %d tests, errors: %+v", label, len(r.Diagnostics), tests, r.Run.Errors)
+		}
+	}
 	checked := 0
 	for _, rule := range plan.Rules {
 		for _, ex := range rule.Examples {
@@ -216,39 +236,34 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 			}
 			before := factsOf(t, byFile)
 			rep := newReport(plan.Digest)
+			total := 0
 			opts := Options{Rules: []string{rule.ID}, Diagnostics: true}
-			totalTests := 0
 			for _, fpath := range slices.Sorted(maps.Keys(byFile)) {
 				tests := byFile[fpath]
-				totalTests += len(tests)
-				var prevTests []*graph.Test
-				var paired map[*graph.Test]*graph.Test
-				if oldSnap != nil {
-					prevTests = baseByFile[fpath]
-					paired = map[*graph.Test]*graph.Test{}
-					byKey := map[caseIdentity][]*graph.Test{}
-					for _, bt := range prevTests {
-						byKey[pairKey(bt)] = append(byKey[pairKey(bt)], bt)
-					}
-					for _, cur := range tests {
-						if list := byKey[pairKey(cur)]; len(list) == 1 {
-							paired[cur] = list[0]
-						}
+				if oldSnap == nil {
+					verify(label, evaluateRows(t, plan, opts, fpath, tests), len(tests))
+					continue
+				}
+				prevTests := baseByFile[fpath]
+				paired := map[*graph.Test]*graph.Test{}
+				byKey := map[caseIdentity][]*graph.Test{}
+				for _, bt := range prevTests {
+					byKey[pairKey(bt)] = append(byKey[pairKey(bt)], bt)
+				}
+				for _, cur := range tests {
+					if list := byKey[pairKey(cur)]; len(list) == 1 {
+						paired[cur] = list[0]
 					}
 				}
-				rep.analyze(plan, opts, curSnap, oldSnap, fpath, tests, priorEvidence{tests: prevTests, paired: paired})
-			}
-			if len(rep.Run.Errors) != 0 {
-				t.Fatalf("%s/%s: Report.analyze recorded evaluation errors: %+v", rule.ID, ex.Name, rep.Run.Errors)
-			}
-			if len(rep.Diagnostics) != totalTests {
-				t.Fatalf("%s/%s: Report.analyze produced %d diagnostics for %d lowered tests", rule.ID, ex.Name, len(rep.Diagnostics), totalTests)
+				rep.compareFile(plan, opts, curSnap, oldSnap, fpath, tests, priorEvidence{tests: prevTests, paired: paired})
+				total += len(tests)
+				verify(label, rep, total)
 			}
 			if factsOf(t, byFile) != before {
-				t.Fatalf("%s/%s: Report.analyze mutated current graph facts", rule.ID, ex.Name)
+				t.Fatalf("%s/%s: evaluation mutated current graph facts", rule.ID, ex.Name)
 			}
 			if oldSnap != nil && factsOf(t, baseByFile) != beforeBase {
-				t.Fatalf("%s/%s: Report.analyze mutated base graph facts", rule.ID, ex.Name)
+				t.Fatalf("%s/%s: evaluation mutated base graph facts", rule.ID, ex.Name)
 			}
 			checked++
 		}
@@ -259,7 +274,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 
 	// Stability control: repeated comparison on an unchanged multi-file graph
 	// with a shared pointer across files must agree every time.
-	multiSnap, multiFiles := buildSnapshot("stability", map[string]string{
+	_, multiFiles := buildSnapshot("stability", map[string]string{
 		"prod.py":   "def double(n):\n    return n * 2\n",
 		"test_a.py": "from prod import double\ndef test_a():\n    x = double(1)\n    assert x == 2\n    assert x > 0\n",
 		"test_b.py": "from prod import double\ndef test_b():\n    y = double(2)\n    assert y == 4\n    assert y > 0\n",
@@ -271,20 +286,11 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 			t.Fatalf("iteration %d: factsOf was non-deterministic on unchanged multi-file shared graph", i)
 		}
 	}
-	multiRep := newReport(plan.Digest)
-	multiTests := 0
 	for _, fpath := range slices.Sorted(maps.Keys(multiFiles)) {
-		multiTests += len(multiFiles[fpath])
-		multiRep.analyze(plan, Options{Diagnostics: true}, multiSnap, nil, fpath, multiFiles[fpath], priorEvidence{})
-	}
-	if len(multiRep.Run.Errors) != 0 {
-		t.Fatalf("multi-file Report.analyze recorded evaluation errors: %+v", multiRep.Run.Errors)
-	}
-	if len(multiRep.Diagnostics) != multiTests {
-		t.Fatalf("multi-file Report.analyze produced %d diagnostics for %d tests", len(multiRep.Diagnostics), multiTests)
+		verify(fpath, evaluateRows(t, plan, Options{Diagnostics: true}, fpath, multiFiles[fpath]), len(multiFiles[fpath]))
 	}
 	if factsOf(t, multiFiles) != multiBefore {
-		t.Fatal("Report.analyze mutated multi-file shared graph facts")
+		t.Fatal("evaluation mutated multi-file shared graph facts")
 	}
 
 	// Four defeating mutation controls on a real lowered test with two checks.

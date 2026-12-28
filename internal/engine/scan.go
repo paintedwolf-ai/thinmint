@@ -235,6 +235,14 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 	others := sync.OnceValues(func() (*candidateSources, error) { return priorCandidates(old, current, moves, failed) })
 	err := runFiles(work, workers, func(i int) error {
 		path := paths[i]
+		if old == nil {
+			part, lost, err := current.fullFile(path, p, o)
+			reports[i] = part
+			if loss != nil && lost {
+				loss[i] = newLoss
+			}
+			return err
+		}
 		tests, err := current.lower(path)
 		if err != nil {
 			return err
@@ -244,16 +252,14 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 		if len(tests) != 0 {
 			part := newReport(p.Digest)
 			if part.guardedFile(path, func() {
-				if old != nil {
-					prior.tests, prior.uncertain, err = old.priorTests(from, failed)
-					if err != nil {
-						return
-					}
-					if err = prior.pair(old, current, moves, from, path, tests, others); err != nil {
-						return
-					}
+				prior.tests, prior.uncertain, err = old.priorTests(from, failed)
+				if err != nil {
+					return
 				}
-				part.analyze(p, o, current, old, path, tests, prior)
+				if err = prior.pair(old, current, moves, from, path, tests, others); err != nil {
+					return
+				}
+				part.compareFile(p, o, current, old, path, tests, prior)
 			}) {
 				reports[i] = part
 			} else {
@@ -362,7 +368,7 @@ type selectedTest struct {
 	group      *Group
 }
 
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, owner string, tests []*graph.Test, prior priorEvidence) {
+func (r *Report) compareFile(p *query.Plan, o Options, current, old *snapshot, owner string, tests []*graph.Test, prior priorEvidence) {
 	ids := identify(tests, owner)
 	selected, groups := r.selectTests(o, current, old, tests, prior, ids)
 	r.evaluateTests(p, o, current, old, tests, prior.tests, prior.paired, selected, groups)
@@ -384,7 +390,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 	for _, t := range tests {
 		prev := prior.paired[t]
 		reason, known := tables[t]
-		if old != nil && !known {
+		if !known {
 			reason = prior.changeReason(old, current, prev, t, prior.uncertain)
 		}
 		key := scopedKey(t, t.Name)
@@ -392,25 +398,36 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 		if reason == "ambiguous" {
 			r.Run.warnOnce(warned, fmt.Sprintf("%s:%d: no unique comparable base", display.Path(t.Path), t.Line))
 		}
-		if old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
+		if reason == "" || o.Direct && reason != "added" && reason != "modified" {
 			continue
 		}
 
 		r.count(t)
 		identity := ids[t]
-		r.Run.recordStops(t, identity.id, warned)
-		label := t.Name
-		if label == "" {
-			label = "anonymous"
-		}
-		if counts[key] > 1 {
-			label += fmt.Sprintf(" #%d", counts[key])
-		}
-		g := &Group{Change: reason, Incomplete: t.Incomplete(), AmbiguousBase: old != nil && reason == "ambiguous", ID: identity.id, openRow: identity.open, Test: label, Language: t.Lang, Declaration: t.Span, Checks: t.CheckCount(), Reasons: t.Reasons}
+		r.Run.recordStops(t.Span, t.Cost.Limits, identity.id, warned)
+		g := testGroup(t, identity)
+		g.Change = reason
+		g.AmbiguousBase = reason == "ambiguous"
+		g.ID = identity.id
+		g.Test = testLabel(t.Name, counts[key])
 		groups[t] = g
 		selected = append(selected, selectedTest{test: t, prev: prev, group: g})
 	}
 	return selected, groups
+}
+
+func testGroup(t *graph.Test, identity caseIdentity) *Group {
+	return &Group{Incomplete: t.Incomplete(), openRow: identity.open, Test: t.Name, Language: t.Lang, Declaration: t.Span, Checks: t.CheckCount(), Reasons: t.Reasons}
+}
+
+func testLabel(name string, number int) string {
+	if name == "" {
+		name = "anonymous"
+	}
+	if number > 1 {
+		name += fmt.Sprintf(" #%d", number)
+	}
+	return name
 }
 
 // count adds a test to the numbers of the run.
@@ -433,26 +450,30 @@ func (r *Report) count(t *graph.Test) {
 	r.Run.Checks += t.CheckCount()
 }
 
+func (r *Report) evaluateTest(p *query.Plan, o Options, tests []*graph.Test, t *graph.Test, g *Group) {
+	r.guarded("evaluating the test", func() {
+		if !t.Skipped {
+			a := newArena()
+			a.fileTests = tests
+			root := a.wrap(t)
+			r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
+			if o.Diagnostics {
+				g.trace = a.operationTrace(t, g)
+			}
+			if a.observationLimit {
+				r.cut(g, query.Cut{Limit: observationLimit})
+			}
+			if a.sliceLimit {
+				r.cut(g, query.Cut{Limit: assertionSliceLimit})
+			}
+		}
+	}, t)
+}
+
 func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot, tests, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest, groups map[*graph.Test]*Group) {
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
-		r.guarded("evaluating the test", func() {
-			if !t.Skipped {
-				a := newArena()
-				a.fileTests = tests
-				root := a.wrap(t)
-				r.collect(g, a, p.Eval("test", fields{"test": root}, a.fact))
-				if o.Diagnostics {
-					g.trace = a.operationTrace(t, g)
-				}
-				if a.observationLimit {
-					r.cut(g, query.Cut{Limit: observationLimit})
-				}
-				if a.sliceLimit {
-					r.cut(g, query.Cut{Limit: assertionSliceLimit})
-				}
-			}
-		}, t)
+		r.evaluateTest(p, o, tests, t, g)
 		r.guarded("comparing the revisions", func() {
 			if prev != nil && !old.bad[prev.Path] && !current.bad[t.Path] {
 				if !prev.Incomplete() && t.Incomplete() {
@@ -476,12 +497,12 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 						r.cut(g, query.Cut{Limit: revisionSliceLimit})
 					}
 				}
-			} else if old != nil && g.AmbiguousBase {
+			} else if g.AmbiguousBase {
 				g.Reasons = append(g.Reasons, "unpaired declaration")
 			}
 		}, t)
 	}
-	if old != nil && len(previous) > 0 {
+	if len(previous) > 0 {
 		r.compareBase(p, o, fileAt(r, current, tests, groups), old, previous, paired, selected)
 	}
 }
@@ -489,7 +510,7 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 func (r *Report) collectGroups(o Options, selected []selectedTest) {
 	for _, item := range selected {
 		r.guarded("reporting the test", func() {
-			r.include(item.group, item.test)
+			r.include(item.group, item.test.DeclarationHash)
 			if o.Diagnostics {
 				r.Diagnostics = append(r.Diagnostics, diagnostic(item.group, item.test))
 			}
@@ -499,7 +520,11 @@ func (r *Report) collectGroups(o Options, selected []selectedTest) {
 
 func (r *Report) cut(g *Group, c query.Cut) {
 	r.Run.Truncated++
-	r.Run.addCut(c.Limit, g.Declaration, g.ID)
+	if g.pending != nil {
+		g.pending.cuts = append(g.pending.cuts, c.Limit)
+	} else {
+		r.Run.addCut(c.Limit, g.Declaration, g.ID)
+	}
 	reason := c.String()
 	g.because(reason, string(c.Limit))
 	if c.Limit.OmitsAnswers() && g.gates(c.Rule) {
@@ -510,7 +535,7 @@ func (r *Report) cut(g *Group, c query.Cut) {
 	}
 	r.Run.Warnings = append(r.Run.Warnings, fmt.Sprintf("%s:%d: %s", display.Path(g.Declaration.Path), g.Declaration.Line, reason))
 }
-func assignFindingOrdinals(t *graph.Test, findings []Finding) {
+func assignFindingOrdinals(hash [32]byte, findings []Finding) {
 	slices.SortStableFunc(findings, func(a, b Finding) int {
 		if a.Rule.ID != b.Rule.ID {
 			return strings.Compare(a.Rule.ID, b.Rule.ID)
@@ -542,7 +567,7 @@ func assignFindingOrdinals(t *graph.Test, findings []Finding) {
 			findings[i].occurrence = digest(base, strconv.Itoa(ord))
 		}
 		if counts[base] > 1 || findings[i].unkeyed {
-			findings[i].ID = digest(base, string(t.DeclarationHash[:]), fmt.Sprintf("%d/%d", ord, counts[base]))
+			findings[i].ID = digest(base, string(hash[:]), fmt.Sprintf("%d/%d", ord, counts[base]))
 		}
 		if findings[i].unkeyed {
 			findings[i].occurrence = findings[i].ID
@@ -550,10 +575,10 @@ func assignFindingOrdinals(t *graph.Test, findings []Finding) {
 	}
 }
 
-func (r *Report) include(g *Group, t *graph.Test) {
+func (r *Report) include(g *Group, hash [32]byte) {
 	// Assign deterministic source-order ordinals when a declaration has multiple
 	// findings of the same rule with identical binding keys.
-	assignFindingOrdinals(t, g.Findings)
+	assignFindingOrdinals(hash, g.Findings)
 	for i := range g.Findings {
 		f := &g.Findings[i]
 		f.BaseUnknown = r.BaseUnknown(g, f.ID)
