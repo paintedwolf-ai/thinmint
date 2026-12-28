@@ -171,7 +171,7 @@ func main()                  { _, _, _ = buildAlias(), buildNew(), buildParen() 
 	t.Run("nonowner indexed registry field write fails while owner write passes", func(t *testing.T) {
 		t.Parallel()
 		nestedBase := snibtest.With(typedBase, map[string]string{
-			"internal/query/query.go": `package query
+			"internal/query/plan.go": `package query
 
 type Registry struct {
 	Facts  map[string][]string
