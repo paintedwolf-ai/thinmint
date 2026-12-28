@@ -36,7 +36,7 @@ func TestBoundedSizeAndWholeCycles(t *testing.T) {
 
 	// Cycle via IterSources returns unknown.
 	it := &graph.Value{Kind: "call", IterKind: graph.IteratorPreserving}
-	it.IterSources = []*graph.Value{it}
+	it.Cardinality = &graph.CardinalityInputs{Sources: []*graph.Value{it}}
 	if l, m := k.size(it); l != 0 || m != -1 {
 		t.Fatalf("iter cycle size = (%d, %d), want (0, -1)", l, m)
 	}

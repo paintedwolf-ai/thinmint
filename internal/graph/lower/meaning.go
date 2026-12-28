@@ -58,14 +58,14 @@ func (w *knowledge) verdict(condition *graph.Value) (of *verdictOf, held bool) {
 		value, other = condition.Args[1], w.about[condition.Args[0]].literal
 	}
 	equal := condition.Name == "==" || condition.Name == "===" || condition.Name == string(syntax.OpIdentity)
-	sized := value.SizeOf != nil && len(value.Args) == 1 && other != nil && other.Form == "number"
+	sized := value.SizeInput() != nil && len(value.Args) == 1 && other != nil && other.Form == "number"
 	some := sized && (condition.Name == ">" && value == condition.Args[0] || condition.Name == "<" && value == condition.Args[1])
 	if other == nil || !equal && !some && condition.Name != "!=" && condition.Name != "!==" && condition.Name != string(syntax.OpNotIdentity) {
 		return nil, false
 	}
 	of = w.about[value].verdict
 	if sized {
-		of = w.about[value.SizeOf].verdict
+		of = w.about[value.SizeInput()].verdict
 	}
 	switch {
 	case of == nil:
@@ -271,7 +271,7 @@ func (w *knowledge) ordered(v *graph.Value) bool {
 		return false
 	}
 	known := w.about[v]
-	return known.ordered || v.SizeOf != nil || known.literal != nil && known.literal.Complete && (known.literal.Form == "number" || known.literal.Form == "text")
+	return known.ordered || v.SizeInput() != nil || known.literal != nil && known.literal.Complete && (known.literal.Form == "number" || known.literal.Form == "text")
 }
 
 // handled says whether a call that names the test's handle acts on this test. A
