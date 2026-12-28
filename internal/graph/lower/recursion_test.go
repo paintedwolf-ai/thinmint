@@ -44,7 +44,7 @@ func TestRecursiveSummaryReuse(t *testing.T) {
 				r := &recordedCalls{written: written{tree.Root()}}
 				l := with(r)
 				read := func(fn syntax.Node, depth int) []resolve.Assumption {
-					b := &summarizer{Lowerer: l, rules: &surface.Rules, depth: depth, partial: map[syntax.Node]*summary{}}
+					b := &summarizer{Lowerer: l, rules: &surface.Rules, depth: depth, partial: partials{}}
 					s := b.summarize(fn)
 					if s.acts != perhaps || !s.hides || !s.callsBack || s.total || s.deep != (depth == maxDepth) {
 						t.Fatalf("lost uncertainty in %s: %+v", fn.Name(), s)
@@ -62,5 +62,30 @@ func TestRecursiveSummaryReuse(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Each outer question must encounter its own back-edge, in either order.
+func TestRecursiveWriteOrder(t *testing.T) {
+	for _, surface := range language.Surfaces() {
+		t.Run(surface.Name, func(t *testing.T) {
+			tree := st.File(t, surface, "example",
+				st.Func("first", on("second")), st.Func("second", on("first")))
+			fn := tree.Root().All(syntax.PartItems)
+			x := resolve.Binding{Module: "m", Name: "x"}
+			y := resolve.Binding{Module: "m", Name: "y"}
+			source := writingChildren{written{tree.Root()}, map[syntax.Node][]resolve.Binding{fn[0]: {x}, fn[1]: {y}}}
+			for _, start := range []int{0, 1} {
+				l := with(source)
+				for _, i := range []int{start, 1 - start, start} {
+					b := summarizer{Lowerer: l, rules: &surface.Rules, partial: partials{}}
+					got := b.summarize(fn[i])
+					want := [][]resolve.Binding{{y, x}, {x, y}}[i]
+					if !got.hides || got.deep || !slices.EqualFunc(got.writes, want, func(p *resolve.Binding, b resolve.Binding) bool { return *p == b }) {
+						t.Fatalf("start %d, root %d: lost recursive uncertainty or encounter order: %+v", start, i, got)
+					}
+				}
+			}
+		})
 	}
 }

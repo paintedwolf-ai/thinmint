@@ -214,7 +214,7 @@ func TestSharedChildWrites(t *testing.T) {
 			source := writingChildren{written{tree.Root()}, map[syntax.Node][]resolve.Binding{fn[2]: {x, y, a}, fn[3]: {b, a, y}}}
 			l := with(source)
 			read := func(view *Lowerer, i int) *summary {
-				s := &summarizer{Lowerer: view, rules: &surface.Rules, partial: map[syntax.Node]*summary{}}
+				s := &summarizer{Lowerer: view, rules: &surface.Rules, partial: partials{}}
 				return s.summarize(fn[i])
 			}
 			var wg sync.WaitGroup

@@ -2,7 +2,6 @@ package lower
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -318,13 +317,13 @@ func (b *summarizer) takes(t syntax.Node, from origin) {
 // codeOf reads code that is no function like one, to learn what the calls in it
 // can do before it runs.
 func (w *walker) codeOf(n syntax.Node) *summary {
-	key := summarized{n, strings.Join(w.runners, " ")}
+	key := summaryKey(n, w.runners, w.rules)
 	if s, ok := w.summaries.Load(key); ok {
 		w.relies.Add(s.(*summary).relies.Items()...)
 		return s.(*summary)
 	}
 	out := &summary{}
-	b := &summarizer{partial: map[syntax.Node]*summary{}, rules: w.rules, runners: w.runners, fn: n, depth: 1, out: out}
+	b := &summarizer{partial: partials{}, rules: w.rules, runners: w.runners, fn: n, depth: 1, out: out}
 	b.Lowerer = w.noting(&out.relies)
 	for _, c := range n.Children() {
 		b.visit(c)

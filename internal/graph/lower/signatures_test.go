@@ -26,7 +26,7 @@ func TestSignatureAndParameterEffects(t *testing.T) {
 			}
 			set := frameworks.Builtin()
 			p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
-			b := summarizer{Lowerer: New(p, set, nil), rules: &surf.Rules, partial: map[syntax.Node]*summary{}}
+			b := summarizer{Lowerer: New(p, set, nil), rules: &surf.Rules, partial: partials{}}
 			s := b.summarize(tree.Root().One(syntax.PartItems))
 			if s.hides || s.callsBack != tc.runs || s.open != tc.runs {
 				t.Fatalf("hidden effects %t, callback %t, unresolved %t", s.hides, s.callsBack, s.open)

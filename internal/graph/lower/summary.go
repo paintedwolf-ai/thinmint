@@ -12,8 +12,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
-// summary is what calling a function can do, whatever it is given. It is made
-// once for each function and used at every call.
+// summary is what calling a function can do, whatever it is given.
 type summary struct {
 	calls     bool // contains a call, even when that call is pure and resolved
 	stores    bool // a parameter may be stored in the receiver or a returned record
@@ -36,6 +35,7 @@ type summary struct {
 	open      bool                // it makes a call that is not resolved
 	hides     bool                // it may change more than what is listed
 	deep      bool                // summarization reached maxDepth
+	height    uint8               // frames needed to reuse this answer, zero for root only
 	thrown    []thrown            // identities needed when every path throws
 	evidence  *failureEvidence
 	relies    resolve.Assumptions
@@ -65,18 +65,30 @@ const (
 	anArgument                 // any of them
 )
 
-// summarized is a function under the framework that runs the test, which can
-// decide what a name means.
+// A helper can be reached under different frameworks and language rules.
 type summarized struct {
 	fn     syntax.Node
 	runner string
+	rules  *language.Rules
 }
+
+func summaryKey(fn syntax.Node, runners []string, rules *language.Rules) summarized {
+	return summarized{fn, strings.Join(runners, " "), rules}
+}
+
+// A partial answer belongs to one traversal and its remaining depth.
+type partialKey struct {
+	fn    syntax.Node
+	depth int
+}
+
+type partials map[partialKey]*summary
 
 func (w *state) summary(fn syntax.Node) *summary {
 	if !fn.Valid() {
 		return &summary{acts: perhaps, hides: true}
 	}
-	s := &summarizer{partial: map[syntax.Node]*summary{}, Lowerer: w.Lowerer, rules: w.rules, runners: w.runners}
+	s := &summarizer{partial: partials{}, Lowerer: w.Lowerer, rules: w.rules, runners: w.runners}
 	out := s.summarize(fn)
 	w.relies.Add(out.relies.Items()...)
 	return out
@@ -93,44 +105,54 @@ type summarizer struct {
 	seenWrites map[*resolve.Binding]bool
 	within     *summarizer // the function whose call led here
 	depth      int
-	cyclic     bool
-	partial    map[syntax.Node]*summary // functions read inside a cycle, for one question
+	partial    partials
 	at         syntax.Node              // what is being read
 	unsure     bool                     // whether what is marked changes
 	out        *summary
 }
 
 func (b *summarizer) summarize(fn syntax.Node) *summary {
-	key := summarized{fn, strings.Join(b.runners, " ")}
-	// A self-call always gets the same unknown effects, even if another
-	// worker just finished this function. Only a cycle through another
-	// function makes the summary depend on where the cycle was entered.
-	if s, ok := b.summaries.Load(key); ok && b.fn != fn {
-		return s.(*summary)
+	s := b.lookup(fn)
+	// Even requests that only inspect one fact constrain the caller. A
+	// direct self-call always stops immediately, regardless of the caller.
+	if b.out != nil && b.out.height != 0 && b.fn != fn {
+		if s.height == 0 {
+			b.out.height = 0
+		} else {
+			b.out.height = max(b.out.height, 1+s.height)
+		}
 	}
+	return s
+}
+
+func (b *summarizer) lookup(fn syntax.Node) *summary {
 	for up := b; up != nil; up = up.within {
 		if up.fn == fn {
-			b.cyclic = b.cyclic || up != b
 			return &summary{acts: perhaps, callsBack: true, hides: true} // the calls may not end
 		}
 	}
 	if b.depth > maxDepth {
-		b.cyclic = true
 		return &summary{acts: perhaps, callsBack: true, hides: true, deep: true}
 	}
-	if s, ok := b.partial[fn]; ok {
-		b.cyclic = true
+	key := summaryKey(fn, b.runners, b.rules)
+	if cached, ok := b.summaries.Load(key); ok {
+		s := cached.(*summary)
+		if b.depth == 0 || s.height > 0 && b.depth+int(s.height) <= maxDepth+1 {
+			return s
+		}
+	}
+	local := partialKey{fn, b.depth}
+	if s, ok := b.partial[local]; ok {
 		return s
 	}
-	in := &summarizer{partial: b.partial, Lowerer: b.Lowerer, rules: b.rules, runners: b.runners, fn: fn, within: b, depth: b.depth + 1, out: &summary{generates: fn.Has(syntax.IsGenerator)}}
+	in := &summarizer{partial: b.partial, Lowerer: b.Lowerer, rules: b.rules, runners: b.runners, fn: fn, within: b, depth: b.depth + 1, out: &summary{height: 1, generates: fn.Has(syntax.IsGenerator)}}
 	in.Lowerer = b.noting(&in.out.relies)
 	in.read()
 	in.out.total = !in.out.others && !in.out.throws
-	// Inside a cycle the answer depends on where it was entered.
-	if !in.cyclic || b.fn == (syntax.Node{}) {
+	if in.out.height != 0 || b.depth == 0 {
 		b.summaries.Store(key, in.out)
 	} else {
-		b.cyclic, b.partial[fn] = true, in.out
+		b.partial[local] = in.out
 	}
 	return in.out
 }
