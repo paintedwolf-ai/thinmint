@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -208,6 +209,33 @@ func TestConverter(t *testing.T) {
 				t.Errorf("got  %s\nwant %s", got, c.want)
 			}
 		})
+	}
+}
+
+// An invalid attribute leaves the draft with only the earlier attributes.
+func TestAttributeOrder(t *testing.T) {
+	m := &mapping{}
+	c := &converter{mapping: m}
+	for _, tc := range []struct {
+		binds, form string
+		kept        map[Attr]string
+		kind        Kind
+	}{
+		{"unknown", "unknown", nil, Opaque},
+		{"key", "unknown", map[Attr]string{"binds": "key"}, Opaque},
+		{"key", "each", map[Attr]string{"binds": "key", "form": "each", "tests": "before"}, Loop},
+	} {
+		r := &rule{Is: Loop, Set: map[string]*with{
+			"tests": {constant: "before"},
+			"form":  {constant: tc.form},
+			"binds": {constant: tc.binds},
+		}}
+		m.prepare(r)
+		d := &Draft{Kind: Loop}
+		got := c.set(item{}, d, r)
+		if got.Kind != tc.kind || !maps.Equal(d.Attrs, tc.kept) || got.Kind == Opaque && !slices.Equal(got.Parts[PartInside], []*Draft{d}) {
+			t.Errorf("binds %q, form %q: got %s with attributes %v", tc.binds, tc.form, got.Kind, d.Attrs)
+		}
 	}
 }
 

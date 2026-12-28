@@ -129,7 +129,11 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	r.Run.Support = current.support
 	r.Run.Source = current.digest
 	r.Run.Warnings = append(r.Run.Warnings, current.warnings...)
-	if e = current.recordSelection(&r.Run, o, old); e != nil {
+	var moves fileMoves
+	if old != nil && !current.sameInputs(old) {
+		moves = matchFiles(old, current)
+	}
+	if e = current.recordSelection(&r.Run, o, old, moves); e != nil {
 		return nil, e
 	}
 	if base == "" {
@@ -146,7 +150,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 			}
 		}
 	}
-	if err := r.analyzeFiles(p, o, current, old); err != nil {
+	if err := r.analyzeFiles(p, o, current, old, moves); err != nil {
 		return nil, err
 	}
 	r.Run.recordErrors(current, old)
@@ -198,12 +202,15 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	return r, nil
 }
 
+// The digest includes tracked paths and every source, import and runner
+// input, even outside the selection. Unread inputs cannot prove equality.
+func (s *snapshot) sameInputs(old *snapshot) bool {
+	return old != nil && s.digest != "" && s.digest == old.digest && len(s.bad)+len(old.bad) == 0
+}
+
 // Combine reports in path order so scheduling never affects output.
-func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) error {
-	// Discovery and path coverage have already run. The digest includes
-	// tracked paths and every source, import and runner input, even outside
-	// the selection. Unread inputs cannot establish identical facts.
-	if old != nil && current.digest != "" && current.digest == old.digest && len(current.bad)+len(old.bad) == 0 {
+func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, moves fileMoves) error {
+	if current.sameInputs(old) {
 		return nil
 	}
 	paths := slices.Sorted(maps.Keys(current.selected))
@@ -212,20 +219,13 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
 	}
-	var moves fileMoves
 	var failed map[string]error
-	if old != nil {
-		moves = matchFiles(old, current)
-		if old.failed != nil {
-			failed = old.failed()
-		}
+	if old != nil && old.failed != nil {
+		failed = old.failed()
 	}
 	var work []int
 	for i, path := range paths {
 		if c := current.code[path]; c.Known && !c.Tests {
-			continue
-		}
-		if o.Direct && current.declarationsUnchanged(old, path) {
 			continue
 		}
 		work = append(work, i)
@@ -347,18 +347,6 @@ func runFiles(work []int, workers int, run func(int) error) error {
 type selectedTest struct {
 	test, prev *graph.Test
 	group      *Group
-}
-
-func (s *snapshot) declarationsUnchanged(old *snapshot, path string) bool {
-	if !s.unchanged(old, path) {
-		return false
-	}
-	for _, reg := range s.code[path].Registrations {
-		if !s.unchanged(old, reg.Declaration.Tree().Path()) {
-			return false
-		}
-	}
-	return true
 }
 
 func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, owner string, tests []*graph.Test, prior priorEvidence) {

@@ -502,6 +502,76 @@ func TestSubtestOwner(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectSelectionAcrossFiles(t *testing.T) {
+	const header = "package shop\nimport \"testing\"\n"
+	const callers = `func TestShop(t *testing.T){ t.Run("unit", checkUnit) }
+func TestOther(t *testing.T){ checkUnit(t) }`
+	const rate = `import pytest
+from flags import SLOW
+@pytest.mark.skipif(SLOW, reason='time')
+def test_rate():
+    assert True
+`
+	files := map[string]string{
+		"go.mod":         "module example.org/shop\n\ngo 1.24\n",
+		"shop_test.go":   header + callers,
+		"helper_test.go": header + `func checkUnit(t *testing.T){ if t.Name()=="" {t.Fatal()} }`,
+		"flags.py":       "SLOW = True\n",
+		"test_rate.py":   rate,
+	}
+	repo := newIdentityRepo(t, files)
+	files["helper_test.go"] = header + "func checkUnit(t *testing.T){ if false {t.Fatal()} }"
+	files["flags.py"] = "SLOW = False\n"
+	repo.replace(files)
+	for _, tc := range []struct {
+		paths  []string
+		direct bool
+		want   []string
+	}{
+		{nil, false, []string{"TestOther:dependency", "TestShop/unit:modified", "test_rate:modified"}},
+		{nil, true, []string{"TestShop/unit:modified", "test_rate:modified"}},
+		{[]string{"shop_test.go"}, true, []string{"TestShop/unit:modified"}},
+		{[]string{"test_rate.py"}, true, []string{"test_rate:modified"}},
+	} {
+		r := repo.scan(engine.Options{Base: "HEAD", Direct: tc.direct, Paths: tc.paths})
+		var got []string
+		for _, g := range r.Groups {
+			got = append(got, g.Test+":"+g.Change)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, tc.want) || len(gatedRules(r)) != len(tc.want) {
+			t.Errorf("direct=%t paths=%v: got %v with gates %v, want %v", tc.direct, tc.paths, got, gatedRules(r), tc.want)
+		}
+	}
+}
+
+func TestSubtestInRecoveredCaller(t *testing.T) {
+	const header = "package shop\nimport \"testing\"\n"
+	const helper = "helper_test.go"
+	const check = header + `func check(t *testing.T){t.Run("unit",func(t *testing.T){if t.Name()=="" {t.Fatal()}})}`
+	files := map[string]string{
+		"go.mod":       "module example.org/shop\n\ngo 1.24\n",
+		"shop_test.go": header + "func TestShop(t *testing.T){check(t)}\nvar broken =\n",
+		helper:         check,
+	}
+	repo := newIdentityRepo(t, files)
+	for _, direct := range []bool{false, true} {
+		o := engine.Options{Base: "HEAD", Direct: direct, Paths: []string{"shop_test.go"}}
+		files[helper] = check + "\n// unchanged registration\n"
+		repo.replace(files)
+		if r := repo.scan(o); r.Run.Tests != 0 || len(r.Run.Warnings) == 0 {
+			t.Fatalf("direct=%t: layout changed selection or lost the parse warning: %+v", direct, r.Run)
+		}
+		files[helper] = strings.Replace(check, `t.Name()==""`, "false", 1)
+		repo.replace(files)
+		r := repo.scan(o)
+		if len(gatedRules(r)) != 1 || len(r.Groups) != 1 || r.Groups[0].Change != "modified" || r.Groups[0].Declaration.Path != helper {
+			t.Fatalf("direct=%t: expected a modified gated subtest in its helper, got %v", direct, r.Groups)
+		}
+	}
+}
+
 func TestNestedHelperEnrollment(t *testing.T) {
 	const header = "package shop\nimport \"testing\"\n"
 	file := func(caller, other, helper, rows string) map[string]string {
