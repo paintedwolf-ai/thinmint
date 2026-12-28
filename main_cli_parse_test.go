@@ -16,7 +16,7 @@ func TestCLIRuntimeValidateLiteralDashHelpAndErrorOrdering(t *testing.T) {
 		if err := os.MkdirAll(bundleDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		validBundle := "rules: []\npredicates: []\n"
+		validBundle := "schema: thinmint.rules/v1\nrules: []\npredicates: []\n"
 		if err := os.WriteFile(filepath.Join(bundleDir, "bundle.yaml"), []byte(validBundle), 0o600); err != nil {
 			t.Fatal(err)
 		}
