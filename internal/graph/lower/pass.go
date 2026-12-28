@@ -59,34 +59,115 @@ func (c *call) takeReceiver(fn syntax.Node) *graph.Value {
 	return receiver.value
 }
 
-// pass binds the parameters of the function that was entered.
-func (c call) pass(fn *closure) {
+// pass binds the parameters of the function that was entered. It returns false
+// only when a strict Python call is definitely invalid or ambiguous under
+// Python's call-binding rules.
+func (c call) pass(fn *closure) bool {
 	parameters := c.passSelf(fn)
 	given := make([]passed, len(c.arguments))
 	for i, a := range c.arguments {
 		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed}
 	}
+	if c.rules.CallStrictArguments && fn.node != c.at {
+		return c.passStrict(fn, parameters, given)
+	}
 	sel := newArgSelector(given)
 	for _, p := range parameters {
-		variadic := p.Attr(syntax.AttrVariadic)
-		if variadic != "" {
+		if p.Attr(syntax.AttrVariadic) != "" {
 			c.bind(p, c.collected(p, sel.takeVariadic(p)))
-			continue
-		}
-		if ai := sel.takeSingle(p); ai >= 0 {
+		} else if ai := sel.takeSingle(p); ai >= 0 {
 			c.bind(p, c.arguments[ai].value)
-			continue
-		}
-		if p.One(syntax.PartDefault).Valid() && !spreadMaySupply(p.Attr(syntax.AttrBy), given) {
+		} else if p.One(syntax.PartDefault).Valid() && !spreadMaySupply(p.Attr(syntax.AttrBy), given) {
 			v, made := fn.defaults[p]
 			if !made {
 				v = c.value(p.One(syntax.PartDefault))
 			}
 			c.bind(p, v)
+		} else {
+			c.bind(p, nil)
+		}
+	}
+	return true
+}
+
+func (c call) passStrict(fn *closure, parameters []syntax.Node, given []passed) bool {
+	seen := map[string]bool{}
+	for _, g := range given {
+		if !g.spread && g.label != "" {
+			if seen[g.label] {
+				return false
+			}
+			seen[g.label] = true
+		}
+	}
+	used, bound, hasBound := make([]bool, len(given)), make([]*graph.Value, len(parameters)), make([]bool, len(parameters))
+	hasList := slices.ContainsFunc(given, func(g passed) bool { return g.spread && !g.keyed })
+	hasMap := slices.ContainsFunc(given, func(g passed) bool { return g.spread && g.keyed })
+	for i, ai := 0, 0; i < len(parameters); i++ {
+		if parameters[i].Attr(syntax.AttrVariadic) != "" || parameters[i].Attr(syntax.AttrBy) == "name" {
+			break
+		}
+		for ai < len(given) && (given[ai].label != "" || (given[ai].spread && given[ai].keyed)) {
+			ai++
+		}
+		if ai >= len(given) || given[ai].spread {
+			break
+		}
+		used[ai], bound[i], hasBound[i] = true, c.arguments[ai].value, true
+		ai++
+	}
+	for i, p := range parameters {
+		name := parameterName(p)
+		if p.Attr(syntax.AttrVariadic) != "" || p.Attr(syntax.AttrBy) == "position" || name == "" {
 			continue
 		}
-		c.bind(p, nil)
+		for ai, g := range given {
+			if used[ai] || g.spread || g.label != name {
+				continue
+			}
+			if hasBound[i] {
+				return false
+			}
+			used[ai], bound[i], hasBound[i] = true, c.arguments[ai].value, true
+			break
+		}
 	}
+	var acceptList, acceptMap bool
+	for i, p := range parameters {
+		if v := p.Attr(syntax.AttrVariadic); v != "" {
+			labels := v == "map"
+			var idx []int
+			for ai, g := range given {
+				if !used[ai] && ((g.spread && g.keyed == labels) || (!g.spread && (g.label != "") == labels)) {
+					used[ai] = true
+					idx = append(idx, ai)
+				}
+			}
+			bound[i], hasBound[i] = c.collected(p, idx), true
+		} else if !hasBound[i] {
+			by := p.Attr(syntax.AttrBy)
+			if (by != "name" && hasList) || (by != "position" && hasMap) {
+				acceptList, acceptMap, hasBound[i] = acceptList || by != "name", acceptMap || by != "position", true
+			} else if !p.One(syntax.PartDefault).Valid() {
+				return false
+			} else {
+				v, made := fn.defaults[p]
+				if !made {
+					v = c.value(p.One(syntax.PartDefault))
+				}
+				bound[i], hasBound[i] = v, true
+			}
+		}
+	}
+	for ai, g := range given {
+		if !used[ai] && !(g.spread && ((g.keyed && acceptMap) || (!g.keyed && acceptList))) {
+			return false
+		}
+	}
+	for i, p := range parameters {
+		c.bind(p, bound[i])
+	}
+	return true
 }
 
 // passSelf binds the current object and returns the other parameters.
