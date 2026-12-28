@@ -233,9 +233,9 @@ var (
 )
 
 // selectedIn reads mark selection options from a parsed settings file when
-// available, scoping TOML files to the runner's configured sections while
-// preserving non-section INI commands (e.g. tox.ini [testenv]) and treating
-// unparseable settings conservatively as any.
+// available, scoping TOML and INI files to supported runner option keys
+// (addopts) and tox command keys (commands, commands_pre, commands_post) while
+// ignoring metadata keys and treating unparseable settings conservatively.
 func (p *project) selectedIn(name string, sections []string, option string) markReads {
 	set, ok := p.scan.settings[name]
 	if !ok {
@@ -246,16 +246,17 @@ func (p *project) selectedIn(name string, sections []string, option string) mark
 	}
 	var out markReads
 	for key, v := range set.values {
-		if !keyInSections(key, sections) {
-			if !set.toml {
-				out.add(selected(v.text, option))
+		isAddopts, ok := set.isRunnerOptionKey(key, sections)
+		if !ok {
+			if !set.toml && isToxCommandKey(key) {
+				out.add(selectedCommands(set, v.text, option))
 			}
 			continue
 		}
 		if set.toml && !v.fixed && strings.HasPrefix(strings.TrimSpace(v.text), "[") {
 			if args, known := set.arguments(v); known {
 				out.add(selectedArgs(args, option))
-			} else if strings.Contains(v.text, option) || strings.HasSuffix(key, ".addopts") {
+			} else if strings.Contains(v.text, option) || isAddopts {
 				out.any = true
 			}
 			continue
@@ -264,45 +265,10 @@ func (p *project) selectedIn(name string, sections []string, option string) mark
 			out.add(selectedArgs(args, option))
 		} else {
 			out.add(selected(v.text, option))
-		}
-	}
-	return out
-}
-
-func keyInSections(key string, sections []string) bool {
-	for _, s := range sections {
-		if strings.HasPrefix(key, s+".") {
-			return true
-		}
-	}
-	return false
-}
-
-func selectedArgs(args []string, option string) markReads {
-	var out markReads
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			break
-		}
-		var text string
-		switch {
-		case arg == option:
-			if i+1 >= len(args) {
+			if strings.Contains(v.text, option) {
 				out.any = true
-				continue
 			}
-			i++
-			text = args[i]
-		case strings.HasPrefix(arg, option+"="):
-			text = arg[len(option)+1:]
-		case len(option) == 2 && option[0] == '-' && option[1] != '-' && strings.HasPrefix(arg, option):
-			text = arg[len(option):]
-		default:
-			continue
 		}
-		out.any = out.any || text == "" || unreadable.MatchString(text)
-		out.names = append(out.names, markName.FindAllString(text, -1)...)
 	}
 	return out
 }

@@ -43,6 +43,7 @@ func revision(t *testing.T, fs files, from *Index, old files) *Index {
 }
 
 const (
+	cart   = "class Cart:\n    def __init__(self, client): self.client = client\n    def pay(self): return self.client.post('/pay')\n"
 	pyTest = "from shop import price\n\ndef test_price():\n    assert price.rate() == 2\n"
 	pyRate = "def rate():\n    return 2\n"
 	goMod  = "module example.com/shop\n"
@@ -60,6 +61,10 @@ var dependencies = map[string]struct {
 	change  files
 	control files // a change like it that means nothing to the test
 }{
+	"py receiver with another method": {"test_shop.py",
+		files{"test_shop.py": "from gateway import connect\nfrom shop import Cart\ndef check(cart):\n    assert cart.pay() is not None\ndef test_pay():\n    check(Cart(connect()))\n", "shop.py": cart},
+		files{"shop.py": "class Cart:\n    def __init__(self, client): self.client = client\n    def pay(self): return 5\n"},
+		files{"shop.py": cart + "    def label(self): return 'cart'\n"}},
 	"py imported file": {"tests/test_price.py",
 		files{"tests/test_price.py": pyTest, "shop/__init__.py": "x = 1\n", "shop/price.py": pyRate},
 		files{"shop/price.py": "def rate():\n    return sum([2])\n"},

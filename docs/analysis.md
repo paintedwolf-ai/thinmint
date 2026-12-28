@@ -172,6 +172,17 @@ Files in [excluded directories](#paths) cannot. A test copied or moved
 from `vendor/` into the analyzed tree can therefore count as added even
 when its bytes are unchanged.
 
+For tables registered before test setup, thinmint takes inputs before
+hooks and patches. Replacing a name during setup leaves the supplied
+reference intact. Mutating a shared object can still change what the
+test reads. A call that computes an input during registration leaves
+the value uncertain and contributes no test operation. This includes
+constructor calls. Without separate type evidence, thinmint may be
+unable to resolve a method called on the supplied object. If a framework
+wrapper can carry unread marks, such as `pytest.param` with `marks`, the
+affected row may be skipped. An unknown input value alone does not
+make the row conditional.
+
 When a single test becomes a table or a table becomes a single test,
 an unpaired case at that registration has an ambiguous origin. This also
 applies when a surrounding suite supplies the rows or a subtest moves into

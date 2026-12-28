@@ -121,3 +121,133 @@ func TestVariableSelectionLeavesScopeIntact(t *testing.T) {
 		}
 	}
 }
+
+func TestFunctionBodyHoistsItsDeclarations(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, header := range []string{"function read(", "const read = ("} {
+			t.Run(ext+"/"+header, func(t *testing.T) {
+				close := ") {"
+				if header == "const read = (" {
+					close = ") => {"
+				}
+				signature := ""
+				if ext != "js" {
+					signature = "function price(n: number): number;\n"
+				}
+				path, lib := "shop."+ext, "catalog."+ext
+				src := `import {price} from "./catalog"
+price(1) //outer
+` + header + `
+  fallback = price(1) //default
+` + close + `
+  const a = price(1) //early
+  ` + signature + `function price(n) { return n + 1 }
+  return price(a) //late
+}
+price(2) //outside
+`
+				p := project(t, nil, map[string]string{path: src, lib: "export function price(n) {return n}"})
+				var local syntax.Node
+				for _, site := range []string{"//early", "//late", "//outer", "//default", "//outside"} {
+					got := p.Identity(at(t, p, path, site, "price"))
+					want := lib
+					if site == "//early" || site == "//late" {
+						want = path
+					}
+					if got.Outcome != Definite || got.Decl.Kind() != syntax.Function || got.Decl.Tree().Path() != want || !got.Decl.One(syntax.PartBody).Valid() {
+						t.Errorf("%s resolved to %s, want implementation in %s", site, said(got), want)
+					}
+					if site == "//early" {
+						local = got.Decl
+					}
+					if site == "//late" && local != got.Decl {
+						t.Error("body calls selected different declarations")
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestParameterExpressionsDoNotSeeBody(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, pattern := range []string{"{fallback = price(1)}", "[fallback = price(1)]", "{cart: {fallback = price(1)}}", "{[price(1)]: fallback}"} {
+			t.Run(ext+"/"+pattern, func(t *testing.T) {
+				file, lib := "cart."+ext, "catalog."+ext
+				src := `import {price} from "./catalog"
+function direct(` + pattern + `) { //direct
+  function price(n) { return n + 1 }
+  return price(fallback) //body
+}
+const run = (` + pattern + `) => { //arrow
+  function price(n) { return n + 1 }
+  return price(fallback) //closure
+}`
+				p := project(t, nil, map[string]string{file: src, lib: "export function price(n) {return n}"})
+				for _, site := range []string{"//direct", "//arrow", "//body", "//closure"} {
+					got := p.Identity(at(t, p, file, site, "price"))
+					want := lib
+					if site == "//body" || site == "//closure" {
+						want = file
+					}
+					if got.Outcome != Definite || got.Decl.Kind() != syntax.Function || got.Decl.Tree().Path() != want {
+						t.Errorf("%s resolved to %s, want function in %s", site, said(got), want)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestParameterDefaultsRespectPosition(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		file := "cart." + ext
+		p := project(t, nil, map[string]string{file: `function price(n) {return n}
+function before(price,
+  {fallback = price(1)} //earlier
+) { return fallback }
+function after(
+  {fallback = price(1)}, //later
+  price = n => n
+) { return fallback }`})
+		if got := p.Identity(at(t, p, file, "//earlier", "price")); got.Outcome != Definite || got.Decl.Kind() != syntax.Parameter {
+			t.Errorf("%s earlier parameter: %s", file, said(got))
+		}
+		if got := p.Identity(at(t, p, file, "//later", "price")); got.Outcome != Unknown {
+			t.Errorf("%s later parameter: %s", file, said(got))
+		}
+	}
+}
+
+func TestPatternParameterBindingOrder(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			pattern string
+			ready   bool
+		}{
+			{"{amount, total = %s}", true},
+			{"{total = %s, amount}", false},
+			{"[amount, total = %s]", true},
+			{"[total = %s, amount]", false},
+			{"{amount, [%s]: total}", true},
+			{"{[%s]: total, amount}", false},
+			{"{item: {amount}, total = %s}", true},
+			{"{amount = %s}", false},
+			{"{amount} = %s", false},
+			{"[{amount} = %s]", false},
+		} {
+			file := "cart." + ext
+			pattern := fmt.Sprintf(tc.pattern, "\namount //use\n")
+			src := "const amount = 1;\nfunction read(" + pattern + "){return amount //body\n}"
+			p := project(t, nil, map[string]string{file: src})
+			got := p.Identity(at(t, p, file, "//use", "amount"))
+			body := p.Identity(at(t, p, file, "//body", "amount"))
+			if body.Outcome != Definite || body.Decl.Kind() == syntax.Binding {
+				t.Fatalf("%s %s: missing parameter in body: %s", file, tc.pattern, said(body))
+			}
+			if tc.ready && (got.Outcome != Definite || got.Decl != body.Decl) || !tc.ready && got.Outcome != Unknown {
+				t.Errorf("%s %s: %s, ready %t", file, tc.pattern, said(got), tc.ready)
+			}
+		}
+	}
+}

@@ -16,12 +16,14 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
 	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func TestCommandOptions(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const target = "test_choice.py::test_choice"
 	dir := initGitFixture(t, map[string]string{"test_choice.py": "def test_choice():\n    assert True\n"})
@@ -89,6 +91,7 @@ func TestCommandOptions(t *testing.T) {
 }
 
 func TestUsageErrorSafety(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	dir := t.TempDir()
 	code, _, stderr := runBinary(t, bin, dir, "unknown")
@@ -104,6 +107,7 @@ func TestUsageErrorSafety(t *testing.T) {
 }
 
 func TestCommandFindingSelection(t *testing.T) {
+	t.Parallel()
 	bin := buildThinmintBinary(t)
 	dir := initGitFixture(t, map[string]string{
 		"test_choice.py": "def test_choice():\n    assert True\n",
@@ -390,10 +394,69 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 	for _, args := range [][]string{
 		{"rules", "reference", "--format", "json"},
 		{"rules", "--format", "json", "reference"},
+		{"rules", "reference", "--rule", "NO_SUCH_RULE"},
+		{"rules", "--rule", "NO_SUCH_RULE", "reference"},
+		{"rules", "test", "--rule", "NO_SUCH_RULE"},
+		{"rules", "--rule", "NO_SUCH_RULE", "test"},
 	} {
-		if code, out, stderr := runBinary(t, bin, dir, args...); code != 2 || out != "" || stderr == "" {
+		if code, out, stderr := runBinary(t, bin, dir, args...); code == 0 || out != "" || stderr == "" {
 			t.Errorf("%v: exit %d, stdout=%q stderr=%q", args, code, out, stderr)
 		}
+	}
+	// Verify --rule selects actual rule-specific facts with nonempty registered surface IDs in both placements.
+	knownSurfaces := map[string]bool{}
+	for _, s := range language.Surfaces() {
+		knownSurfaces[s.Name] = true
+	}
+	shownFacts := func(args ...string) (string, map[string][]string) {
+		t.Helper()
+		code, out, stderr := runBinary(t, bin, dir, args...)
+		if code != 0 || stderr != "" || out == "" {
+			t.Fatalf("%v: exit %d, stderr=%q", args, code, stderr)
+		}
+		got := map[string][]string{}
+		for _, line := range strings.Split(out, "\n") {
+			rest, ok := strings.CutPrefix(line, "- `")
+			if !ok || !strings.HasSuffix(line, "]") {
+				continue
+			}
+			paren := strings.IndexByte(rest, '(')
+			open := strings.LastIndexByte(line, '[')
+			if paren <= 0 || open < 0 {
+				continue
+			}
+			_, rawList, ok := strings.Cut(line[open+1:len(line)-1], ":")
+			if !ok {
+				continue
+			}
+			var surfaces []string
+			for _, tok := range strings.Split(rawList, ",") {
+				id := strings.TrimSpace(tok)
+				if id != "" && knownSurfaces[id] {
+					surfaces = append(surfaces, id)
+				}
+			}
+			if len(surfaces) > 0 {
+				got[rest[:paren]] = surfaces
+			}
+		}
+		return out, got
+	}
+	refA1, setA := shownFacts("rules", "reference", "--rule", "T405")
+	refA2, _ := shownFacts("rules", "--rule", "T405", "reference")
+	if refA1 != refA2 {
+		t.Error("prefix and suffix --rule T405 outputs differ for rules reference")
+	}
+	if len(setA["empty_value"]) == 0 || len(setA["true_literal"]) == 0 || len(setA["accepts"]) != 0 {
+		t.Errorf("rules reference --rule T405 shown surfaces mismatch: empty_value=%v true_literal=%v accepts=%v", setA["empty_value"], setA["true_literal"], setA["accepts"])
+	}
+	refB1, setB := shownFacts("rules", "reference", "--rule", "T306")
+	refB2, _ := shownFacts("rules", "--rule", "T306", "reference")
+	if refB1 != refB2 {
+		t.Error("prefix and suffix --rule T306 outputs differ for rules reference")
+	}
+	if len(setB["accepts"]) == 0 || len(setB["empty_value"]) != 0 || len(setB["true_literal"]) != 0 {
+		t.Errorf("rules reference --rule T306 shown surfaces mismatch: accepts=%v empty_value=%v true_literal=%v", setB["accepts"], setB["empty_value"], setB["true_literal"])
 	}
 }
 
@@ -493,6 +556,13 @@ func TestRulesReferenceOrdering(t *testing.T) {
 	if err := compareReferenceGroups(gotEntity, wantEntity, false); err != nil {
 		t.Fatalf("entity reference projection mismatch: %v", err)
 	}
+	seenKeys := map[string]bool{}
+	for i, g := range gotEntity {
+		if g.Key == "" || seenKeys[g.Key] {
+			t.Fatalf("entity group %d has empty or duplicate heading %q", i, g.Key)
+		}
+		seenKeys[g.Key] = true
+	}
 
 	byQ := map[string][]string{}
 	for name := range reg.Facts {
@@ -542,6 +612,12 @@ func TestRulesReferenceOrdering(t *testing.T) {
 	duplicate[0].Entries = append(duplicate[0].Entries, duplicate[0].Entries[0])
 	if err := compareReferenceGroups(duplicate, wantQuestion, true); err == nil {
 		t.Error("projection failed to reject duplicate fact")
+	}
+
+	swappedKeys := cloneGroups(gotQuestion)
+	swappedKeys[0].Key, swappedKeys[1].Key = swappedKeys[1].Key, swappedKeys[0].Key
+	if err := compareReferenceGroups(swappedKeys, wantQuestion, true); err == nil {
+		t.Error("projection failed to reject swapped group headings")
 	}
 
 	shuffled := cloneGroups(gotQuestion)
