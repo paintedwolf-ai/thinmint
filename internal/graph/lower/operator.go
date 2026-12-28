@@ -16,7 +16,7 @@ type operators struct{ *walker }
 func (w operators) operator(n syntax.Node, target *writeLocation) *graph.Value {
 	ops, operands := n.Ops(), n.All(syntax.PartOperands)
 	if len(operands) == 1 && ops[0] == syntax.OpAddress {
-		if w.test != nil && w.test.Lang == "go" {
+		if !slices.Contains(w.rules.OperatorUser, string(syntax.OpDereference)) && !slices.Contains(w.rules.OperatorUser, string(syntax.OpAddress)) {
 			if inner := operands[0]; inner.Kind() == syntax.OperatorNode && len(inner.Ops()) == 1 && inner.Ops()[0] == syntax.OpDereference {
 				if ptr := inner.One(syntax.PartOperands); ptr.Valid() {
 					pv := w.value(ptr)
