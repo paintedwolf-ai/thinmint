@@ -231,7 +231,7 @@ func resolveCallIdentities(t *testing.T, set *Set, path, src string) []resolve.I
 	walk = func(n syntax.Node) {
 		if n.Kind() == syntax.Call {
 			if kids := n.Children(); len(kids) > 0 && kids[0].Valid() {
-				out = append(out, prog.Resolve(kids[0]))
+				out = append(out, prog.Identity(kids[0]))
 			}
 		}
 		for _, c := range n.Children() {
