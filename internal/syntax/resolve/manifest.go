@@ -40,12 +40,25 @@ func (ps *paths) manifest(name string, data []byte) {
 // A file configuring tools alone does not identify a project root.
 func (ps *paths) installer(dir string, data []byte, toml bool, sections ...string) {
 	found := false
+	var arrayPaths [][]string
+	hasArrayPrefix := func(segs []string) bool {
+		for _, arr := range arrayPaths {
+			if len(arr) <= len(segs) && slices.Equal(arr, segs[:len(arr)]) {
+				return true
+			}
+		}
+		return false
+	}
 	ok := syntax.ReadSettings(data, toml, func(s syntax.Setting) {
 		if s.Heading == "" {
 			return
 		}
 		if toml {
 			if strings.HasPrefix(s.Heading, "[[") {
+				arrayPaths = append(arrayPaths, slices.Clone(s.Path))
+				return
+			}
+			if hasArrayPrefix(s.Path) {
 				return
 			}
 			for _, sec := range sections {
