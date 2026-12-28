@@ -128,7 +128,7 @@ func (q evaluation) shown(n syntax.Node) (Constant, bool) {
 		}
 		c.Items = append(c.Items, item)
 	}
-	return c, true
+	return c, len(c.Keys) == 0 || len(c.Keys) == len(c.Items)
 }
 
 // again reports whether a place can run more often than a declaration. One in
