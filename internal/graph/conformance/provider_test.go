@@ -159,3 +159,50 @@ def test_size(size):
 		}
 	}
 }
+
+func TestProviderActivationBindsDistinctRowValues(t *testing.T) {
+	t.Parallel()
+	r, err := readCore(python(`import pytest
+
+@pytest.fixture
+def db():
+    handle = connect()
+    assert handle.connected
+    return handle
+
+@pytest.mark.parametrize("n,tag", [(1, "alpha"), (2, "beta")])
+def test_query(n, tag, db):
+    assert db.ready
+    assert n > 0
+    assert tag != ""
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := r.all()
+	if len(all) != 2 {
+		t.Fatalf("got %d rows, want 2", len(all))
+	}
+	type rowWant struct{ n, tag string }
+	wantByName := map[string]rowWant{
+		"test_query[0]": {n: "1", tag: `"alpha"`},
+		"test_query[1]": {n: "2", tag: `"beta"`},
+	}
+	gotByName := map[string]rowWant{}
+	for _, x := range all {
+		if len(x.Checks) != 4 {
+			t.Fatalf("%s: got %d checks, want 4", x.Name, len(x.Checks))
+		}
+		nVal := x.Checks[2].Operands[0]
+		tagVal := x.Checks[3].Operands[0]
+		if nVal == nil || nVal.Unknown || tagVal == nil || tagVal.Unknown {
+			t.Fatalf("%s: missing bound row values: n=%+v tag=%+v", x.Name, nVal, tagVal)
+		}
+		gotByName[x.Name] = rowWant{n: nVal.Raw, tag: tagVal.Raw}
+	}
+	for name, want := range wantByName {
+		if got := gotByName[name]; got != want {
+			t.Errorf("row %s bound %+v, want %+v (all=%+v)", name, got, want, gotByName)
+		}
+	}
+}
