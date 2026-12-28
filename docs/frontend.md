@@ -1281,7 +1281,9 @@ check of a value, `message_on_failure: true` defers its message arguments until
 the check fails. Python's assert statement and the standard Rust assertion
 macros use this timing. If evaluating a message throws, that exception escapes
 instead of the assertion failure. A check can still show the first message's
-source when the expression did not run.
+source when the expression did not run. A message that can run on failure
+may read a result before it is overwritten. That read does not check the
+result or change the passing path.
 
 Each operand has a role and a source. The roles are `expected`, `tolerance`,
 `message`, `failure`, `bound`, `condition`, `handler`, `matcher`, `operator`,
