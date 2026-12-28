@@ -257,7 +257,8 @@ test('load',()=>{
 }
 
 func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
-	const extSrc = "export function mutate(x) { return extCall(x); }\nexport function price() { return 2; }\n"
+	const extSrc = "export function mutate(x) { return extCall(x); }\n"
+	const ratesSrc = "export function load(){return 1}\nexport function price(){return 2}\nexport function save(){return 3}\n"
 	checkHasUnknownDep := func(c *graph.Check) bool {
 		if c == nil || len(c.Operands) == 0 || c.Operands[0] == nil {
 			return false
@@ -266,11 +267,12 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
 	}
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, tc := range []struct {
-			name          string
-			body          string
-			target        string
-			preRetained   bool
-			wantUncertain bool
+			name            string
+			body            string
+			target          string
+			preRetained     bool
+			wantDepUnknown  bool
+			wantTestUnknown bool
 		}{
 			{
 				name: "direct_definite_mock_opaque_escape",
@@ -279,20 +281,22 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
  mutate(b)
  b()
  expect(b).toHaveBeenCalledTimes(1)`,
-				target:        "b",
-				preRetained:   false,
-				wantUncertain: true,
+				target:          "b",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: true,
 			},
 			{
 				name: "direct_definite_spyOn_opaque_escape",
-				body: `const b = jest.spyOn(ext, 'price').mockReturnValue(5)
+				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
  b()
  mutate(b)
  b()
  expect(b).toHaveBeenCalledTimes(1)`,
-				target:        "b",
-				preRetained:   false,
-				wantUncertain: true,
+				target:          "b",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: true,
 			},
 			{
 				name: "direct_definite_mock_explicit_clear",
@@ -301,9 +305,10 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
  b.mockClear()
  b()
  expect(b).toHaveBeenCalledTimes(1)`,
-				target:        "b",
-				preRetained:   false,
-				wantUncertain: false,
+				target:          "b",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: false,
 			},
 			{
 				name: "direct_definite_mock_unrelated_escape",
@@ -313,37 +318,44 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
  mutate(other)
  b()
  expect(b).toHaveBeenCalledTimes(1)`,
-				target:        "b",
-				preRetained:   true,
-				wantUncertain: false,
+				target:          "b",
+				preRetained:     true,
+				wantDepUnknown:  false,
+				wantTestUnknown: false,
 			},
 			{
 				name: "joined_saved_key_price_checked",
-				body: `const rates = { load: jest.fn(() => 1), price: jest.fn(() => 2), save: jest.fn(() => 3) }
+				body: `jest.spyOn(rates, 'load').mockReturnValue(1)
+ const p = jest.spyOn(rates, 'price').mockReturnValue(2)
+ jest.spyOn(rates, 'save').mockReturnValue(3)
  let k = 'load'
  if (flag) k = 'price'
  const saved = rates[k]
- rates.price()
+ p()
  mutate(saved)
- rates.price()
- expect(rates.price).toHaveBeenCalledTimes(1)`,
-				target:        "rates.price",
-				preRetained:   false,
-				wantUncertain: true,
+ p()
+ expect(p).toHaveBeenCalledTimes(1)`,
+				target:          "p",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: true,
 			},
 			{
 				name: "joined_saved_key_unrelated_sibling_preserved",
-				body: `const rates = { load: jest.fn(() => 1), price: jest.fn(() => 2), save: jest.fn(() => 3) }
+				body: `jest.spyOn(rates, 'load').mockReturnValue(1)
+ jest.spyOn(rates, 'price').mockReturnValue(2)
+ const s = jest.spyOn(rates, 'save').mockReturnValue(3)
  let k = 'load'
  if (flag) k = 'price'
  const saved = rates[k]
- rates.save()
+ s()
  mutate(saved)
- rates.save()
- expect(rates.save).toHaveBeenCalledTimes(1)`,
-				target:        "rates.save",
-				preRetained:   true,
-				wantUncertain: false,
+ s()
+ expect(s).toHaveBeenCalledTimes(1)`,
+				target:          "s",
+				preRetained:     true,
+				wantDepUnknown:  false,
+				wantTestUnknown: false,
 			},
 			{
 				name: "cyclic_container_escape_terminates",
@@ -354,16 +366,18 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
  mutate(box)
  b()
  expect(b).toHaveBeenCalledTimes(1)`,
-				target:        "b",
-				preRetained:   false,
-				wantUncertain: true,
+				target:          "b",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: true,
 			},
 		} {
 			t.Run(ext+"/"+tc.name, func(t *testing.T) {
 				g := lowered(t, map[string]string{
-					"ext." + ext: extSrc,
+					"ext." + ext:   extSrc,
+					"rates." + ext: ratesSrc,
 					"spy.test." + ext: `import {test,expect,jest} from '@jest/globals'
-import * as ext from './ext'
+import * as rates from './rates'
 import {mutate} from './ext'
 import {flag} from 'settings'
 test('escape',()=>{
@@ -387,8 +401,11 @@ test('escape',()=>{
 				if n != 2 {
 					t.Fatalf("target %s calls=%d, want 2", tc.target, n)
 				}
-				if gotUncertain := checkHasUnknownDep(g.Checks[0]); gotUncertain != tc.wantUncertain {
-					t.Errorf("interaction check uncertain=%t, want %t (deps=%+v)", gotUncertain, tc.wantUncertain, g.Checks[0].Operands[0].Deps)
+				if gotUncertain := checkHasUnknownDep(g.Checks[0]); gotUncertain != tc.wantDepUnknown {
+					t.Errorf("interaction check uncertain=%t, want %t (deps=%+v)", gotUncertain, tc.wantDepUnknown, g.Checks[0].Operands[0].Deps)
+				}
+				if gotTestUnknown := len(g.Unknowns) > 0; gotTestUnknown != tc.wantTestUnknown {
+					t.Errorf("test has unknowns=%t (unknowns=%+v), want %t", gotTestUnknown, g.Unknowns, tc.wantTestUnknown)
 				}
 			})
 		}
