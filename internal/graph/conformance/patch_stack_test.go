@@ -197,8 +197,8 @@ func TestRestoredPatchAnswers(t *testing.T) {
 				t.Fatal("expected a resolved check")
 			}
 			result := g.Checks[0].Operands[0]
-			if result.Origin == nil || !result.Origin.Production {
-				t.Fatal("missing call to the patched target")
+			if result.Origin == nil || !result.Origin.Production || result.Origin.Target == "" {
+				t.Fatalf("missing call to the patched target: origin=%+v", result.Origin)
 			}
 			patches := 0
 			for _, op := range g.Operations {
@@ -217,6 +217,71 @@ func TestRestoredPatchAnswers(t *testing.T) {
 			}
 			if patches != 2 {
 				t.Fatalf("got %d registrations, want both", patches)
+			}
+		})
+	}
+}
+
+func TestDelegatedPatchCallAttribution(t *testing.T) {
+	t.Parallel()
+	const setup = `from unittest.mock import DEFAULT, patch
+import rates, pricing
+def test_quote():
+    with patch("rates.quote", `
+	const checks = `):
+        assert rates.quote(4) == 12
+    assert rates.quote(4) == 12
+`
+	for _, tc := range []struct {
+		option   string
+		answered bool
+	}{
+		{"new=pricing.fixed", true},
+		{"wraps=rates.quote", false},
+		{"side_effect=[DEFAULT], wraps=rates.quote", false},
+		{"side_effect=pricing.forward", false},
+		{"side_effect=lambda n: pricing.forward(n)", false},
+	} {
+		t.Run(tc.option, func(t *testing.T) {
+			t.Parallel()
+			g := lowered(t, map[string]string{
+				"rates.py":      "def quote(n):\n    return n * 3\n",
+				"pricing.py":    "from rates import quote\ndef fixed(n):\n    return 12\ndef forward(n):\n    return quote(n)\n",
+				"test_rates.py": setup + tc.option + checks,
+			})
+			if len(g.Checks) != 2 || g.Failed() {
+				t.Fatalf("missing checks: failed=%t checks=%d", g.Failed(), len(g.Checks))
+			}
+			var spy *graph.Replacement
+			var patchedCall, restoredCall *graph.Operation
+			for _, op := range g.Operations {
+				if op.Replacement != nil && op.Line == 4 {
+					spy = op.Replacement
+				}
+				if op.Line == 5 && op.Production && op.Target != "" {
+					patchedCall = op
+				}
+				if op.Line == 6 && op.Production && op.Target != "" {
+					restoredCall = op
+				}
+			}
+			if spy == nil {
+				t.Fatal("missing patch registration at line 4")
+			}
+			if patchedCall == nil {
+				t.Fatal("missing patched production call at line 5")
+			}
+			if restoredCall == nil {
+				t.Fatal("missing restored production target at line 6")
+			}
+			if g.Checks[0].Operands[0] == nil {
+				t.Fatal("line 5 checked operand was lost")
+			}
+			if slices.Contains(spy.Answered, patchedCall) != tc.answered {
+				t.Errorf("line 5 answered=%t, want %t", slices.Contains(spy.Answered, patchedCall), tc.answered)
+			}
+			if slices.Contains(spy.Answered, restoredCall) || slices.Contains(spy.Possible, restoredCall) {
+				t.Error("replacement escaped its with-block to restored call at line 6")
 			}
 		})
 	}
