@@ -174,6 +174,13 @@ func table(src docload.Source, dir string, known map[string]body) (*Table, error
 	if err != nil {
 		return nil, err
 	}
+	if slices.ContainsFunc(t.Bind, func(b Binding) bool { return b.Provided == "" }) {
+		for _, rows := range t.Lifecycle {
+			if slices.ContainsFunc(rows, func(r *LifecycleRow) bool { return r.FixedMethod }) {
+				return nil, doc.Object["bind"].Errorf("fixed_method requires a provided receiver")
+			}
+		}
+	}
 	for _, bind := range t.Bind {
 		if name := bind.Callable; name != "" && len(t.Checks[name])+len(t.Lifecycle[name]) == 0 {
 			return nil, doc.Object["bind"].Errorf("callable names an absent row %q", name)
