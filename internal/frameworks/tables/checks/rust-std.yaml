@@ -8,11 +8,11 @@ bind:
 failure: throw
 throws: std::any::Any
 names:
-  assert: {effect: check, kind: truthy, subject: {argument: 0}, operands: [{message: {rest: 1}}]}
+  assert: {effect: check, message_on_failure: true, kind: truthy, subject: {argument: 0}, operands: [{message: {rest: 1}}, {message: labeled}]}
   debug_assert: assert
-  assert_eq: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
+  assert_eq: {effect: check, message_on_failure: true, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}, {message: labeled}]}
   debug_assert_eq: assert_eq
-  assert_ne: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
+  assert_ne: {effect: check, message_on_failure: true, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}, {message: labeled}]}
   debug_assert_ne: assert_ne
   matches: {effect: comparison, kind: variant, subject: {argument: 0}, operands: [{expected: 1, pattern: true}], returns: passed}
   panic: {effect: failure, operands: [{message: {rest: 0}}]}

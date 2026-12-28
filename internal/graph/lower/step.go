@@ -136,7 +136,7 @@ func (r *reading) step(s checks.Step) *graph.Value {
 		// Arguments are evaluated, but the matcher rejects the combination
 		// before it calls its subject.
 		r.valueOf(s.Subject.Node)
-		r.operands(s.At, s.Operands)
+		r.operands(s.At, &s)
 		r.now = r.now.uncertainContinuation()
 		r.unknown(unknown{at: s.At, extent: graph.CallExtent, reason: "unsupported matcher negation", mayCheck: true, mayExit: true})
 		return nil
@@ -156,7 +156,7 @@ func (r *reading) step(s checks.Step) *graph.Value {
 	} else {
 		subject = r.valueOf(s.Subject.Node)
 	}
-	operands := r.operands(s.At, s.Operands)
+	operands := r.operands(s.At, &s)
 	for _, g := range s.Gaps {
 		switch {
 		case g.At == s.At: // what is missing has the place of the call
@@ -229,12 +229,15 @@ func (r *reading) step(s checks.Step) *graph.Value {
 
 // operands gives the values that a step compares with. A value that the row
 // states is placed at the call.
-func (r *reading) operands(at syntax.Node, from []checks.Operand) []*graph.Value {
+func (r *reading) operands(at syntax.Node, step *checks.Step) []*graph.Value {
 	var out []*graph.Value
-	for _, o := range from {
+	for _, o := range step.Operands {
+		if step.Row.MessageOnFailure && dynamicMessage(o) {
+			continue
+		}
 		if o.Matcher != nil {
 			for _, s := range o.Matcher.Steps {
-				out = append(out, r.operands(at, s.Operands)...)
+				out = append(out, r.operands(at, &s)...)
 			}
 			continue
 		}

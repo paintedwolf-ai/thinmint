@@ -91,6 +91,10 @@ func TestEveryWord(t *testing.T) {
 	plainDirect, _ := decorated(bases["none"], st.Name("word"))
 	plainFactory, _ := decorated(bases["none"], on("word", "x"))
 	eachWord(reflect.TypeFor[frameworks.CheckRow](), nil, func(key, word string, at []int, v reflect.Value) {
+		if key == "message_on_failure" {
+			t.Run(key, assertionMessagePaths)
+			return
+		}
 		if _, ok := said[key]; ok || slices.Contains(read, key) {
 			return
 		}

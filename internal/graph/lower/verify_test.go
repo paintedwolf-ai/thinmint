@@ -1,10 +1,12 @@
 package lower
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/checks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
@@ -158,6 +160,174 @@ func TestMessageOfACheck(t *testing.T) {
 		}
 		if silent.Message != nil {
 			t.Errorf("%s: an argument is no message", surface)
+		}
+	}
+}
+
+// assertionMessagePaths uses calls with a real message operand, unlike the
+// bare operand pair in the general check-row probe.
+func assertionMessagePaths(t *testing.T) {
+	for _, pass := range []bool{true, false} {
+		b, py := "false", "False"
+		if pass {
+			b, py = "true", "True"
+		}
+		check := func(test *graph.Test, lazy bool) {
+			t.Helper()
+			if len(test.Paths) != 1 || len(test.Checks) == 0 || test.Checks[0].Message == nil {
+				t.Fatalf("%s: %d paths, checks %v", test.Lang, len(test.Paths), test.Checks)
+			}
+			p := test.Paths[0]
+			var names []string
+			for _, op := range p.Operations {
+				names = append(names, op.Name)
+			}
+			want := []string{"msg"}
+			if lazy && pass {
+				want = nil
+			}
+			if pass {
+				want = append(want, "after")
+			}
+			if !slices.Equal(names, want) || p.IsSuccessful() != pass || len(p.Checks) == 0 || p.Checks[0] != test.Checks[0] {
+				t.Errorf("%s pass=%t: operations %v, success=%t, checks %v", test.Lang, pass, names, p.IsSuccessful(), p.Checks)
+			}
+		}
+		check(testOf(t, "py", "assert "+py+", msg()\nassert after()", "def msg(): return 'why'\ndef after(): return True"), true)
+		check(rustLibraryTest(t, "fn msg()->i32{1} fn after()->bool{true}\n#[test] fn note(){assert!("+b+",\"{}\",msg());assert!(after());}", "", ""), true)
+		check(testOf(t, "go", "require.True(t,"+b+",msg())\nrequire.True(t,after())", "import \"github.com/stretchr/testify/require\"\nfunc msg() string{return \"why\"}\nfunc after() bool{return true}"), false)
+		for _, ext := range []string{"js", "ts", "tsx"} {
+			path := "note.test." + ext
+			src := "import {test} from 'vitest';import assert from 'node:assert';\nfunction msg(){return 'why'} function after(){return true}\ntest('note',()=>{assert.ok(" + b + ",msg());assert.ok(after());});"
+			check(lowerFiles(t, map[string]string{path: src}, path), false)
+		}
+	}
+}
+
+// A message can supersede the assertion failure. In particular, the
+// handler must see the message's writes without changing the normal path.
+func TestMessageTransfer(t *testing.T) {
+	const helper = "def boom():\n    raise ValueError()"
+	for _, tc := range []struct {
+		message, exception string
+		fromCheck          bool
+	}{
+		{"(state := 1)", "AssertionError", true},
+		{"boom()", "ValueError", false},
+	} {
+		expected := "0"
+		if tc.fromCheck {
+			expected = "1"
+		}
+		g := testOf(t, "py", "flag = input()\nstate = 0\ntry:\n    assert flag, "+tc.message+"\nexcept "+tc.exception+":\n    assert state == "+expected+"\n    return\nassert state == 0", helper)
+		var passed, caught bool
+		for _, p := range g.Paths {
+			if !p.IsSuccessful() || len(p.Checks) != 2 {
+				t.Fatalf("%s: checks %v exits %v", tc.message, p.Checks, p.Exits)
+			}
+			if len(p.Exits) == 0 {
+				passed = true
+				if len(p.Operations) != 1 || p.Operations[0].Name != "input" {
+					t.Errorf("effects on success: %v", p.Operations)
+				}
+				continue
+			}
+			e := p.Exits[0]
+			if e.Kind != byThrow || !e.Caught || e.Handler == nil || (e.Check != nil) != tc.fromCheck || e.Check != nil && e.Check != p.Checks[0] {
+				t.Fatalf("%s: unexpected exit %+v", tc.message, e)
+			}
+			caught = true
+		}
+		if !passed || !caught {
+			t.Errorf("%s: normal=%t caught=%t", tc.message, passed, caught)
+		}
+	}
+}
+
+func TestMessageEvaluationOrder(t *testing.T) {
+	const root = `fn note()->i32{1}
+fn second()->i32{2}
+fn stop()->i32{panic!()}
+#[test] fn test_value(){`
+	for _, tc := range []struct {
+		call   string
+		ops    []string
+		origin bool
+	}{
+		{`assert_eq!(1, 1, "{x}", x=note())`, nil, false},
+		{`assert_eq!(1, 2, "{} {x}", note(), x=second())`, []string{"note", "second"}, true},
+		{`assert_eq!(1, 2, "{y} {x}", x=note(), y=second())`, []string{"note", "second"}, true},
+		{`assert_eq!(1, 2, "{} {x}", stop(), x=second())`, []string{"stop"}, false},
+	} {
+		g := rustLibraryTest(t, root+tc.call+";}", "", "")
+		if len(g.Paths) != 1 || len(g.Paths[0].Checks) != 1 {
+			t.Fatalf("%s: paths %v", tc.call, g.Paths)
+		}
+		p := g.Paths[0]
+		c := p.Checks[0]
+		var names []string
+		for _, o := range p.Operations {
+			names = append(names, o.Name)
+		}
+		if c.Kind != "equal" || len(c.Operands) != 2 || c.Message == nil || !slices.Equal(names, tc.ops) {
+			t.Fatalf("%s: %v %v", tc.call, c, names)
+		}
+		if len(tc.ops) == 0 {
+			if !p.IsSuccessful() {
+				t.Fatal("unused format argument interrupted success")
+			}
+		} else if len(p.Exits) != 1 || (p.Exits[0].Check == c) != tc.origin {
+			t.Errorf("%s: wrong exit %v", tc.call, p.Exits)
+		}
+	}
+	const defs = "def skipped(): return True\ndef note(): return 'why'"
+	g := testOf(t, "py", "assert False and skipped(), note()", defs)
+	if len(g.Paths) != 1 || len(g.Paths[0].Operations) != 1 || g.Paths[0].Operations[0].Name != "note" || len(g.Paths[0].Exits) != 1 || g.Paths[0].Exits[0].Check == nil {
+		t.Errorf("short circuit: %v", g.Paths)
+	}
+}
+
+func TestMessageDoesNotSettleCondition(t *testing.T) {
+	for _, cond := range []string{"price() == 1", "1 == 1"} {
+		for _, message := range []string{"'fixed'", "f'got {price()}'"} {
+			g := lowerFiles(t, map[string]string{
+				"prod.py":       "def price(): return 1",
+				"test_price.py": "from prod import price\ndef test_price():\n    try:\n        assert " + cond + ", " + message + "\n    except AssertionError:\n        pass\n",
+			}, "test_price.py")
+			if len(g.Checks) != 1 || g.Checks[0].Message == nil {
+				t.Fatalf("%s: missing assertion evidence", message)
+			}
+			varies := cond == "price() == 1"
+			if varies && !operationNamed(t, g, "price").Production {
+				t.Fatal("test must call production")
+			}
+			var normal, caught bool
+			for _, p := range g.Paths {
+				var handled bool
+				for _, e := range p.Exits {
+					if e.Check == g.Checks[0] && e.Caught {
+						handled = true
+					}
+				}
+				if handled {
+					caught = true
+				} else if len(p.Exits) == 0 {
+					normal = true
+				}
+				calls := 0
+				if varies {
+					calls++
+				}
+				if handled && message != "'fixed'" {
+					calls++
+				}
+				if len(p.Operations) != calls {
+					t.Errorf("%s, %s: caught=%t operations %v, want %d", cond, message, handled, p.Operations, calls)
+				}
+			}
+			if !normal || caught != varies {
+				t.Errorf("%s, %s: normal=%t caught=%t", cond, message, normal, caught)
+			}
 		}
 	}
 }
