@@ -166,4 +166,32 @@ func TestStructuralBudgetsChangeSetAccuracyAtGrowthGate(t *testing.T) {
 		headSHA := gitRun(t, dir, "rev-parse", "HEAD")
 		expectWideFailure("committed", headSHA)
 	})
+
+	t.Run("gitattributes suppressed Go text remains attributable at growth gate", func(t *testing.T) {
+		t.Parallel()
+		dir, baseSHA := setupChangeSetAccuracyRepo(t, map[string]string{
+			".gitattributes":  "*.go -diff\n*.bin binary\n",
+			"pkg/legacy.go":   generateGoFile("pkg", "Legacy", 18),    // 22 lines > limit 15
+			"pkg/unchanged.go": generateGoFile("pkg", "Unchanged", 18), // 22 lines > limit 15 (untouched control)
+			"assets/blob.bin": "\x00\x01\x02\n",
+		}, nil)
+
+		writeFixture(t, dir, map[string]string{
+			"pkg/legacy.go":   generateGoFile("pkg", "Legacy", 20), // grew 22 -> 24
+			"assets/blob.bin": "\x00\x01\x02\n\x00\x03\n",
+		})
+		out, err := runBudgetCheck(checkConfig{Root: dir, Base: baseSHA, Enforce: true})
+		if err != nil {
+			t.Fatalf("suppressed Go growth check error: %v", err)
+		}
+		var got []string
+		for _, f := range out.Failures {
+			got = append(got, fmt.Sprintf("%s:%s:%s", f.Kind, f.Category, f.ID))
+		}
+		slices.Sort(got)
+		want := []string{"over_limit:source_files:pkg/legacy.go"}
+		if !slices.Equal(got, want) {
+			t.Fatalf("failures = %v, want %v", got, want)
+		}
+	})
 }

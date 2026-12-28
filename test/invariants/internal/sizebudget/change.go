@@ -142,6 +142,7 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 	if err != nil {
 		return nil, fmt.Errorf("git diff --name-status: %w", err)
 	}
+	var modifiedGo []string
 	fields := bytes.Split(bytes.TrimSuffix(nsOut, []byte{0}), []byte{0})
 	for i := 0; i+1 < len(fields); i += 2 {
 		status := string(fields[i])
@@ -154,6 +155,10 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 			cs.Added = append(cs.Added, file)
 		case "D":
 			cs.Removed = append(cs.Removed, file)
+		case "M":
+			if strings.HasSuffix(file, ".go") {
+				modifiedGo = append(modifiedGo, file)
+			}
 		}
 	}
 
@@ -186,6 +191,9 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 		return nil, fmt.Errorf("git diff --unified=0: %w", err)
 	}
 	parseUnifiedDiffLines(diffOut, cs.Lines)
+	if err := diffSuppressedGoText(root, resolvedBase, resolvedHead, diffArgs, modifiedGo, cs.Lines); err != nil {
+		return nil, err
+	}
 
 	// 3. When comparing against the working tree, include untracked non-ignored files.
 	if headRef == "" {
