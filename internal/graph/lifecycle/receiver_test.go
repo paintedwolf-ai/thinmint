@@ -339,3 +339,74 @@ func TestAnAnnotationAndACallOfOneName(t *testing.T) {
 		}
 	}
 }
+
+// Unrelated calls need no identities when the only registrations are annotations.
+// A call can still contain a declaration, and a test can call a helper.
+func TestAnnotationOnlyCalls(t *testing.T) {
+	t.Parallel()
+	const marks = `framework: marks
+surfaces: [js, py]
+bind: [{import: plugin}]
+names:
+  test: {registers: test, by: annotation}
+`
+	annotations := lifecycleTables(t, marks)
+	both := lifecycleTables(t, marks, sharedName)
+	for _, surface := range []string{"js", "py"} {
+		queries := func(outside, inside int, calls bool) int {
+			var items, body []*syntax.Draft
+			for range outside {
+				items = append(items, st.Call(st.Name("work")))
+			}
+			for range inside {
+				body = append(body, st.Call(st.Name("helper")))
+			}
+			marked := with(st.Func("adds", body...), on(dotted("plugin.test")))
+			items = append(items, st.Call(st.Name("wrapper"), marked), st.Call(dotted("plugin.test"), text("called"), arrow(nil)))
+			tree := st.File(t, st.Surface(t, surface), "a", items...)
+			p := &countingNames{double: &double{imports: map[string]string{"plugin": "plugin"}, trees: map[string]*syntax.Tree{"a": tree}}}
+			set, want := annotations, "adds runs"
+			if calls {
+				set, want = both, "adds runs, called runs"
+			}
+			tests, open := discover(p, set, nil, tree)
+			if got := summary(tests); got != want || len(open) != 0 || tests[0].Framework != "marks" {
+				t.Fatalf("%s: got %q, open %v, want %q", surface, got, open, want)
+			}
+			return p.queries
+		}
+		plain := queries(0, 0, false)
+		if queries(64, 0, false) != plain || queries(0, 1, false) <= plain {
+			t.Errorf("%s: only the helper inside the test needs a call lookup", surface)
+		}
+		queries(0, 0, true)
+	}
+}
+
+// A caller with no lifecycle rows can still hold a factory from another surface.
+func TestFactoryFromAnotherSurface(t *testing.T) {
+	t.Parallel()
+	set := lifecycleTables(t, `framework: sample
+surfaces: [ts]
+bind: [{import: plugin}]
+names:
+  Choose:
+    modifies: [tag]
+    options:
+    - {at: {argument: 0}, is: [true], then: {yields: factory}}
+`)
+	for _, tc := range []struct {
+		flag *syntax.Draft
+		open int
+	}{
+		{st.Call(st.Name("pending")), 1}, {flag("false"), 0},
+	} {
+		factory := st.File(t, st.Surface(t, "ts"), "factory.ts", st.Let("held", st.Call(dotted("plugin.Choose"), tc.flag)))
+		caller := st.File(t, st.Surface(t, "js"), "uses.js", st.Call(st.Name("held")))
+		d := &double{imports: map[string]string{"plugin": "plugin"}, trees: map[string]*syntax.Tree{"factory.ts": factory, "uses.js": caller}}
+		tests, open := discover(d, set, nil, caller)
+		if len(tests) != 0 || len(open) != tc.open || len(open) > 0 && open[0].Declaration.Tree() != caller {
+			t.Fatalf("got %q and %v, want %d unresolved registrations in caller", summary(tests), open, tc.open)
+		}
+	}
+}
