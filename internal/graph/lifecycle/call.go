@@ -86,7 +86,7 @@ func (e *reader) made(surface string, id resolve.Identity, depth int) (prefix []
 	if !ok || lost {
 		return nil, m, ok, lost
 	}
-	held, assumed := e.program.HoldsCall(id.Binding, value)
+	held, assumed := e.program.HoldsCall(id, value)
 	roles[0] = roles[0].assuming(assumed...)
 	return roles, m, ok, !held
 }

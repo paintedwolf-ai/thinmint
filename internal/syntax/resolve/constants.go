@@ -232,6 +232,16 @@ func (q evaluation) joined(n syntax.Node, prefix string, parts []syntax.Node, bu
 	return out, true
 }
 
+// An imported name has a local binding but its initializer belongs to
+// the exported declaration.
+func (q evaluation) declaredBinding(id Identity) Binding {
+	f := q.fileOf(id.Decl)
+	if d := f.said[id.Decl]; d != nil && d.home.Valid() {
+		return d.binding(f.rules)
+	}
+	return id.Binding
+}
+
 // constantName follows a name that is given a value once. A list can still
 // change through a call that receives it.
 func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool, entries bool) (Constant, bool) {
@@ -243,10 +253,8 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool, entri
 		return Constant{}, false
 	}
 	b := id.Binding
-	if id.Decl.Tree() != n.Tree() || b.Scope.Kind() != syntax.Class { // a name that was imported stands for the one it names
-		if d := q.fileOf(id.Decl).said[id.Decl]; d != nil && d.home.Valid() {
-			b = d.binding(q.fileOf(id.Decl).rules)
-		}
+	if id.Decl.Tree() != n.Tree() || b.Scope.Kind() != syntax.Class {
+		b = q.declaredBinding(id)
 	}
 	ds := q.declarations(b)
 	if len(ds) != 1 || !ds[0].fixed(q.fileOf(ds[0].node())) {
