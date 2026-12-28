@@ -620,10 +620,12 @@ func TestModuleMemberLoss(t *testing.T) {
 		t.Run(surface, func(t *testing.T) {
 			files := map[string]string{}
 			var library string
+			line := 2
 			switch surface {
 			case "py":
 				library = "shop.py"
-				files[library] = "def price(x): return x+1\ndef other(x): return x +\n"
+				line = 3
+				files[library] = "def price(x): return x+1\ndef other(x):\n    v = run(x +)\n    return v\n"
 				files["test_price.py"] = `import shop
 from shop import price as first, other as second
 def test_keep(): assert shop.price(2) == 3
@@ -652,22 +654,44 @@ import {test,expect} from 'vitest';
 test('test_keep',()=>{expect(shop.price(2)).toBe(3)})
 test('test_keep_alias',()=>{expect(first(2)).toBe(3)})
 test('test_lost',()=>{expect(shop.other(2)).toBe(3)})
-test('test_lost_alias',()=>{expect(second(2)).toBe(3)})`
+test('test_lost_alias',()=>{expect(second(2)).toBe(3)})
+test('test_keep_key',()=>{expect(shop['price'](2)).toBe(3)})
+test('test_lost_key',()=>{expect(shop['other'](2)).toBe(3)})
+test('test_keep_pattern',()=>{const {price: f}=shop; expect(f(2)).toBe(3)})
+test('test_lost_pattern',()=>{const {other: f}=shop; expect(f(2)).toBe(3)})
+test('test_lost_all',()=>{expect(opaque(shop)).toBe(3)})`
+			}
+			keep := []string{"test_keep", "test_keep_alias"}
+			lost := []string{"test_lost", "test_lost_alias"}
+			if surface != "rs" && surface != "py" {
+				keep = append(keep, "test_keep_key", "test_keep_pattern")
+				lost = append(lost, "test_lost_key", "test_lost_pattern", "test_lost_all")
 			}
 			got := diagnosticsByTest(lossScan(t, nil, files))
-			for _, name := range []string{"test_keep", "test_keep_alias"} {
+			for _, name := range keep {
 				d, ok := got[name]
 				if !ok || d.Stage == "parse_loss" || d.Checks != 1 {
 					t.Errorf("lost independent check %s: %+v", name, d)
 				}
 			}
-			for _, name := range []string{"test_lost", "test_lost_alias"} {
+			for _, name := range lost {
 				d := got[name]
 				c, ok := lossCause(d)
-				if !ok || d.Stage != "parse_loss" || c.Site.Path != library || c.Site.Line != 2 {
+				if !ok || d.Stage != "parse_loss" || c.Site.Path != library || c.Site.Line != line {
 					t.Errorf("missing selected loss %s: %+v", name, d)
 				}
 			}
 		})
+	}
+}
+
+func TestMissingModuleDeclaration(t *testing.T) {
+	const use = "import shop\ndef test_read(): assert shop.price(2) == 3\n"
+	for i, other := range []string{"def other(x): return x +\n", "def other(x): return x + 1\n"} {
+		r := lossScan(t, nil, map[string]string{"shop.py": "def price(x): return x+1\n" + other, "test_price.py": use})
+		d := diagnosticsByTest(r)["test_read"]
+		if d.Checks != 1 || (d.Stage == "parse_loss") != (i == 0) {
+			t.Errorf("whole declaration loss: %+v", d)
+		}
 	}
 }
