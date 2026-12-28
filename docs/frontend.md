@@ -1373,9 +1373,6 @@ are:
   A Rust macro argument that is a literal can supply both readings directly.
   An expression that could bind a name needs a separate pattern reading.
 - `refers: declaration` says that a text operand names a declaration.
-- `format: <codec>` says that the operand is a format text. The names inside it,
-  as in `format!("{x}")`, are values the call reads. **A call that takes a format
-  text no row describes has an unknown dependence, never none.**
 - A `matcher` operand is read by the matcher's own row. Nesting has no special
   case: `Not(Eq(3))` is a `Not` row with `negates: next` and a `matcher`
   operand, and `is(m)` is a row with a `matcher` operand and no kind of its own.

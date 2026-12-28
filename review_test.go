@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"unicode"
 
@@ -314,5 +315,59 @@ func TestDuplicateNamesKeepDistinctDependencyEdges(t *testing.T) {
 	}
 	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Declaration.Line != 4 {
 		t.Fatalf("wrong impacted declarations: %+v", r.Diagnostics)
+	}
+}
+
+func TestTextFindingComparison(t *testing.T) {
+	const check = "    assert True\n"
+	const base = "def test_repeat():\n" + check
+	repo := newIdentityRepo(t, map[string]string{"test_compare.py": base})
+	repo.replace(map[string]string{"test_compare.py": base + check})
+	r := repo.scan(engine.Options{Base: "HEAD"})
+	block := r.GateFindings(true)
+	if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 2 || len(block) != 1 {
+		t.Fatalf("expected one existing and one blocking finding: %+v", r.Groups)
+	}
+	g := r.Groups[0]
+	// Present the two real IDs under one explanation in both orders.
+	a, b := &g.Findings[0], &g.Findings[1]
+	a.Binding, b.Binding = "shared", "shared"
+	if len(g.Reviews()) != 1 {
+		t.Fatal("expected grouped evidence")
+	}
+	for _, mode := range []struct{ unknown, incomplete bool }{{}, {true, false}, {false, true}} {
+		g.AmbiguousBase, g.Incomplete = mode.unknown, mode.incomplete
+		blocking := !mode.unknown && !mode.incomplete
+		for range 2 {
+			var out strings.Builder
+			if err := writeText(&out, r, false, map[string]bool{block[0].ID: blocking}); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(out.String(), " · incomplete]") != mode.incomplete {
+				t.Errorf("wrong declaration status: %s", out.String())
+			}
+			rows := map[string]string{}
+			for line := range strings.SplitSeq(out.String(), "\n") {
+				if prefix, id, ok := strings.Cut(line, " · id "); ok {
+					if rows[id] != "" {
+						t.Errorf("duplicate finding %s", id)
+					}
+					rows[id] = prefix
+				}
+			}
+			for _, f := range g.Findings {
+				newID := f.ID == block[0].ID
+				want := " · existing"
+				if mode.unknown {
+					want = " · base unknown"
+				} else if newID {
+					want = " · new"
+				}
+				if row := rows[f.ID]; !strings.Contains(row, want) || strings.Contains(row, "(gate)") != (newID && blocking) {
+					t.Errorf("wrong comparison or gate for %s: want %s in %s", f.ID, want, out.String())
+				}
+			}
+			*a, *b = *b, *a
+		}
 	}
 }

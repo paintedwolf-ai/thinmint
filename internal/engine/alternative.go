@@ -22,6 +22,14 @@ func firstResult(v *graph.Value) bool {
 	return v.Origin != nil && len(v.Origin.Results) > 0 && v.Origin.Results[0] == v
 }
 
+func flexibleResult(v *graph.Value) bool {
+	if v.Cardinality != nil && v.Cardinality.Sequence.Fixed {
+		return false
+	}
+	op := v.Origin
+	return op == nil || firstResult(v) && (len(op.ResultTypes) == 0 || op.ResultTypes[0] == "slice")
+}
+
 func (d domain) returned() *graph.Value {
 	v := d.subject
 	if v.Origin != nil {
@@ -91,7 +99,7 @@ func (d domain) admitDistinct() (admitted, bool) {
 	if d.kind == "collection" {
 		// A declared sequence can have a fixed size. Only a slice is
 		// known to permit changing the length in a replacement.
-		if op := d.subject.Origin; op != nil && (!firstResult(d.subject) || len(op.ResultTypes) > 0 && op.ResultTypes[0] != "slice") {
+		if !flexibleResult(d.subject) {
 			return admitted{}, false
 		}
 		fills, grounded, differs = sequenceFills(returned)

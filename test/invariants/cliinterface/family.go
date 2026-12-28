@@ -23,9 +23,13 @@ var removedFlags = map[string]bool{
 }
 
 // FlagRegistration describes one flag registered on package flag or *flag.FlagSet.
+// AmbiguousArity is set when the same flag name is registered as both boolean
+// and value-taking across flag registrations in main.go; callers must reject
+// ambiguity rather than silently combining arities.
 type FlagRegistration struct {
-	Name   string
-	IsBool bool
+	Name           string
+	IsBool         bool
+	AmbiguousArity bool
 }
 
 func flagRegistrationSpec(sel *ast.SelectorExpr, info *types.Info) (nameIdx int, isBool bool, ok bool) {
@@ -89,7 +93,9 @@ func ExtractMainFlagRegistrations(file *ast.File, info *types.Info) []FlagRegist
 			return true
 		}
 		if idx, exists := seen[name]; exists {
-			out[idx].IsBool = out[idx].IsBool || isBool
+			if out[idx].IsBool != isBool {
+				out[idx].AmbiguousArity = true
+			}
 			return true
 		}
 		seen[name] = len(out)
@@ -132,6 +138,46 @@ type DocCLI struct {
 	Invocations []DocInvocation
 }
 
+// splitDocInvocationTokens splits an inline documented `thinmint ...` example
+// into words, preserving literal single- or double-quoted path arguments
+// containing spaces. Grammar limit: this is not a shell parser (no backslash
+// escaping, variable expansion, or command substitution).
+func splitDocInvocationTokens(code string) []string {
+	var toks []string
+	var cur strings.Builder
+	inToken := false
+	var quote byte
+	for i := 0; i < len(code); i++ {
+		ch := code[i]
+		if quote != 0 {
+			if ch == quote {
+				quote = 0
+			} else {
+				cur.WriteByte(ch)
+			}
+			continue
+		}
+		switch ch {
+		case ' ', '\t':
+			if inToken {
+				toks = append(toks, cur.String())
+				cur.Reset()
+				inToken = false
+			}
+		case '"', '\'':
+			quote = ch
+			inToken = true
+		default:
+			cur.WriteByte(ch)
+			inToken = true
+		}
+	}
+	if inToken {
+		toks = append(toks, cur.String())
+	}
+	return toks
+}
+
 // ExtractDocCLI extracts documented `thinmint <cmd>` commands, explicit
 // `(command, flag)` pairs from `thinmint <cmd> ...` invocations, and standalone
 // `--<flag>` references from inline code spans across repository Markdown docs.
@@ -151,7 +197,7 @@ func ExtractDocCLI(docs map[string]string) DocCLI {
 		for _, span := range inlineCodeSpanRe.FindAllStringSubmatch(body, -1) {
 			code := strings.TrimSpace(span[1])
 			if strings.HasPrefix(code, "thinmint ") {
-				toks := strings.Fields(code)
+				toks := splitDocInvocationTokens(code)
 				if len(toks) < 2 || !identTokenRe.MatchString(toks[1]) {
 					continue
 				}
@@ -454,6 +500,10 @@ var Family = invariants.Family{
 				boolFlags := make(map[string]bool, len(regs))
 				for i, reg := range regs {
 					implFlags[i] = reg.Name
+					if reg.AmbiguousArity {
+						r.ReportAt(pos, invariants.ID{Call: "cli_surface", Finding: "ambiguous_flag_arity", Key: "flag:" + reg.Name}, "flag --%s is registered with conflicting boolean and value arities in main.go", reg.Name)
+						continue
+					}
 					if reg.IsBool {
 						boolFlags[reg.Name] = true
 					}

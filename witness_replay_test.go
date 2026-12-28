@@ -471,3 +471,203 @@ func TestFirst(t *testing.T) { v, _ := both(); if len(v) <= 0 { t.Fatal() } }
 		t.Errorf("read %d tests, missing slice alternatives %v", report.Run.Tests, want)
 	}
 }
+
+func TestSharedSubtestReplayRespectsCombinedConstraints(t *testing.T) {
+	const prodGo = `package sample
+func produce() string { return "foo" }
+func produceUnknown(x bool) string { if x { return "foo" }; return "bar" }
+func sideEffect(s string) { println(s) }
+`
+	t.Run("unconditional child length constrains known parent and child alternatives to length 3", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"prod.go": prodGo,
+			"sample_test.go": `package sample
+import "testing"
+func TestParent(t *testing.T) {
+	s := produce()
+	if len(s) == 0 { t.Fatal("empty") }
+	t.Run("len", func(t *testing.T) {
+		if len(s) != 3 { t.Fatal("bad len") }
+	})
+}
+`,
+		})
+		seen := map[string]bool{}
+		for _, g := range rep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID != "T703" {
+					continue
+				}
+				w := f.Witness
+				if w == nil || !w.Validated || w.Type != "observation_trace" || len(w.ValidatedValue) != 3 || w.ValidatedValue == "foo" {
+					t.Fatalf("%s: expected validated 3-char alternative distinct from \"foo\", got %+v", g.Test, w)
+				}
+				if !strings.Contains(f.Recommendation, w.ValidatedValue) {
+					t.Fatalf("%s: recommendation %q does not reference validated alternative %q", g.Test, f.Recommendation, w.ValidatedValue)
+				}
+				seen[g.Test] = true
+			}
+		}
+		if !seen["TestParent"] || !seen["TestParent/len"] {
+			t.Fatalf("expected satisfiable T703 recommendations on both parent and child, got %v", seen)
+		}
+	})
+
+	t.Run("unconditional child length constrains both members of unknown observation pair to length 3", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"prod.go": prodGo,
+			"sample_test.go": `package sample
+import "testing"
+func TestParent(t *testing.T) {
+	s := produceUnknown(testing.Short())
+	if len(s) == 0 { t.Fatal("empty") }
+	t.Run("len", func(t *testing.T) {
+		if len(s) != 3 { t.Fatal("bad len") }
+	})
+}
+`,
+		})
+		seen := map[string]bool{}
+		for _, g := range rep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID != "T703" {
+					continue
+				}
+				w := f.Witness
+				var pair []struct{ Type, Value string }
+				if w == nil || !w.Validated || w.Type != "observation_pair" || json.Unmarshal([]byte(w.ValidatedValue), &pair) != nil || len(pair) != 2 {
+					t.Fatalf("%s: expected validated observation_pair, got %+v", g.Test, w)
+				}
+				if len(pair[0].Value) != 3 || len(pair[1].Value) != 3 || pair[0].Value == pair[1].Value {
+					t.Fatalf("%s: both pair members must be distinct 3-char strings, got %+v", g.Test, pair)
+				}
+				seen[g.Test] = true
+			}
+		}
+		if !seen["TestParent"] || !seen["TestParent/len"] {
+			t.Fatalf("expected observation_pair on both parent and child, got %v", seen)
+		}
+	})
+
+	t.Run("unconditional child exact value check leaves no contradicting T703 on parent or child", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"prod.go": prodGo,
+			"sample_test.go": `package sample
+import "testing"
+func TestParent(t *testing.T) {
+	s := produce()
+	if len(s) == 0 { t.Fatal("empty") }
+	t.Run("exact", func(t *testing.T) {
+		if s != "foo" { t.Fatal("wrong") }
+	})
+}
+`,
+		})
+		for _, g := range rep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T703" {
+					t.Fatalf("%s: unexpected T703 when unconditional child checks exact value: %+v", g.Test, f.Witness)
+				}
+			}
+		}
+	})
+
+	t.Run("impure use in unconditional child withholds replay on shared value", func(t *testing.T) {
+		rep := lossScan(t, nil, map[string]string{
+			"prod.go": prodGo,
+			"sample_test.go": `package sample
+import "testing"
+func TestParent(t *testing.T) {
+	s := produce()
+	if len(s) == 0 { t.Fatal("empty") }
+	t.Run("impure", func(t *testing.T) {
+		sideEffect(s)
+	})
+}
+`,
+		})
+		for _, g := range rep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T703" {
+					t.Fatalf("%s: unexpected T703 despite impure child use: %+v", g.Test, f.Witness)
+				}
+			}
+		}
+	})
+
+	t.Run("conditional uninvoked and distinct-value controls remain isolated", func(t *testing.T) {
+		condRep := lossScan(t, nil, map[string]string{
+			"prod.go": prodGo,
+			"sample_test.go": `package sample
+import "testing"
+func TestParent(t *testing.T) {
+	s := produce()
+	if len(s) == 0 { t.Fatal("empty") }
+	if testing.Short() {
+		t.Run("len", func(t *testing.T) {
+			if len(s) != 3 { t.Fatal("bad len") }
+		})
+	}
+}
+`,
+		})
+		for _, g := range condRep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T703" {
+					t.Fatalf("conditional control: unexpected T703 on %s: %+v", g.Test, f.Witness)
+				}
+			}
+		}
+
+		uninvokedRep := lossScan(t, nil, map[string]string{
+			"prod.go": prodGo,
+			"sample_test.go": `package sample
+import "testing"
+func TestParent(t *testing.T) {
+	s := produce()
+	if len(s) == 0 { t.Fatal("empty") }
+	_ = func(t *testing.T) {
+		if len(s) != 3 { t.Fatal("bad len") }
+	}
+}
+`,
+		})
+		sawT409 := false
+		for _, g := range uninvokedRep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T409" {
+					sawT409 = true
+				}
+			}
+		}
+		if !sawT409 {
+			t.Fatalf("uninvoked control: expected T409 on uninvoked closure")
+		}
+
+		distinctRep := lossScan(t, nil, map[string]string{
+			"prod.go": prodGo,
+			"sample_test.go": `package sample
+import "testing"
+func TestParent(t *testing.T) {
+	s := produce()
+	if len(s) == 0 { t.Fatal("empty") }
+	t.Run("other", func(t *testing.T) {
+		other := produce()
+		if len(other) != 3 { t.Fatal("bad len") }
+	})
+}
+`,
+		})
+		got := map[string]string{}
+		for _, g := range distinctRep.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T703" && f.Witness != nil && f.Witness.Validated {
+					got[g.Test] = f.Witness.ValidatedValue
+				}
+			}
+		}
+		if len(got["TestParent"]) != 1 || len(got["TestParent/other"]) != 3 {
+			t.Fatalf("distinct-value control: expected 1-char on TestParent and 3-char on TestParent/other, got %v", got)
+		}
+	})
+}

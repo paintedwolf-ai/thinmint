@@ -147,7 +147,7 @@ func (c *comparison) gone(t *graph.Test, g *Group, batch *residuals, findings []
 // compareBase evaluates the base declarations behind the selected tests and
 // separates new, existing and undecided findings.
 func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *snapshot, prior priorEvidence, selected []selectedTest) {
-	scratch := &Report{transfers: &calleeTransfers{files: prior.sites.before.moves}, Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
+	scratch := &Report{transfers: &calleeTransfers{files: prior.sites.before.moves}}
 	defer func() {
 		for _, e := range scratch.Run.Errors {
 			r.Run.Errors = append(r.Run.Errors, Unanalyzed{Path: e.Path, Reason: inBase + e.Reason})
@@ -163,7 +163,8 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 			group.Language, group.Declaration = prev.Lang, prev.Span
 			scratch.guarded("evaluating the test", func() {
 				a := was.arena()
-				scratch.collect(group, a, p.Eval("test", fields{"test": a.wrap(prev)}, a.fact))
+				result := p.Eval("test", fields{"test": a.wrap(prev)}, a.fact)
+				group.collectMatches(a, result.Matches, scratch.transfers)
 			}, prev)
 			assignFindingOrdinals(prev.DeclarationHash, group.Findings)
 		}

@@ -66,7 +66,7 @@ func TestRowIndexBudget(t *testing.T) {
 	value := &graph.Value{Kind: "number"}
 	field := &graph.Value{Kind: "pair", Name: "cost", Args: []*graph.Value{value}}
 	row := &graph.Value{Kind: "collection", Args: []*graph.Value{field}}
-	list := &graph.Value{Kind: "collection", Name: "list", Args: []*graph.Value{row, row}}
+	list := &graph.Value{Kind: "collection", Name: "list", ValueSemantics: graph.ValueSemantics{ItemsComplete: true}, Args: []*graph.Value{row, row}}
 	item := &graph.Value{}
 	item.Representative = true
 	check := &graph.Check{}
@@ -89,7 +89,7 @@ func TestMalformedRowColumns(t *testing.T) {
 		{Kind: "collection", Args: []*graph.Value{{Kind: "pair", Name: "cost", Args: []*graph.Value{nil}}}},
 	} {
 		b := observer{budget: 100}
-		if got := b.columns(&graph.Value{Kind: "collection", Name: "list", Args: []*graph.Value{row}}); got != nil {
+		if got := b.columns(&graph.Value{Kind: "collection", Name: "list", ValueSemantics: graph.ValueSemantics{ItemsComplete: true}, Args: []*graph.Value{row}}); got != nil {
 			t.Errorf("accepted malformed row %+v", row)
 		}
 	}
@@ -120,6 +120,49 @@ def test_rows():
 			if n.Incomplete("observations") != tc.open || (len(links) == 0) != tc.open {
 				t.Errorf("%s: got %d links, open=%v", tc.loop, len(links), n.Incomplete("observations"))
 			}
+		}
+	}
+}
+
+func TestRowColumnsRequireAllElements(t *testing.T) {
+	const header = `package p
+import "testing"
+type Row struct{amount int}
+type Pair [2]Row
+type Alias = Pair
+type Rows []Row
+func produce() int {return 1}
+func TestRows(t *testing.T) {`
+	for _, tc := range []struct {
+		table string
+		open  bool
+	}{
+		{"[2]Row{{amount:produce()}}", true},
+		{"[2]Row{{amount:produce()},{}}", true},
+		{"[2]Row{0:{amount:produce()}}", true},
+		{"[count]Row{{amount:produce()}}", true},
+		{"[2]Row{{amount:produce()},{amount:0}}", false},
+		{"Pair{{amount:produce()},{amount:0}}", false},
+		{"Alias{{amount:produce()},{amount:0}}", false},
+		{"Rows{{amount:produce()},{amount:0}}", false},
+	} {
+		a, g := traceTest(t, "rows_test.go", header+"rows:="+tc.table+"; for _,row:=range rows{if row.amount==0{t.Fatal()}}}")
+		if len(g.Checks) != 1 {
+			t.Fatalf("%s: got %d checks", tc.table, len(g.Checks))
+		}
+		count := 0
+		for _, op := range g.Operations {
+			if op.Name == "produce" {
+				count++
+				n := a.wrap(op)
+				obs, _ := n.Fields["observations"].([]*node)
+				if n.Incomplete("observations") != tc.open || tc.open && len(obs) != 0 || !tc.open && len(obs) != 1 {
+					t.Errorf("%s: got %d links, open=%v", tc.table, len(obs), n.Incomplete("observations"))
+				}
+			}
+		}
+		if count != 1 {
+			t.Fatalf("%s: got %d producers", tc.table, count)
 		}
 	}
 }

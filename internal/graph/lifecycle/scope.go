@@ -461,8 +461,9 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 		if st.mark.never && rhsMark.never {
 			st.mark = mark{never: true}
 		} else {
-			st.mark.never = false
-			st.mark.unsure = true
+			runUnsure := st.mark.never || rhsMark.never || st.mark.unsure || rhsMark.unsure ||
+				len(st.mark.when) > 0 || len(rhsMark.when) > 0 || hadEffects || rhsEffects
+			st.mark = mark{unsure: runUnsure, lenient: joinLenient(st.mark.lenient, rhsMark.lenient)}
 		}
 	case conditional && isAppend:
 		st.gaps = append(st.gaps, rhsGaps...)
@@ -473,10 +474,36 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 		if !st.mark.never && (rhsMark.never || rhsMark.unsure || len(rhsMark.when) > 0 || rhsEffects) {
 			st.mark.unsure = true
 		}
+		if rhsMark.lenient != nil {
+			st.mark.lenient = joinLenient(st.mark.lenient, rhsMark.lenient)
+		}
 	default:
 		st.roles = nil
 		st.mark.unsure = true
 	}
+}
+
+func joinLenient(prev, next *mark) *mark {
+	if prev == nil && next == nil {
+		return nil
+	}
+	if prev == nil || next == nil {
+		other := prev
+		if other == nil {
+			other = next
+		}
+		if other.never {
+			return nil
+		}
+		return &mark{unsure: true}
+	}
+	if prev.never && next.never {
+		return &mark{never: true}
+	}
+	if !prev.never && !prev.unsure && len(prev.when) == 0 && !next.never && !next.unsure && len(next.when) == 0 {
+		return &mark{}
+	}
+	return &mark{unsure: true}
 }
 
 // listed reads the value of a variable as annotations of its scope.
