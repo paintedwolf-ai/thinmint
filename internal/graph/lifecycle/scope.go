@@ -168,16 +168,7 @@ func (e *engine) settle(s *scope) {
 		s.gaps = append(s.gaps, st.gaps...)
 		s.mark = s.mark.and(st.mark)
 		for _, r := range st.roles {
-			s.marks = append(s.marks, r)
-			if r.row.Rows != nil || r.unknownField("rows") {
-				s.rows = append(s.rows, r)
-			}
-			if r.row.Asks != nil {
-				s.asks = append(s.asks, r)
-			}
-			if gives(r) {
-				s.gives = append(s.gives, r)
-			}
+			s.recordRole(r)
 		}
 	}
 	var seen []string
@@ -376,15 +367,9 @@ func (s *scope) add(d declared) {
 	}
 }
 
-// annotate applies an annotation of a scope to all its tests.
-func (s *scope) annotate(e *engine, r role) {
-	if r.row == nil {
-		return
-	}
-	m := e.markOf(r)
+// recordRole routes a scope annotation into its marks, rows, asks, and gives.
+func (s *scope) recordRole(r role) {
 	s.marks = append(s.marks, r)
-	s.gaps, s.mark = append(s.gaps, unsureGap(m, r)...), s.mark.and(m)
-	s.gaps = append(s.gaps, r.open()...)
 	if r.row.Rows != nil || r.unknownField("rows") {
 		s.rows = append(s.rows, r)
 	}
@@ -394,6 +379,25 @@ func (s *scope) annotate(e *engine, r role) {
 	if gives(r) {
 		s.gives = append(s.gives, r)
 	}
+}
+
+func (e *engine) roleEffect(r role) (mark, []Gap) {
+	m := e.markOf(r)
+	return m, slices.Concat(unsureGap(m, r), r.open())
+}
+
+func roleHasScopeEffect(r role) bool {
+	return r.row != nil && (r.row.Rows != nil || r.unknownField("rows") || r.row.Asks != nil || gives(r))
+}
+
+// annotate applies an annotation of a scope to all its tests.
+func (s *scope) annotate(e *engine, r role) {
+	if r.row == nil {
+		return
+	}
+	m, gaps := e.roleEffect(r)
+	s.gaps, s.mark = append(s.gaps, gaps...), s.mark.and(m)
+	s.recordRole(r)
 }
 
 // applyFieldMark updates one convention field mark (e.g. pytestmark) in s,
@@ -411,10 +415,9 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 		if lr.row == nil {
 			continue
 		}
-		lm := e.markOf(lr)
+		lm, lgaps := e.roleEffect(lr)
 		rhsMark = rhsMark.and(lm)
-		rhsGaps = append(rhsGaps, unsureGap(lm, lr)...)
-		rhsGaps = append(rhsGaps, lr.open()...)
+		rhsGaps = append(rhsGaps, lgaps...)
 		rhsRoles = append(rhsRoles, lr)
 	}
 	name := declaredName(n)
@@ -439,7 +442,13 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 		st.roles = append(st.roles, rhsRoles...)
 		st.gaps = append(st.gaps, rhsGaps...)
 	case conditional && isReplace:
+		hadEffects := slices.ContainsFunc(st.roles, roleHasScopeEffect)
+		rhsEffects := slices.ContainsFunc(rhsRoles, roleHasScopeEffect)
+		st.roles = nil
 		st.gaps = append(st.gaps, rhsGaps...)
+		if hadEffects || rhsEffects {
+			st.gaps = append(st.gaps, Gap{At: n, Reason: "whether a conditional field mark applies is not known"})
+		}
 		if st.mark.never && rhsMark.never {
 			st.mark = mark{never: true}
 		} else {
@@ -448,10 +457,15 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 		}
 	case conditional && isAppend:
 		st.gaps = append(st.gaps, rhsGaps...)
-		if !st.mark.never && (rhsMark.never || rhsMark.unsure || len(rhsMark.when) > 0) {
+		rhsEffects := slices.ContainsFunc(rhsRoles, roleHasScopeEffect)
+		if rhsEffects {
+			st.gaps = append(st.gaps, Gap{At: n, Reason: "whether a conditional field mark applies is not known"})
+		}
+		if !st.mark.never && (rhsMark.never || rhsMark.unsure || len(rhsMark.when) > 0 || rhsEffects) {
 			st.mark.unsure = true
 		}
 	default:
+		st.roles = nil
 		st.mark.unsure = true
 	}
 }
