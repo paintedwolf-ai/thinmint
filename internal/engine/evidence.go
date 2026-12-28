@@ -216,7 +216,6 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 				f.Witness.Cause, f.Witness.CallName = v.kind, callName
 				break
 			}
-			rejKind := rejectingKindForConstraintObservation(v, alt)
 			assumptions := "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."
 			if v.part.v != nil {
 				assumptions = "Local to this operation and its modeled uses in this test. The alternative stands for " + v.part.v.Raw + " and satisfies every modeled check on it."
@@ -224,7 +223,7 @@ func (r *Report) collect(g *Group, a *arena, result query.Result) {
 			if alt.Kind == "collection" {
 				assumptions += " Element kinds follow the literal result, not a declared element type."
 			}
-			f.Witness = &Witness{Type: "observation_trace", traceText: alt.Kind == "text", Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, CallName: callName, Assumptions: assumptions}
+			f.Witness = &Witness{Type: "observation_trace", traceText: alt.Kind == "text", Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, CallName: callName, Assumptions: assumptions}
 			shown, _ := f.Witness.Example()
 			f.Witness.Value = trace + "; alternative " + shown
 		case *casePair:
