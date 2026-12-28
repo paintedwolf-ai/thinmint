@@ -160,16 +160,14 @@ func (e *reader) roles(n syntax.Node, s *scope) []role {
 			}
 			made.prints, made.unproven = prints, holds == unsettled
 		}
-		made.unproven = !known || made.unproven || made.unknownField("modifiers")
+		made.unproven = !known || made.unproven
 		if len(r.bases) > 0 {
 			bound = append(bound, made)
 		} else {
 			rest = append(rest, made)
 		}
 	}
-	return slices.DeleteFunc(append(bound, rest...), func(r role) bool {
-		return r.row != nil && slices.ContainsFunc(r.row.Modifiers, func(m string) bool { return !n.Has(syntax.Flag(m)) })
-	})
+	return append(bound, rest...)
 }
 
 // A build can conditionally supply several annotations on one declaration.
