@@ -33,7 +33,7 @@ func (c call) registration() (*frameworks.LifecycleRow, *graph.Value, bool) {
 	if !callee.Valid() {
 		return nil, nil, false
 	}
-	id, ok := c.memberIdentity(callee, c.receiver)
+	id, ok := c.memberIdentity(callee, c.receiver, c.receiver)
 	if !ok {
 		return nil, nil, false
 	}
