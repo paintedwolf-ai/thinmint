@@ -21,7 +21,7 @@ func TestStepJoinOrAndControls(t *testing.T) {
 	table := `
 framework: chainjoin
 surfaces: [js]
-bind: [{import: chainjoin}, {chain: chainjoin}]
+bind: [{import: chain}, {chain: chainjoin}]
 names:
   expect: {effect: step, subject: {argument: 0}, yields: chainjoin}
   eq: {effect: check, kind: equal, operands: [{expected: 0}], yields: chainjoin}
@@ -37,12 +37,8 @@ names:
 	}
 
 	buildChain := func(joinWord string) draft {
-		// chainjoin.expect(x).eq(a).<joinWord>().eq(b).eq(c)
-		root := on("chainjoin.expect", st.Name("x"))
-		s1 := st.N(syntax.Call, st.P(syntax.PartCallee, st.N(syntax.Member, st.P(syntax.PartObject, root), st.P(syntax.PartName, st.Name("eq")))), st.P(syntax.PartArguments, st.N(syntax.Argument, st.P(syntax.PartValue, st.Name("a")))))
-		mid := st.N(syntax.Call, st.P(syntax.PartCallee, st.N(syntax.Member, st.P(syntax.PartObject, s1), st.P(syntax.PartName, st.Name(joinWord)))))
-		s2 := st.N(syntax.Call, st.P(syntax.PartCallee, st.N(syntax.Member, st.P(syntax.PartObject, mid), st.P(syntax.PartName, st.Name("eq")))), st.P(syntax.PartArguments, st.N(syntax.Argument, st.P(syntax.PartValue, st.Name("b")))))
-		return st.N(syntax.Call, st.P(syntax.PartCallee, st.N(syntax.Member, st.P(syntax.PartObject, s2), st.P(syntax.PartName, st.Name("eq")))), st.P(syntax.PartArguments, st.N(syntax.Argument, st.P(syntax.PartValue, st.Name("c")))))
+		// chain.expect(x).eq(1).<joinWord>().eq(2).eq(3)
+		return then(then(then(then(on("chain.expect", st.Name("x")), "eq", num("1")), joinWord), "eq", num("2")), "eq", num("3"))
 	}
 
 	for _, tc := range []struct {
