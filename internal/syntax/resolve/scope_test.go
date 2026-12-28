@@ -218,3 +218,36 @@ function after(
 		}
 	}
 }
+
+func TestPatternParameterBindingOrder(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			pattern string
+			ready   bool
+		}{
+			{"{amount, total = %s}", true},
+			{"{total = %s, amount}", false},
+			{"[amount, total = %s]", true},
+			{"[total = %s, amount]", false},
+			{"{amount, [%s]: total}", true},
+			{"{[%s]: total, amount}", false},
+			{"{item: {amount}, total = %s}", true},
+			{"{amount = %s}", false},
+			{"{amount} = %s", false},
+			{"[{amount} = %s]", false},
+		} {
+			file := "cart." + ext
+			pattern := fmt.Sprintf(tc.pattern, "\namount //use\n")
+			src := "const amount = 1;\nfunction read(" + pattern + "){return amount //body\n}"
+			p := project(t, nil, map[string]string{file: src})
+			got := p.Identity(at(t, p, file, "//use", "amount"))
+			body := p.Identity(at(t, p, file, "//body", "amount"))
+			if body.Outcome != Definite || body.Decl.Kind() == syntax.Binding {
+				t.Fatalf("%s %s: missing parameter in body: %s", file, tc.pattern, said(body))
+			}
+			if tc.ready && (got.Outcome != Definite || got.Decl != body.Decl) || !tc.ready && got.Outcome != Unknown {
+				t.Errorf("%s %s: %s, ready %t", file, tc.pattern, said(got), tc.ready)
+			}
+		}
+	}
+}
