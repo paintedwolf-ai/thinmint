@@ -552,7 +552,7 @@ func (s *snapshot) unchanged(old *snapshot, path string) bool {
 
 // mayHoldTests lists remaining selected files whose test status or
 // completeness is uncertain. With an older revision it lists those
-// whose bytes changed or whose discovery lost resolved tests or gained
+// whose bytes changed or whose discovery lost its classification or gained
 // unsettled declarations.
 func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileMoves) ([]Unanalyzed, error) {
 	var out []Unanalyzed
@@ -573,8 +573,8 @@ func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileM
 			why := ""
 			if !s.unchanged(old, path) {
 				why = c.Why
-			} else if old != nil {
-				why = routes.change(old.code[path], c)
+			} else if !s.sameInputs(old) {
+				why = routes.change(path)
 			}
 			if why != "" {
 				prefix := "may hold tests, "

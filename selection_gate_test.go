@@ -975,6 +975,9 @@ func TestChangedGateTracksOpenRegistrations(t *testing.T) {
 		{"site changed in place", one, one, edited, true},
 		{"resolved receiver", one, steps(call, call), resolved, false},
 		{"unrelated edit", one, steps(call, ""), rates, false},
+		{"same call in edited helper", one, steps("t.Helper(); "+call, skip), rates, true},
+		{"resolved sibling removed", steps(call, `t.Run("tax",func(t *testing.T){t.Log(1)})`), one, rates, false},
+		{"resolved sibling becomes open", steps(call, `t.Run("tax",func(t *testing.T){t.Log(1)})`), steps(call, call), rates, true},
 		{"removed route", steps(call, call), one, rates, false},
 		{"helper move", one, one, "", false},
 	} {
@@ -1000,6 +1003,50 @@ func TestChangedGateTracksOpenRegistrations(t *testing.T) {
 					}
 				} else if code != 0 || len(gaps) != 0 {
 					t.Errorf("direct=%v: no new route, exit %d, gaps %v, %s", direct, code, gaps, stderr)
+				}
+			}
+		})
+	}
+}
+
+// A damaged source that loses its last registration can still hold tests.
+// A readable sibling keeps directory selection independent of that decision.
+func TestChangedGateLosesTestClassification(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	const bridge = "export { test as enroll } from 'vitest';\n"
+	const quiet = "export function enroll(title, body) {}\n"
+	const src = "import {enroll} from './bridge'; enroll('extra', () => {});\n"
+	for _, tc := range []struct {
+		name, tail, next string
+		gap              bool
+	}{
+		{"intact", "", quiet, false},
+		{"unread declaration", "const bad = ;\n", quiet, true},
+		{"stable discovery", "const bad = ;\n", "// layout\n" + bridge, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{
+				"bridge.ts": bridge, "item.ts": src + tc.tail,
+				"sibling.ts": "import {test} from 'vitest'; test('peer', () => {});\n",
+			})
+			code, out, err := runBinary(t, bin, repo, "scan", "--rules-file", rules, "--format", "json", ".")
+			if code != 0 || decodeGateReport(t, out).Run.Tests != 2 {
+				t.Fatalf("expected two registrations before the edit, exit %d %s", code, err)
+			}
+			writeGateFiles(t, repo, map[string]string{"bridge.ts": tc.next})
+			for _, direct := range []bool{true, false} {
+				args := []string{"scan", "--gate", "--rules-file", rules, "--changed", "HEAD", "--format", "json"}
+				if direct {
+					args = append(args, "--direct")
+				}
+				code, out, err = runBinary(t, bin, repo, append(args, ".")...)
+				gaps := decodeGateReport(t, out).Run.UnanalyzedPaths
+				if tc.gap {
+					if code != 2 || len(gaps) != 1 || gaps[0].Path != "item.ts" {
+						t.Errorf("direct=%t: expected missing coverage of item.ts, exit %d %v %s", direct, code, gaps, err)
+					}
+				} else if code != 0 || len(gaps) != 0 {
+					t.Errorf("direct=%t: no new gaps, exit %d %v %s", direct, code, gaps, err)
 				}
 			}
 		})

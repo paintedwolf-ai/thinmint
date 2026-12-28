@@ -32,6 +32,11 @@ An unchanged test can acquire a new path through helpers to a call that
 might register another test. If thinmint cannot resolve that call, the
 changed gate reports incomplete coverage even with `--direct`. A different
 test already reaching the same call does not cover the new path.
+Thinmint compares the whole intervening helper, so an edit inside it
+can reopen the gap even when the call looks the same. It can follow a
+unique whole-file move or align calls inside an unchanged top-level
+function after a layout edit. It cannot align individual methods inside
+an edited class.
 
 Each Git listing is limited to 250,000 entries, 32 MiB total and 64 KiB per
 entry, including metadata and NUL terminators. These limits apply before
