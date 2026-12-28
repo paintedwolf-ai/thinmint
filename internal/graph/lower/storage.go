@@ -291,7 +291,7 @@ func (w *mutation) nestedWrite(object, by *graph.Value, target syntax.Node) {
 // shallow list on the first subsequent write, sharing one source across
 // all preceding reads. Its original elements remain possible aliases.
 func (w *mutation) replaceSlot(object, by *graph.Value, name string) *graph.Value {
-	displaced, selected := w.projected[object]
+	_, selected := w.projected[object]
 	if selected && w.about[object].storage == shallowStorage {
 		w.cost.Work += len(w.byObject[object])
 		if w.overBudget() {
@@ -308,24 +308,33 @@ func (w *mutation) replaceSlot(object, by *graph.Value, name string) *graph.Valu
 	// An unknown receiver may copy or share storage. Keep the old
 	// occupant live alongside the current slot through later mutations.
 	old := w.now.env.kept(w.memberSlot(object, name))
-	if old == nil || old == by || w.about[old].literal != nil {
-		return current
+	if old != by {
+		w.keepProjection(object, old)
+	}
+	return current
+}
+
+func (w spread) keepProjection(object, old *graph.Value) {
+	if old == nil || w.about[old].literal != nil {
+		return
 	}
 	w.cost.Work += 1 + len(w.holders[old])
 	if w.overBudget() {
-		return current
+		return
 	}
 	// Unlike live members, these holders do not share the source's
 	// slot losses. Repeated stores of the same alias need only one.
 	for _, h := range w.holders[old] {
 		if h.slot.object == object && h.slot.losses == nil && h.root == old && h.live(w.now.env) {
-			return current
+			return
 		}
 	}
 	kept := &slot{at: w.nextSlot(), object: object}
 	w.put(w.now.env, kept, old)
-	w.projected[object] = append(displaced, kept)
-	return current
+	if w.projected == nil {
+		w.projected = make(map[*graph.Value][]*slot)
+	}
+	w.projected[object] = append(w.projected[object], kept)
 }
 
 // A write to an element can reach the backing storage through any live

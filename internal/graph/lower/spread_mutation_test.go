@@ -41,6 +41,10 @@ func TestSpreadMutationAcrossExits(t *testing.T) {
 		{"keyword", "x[0] = 2; return 1", "put(**{'x': box})", true, true},
 		{"caught", "x[0] = 2; raise ValueError()", "try: put(*[box])\n    except ValueError: pass", true, true},
 		{"bound", "x[0] = 2; return 1", "put(box)", false, true},
+		{"capture first", "box[0] = 1; x[0] = 2; return 1", "put(*[box])", true, true},
+		{"capture first fallthrough", "box[0] = 1; x[0] = 2", "put(**{'x': box})", true, true},
+		{"capture last", "x[0] = 2; box[0] = 1; return 1", "put(*[box])", true, false},
+		{"capture last fallthrough", "x[0] = 2; box[0] = 1", "put(**{'x': box})", true, false},
 		{"read only", "return x", "put(*[box])", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
