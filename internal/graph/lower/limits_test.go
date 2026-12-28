@@ -106,3 +106,124 @@ func TestSiblingRegistrationEffectsRespectReducedWorkBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestEventMembershipWork(t *testing.T) {
+	target := &graph.Check{}
+	other := &graph.Check{}
+	start := (*event)(nil).then(target)
+	arm := start.then(other)
+	for range 32 {
+		arm = arm.then(other)
+	}
+	for _, last := range []*event{start.or(arm), arm.or(start)} {
+		// Both sides have the check. Only one has the other check.
+		for _, tc := range []struct {
+			check *graph.Check
+			want  verdict
+		}{{target, yes}, {other, perhaps}, {&graph.Check{}, no}} {
+			w, _ := newWalk()
+			w.reached = map[string]bool{}
+			w.now.paths[0].last = last
+			if got := w.everywhere(tc.check); got != tc.want {
+				t.Fatalf("complete history gave %v, want %v", got, tc.want)
+			}
+			w.maker.budget = w.cost.Work + 1
+			seen := map[*event]verdict{}
+			if got := w.has(last, tc.check, seen); got != perhaps || len(seen) != 0 || w.cost.Work != w.maker.budget+1 {
+				t.Fatalf("stopped history gave %v, stored %d joins, work %d at limit %d", got, len(seen), w.cost.Work, w.maker.budget)
+			}
+			if w.everywhere(tc.check) != perhaps || !w.test.Incomplete() || !slices.Contains(w.test.Cost.Limits, graph.WorkLimit) {
+				t.Fatal("stopped walk certified membership or lost its boundary")
+			}
+		}
+	}
+}
+
+func TestEventFailureOnInterruptedHistory(t *testing.T) {
+	for _, fallback := range []bool{false, true} {
+		w, _ := newWalk()
+		w.reached = map[string]bool{}
+		c := &graph.Check{}
+		of := &verdictOf{checks: []verdictCheck{{check: c}}}
+		if fallback {
+			of.checks = append(of.checks, verdictCheck{check: &graph.Check{}})
+		}
+		w.failedOn(&w.now, of)
+		w.now.paths[0].last = w.now.paths[0].last.then(c).then(c)
+		w.maker.budget = w.cost.Work + 1
+		w.failedOn(&w.now, of)
+		w.finish()
+		p := w.test.Paths[0]
+		if !p.Unknown || p.IsSuccessful() || len(p.Exits) != 1 || p.Exits[0].Kind != byFailure || (p.Exits[0].Check == nil) != fallback || !slices.Contains(w.test.Cost.Limits, graph.WorkLimit) {
+			t.Fatalf("fallback=%t, interrupted failure attribution: %+v limits %v", fallback, p, w.test.Cost.Limits)
+		}
+	}
+}
+
+func TestEventWorkInSubtest(t *testing.T) {
+	set := frameworks.Builtin()
+	surf := st.Surface(t, "go")
+	read := func(old bool, budget int) []*graph.Test {
+		t.Helper()
+		verdict := "ok:=assert.Equal(t, \"a\", os.Getenv(\"A\"))\nif !ok {}\n"
+		gap := strings.Repeat("if b {}\n", 32)
+		body := gap + verdict
+		if old {
+			body = verdict + gap
+		}
+		src := `package demo
+import ("testing";"os";"github.com/stretchr/testify/assert")
+func TestFlow(t *testing.T){
+	t.Run("closed",func(t *testing.T){t.Error("bad")})
+	t.Run("compare",func(t *testing.T){
+		b:=os.Getenv("B")!=""
+` + body + strings.Repeat("if ok {}\n", 16) + `
+	})
+}`
+		tree, err := syntax.Parse("demo_test.go", surf, []byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+		l.budget = budget
+		got, _, err := l.File(tree, graph.FileLimit)
+		if err != nil || len(got) != 3 {
+			t.Fatalf("tests=%d err=%v", len(got), err)
+		}
+		for _, g := range got {
+			if g.Failed() {
+				t.Fatalf("failed %s: %v", g.Name, g.Reasons)
+			}
+		}
+		if closed := got[1]; len(closed.Cost.Limits) != 0 || len(closed.Paths) != 1 || !closed.Paths[0].HasExit(byFailure) || closed.Paths[0].Unknown {
+			t.Fatalf("lost earlier failure in %s: %+v", closed.Name, closed.Cost)
+		}
+		return got
+	}
+	recent := read(false, maxWork)
+	old := read(true, maxWork)
+	budget := recent[0].Cost.Work
+	if old[0].Cost.Work <= budget {
+		t.Fatalf("old work %d, recent %d", old[0].Cost.Work, budget)
+	}
+	for _, all := range [][]*graph.Test{recent, old, read(false, budget)} {
+		child := all[2]
+		if len(all[0].Cost.Limits) != 0 || len(child.Cost.Limits) != 0 || len(child.Checks) != 1 || !slices.ContainsFunc(child.Paths, (*graph.Path).IsSuccessful) || !slices.ContainsFunc(child.Paths, func(p *graph.Path) bool { return p.HasExit(byFailure) }) {
+			t.Fatalf("completed comparison: parent %+v child %+v checks %d paths %d", all[0].Cost, child.Cost, len(child.Checks), len(child.Paths))
+		}
+	}
+	cut := read(true, budget)
+	for _, g := range []*graph.Test{cut[0], cut[2]} {
+		if !g.Incomplete() || !slices.Contains(g.Cost.Limits, graph.WorkLimit) || slices.ContainsFunc(g.Paths, (*graph.Path).IsSuccessful) || !slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
+			return u.Reason == graph.WorkLimit && u.Extent == graph.DeclarationExtent && u.MayExit
+		}) {
+			t.Fatalf("unreported stop in %s: %+v reasons %v", g.Name, g.Cost, g.Reasons)
+		}
+	}
+	if len(cut[2].Checks) != 1 {
+		t.Fatal("lost the original check")
+	}
+	if _, known := cut[2].OnModeledPath(cut[2].Checks[0]); known {
+		t.Fatal("incomplete walk decided reachability")
+	}
+}

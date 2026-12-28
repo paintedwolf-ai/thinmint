@@ -143,6 +143,10 @@ func (w closing) unverified() {
 			if w.everywhere(e) == no || slices.ContainsFunc(e.made, func(c *graph.Check) bool { return w.everywhere(c) == yes }) {
 				continue
 			}
+			if w.overBudget() {
+				w.now = end
+				return
+			}
 			w.unknown(unknown{reason: "an expected call that nothing is known to verify", at: e.step.At, extent: graph.CallExtent, reach: []*graph.Value{e.double}, mayCheck: true})
 			break
 		}
