@@ -312,38 +312,51 @@ test('price',()=>{
 
 func TestCleanupMemberSelection(t *testing.T) {
 	for _, tc := range []struct {
-		setup      string
-		registered bool
+		setup, callee, arg string
+		registered         bool
 	}{
-		{"pass", true},
-		{"self.temp = 1", true},
-		{"self.addCleanup = other", false},
+		{"pass", "self.addCleanup", "finish", true},
+		{"self.temp = 1", "self.addCleanup", "finish", true},
+		{"self.addCleanup = other", "self.addCleanup", "finish", false},
 		// The resolver cannot prove which assignment supplies this method.
-		{"saved = self.addCleanup; self.addCleanup = other; self.addCleanup = saved", false},
+		{"saved = self.addCleanup; self.addCleanup = other; self.addCleanup = saved", "self.addCleanup", "finish", false},
+		{"disable(self)", "self.addCleanup", "finish", false},
+		{"disable(self); saved = self.addCleanup", "saved", "finish", false},
+		{"saved = self.addCleanup; disable(self)", "saved", "finish", true},
+		{"pass", "self.addCleanup", "disable(self)", true},
 	} {
-		t.Run(tc.setup, func(t *testing.T) {
+		t.Run(tc.setup+"/"+tc.callee+"/"+tc.arg, func(t *testing.T) {
 			g := lowered(t, map[string]string{"test_service.py": `import unittest
 from settings import other, report
 def finish():
     report()
+def disable(tc):
+    tc.addCleanup = None
+    return finish
 class ServiceTest(unittest.TestCase):
     def setUp(self):
         ` + tc.setup + `
-        self.addCleanup(finish)
+        ` + tc.callee + "(" + tc.arg + `)
     def test_value(self):
         self.assertTrue(self)
 `})
-			var ran, registered, unknown bool
+			var ran, registered, unknown int
 			for _, op := range g.Operations {
 				switch {
 				case op.StableTarget == "test_service.py#finish/0":
-					ran = true
-				case op.Name == "self.addCleanup":
-					registered, unknown = op.Total, op.Unknown
+					ran++
+				case op.Name == tc.callee && op.Total:
+					registered++
+				case op.Name == tc.callee && op.Unknown:
+					unknown++
 				}
 			}
-			if g.Failed() || ran != tc.registered || registered != tc.registered || unknown == tc.registered {
-				t.Fatalf("registered=%v unknown=%v ran=%v", registered, unknown, ran)
+			want := 0
+			if tc.registered {
+				want = 1
+			}
+			if g.Failed() || ran != want || registered != want || unknown != 1-want {
+				t.Fatalf("registered=%d unknown=%d ran=%d", registered, unknown, ran)
 			}
 		})
 	}
