@@ -428,3 +428,39 @@ test('quote',()=>{
 		}
 	}
 }
+
+func TestAttributeOnDecoratedReceiver(t *testing.T) {
+	for _, tc := range []struct {
+		decorator, hook string
+		known           bool
+	}{
+		{"", "", true},
+		{"@final\n", "", true},
+		{"@final\n", "    def __setattr__(self, name, value): pass\n", false},
+		{"@opaque\n", "", false},
+		{"@final\n@opaque\n", "", false},
+	} {
+		t.Run(tc.decorator+tc.hook, func(t *testing.T) {
+			g := lowered(t, map[string]string{
+				"store.py": "class Shop:\n    def price(self, qty): return qty*2\n",
+				"test_service.py": `import unittest
+from typing import final
+from settings import opaque
+from store import Shop
+` + tc.decorator + `class ServiceTest(unittest.TestCase):
+` + tc.hook + `    def setUp(self):
+        self.shop = Shop()
+    def test_quote(self):
+        assert self.shop.price(2) == 4
+`,
+			})
+			if g.Failed() || len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 {
+				t.Fatal("missing price check")
+			}
+			op := g.Checks[0].Operands[0].Origin
+			if op == nil || op.Unknown == tc.known || op.Production != tc.known || (op.StableTarget == "store.py#Shop#price/2") != tc.known {
+				t.Fatalf("stored object method %+v", op)
+			}
+		})
+	}
+}
