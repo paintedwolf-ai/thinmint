@@ -161,17 +161,25 @@ test("quote",()=>{
 
 func TestReplacementOwnsItsMembers(t *testing.T) {
 	for _, setup := range []string{"pass", "app.rates.price(2)"} {
-		for _, alias := range []string{"fake", "app.rates"} {
-			t.Run(setup+"/"+alias, func(t *testing.T) {
+		for _, tc := range []struct {
+			replacement, setup string
+			nested             bool
+		}{
+			{"", "fake.price.return_value=9", false},
+			{"", "app.rates.price.return_value=9", false},
+			{", new=MagicMock()", "fake.price.return_value=9", false},
+			{"", "monkeypatch.setattr(fake, 'price', lambda n: 9)", true},
+		} {
+			t.Run(setup+"/"+tc.replacement+tc.setup, func(t *testing.T) {
 				g := lowered(t, map[string]string{
 					"app.py":   "import rates\n",
 					"rates.py": "def price(n): return n*2\n",
 					"test_quote.py": `import app, rates
-from unittest.mock import patch
-def test_quote():
+from unittest.mock import MagicMock, patch
+def test_quote(monkeypatch):
     ` + setup + `
-    with patch("app.rates") as fake:
-        ` + alias + `.price.return_value=9
+    with patch("app.rates"` + tc.replacement + `) as fake:
+        ` + tc.setup + `
         assert app.rates.price(2)==9
     assert rates.price(2)==4
 `,
@@ -181,7 +189,17 @@ def test_quote():
 				}
 				fake := g.Checks[0].Operands[0].Origin
 				actual := g.Checks[1].Operands[0].Origin
-				if fake == nil || fake.Production || !fake.ConfiguredReturn || fake.Target != "" {
+				if tc.nested {
+					var answers []*graph.Operation
+					for _, op := range g.Operations {
+						if r := op.Replacement; r != nil {
+							answers = append(answers, r.Answered...)
+						}
+					}
+					if len(answers) != 1 || answers[0].Production || answers[0].Line != 7 {
+						t.Fatalf("expected just the nested use, got %v", answers)
+					}
+				} else if fake == nil || fake.Production || !fake.ConfiguredReturn || fake.Target != "" {
 					t.Errorf("use of replacement %+v", fake)
 				}
 				if actual == nil || !actual.Production || actual.ConfiguredReturn || actual.Target == "" || actual.Unknown {
