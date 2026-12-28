@@ -236,7 +236,7 @@ var surfaces = map[string]*expressions{
 			left(11, "*, /, //, %, @"), unary(12, 12, "-·", "+·", "~·"), infixes(13, "**", 14, 12), unary(14, 15, "await ·"), unary(15, 15, "·.m", "·.g(h)", "·[i]"),
 		),
 		allowLoss: []lossRule{
-			{pattern: `await (?:\((?:[^()\n]|\([^()\n]*\))*\)|[^+\-*/%&|^<>=!,\n]+) \*\*`, kind: lossEither}, // tree-sitter-python grammar limit on await **
+			{pattern: `await (?:\((?:[^()\n]|\([^()\n]*\))*\)|[^\s+\-*/%&|^<>=!,]+) \*\*`, kind: lossEither}, // tree-sitter-python grammar limit on await **
 			{pattern: `& ~g\[T\]\(d\)`, kind: lossEither},                                                    // tree-sitter-python grammar limit on ~ after &
 		},
 		absent: map[string]string{"<>": "only Python 2 has it"},
@@ -264,10 +264,11 @@ var webForms = slices.Concat(
 	unary(13, 13, "!·", "-·", "+·", "~·", "typeof ·", "void ·", "await ·"), unary(14, 14, "·.m", "·?.m", "·.g(h)", "·[i]", "·`h`"),
 )
 
-// equalAST compares two parsed nodes structurally by Kind, selected Attrs, and
-// every named Part slot from Kind.Parts(), without relying on rendered strings.
+// equalAST compares two parsed nodes structurally by Kind, IsErased, selected
+// Attrs, and every named Part slot from Kind.Parts(), without relying on
+// rendered strings.
 func equalAST(a, b Node) bool {
-	if a.Kind() != b.Kind() {
+	if a.Kind() != b.Kind() || a.Has(IsErased) != b.Has(IsErased) {
 		return false
 	}
 	for _, attr := range []Attr{AttrReason, AttrForm, AttrOps, AttrOp, AttrText, AttrValue, AttrName} {
@@ -292,6 +293,9 @@ func equalAST(a, b Node) bool {
 // grouped formats a tree for failure diagnostics only.
 func grouped(n Node) string {
 	parts := []string{string(n.Kind())}
+	if n.Has(IsErased) {
+		parts = append(parts, "erased")
+	}
 	for _, a := range []Attr{AttrReason, AttrForm, AttrOps, AttrOp, AttrText, AttrValue, AttrName} {
 		if v := n.Attr(a); v != "" {
 			parts = append(parts, v)
@@ -444,20 +448,29 @@ func TestGroupingLossClassifier(t *testing.T) {
 	if got := classifyPairLoss("await a + a ** a", opaqueLoss, "(await a) + (a ** a)", okLoss, pyRules); got != lossUnexpectedShortOnly {
 		t.Fatalf("broad py await + ** must not be excused = %v, want lossUnexpectedShortOnly", got)
 	}
-	// Category guard: Go *g[int, T](d) allows opaque only, not syntax loss.
+	if got := classifyPairLoss("await a and b ** a", opaqueLoss, "(await a) and (b ** a)", okLoss, pyRules); got != lossUnexpectedShortOnly {
+		t.Fatalf("keyword-operator py await and ** must not be excused = %v, want lossUnexpectedShortOnly", got)
+	}
+	if got := classifyPairLoss("await a ** a", opaqueLoss, "(await a) ** a", opaqueLoss, pyRules); got != lossUnexpectedBoth {
+		t.Fatalf("both-fail with only short qualifying must not be excused = %v, want lossUnexpectedBoth", got)
+	}
+	// Category guard: Go *g[int, T](d) allows opaque only, not syntax loss or mixed loss.
 	if got := classifyPairLoss("*g[int, T](d)", opaqueLoss, "*(g[int, T](d))", okLoss, goRules); got != lossAllowedShortOnly {
 		t.Fatalf("go opaque *g[int, T](d) = %v, want lossAllowedShortOnly", got)
 	}
 	if got := classifyPairLoss("*g[int, T](d)", syntaxLoss, "*(g[int, T](d))", okLoss, goRules); got != lossUnexpectedShortOnly {
 		t.Fatalf("go syntax loss on *g[int, T](d) must not be excused = %v, want lossUnexpectedShortOnly", got)
 	}
+	if got := classifyPairLoss("*g[int, T](d)", lossSummary{hasOpaque: true, hasLoss: true}, "*(g[int, T](d))", okLoss, goRules); got != lossUnexpectedShortOnly {
+		t.Fatalf("go mixed opaque+syntax loss on *g[int, T](d) must not be excused = %v, want lossUnexpectedShortOnly", got)
+	}
 }
 
-func collectConversions(root Node) []Node {
+func collectKind(root Node, kind Kind) []Node {
 	var out []Node
 	var walk func(Node)
 	walk = func(n Node) {
-		if n.Kind() == Conversion {
+		if n.Kind() == kind {
 			out = append(out, n)
 		}
 		for _, ch := range n.Children() {
@@ -468,34 +481,39 @@ func collectConversions(root Node) []Node {
 	return out
 }
 
-// Supported cast and conversion forms must survive both compact and fully
-// parenthesized renderings with identical ASTs and explicit typed Part slots.
+// Supported cast, non-null, and generic call wrapper forms must survive both
+// compact and fully parenthesized renderings with identical ASTs, explicit
+// IsErased flags, and verified child Part slots on each rendering independently.
 func TestSupportedConversionsSurviveBothRenderings(t *testing.T) {
 	t.Parallel()
-	type conversionFixture struct {
-		short          string
-		full           string
-		wantConversion bool
+	type wrapperFixture struct {
+		short       string
+		full        string
+		wantConv    bool
+		wantForm    string
+		wantErased  bool
+		wantTypes   int
+		wantGeneric bool
 	}
-	for surface, cases := range map[string][]conversionFixture{
+	for surface, cases := range map[string][]wrapperFixture{
 		"go": {
-			{short: "-a.(T)", full: "-(a.(T))", wantConversion: true},
+			{short: "-a.(T)", full: "-(a.(T))", wantConv: true, wantForm: "checked", wantErased: false, wantTypes: 1},
 		},
 		"ts": {
-			{short: "a as T + b", full: "(a as T) + b", wantConversion: true},
-			{short: "a satisfies T + b", full: "(a satisfies T) + b", wantConversion: false},
-			{short: "a! + b", full: "(a!) + b", wantConversion: false},
-			{short: "a.g<T>(h) + b", full: "(a.g<T>(h)) + b", wantConversion: false},
+			{short: "a as T + b", full: "(a as T) + b", wantConv: true, wantForm: "cast", wantErased: true, wantTypes: 1},
+			{short: "a satisfies T + b", full: "(a satisfies T) + b", wantConv: true, wantForm: "cast", wantErased: true, wantTypes: 1},
+			{short: "a! + b", full: "(a!) + b", wantConv: true, wantForm: "present", wantErased: true, wantTypes: 0},
+			{short: "a.g<T>(h) + b", full: "(a.g<T>(h)) + b", wantGeneric: true},
 		},
 		"tsx": {
-			{short: "a as T + b", full: "(a as T) + b", wantConversion: true},
-			{short: "a satisfies T + b", full: "(a satisfies T) + b", wantConversion: false},
-			{short: "a! + b", full: "(a!) + b", wantConversion: false},
-			{short: "a.g<T>(h) + b", full: "(a.g<T>(h)) + b", wantConversion: false},
+			{short: "a as T + b", full: "(a as T) + b", wantConv: true, wantForm: "cast", wantErased: true, wantTypes: 1},
+			{short: "a satisfies T + b", full: "(a satisfies T) + b", wantConv: true, wantForm: "cast", wantErased: true, wantTypes: 1},
+			{short: "a! + b", full: "(a!) + b", wantConv: true, wantForm: "present", wantErased: true, wantTypes: 0},
+			{short: "a.g<T>(h) + b", full: "(a.g<T>(h)) + b", wantGeneric: true},
 		},
 		"rs": {
-			{short: "a as T * b", full: "(a as T) * b", wantConversion: true},
-			{short: "a as T + b", full: "(a as T) + b", wantConversion: true},
+			{short: "a as T * b", full: "(a as T) * b", wantConv: true, wantForm: "cast", wantErased: false, wantTypes: 1},
+			{short: "a as T + b", full: "(a as T) + b", wantConv: true, wantForm: "cast", wantErased: false, wantTypes: 1},
 		},
 	} {
 		e := surfaces[surface]
@@ -506,16 +524,47 @@ func TestSupportedConversionsSurviveBothRenderings(t *testing.T) {
 				t.Errorf("%s %q vs %q: ok=(%v,%v)\n got %s\nwant %s", surface, tc.short, tc.full, shortLoss.ok(), fullLoss.ok(), grouped(got), grouped(want))
 				continue
 			}
-			convs := collectConversions(got)
-			if tc.wantConversion {
-				if len(convs) != 1 {
-					t.Errorf("%s %q: expected 1 Conversion node, got %d (%s)", surface, tc.short, len(convs), grouped(got))
-					continue
+			for _, side := range []struct {
+				label string
+				root  Node
+			}{{"short", got}, {"full", want}} {
+				convs := collectKind(side.root, Conversion)
+				if tc.wantConv {
+					if len(convs) != 1 {
+						t.Errorf("%s %s %q: expected 1 Conversion node, got %d (%s)", surface, side.label, tc.short, len(convs), grouped(side.root))
+						continue
+					}
+					conv := convs[0]
+					if conv.Attr(AttrForm) != tc.wantForm || conv.Has(IsErased) != tc.wantErased {
+						t.Errorf("%s %s %q: Conversion form=%q erased=%v, want form=%q erased=%v",
+							surface, side.label, tc.short, conv.Attr(AttrForm), conv.Has(IsErased), tc.wantForm, tc.wantErased)
+					}
+					vals := conv.All(PartValue)
+					if len(vals) != 1 || vals[0].Kind() != Name || vals[0].Attr(AttrName) != "a" {
+						t.Errorf("%s %s %q: Conversion PartValue = %v, want single Name(a)", surface, side.label, tc.short, vals)
+					}
+					if len(conv.All(PartType)) != tc.wantTypes || len(conv.All(PartSpec)) != 0 {
+						t.Errorf("%s %s %q: Conversion roles = (type=%d spec=%d), want (%d, 0)",
+							surface, side.label, tc.short, len(conv.All(PartType)), len(conv.All(PartSpec)), tc.wantTypes)
+					}
+				} else if len(convs) != 0 {
+					t.Errorf("%s %s %q: expected 0 Conversion nodes, got %d (%s)", surface, side.label, tc.short, len(convs), grouped(side.root))
 				}
-				conv := convs[0]
-				if len(conv.All(PartValue)) != 1 || len(conv.All(PartType)) != 1 || len(conv.All(PartSpec)) != 0 {
-					t.Errorf("%s %q: Conversion roles = (value=%d type=%d spec=%d), want (1, 1, 0)",
-						surface, tc.short, len(conv.All(PartValue)), len(conv.All(PartType)), len(conv.All(PartSpec)))
+				if tc.wantGeneric {
+					calls := collectKind(side.root, Call)
+					if len(calls) != 1 {
+						t.Errorf("%s %s %q: expected 1 Call node, got %d (%s)", surface, side.label, tc.short, len(calls), grouped(side.root))
+						continue
+					}
+					call := calls[0]
+					callees := call.All(PartCallee)
+					if len(callees) != 1 || callees[0].Kind() != Member || len(callees[0].All(PartObject)) != 1 || callees[0].All(PartObject)[0].Attr(AttrName) != "a" {
+						t.Errorf("%s %s %q: generic Call callee = %s, want Member(a, g)", surface, side.label, tc.short, grouped(call))
+					}
+					if len(call.All(PartTypeArguments)) != 1 || len(call.All(PartArguments)) != 1 || call.All(PartArguments)[0].Attr(AttrName) != "h" {
+						t.Errorf("%s %s %q: generic Call type_args=%d args=%d (%s), want (1, 1(h))",
+							surface, side.label, tc.short, len(call.All(PartTypeArguments)), len(call.All(PartArguments)), grouped(call))
+					}
 				}
 			}
 		}
