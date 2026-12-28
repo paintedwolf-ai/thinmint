@@ -91,16 +91,27 @@ test("quote",()=>{
 
 func TestHelperReplacesOneReceiver(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
-		for _, create := range []string{"{price(n){return n+1}}", "new Store()", "makeStore()"} {
+		for _, create := range []struct {
+			left, right string
+			open        bool
+		}{
+			{"{price(n){return n+1}}", "{price(n){return n+1}}", false},
+			{"new Store()", "new Store()", false},
+			{"identity(A)", "identity(B)", false},
+			{"makeStore()", "makeStore()", true},
+		} {
 			for _, tc := range []struct{ read, want string }{{"left", "7"}, {"right", "6"}} {
-				t.Run(ext+"/"+create+"/"+tc.read, func(t *testing.T) {
+				t.Run(ext+"/"+create.left+"/"+tc.read, func(t *testing.T) {
 					g := lowered(t, map[string]string{"store.test." + ext: `import {test,expect,vi} from "vitest";
 class Store {price(n){return n+1}}
+class A {static price(n){return n+1}}
+class B {static price(n){return n+1}}
+function identity(x){return x}
 function makeStore(){ class Factory {static price(n){return n+1}}; return Factory }
 function stub(owner){ vi.spyOn(owner,"price").mockReturnValue(7) }
 test("quote",()=>{
- const left=` + create + `;
- const right=` + create + `;
+ const left=` + create.left + `;
+ const right=` + create.right + `;
  stub(left);
  expect(` + tc.read + `.price(5)).toBe(` + tc.want + `);
 });`})
@@ -113,10 +124,12 @@ test("quote",()=>{
 							replacement = op.Replacement
 						}
 					}
-					if create == "makeStore()" && tc.read == "right" {
-						// A local class is created on every call. Its method may remain unresolved.
-						if replacement == nil || len(replacement.Answered) != 0 {
-							t.Fatal("two calls shared a local class")
+					if create.open {
+						// A summarized factory can return an existing namespace. Without a
+						// proven owner, neither call can establish what answered.
+						op := g.Checks[0].Operands[0].Origin
+						if replacement != nil || op == nil || !op.Unknown || op.Target != "" || op.ConfiguredReturn || op.Production || len(g.Unknowns) == 0 {
+							t.Fatalf("unproved factory resolved replacement=%+v checked=%+v", replacement, op)
 						}
 						return
 					}
@@ -208,6 +221,41 @@ def test_quote(monkeypatch):
 				}
 				if actual == nil || !actual.Production || actual.ConfiguredReturn || actual.Target == "" || actual.Unknown {
 					t.Errorf("use after scope %+v", actual)
+				}
+			})
+		}
+	}
+}
+
+func TestClassPatchThroughUnprovenDecorator(t *testing.T) {
+	for _, tc := range []struct{ decorator, want string }{
+		{"", "match"},
+		{"@dataclasses.dataclass", "unknown"},
+		{"@attrs.define", "unknown"},
+	} {
+		for _, patch := range []string{"patch('config.Config.load',return_value=6)", "patch.object(Config,'load',return_value=6)"} {
+			t.Run(tc.decorator+"/"+patch, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"config.py": "import dataclasses, attrs\n" + tc.decorator + `
+class Config:
+    @staticmethod
+    def load(): return 5
+`,
+					"test_config.py": `from unittest.mock import patch
+from config import Config
+def test_load():
+    with ` + patch + `:
+        assert Config.load()==6
+`,
+				})
+				if got := patchOutcome([]*graph.Test{g}); got != tc.want || len(g.Checks) != 1 {
+					t.Fatalf("got %s, want %s", got, tc.want)
+				}
+				if tc.want == "unknown" {
+					op := g.Checks[0].Operands[0].Origin
+					if op == nil || !op.Unknown || op.Production || op.Target != "" {
+						t.Fatalf("unproved decorated class selected %+v", op)
+					}
 				}
 			})
 		}
