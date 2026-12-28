@@ -218,7 +218,7 @@ func (q *kinship) bases(parts []part) []syntax.Node {
 
 // search gives the members of the first class that has any which a file can
 // see, and the bases before it that are not known. Where types are embedded, the depth decides.
-func (q *kinship) search(steps []step, name string, r role, to *file) (ds []*decl, open []Base) {
+func (q *kinship) search(steps []step, name string, r role, at syntax.Node) (ds []*decl, open []Base) {
 	if len(steps) == 0 {
 		return nil, nil
 	}
@@ -228,7 +228,7 @@ func (q *kinship) search(steps []step, name string, r role, to *file) (ds []*dec
 		steps = slices.Clone(steps)
 		slices.SortStableFunc(steps, func(a, b step) int { return a.depth - b.depth })
 	}
-	if ds := q.ownFields(steps, name, r, to); len(ds) > 0 {
+	if ds := q.ownFields(steps, name, r, at); len(ds) > 0 {
 		return ds, nil
 	}
 	for _, s := range steps {
@@ -239,7 +239,7 @@ func (q *kinship) search(steps []step, name string, r role, to *file) (ds []*dec
 			open = append(open, Base{At: s.at, Identity: s.base})
 			continue
 		}
-		own := q.own(s.parts, name, r, to)
+		own := q.own(s.parts, name, r, at)
 		if q.fileOf(s.at).rules.MemberStatic == language.Apart {
 			own = slices.DeleteFunc(own, func(d *decl) bool {
 				space := d.home.Valid() && d.home.Attr(syntax.AttrForm) == "namespace" // no object is made of it
@@ -265,7 +265,7 @@ func (q *kinship) search(steps []step, name string, r role, to *file) (ds []*dec
 // ownFields lists the fields that an object has itself. Where objects and
 // classes have their members apart, those win over every method, also over one
 // of a class further down.
-func (q *kinship) ownFields(steps []step, name string, r role, to *file) []*decl {
+func (q *kinship) ownFields(steps []step, name string, r role, at syntax.Node) []*decl {
 	if q.fileOf(steps[0].at).rules.MemberStatic != language.Apart || steps[0].static {
 		return nil
 	}
@@ -273,7 +273,7 @@ func (q *kinship) ownFields(steps []step, name string, r role, to *file) []*decl
 		if len(s.parts) == 0 {
 			return nil // it can have a field too, and is asked in its turn
 		}
-		own := slices.DeleteFunc(q.own(s.parts, name, r, to), func(d *decl) bool {
+		own := slices.DeleteFunc(q.own(s.parts, name, r, at), func(d *decl) bool {
 			return d.kind != field || d.from.Kind() != syntax.Field || q.fileOf(d.node).static(d)
 		})
 		if len(own) > 0 && i > 0 {
@@ -332,7 +332,7 @@ func (q *kinship) asItself(of Identity) (assumed []Assumption, ok bool) {
 	if rule.Getter == "" {
 		return nil, true
 	}
-	ds, open := q.search(q.lineage(of.Decl), rule.Getter, anySpace, f)
+	ds, open := q.search(q.lineage(of.Decl), rule.Getter, anySpace, of.Decl)
 	if len(ds) > 0 {
 		return nil, false
 	}

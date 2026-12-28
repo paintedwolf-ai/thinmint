@@ -241,7 +241,8 @@ kinds:
       - {use: parameter}
   self_parameter:
     cases:
-      - {when: [{has: {child: ["'&'"]}}], is: parameter, set: {by: reference}, parts: {target: {child: [self]}}, ignores: {mutable_specifier: a write shows it, lifetime: a lifetime changes no value}}
+      - {when: [{has: {child: ["'&'"]}}, {has: {child: [mutable_specifier]}}], is: parameter, set: {by: mutable_reference}, parts: {target: {child: [self]}}, ignores: {mutable_specifier: in the receiver mode, lifetime: a lifetime changes no value}}
+      - {when: [{has: {child: ["'&'"]}}], is: parameter, set: {by: reference}, parts: {target: {child: [self]}}, ignores: {lifetime: a lifetime changes no value}}
       - {is: parameter, set: {by: value}, parts: {target: {child: [self]}}, ignores: {mutable_specifier: a write shows it}}
   variadic_parameter: {is: parameter, set: {variadic: list}, parts: {target: {any: [{field: pattern}, {is: pattern, set: {form: any}}]}}, ignores: {mutable_specifier: a write shows it}}
   type_parameters: {transparent: true}

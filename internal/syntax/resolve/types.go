@@ -179,7 +179,7 @@ func (q *naming) declarations(b Binding) []*decl {
 	}
 	f := q.fileOf(b.Scope)
 	if b.Scope.Kind() == syntax.Class {
-		return q.kinship.own(q.partsOf(b.Scope), b.Name, anySpace, f)
+		return q.kinship.own(q.partsOf(b.Scope), b.Name, anySpace, b.Scope)
 	}
 	declares := func(d *decl) bool { return d.home == b.Scope || d.from == b.Scope }
 	for home := b.Scope; home.Valid(); home = home.Parent() {

@@ -154,7 +154,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, alias, namespace, extension; `modifiers`, `external` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers` |
-| `parameter` | annotations*, target, type?, default? | `member`, `variadic`: list, map; `by`: value, reference, position, name |
+| `parameter` | annotations*, target, type?, default? | `member`, `variadic`: list, map; `by`: value, reference, mutable_reference, position, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
 | **Statements** | | |
 | `block` | items* | `label`, `discards_tail` |
