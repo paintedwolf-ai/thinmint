@@ -742,15 +742,13 @@ func TestExplainRuleWB04SharedContextAndWitnessEligibility(t *testing.T) {
 	bundledPlan := bundledPlanForTests(t)
 
 	repo := t.TempDir()
-	// prod.py holds a production helper with unknown return type so T703's
-	// predicate evaluates True while replay withholds the finding.
+	// prod.py holds a resolved production helper returning a list so T703's
+	// predicate evaluates True on weak cardinality checks, while contradictory
+	// length checks in test_withheld force replay to withhold the admits finding.
 	// test_explain.py also keeps a test-local helper in test_unknown to contrast
 	// True-but-withheld against non-True bindings.
-	prodPy := `class Bag:
-    pass
-
-def fetch():
-    return Bag()
+	prodPy := `def fetch() -> list[int]:
+    return [1, 2]
 `
 	testPy := `from prod import fetch
 
@@ -763,6 +761,7 @@ def test_pos():
 def test_withheld():
     res = fetch()
     assert len(res) == 2
+    assert len(res) == 3
 
 def test_unknown():
     res = local_fetch()
