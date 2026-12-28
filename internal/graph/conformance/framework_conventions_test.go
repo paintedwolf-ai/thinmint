@@ -106,8 +106,8 @@ test('compare wait wrappers', async () => {
 			var walk func(syntax.Node)
 			walk = func(n syntax.Node) {
 				if n.Kind() == syntax.Call {
-					if callee := n.Child(0); callee.Valid() {
-						switch tree.Source(callee.Span()) {
+					if kids := n.Children(); len(kids) > 0 && kids[0].Valid() {
+						switch tree.Source(kids[0].Span()) {
 						case "vi.waitFor":
 							waitForNode = n
 						case "vi.waitUntil":
