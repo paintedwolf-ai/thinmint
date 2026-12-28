@@ -453,7 +453,7 @@ func (w *walker) bindRow(row *lifecycle.Row) {
 			binder{w}.bindKey(&params[i], key, c.Value)
 		}
 		if c.Target.Valid() {
-			binder{w}.bindItem(&params[i], c.Target, c.Key, v)
+			binder{w}.bindRowTarget(&params[i], c.Target, c.Key, v)
 		}
 	}
 	// Order only the identity projection. Evaluate and bind in source order.
@@ -464,7 +464,7 @@ func (w *walker) bindRow(row *lifecycle.Row) {
 }
 
 // Only specialize the loop item supplied by the loop, never a later write.
-func (b binder) bindItem(p *graph.Parameter, dst syntax.Node, k *lifecycle.LoopKey, v *graph.Value) {
+func (b binder) bindRowTarget(p *graph.Parameter, dst syntax.Node, k *lifecycle.LoopKey, v *graph.Value) {
 	var matched *target
 	for _, loop := range slices.Backward(b.targets) {
 		if k != nil && loop.node == k.Loop {
