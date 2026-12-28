@@ -87,10 +87,14 @@ func cellParts(parts []string, p graph.Parameter) []string {
 	return scalarParts(parts, p.Value)
 }
 
-// Only a veto on novelty. Sorting whole cells keeps each key with its value
+func positional(t *graph.Test) bool {
+	return t.RowKind == graph.IndexedRow && len(t.Parameters) >= 2 && t.Parameters[0].Name == ""
+}
+
+// Sorting whole cells keeps each key with its value
 // and preserves multiplicities without trying permutations of the row.
 func unorderedInputs(t *graph.Test, family string) string {
-	if t.RowKind != graph.IndexedRow || len(t.Parameters) < 2 || t.Parameters[0].Name != "" {
+	if !positional(t) {
 		return ""
 	}
 	cells := make([]string, 0, len(t.Parameters)+1)
@@ -287,12 +291,21 @@ func matchDeclarations[T any](before, after []*T, leftFile, rightFile registrati
 	return out
 }
 
-func pairTests(before, after []*graph.Test, sites registrationSites) map[*graph.Test]*graph.Test {
-	return matchDeclarations(before, after, sites.before, sites.after, func(f registrationFile, t *graph.Test, body bool) candidateKey {
+func pairTests(before, after []*graph.Test, sites registrationSites, settled map[registration]enrollment) map[*graph.Test]*graph.Test {
+	// Crossed targets can make opposite rows compete even when both ordered
+	// keys survive. Require uniqueness without order, then check order too.
+	crossed := func(t *graph.Test, at siteKey) bool {
+		return positional(t) && settled[registration{at, scopedKey(t, caseName(t))}].crossed
+	}
+	out := matchDeclarations(before, after, sites.before, sites.after, func(f registrationFile, t *graph.Test, body bool) candidateKey {
 		if t.Unread() {
 			return candidateKey{open: true}
 		}
 		k := f.candidate(t, body)
+		if !k.open && crossed(t, k.siteKey) {
+			k = declaration(caseName(t), t.Container, k.siteKey, func() [32]byte { return t.DeclarationHash }, body)
+			k.name = unorderedInputs(t, k.name)
+		}
 		// A literal entry identifies an existing row only if the whole
 		// registration matches too. Unmatched collections stay open.
 		if entry := literalRow(t); entry != nil && !body {
@@ -301,6 +314,18 @@ func pairTests(before, after []*graph.Test, sites registrationSites) map[*graph.
 		}
 		return k
 	})
+	if settled != nil {
+		for t, prior := range out {
+			if positional(t) && crossed(t, sites.after.siteKey(t.Path, registrationSite(t))) {
+				left, _ := rowKey(prior)
+				right, _ := rowKey(t)
+				if left != right {
+					delete(out, t)
+				}
+			}
+		}
+	}
+	return out
 }
 
 func registrationSite(t *graph.Test) syntax.Span {

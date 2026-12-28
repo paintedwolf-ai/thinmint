@@ -232,49 +232,26 @@ func changedBindings(a, b *graph.Test, sameFormals bool) bool {
 	return !sameFormals
 }
 
-// pair resolves shared uncertainty once per file. Identical bytes permit
-// site comparisons. Across edits an unresolved row leaves its family open.
-func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
-	p.sites = moves.sitesBetween(old, current, from, path)
+type registration struct {
+	siteKey
+	family string
+}
 
-	p.paired = pairTests(p.tests, tests, p.sites)
-	if len(p.paired) == len(tests) {
-		return nil
-	}
-	sources, err := others()
-	if err != nil {
-		return err
-	}
-	if p.uncertain {
-		return nil
-	}
-	p.unmatched = make(map[*graph.Test]string)
-	domain := current.fileKey(path).surface.OriginFamily
-	if sources.content.other(current.files[path], from) || sources.hidden[domain] {
-		// Other origins can veto novelty but cannot damage a local inventory.
-		for _, t := range tests {
-			if p.paired[t] == nil {
-				p.unmatched[t] = "ambiguous"
-			}
-		}
-		return nil
-	}
-	type registration struct {
-		siteKey
-		family string
-	}
-	type enrollment struct {
-		prior       *lifecycle.Test
-		sameFormals bool
-		sameOrder   bool
-		enrolled    bool
-		reason      string
-	}
+type enrollment struct {
+	prior       *lifecycle.Test
+	sameFormals bool
+	sameOrder   bool
+	crossed     bool
+	enrolled    bool
+	reason      string
+}
+
+func (sites registrationSites) inventory() (map[registration]enrollment, map[string]*graph.Test) {
 	settled := map[registration]enrollment{}
 	// A helper extraction changes the site, but leaves the family in play.
 	// Nil means that the prior inputs cannot be distinguished.
 	residual := map[string]*graph.Test{}
-	for _, f := range []registrationFile{p.sites.before, p.sites.after} {
+	for _, f := range []registrationFile{sites.before, sites.after} {
 		for _, reg := range f.source.code[f.owner].Registrations {
 			family := familyKey(reg.FullName(), reg.Container())
 			at := registration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
@@ -282,7 +259,10 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 			if f.before {
 				entry.sameOrder = entry.prior == nil
 			} else if entry.sameOrder {
-				entry.sameOrder = !entry.enrolled && entry.prior != nil && entry.prior.SameRowOrder(reg)
+				entry.sameOrder = false
+				if !entry.enrolled && entry.prior != nil {
+					entry.sameOrder, entry.crossed = entry.prior.RowOrder(reg)
+				}
 			}
 			entry.enrolled = !f.before
 			if !at.fixed && reg.Parent == nil {
@@ -306,7 +286,7 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 				entry.reason = "ambiguous"
 			case f.before:
 				entry.prior = reg
-			case at.fixed && old.code[from].Unavailable(at.path, at.start, at.end):
+			case at.fixed && sites.before.source.code[sites.before.owner].Unavailable(at.path, at.start, at.end):
 				entry.reason = "ambiguous"
 			case at.path != reg.Declaration.Tree().Path() || entry.prior == nil && !caller.fixed:
 				entry.reason = "added"
@@ -317,6 +297,44 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 			}
 			settled[at] = entry
 		}
+	}
+	return settled, residual
+}
+
+// pair resolves shared uncertainty once per file. Identical bytes permit
+// site comparisons. Across edits an unresolved row leaves its family open.
+func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
+	p.sites = moves.sitesBetween(old, current, from, path)
+
+	var settled map[registration]enrollment
+	var residual map[string]*graph.Test
+	if slices.ContainsFunc(tests, positional) {
+		settled, residual = p.sites.inventory()
+	}
+	p.paired = pairTests(p.tests, tests, p.sites, settled)
+	if len(p.paired) == len(tests) {
+		return nil
+	}
+	sources, err := others()
+	if err != nil {
+		return err
+	}
+	if p.uncertain {
+		return nil
+	}
+	p.unmatched = make(map[*graph.Test]string)
+	domain := current.fileKey(path).surface.OriginFamily
+	if sources.content.other(current.files[path], from) || sources.hidden[domain] {
+		// Other origins can veto novelty but cannot damage a local inventory.
+		for _, t := range tests {
+			if p.paired[t] == nil {
+				p.unmatched[t] = "ambiguous"
+			}
+		}
+		return nil
+	}
+	if settled == nil {
+		settled, residual = p.sites.inventory()
 	}
 	// A nil entry denotes a prior key. Otherwise remember the first current
 	// occurrence so a duplicate can withhold both candidates.

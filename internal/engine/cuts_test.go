@@ -19,7 +19,7 @@ func TestWorkStopsCoverOnlyAffectedRows(t *testing.T) {
 	}
 	unread.Cost.Unread = true
 	literal := &graph.Test{Name: unread.Name, Span: at}
-	if pairKey(unread).id == pairKey(literal).id || len(pairTests([]*graph.Test{unread}, []*graph.Test{literal}, registrationSites{})) != 0 {
+	if pairKey(unread).id == pairKey(literal).id || len(pairTests([]*graph.Test{unread}, []*graph.Test{literal}, registrationSites{}, nil)) != 0 {
 		t.Fatal("a skipped row and a plain test with the same display name shared identity")
 	}
 	rows := []*graph.Test{complete, partial, unread}
@@ -76,7 +76,7 @@ func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
 	current := row("cases.go", false)
 	current.Name = "cases[1]"
 	current.Parameters[0].Value.Start = 24
-	if pairTests([]*graph.Test{old}, []*graph.Test{current}, registrationSites{})[current] != old {
+	if pairTests([]*graph.Test{old}, []*graph.Test{current}, registrationSites{}, nil)[current] != old {
 		t.Fatal("display position displaced the same literal")
 	}
 	edited := row("cases.go", false)
@@ -101,7 +101,7 @@ func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
 		{row("cases.go", true)},
 		{current, row("cases.go", false)},
 	} {
-		if len(pairTests([]*graph.Test{old}, rows, fixed)) != 0 {
+		if len(pairTests([]*graph.Test{old}, rows, fixed, nil)) != 0 {
 			t.Error("paired without a unique local literal")
 		}
 	}

@@ -462,7 +462,8 @@ func TestFixedRowRegistration(t *testing.T) {
 	for _, tc := range []struct{ name, names, values, change string }{
 		{"columns", "b,a", "[2,1]", "ambiguous"},
 		{"values", "a,b", "[2,1]", "dependency"},
-		{"retained", "b,a", "[1,2],[2,1]", "dependency"},
+		{"retained", "a,b", "[1,2],[2,1]", "dependency"},
+		{"distinct", "b,a", "[1,2],[3,1]", "dependency"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := newIdentityRepo(t, files("a,b", "[1,2]"))
@@ -479,5 +480,36 @@ func TestFixedRowRegistration(t *testing.T) {
 				t.Errorf("unexpected direct selection: %v", direct.Groups)
 			}
 		})
+	}
+	t.Run("competing reversals", func(t *testing.T) {
+		repo := newIdentityRepo(t, files("a,b", "[1,2]"))
+		repo.replace(files("b,a", "[1,2],[2,1]"))
+		r := repo.scan(engine.Options{Base: "HEAD"})
+		if len(r.Groups) != 2 || !r.Groups[0].AmbiguousBase || !r.Groups[1].AmbiguousBase || len(gatedRules(r))+len(r.Resolved) != 0 {
+			t.Fatalf("groups=%v gates=%v resolved=%v", r.Groups, gatedRules(r), r.Resolved)
+		}
+	})
+}
+
+func TestCompetingLoopRows(t *testing.T) {
+	const policy = `schema: thinmint.rules/v1
+rules:
+- {id: GTRUE, title: Constant, scope: test, severity: high, claim: cannot_fail, gate: true, select: {from: test.checks, as: item, where: {all: [{fact: [true_literal, item.subject]}, {fact: [true_literal, item.expected]}]}}, witness: source_span, risk: r, advice: a}
+`
+	loops := func(first, second, checked, unused string) map[string]string {
+		return map[string]string{"shop_test.go": "package shop\nimport (\"testing\"; \"github.com/stretchr/testify/assert\")\nfunc TestShop(t *testing.T){" +
+			"for _," + first + ":=range []bool{true,false}{for _," + second + ":=range []bool{true,false}{" +
+			"t.Run(\"rate\",func(t *testing.T){_=" + unused + ";assert.Equal(t," + checked + "," + checked + ")})}}}"}
+	}
+	base := loops("strict", "cached", "strict", "cached")
+	repo := identityRepoWithPolicy(t, base, policy)
+	repo.replace(loops("cached", "strict", "strict", "cached"))
+	r := repo.scan(engine.Options{Base: "HEAD"})
+	if len(r.Groups) != 2 || len(gatedRules(r))+len(r.Resolved) != 0 || r.Groups[0].AmbiguousBase == r.Groups[1].AmbiguousBase {
+		t.Fatalf("exchanged loops: groups=%v gates=%v resolved=%v", r.Groups, gatedRules(r), r.Resolved)
+	}
+	repo.replace(loops("strict", "cached", "cached", "strict"))
+	if changed := repo.scan(engine.Options{Base: "HEAD"}); len(gatedRules(changed)) == 0 {
+		t.Fatal("a different checked expression should reach the gate")
 	}
 }
