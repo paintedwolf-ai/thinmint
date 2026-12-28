@@ -144,3 +144,36 @@ func TestExtendedSourcePositions(t *testing.T) {
 		})
 	}
 }
+
+// The same value can appear under different names. Empty and missing values
+// must remain distinguishable even beside duplicate flags.
+func TestSharedTextBoundaries(t *testing.T) {
+	t.Parallel()
+	for _, line := range []int{1, 65536} {
+		items := []*Draft{
+			{Kind: Name, Span: Span{Line: line}, Attrs: map[Attr]string{AttrText: "α"}},
+			{Kind: Literal, Flags: []Flag{IsComplete, IsComplete}, Attrs: map[Attr]string{AttrValue: ""}},
+			{Kind: Literal, Attrs: map[Attr]string{AttrValue: "αβ"}},
+			{Kind: Literal, Attrs: map[Attr]string{AttrValue: "α"}},
+			{Kind: Literal},
+		}
+		root := &Draft{Kind: Module, Parts: map[Part][]*Draft{PartItems: items}}
+		tree := sizedTree(t, root, line == 1)
+		if cap(tree.small.ends)+cap(tree.large.ends) != 2 || len(tree.text) != len("ααβ") {
+			t.Fatal("expected one end and one copy per distinct nonempty text")
+		}
+		manual, err := Build("sample", nil, "", root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tr := range []*Tree{tree, manual} {
+			nodes := tr.Root().All(PartItems)
+			empty, present := nodes[1].lookup(string(AttrValue))
+			_, hasValue := nodes[4].lookup(string(AttrValue))
+			if nodes[0].Name() != "α" || !nodes[1].Has(IsComplete) || !present || empty != "" || hasValue ||
+				nodes[2].Literal().Value != "αβ" || nodes[3].Literal().Value != "α" {
+				t.Fatal(outline(tr.Root()))
+			}
+		}
+	}
+}
