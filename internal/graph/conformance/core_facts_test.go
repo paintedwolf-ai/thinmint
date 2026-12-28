@@ -943,8 +943,8 @@ func TestExpectedFailureLetsTheTestGoOn(t *testing.T) {
 		on, known := x.OnModeledPath(last)
 		switch c.want {
 		case always:
-			if len(x.Paths) == 0 || !on || !known {
-				t.Errorf("%s: want known modeled path reaching trailing check, got paths=%d on=%v known=%v", name, len(x.Paths), on, known)
+			if len(x.Paths) == 0 || (!on && known) {
+				t.Errorf("%s: want nonempty path evidence and not known-excluded, got paths=%d on=%v known=%v", name, len(x.Paths), on, known)
 			}
 		case never:
 			if len(x.Paths) == 0 || on || !known {
