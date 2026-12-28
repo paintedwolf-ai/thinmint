@@ -14,7 +14,7 @@ names:
     options:
     - {at: {argument: scope}, is: [class, module, package, session], then: {shared: true}}
     - {at: {argument: autouse}, is: [true], then: {when: before}}
-    - {at: {argument: params}, not: [{literal: "null"}], then: {rows: {source: values, at: {argument: params}}}}
+    - {at: {argument: params}, not: [{literal: "null"}], then: {rows: {source: values, at: {argument: params}, labels: {argument: ids}}}}
   yield_fixture: fixture
   param:
     registers: rows
@@ -44,7 +44,7 @@ names:
   mark.parametrize:
     by: annotation
     modifies: [rows]
-    rows: {source: product, at: [{argument: 1}, {argument: argvalues}], reach: names, names: [{argument: 0}, {argument: argnames}]}
+    rows: {source: product, at: [{argument: 1}, {argument: argvalues}], reach: names, names: [{argument: 0}, {argument: argnames}], labels: [{argument: 3}, {argument: ids}]}
     options:
     - {at: [{argument: 2}, {argument: indirect}], is: [true], then: {rows: {source: generated}}}
   mark.skip: {by: annotation, modifies: [skip]}

@@ -648,3 +648,30 @@ func TestMovingRegisteredRows(t *testing.T) {
 		}
 	}
 }
+
+func TestImportedRowStorageChange(t *testing.T) {
+	files := func(use string) map[string]string {
+		return map[string]string{
+			"example.test.ts": "import './edit';\n" + importedRowTest,
+			"table.ts":        "export const cases = [[1], [2]];",
+			"edit.ts":         "import {cases} from './table';" + use,
+		}
+	}
+	known, open := files("const sample=cases[0]"), files("cases[0][0]=compute(1)")
+	for _, tc := range []struct {
+		before, after map[string]string
+		count         int
+	}{{known, open, 1}, {open, known, 2}} {
+		repo := newIdentityRepo(t, tc.before)
+		repo.replace(tc.after)
+		for _, base := range []string{"", "HEAD"} {
+			r := repo.scan(engine.Options{Base: base})
+			if r.Run.Tests != tc.count || len(findingIDs(r, "GCONST")) != tc.count {
+				t.Fatalf("expected independent check on %d tests with base %q, got %d tests and %d groups", tc.count, base, r.Run.Tests, len(r.Groups))
+			}
+			if base != "" && (len(r.GateFindings(true)) > 0 || slices.ContainsFunc(r.Groups, func(g *engine.Group) bool { return !g.AmbiguousBase })) {
+				t.Fatal("a change in row availability proved a new or continuing registration")
+			}
+		}
+	}
+}

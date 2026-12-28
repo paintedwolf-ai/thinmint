@@ -154,7 +154,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
 | `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, alias, namespace, extension; `modifiers`, `external` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers` |
-| `parameter` | annotations*, target, type?, default? | `member`, `variadic`: list, map; `by`: value, reference, position, name |
+| `parameter` | annotations*, target, type?, default? | `member`, `variadic`: list, map; `by`: value, reference, mutable_reference, position, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
 | **Statements** | | |
 | `block` | items* | `label`, `discards_tail` |
@@ -672,7 +672,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `import.calls` | list of function names | Which functions load a relative module, as `require` does? |
 | `import.anchors` | words for root, self and parent | Which words start a path at a fixed module, as Rust's `crate`, `self` and `super` do? |
 | `import.exports` | the name of a list, a hidden prefix, and an object | What does a wildcard supply, or a file that is loaded? Python's `__all__` lists it, and without a list the names that start with `_` are left out. A list that is not constant makes the wildcard unknown. `capital`: other packages see only names that start with a capital letter. `object` is what a file without stated exports puts them on, as in `exports.price = f`, and `whole` is the member that can put another value in its place, as `module.exports` does. |
-| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. A base call such as Python’s `super()` must resolve to the builtin in a method with a bound receiver. An explicit pair must name that class and receiver. `shares` is the member of a class that holds what its objects have in common, as `prototype` does. `passes` lists types that pass on the members of what they hold, as `Box` does. `getter` is the member of a value in a class body that gives what reading its name gives, as `__get__` does, and `getters` lists the types of the standard library that have it. |
+| `member.self` | lists of names, or first parameter | What names the current object, its base and its type? Where it is the first parameter, `static` lists the annotations of a method that gets no object. A base call such as Python’s `super()` must resolve to the builtin in a method with a bound receiver. An explicit pair must name that class and receiver. `shares` is the member of a class that holds what its objects have in common, as `prototype` does. `passes` lists types that pass on the members of what they hold, as `Box` does. `required_only` lists fully qualified ambient traits that provide no default methods. `getter` is the member of a value in a class body that gives what reading its name gives, as `__get__` does, and `getters` lists the types of the standard library that have it. |
 | `member.dynamic` | list of members | Which members answer names that are not declared? |
 | `member.setters` | list of names | Which functions set the member of an object whose name they are given? |
 | `member.names` | lists of names for module, scope and object, of reads and of values | What gives all the names of something as a map, through which they can be set? `module` gives those of the file around the call, as `globals()` does, `scope` those of the class or file around it, and `object` those of the object it is given. `reads` lists the members of the map that change nothing, and `values` those that give out what the names hold: a list can then change there, and a number keeps its value. Code in a text, as in `exec("LIMIT = 5")`, is not read: a name that only such code sets keeps the value that the source gives it. |
@@ -891,6 +891,22 @@ members an imported module adds. A
 base outside the tree makes every member not found before it unknown. So does a
 `member.dynamic` declaration. An object whose type is not established has
 unknown members. `External` modules and types have external members.
+
+For each Rust trait implementation, an explicit method replaces that trait’s
+default. If the implementation omits the method and the trait definition is
+unavailable, the resolver leaves a competing receiver call unknown. The missing
+default could take the receiver at an earlier step. Ruling out such a default
+requires an external trait with no assumptions or writes and a `required_only`
+declaration. In the standard prelude modeled here,
+[Rust 1.101.0’s `std::default::Default`](https://doc.rust-lang.org/1.101.0/std/default/trait.Default.html)
+requires `default()` and provides no other method.
+
+A visible inherent method on a non-generic type takes precedence at the same
+receiver step. An associated path such as `A::bytes` needs no receiver
+adjustment, so a possible trait default does not prevent that choice. The
+resolver proves visibility by lexical ancestry. It does not resolve generic
+bounds, rank different borrows or establish visibility across files.
+Implementations written through a differently named type alias can be missed.
 
 With `member.promotes: embedded`, the members of an embedded field come after the
 type's own, the shallowest first. Two at the same depth are unknown. If the
@@ -1836,6 +1852,20 @@ rows together. For a dense typed sequence, an explicit index and the
 same implicit position identify the same literal row. A loop that binds
 the index includes its position in that identity. Map keys remain part
 of the row even when the loop discards the key.
+
+To determine which rows a saved table registers, the resolver follows
+writes and escapes across files, including direct uses of individual rows.
+A call or function in a constant list can occupy a known slot without its
+value being known. Once the runner passes a mutable value to a test or
+fixture, thinmint does not track changes to it across tests.
+
+The selected framework row must explain a call that receives the table.
+It can read rows, parameter names or a list or tuple of display labels
+through `labels`, as with pytest's `ids`. A callback's effects stay unknown.
+Display labels do not establish row identity. Registration calls still
+assume the project does not select tests by label. Sharing a table with
+an indirect pytest parametrization can make its rows unknown for direct
+uses too, because a fixture supplies the test values.
 
 The limit is 256 rows per declaration, including combinations of sources.
 If a table exceeds the limit or a source cannot be read, thinmint counts

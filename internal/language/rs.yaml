@@ -132,7 +132,7 @@ rules:
       - std::vec
       - std::write
       - std::writeln
-  member.self: {names: [self], type: [Self], passes: ["std::boxed::Box", "std::rc::Rc", "std::sync::Arc", "std::cell::Ref", "std::cell::RefMut", "std::sync::MutexGuard", "std::sync::RwLockReadGuard", "std::sync::RwLockWriteGuard", "std::mem::ManuallyDrop", "std::sync::LazyLock", "std::cell::LazyCell", "std::pin::Pin"]}
+  member.self: {names: [self], type: [Self], required_only: ["std::default::Default"], passes: ["std::boxed::Box", "std::rc::Rc", "std::sync::Arc", "std::cell::Ref", "std::cell::RefMut", "std::sync::MutexGuard", "std::sync::RwLockReadGuard", "std::sync::RwLockWriteGuard", "std::mem::ManuallyDrop", "std::sync::LazyLock", "std::cell::LazyCell", "std::pin::Pin"]}
   member.dynamic: [deref]
   member.setters: []
   member.names: {}
