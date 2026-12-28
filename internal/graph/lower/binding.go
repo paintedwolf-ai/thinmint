@@ -441,8 +441,8 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 	}
 	by := cmp.Or(v, object)
 	m := spread{&b.state}.mutation()
-	m.loseHeld(b.someOf[object], by)
-	m.loseViews(object, by, true)
+	m.loseHeld(b.someOf[object], by, false)
+	m.loseViews(object, by, target)
 	if b.sharedByValue(object) {
 		old := b.now.env.get(b.memberSlot(object, name))
 		if old == nil {

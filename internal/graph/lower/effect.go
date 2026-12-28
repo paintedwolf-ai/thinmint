@@ -77,7 +77,8 @@ func (w *mutation) given(v, by *graph.Value) {
 // through the literals that contain them. Neither walk spans a flow join.
 type mutation struct {
 	spread
-	seen    map[*graph.Value]bool
+	seen    map[*graph.Value]bool // present after visiting contents, true for the whole object
+	backing map[*viewGroup]bool
 	reached map[*graph.Value]holder
 	absent  map[*graph.Value]bool
 	root    *cells
@@ -108,7 +109,7 @@ func (w *mutation) doubtDouble(d *double, by *graph.Value) {
 // loseMembers makes the members of an object unknown, and those of the objects
 // it holds or leads to.
 func (w *mutation) loseMembers(object, by *graph.Value) {
-	if !w.loseHeld(object, by) {
+	if !w.loseHeld(object, by, true) {
 		return
 	}
 	w.loseAll(object, by)
@@ -116,7 +117,7 @@ func (w *mutation) loseMembers(object, by *graph.Value) {
 		w.lose(s, by)
 	}
 	w.renew(object, by, nothing)
-	w.loseHeld(w.someOf[object], by)
+	w.loseHeld(w.someOf[object], by, false)
 	// An opaque call on a direct double or saved selection can configure,
 	// restore, or clear it.
 	w.doubtDouble(w.about[object].double, by)
@@ -129,26 +130,22 @@ func (w *mutation) loseMembers(object, by *graph.Value) {
 // A change inside an object need not replace any member. Views still
 // share the contents of elements, even before an element is read.
 func (w *mutation) loseInside(object, by *graph.Value) {
-	if !w.loseHeld(object, by) {
-		return
+	if w.loseHeld(object, by, false) {
+		w.nestedWrite(object, by, syntax.Node{})
+		w.loseGroup(object, by)
 	}
-	if base := w.viewBase(object); base != nil {
-		// Copies of an element keep their fields. References within
-		// the element can still lead to a shared object.
-		for _, x := range w.heldBy(base) {
-			w.given(x, by)
-		}
-	}
-	w.loseGroup(object, by)
 }
 
-func (w *mutation) loseHeld(object, by *graph.Value) bool {
-	if object == nil || w.seen[object] {
+func (w *mutation) loseHeld(object, by *graph.Value, whole bool) bool {
+	full, visited := w.seen[object]
+	if object == nil || full || visited && !whole {
 		return false
 	}
-	w.seen[object] = true
-	for _, x := range w.heldBy(object) {
-		w.loseMembers(x, by)
+	w.seen[object] = whole
+	if !visited {
+		for _, x := range w.heldBy(object) {
+			w.loseMembers(x, by)
+		}
 	}
 	return true
 }
