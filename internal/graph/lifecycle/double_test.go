@@ -94,6 +94,8 @@ func (d *double) Functions(n syntax.Node) ([]syntax.Node, bool, []resolve.Assump
 	return []syntax.Node{id.Decl}, id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function, id.Assumed
 }
 
+func (d *double) Entries(n syntax.Node) (resolve.Constant, bool) { return d.Constant(n) }
+
 func (d *double) Constant(n syntax.Node) (resolve.Constant, bool) {
 	out := resolve.Constant{At: n}
 	switch n.Kind() {
