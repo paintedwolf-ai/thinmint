@@ -1,12 +1,14 @@
 package lower
 
 import (
+	"fmt"
 	"unsafe"
 
+	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
-// A file keeps earlier families while reading the next. Charge records
+// Charge the graphs held together by one file read. Count records
 // before sharing, then the additional references and facts sharing creates.
 // Except for iterator sources, this omits spare capacity, maps, string payloads and the active walk itself.
 type fileSpace uint64
@@ -63,3 +65,79 @@ func (left *fileSpace) retain(t *graph.Test) bool {
 	}
 	return true
 }
+
+// Consumer borrows one block and charges the evidence it keeps to the file.
+// A nil consumer keeps all graphs for comparison instead.
+type Consumer func([]DeclarationRows, *Retention) error
+
+// Retention lasts through final numbering, after the last block is released.
+type Retention struct {
+	Path        string
+	Limit       uint64
+	used        uint64
+	firstDefect string
+}
+
+func (r *Retention) Keep(n uint64) error {
+	if n > r.Limit-r.used {
+		return r.Refuse("graph and evidence storage", "bytes", r.Limit)
+	}
+	r.used += n
+	return nil
+}
+
+// NoteDefect borrows the first diagnostic for a possible later refusal.
+// Completed files still report every failure.
+func (r *Retention) NoteDefect(reason string) {
+	if r.firstDefect == "" {
+		r.firstDefect = reason
+	}
+}
+
+func (r *Retention) Refuse(resource, unit string, limit uint64) *FileRefusal {
+	return &FileRefusal{Path: r.Path, Resource: resource, Unit: unit, Limit: limit, FirstDefect: r.firstDefect}
+}
+
+// Full scans may turn over up to eight live allowances and spend eight
+// declaration allowances. Neither is replenished when a block is released.
+const (
+	maxTurnover = 8 * graph.FileLimit
+	maxFileWork = 8 * maxDeclWork
+)
+
+type effort struct {
+	live      *Retention
+	remaining fileSpace
+	work      int
+}
+
+func (e *effort) require(n int) error {
+	if e == nil || e.work >= n {
+		return nil
+	}
+	stop := e.live.Refuse("lowering", "work units", maxFileWork)
+	stop.Reservation = uint64(n)
+	return stop
+}
+
+// FileRefusal invalidates the entire scan, including previously read blocks.
+type FileRefusal struct {
+	Path, Resource, Unit string
+	FirstDefect          string
+	Limit                uint64
+	Reservation          uint64 // nonzero if the next row could not start
+}
+
+func (r *FileRefusal) Error() string {
+	reason := "limit exceeded"
+	if r.Reservation > 0 {
+		reason = fmt.Sprintf("cannot reserve %d %s for the next row", r.Reservation, r.Unit)
+	}
+	message := fmt.Sprintf("%s: file %s %s (limit %d %s)", display.Path(r.Path), r.Resource, reason, r.Limit, r.Unit)
+	if r.FirstDefect != "" {
+		return fmt.Sprintf("%s (first defect: %q)", message, r.FirstDefect)
+	}
+	return message
+}
+
+func (r *FileRefusal) Unwrap() error { return graph.ErrFileLimit }

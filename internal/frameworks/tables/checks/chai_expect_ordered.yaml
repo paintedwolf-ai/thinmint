@@ -23,4 +23,7 @@ names:
   still: {effect: step}
   also: {effect: step}
   not: {effect: step, negates: rest}
+  deep: {effect: step, yields: chai-deep-ordered}
+  # Ordered prefix inclusion (`ordered.include.members` / `include.ordered.members`)
+  # is intentionally excluded rather than conflated with unordered superset or exact equality.
   members: {effect: check, kind: equal, operands: [{expected: 0}, {message: 1}], compares: [in_order]}

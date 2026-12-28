@@ -1,6 +1,11 @@
 package conformance_test
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 
 func TestSavedNamespaceSelection(t *testing.T) {
 	for _, tc := range []struct {
@@ -249,6 +254,150 @@ test('load',()=>{
 				}
 				if n != 2 {
 					t.Fatalf("target calls %d, want 2", n)
+				}
+			})
+		}
+	}
+}
+
+func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
+	const extSrc = "export function mutate(x) { return extCall(x); }\n"
+	const ratesSrc = "export function load(){return 1}\nexport function price(){return 2}\nexport function save(){return 3}\n"
+	checkHasUnknownDep := func(c *graph.Check) bool {
+		if c == nil || len(c.Operands) == 0 || c.Operands[0] == nil {
+			return false
+		}
+		return slices.ContainsFunc(c.Operands[0].Deps, func(d *graph.Value) bool { return d != nil && d.Unknown })
+	}
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, tc := range []struct {
+			name            string
+			body            string
+			target          string
+			preRetained     bool
+			wantDepUnknown  bool
+			wantTestUnknown bool
+		}{
+			{
+				name: "direct_definite_spyOn_opaque_escape",
+				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
+ b()
+ mutate(b)
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:          "b",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: true,
+			},
+			{
+				name: "direct_definite_spyOn_explicit_clear",
+				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
+ b()
+ b.mockClear()
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:          "b",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: false,
+			},
+			{
+				name: "direct_definite_spyOn_unrelated_escape",
+				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
+ const other = jest.spyOn(rates, 'save').mockReturnValue(9)
+ b()
+ mutate(other)
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:          "b",
+				preRetained:     true,
+				wantDepUnknown:  true, // impure mutate() may invoke module spy, while pre-escape b() stays retained
+				wantTestUnknown: false,
+			},
+			{
+				name: "joined_saved_key_price_checked",
+				body: `jest.spyOn(rates, 'load').mockReturnValue(1)
+ const p = jest.spyOn(rates, 'price').mockReturnValue(2)
+ jest.spyOn(rates, 'save').mockReturnValue(3)
+ let k = 'load'
+ if (flag) k = 'price'
+ const saved = rates[k]
+ p()
+ mutate(saved)
+ p()
+ expect(p).toHaveBeenCalledTimes(1)`,
+				target:          "p",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: true,
+			},
+			{
+				name: "joined_saved_key_unrelated_sibling_preserved",
+				body: `jest.spyOn(rates, 'load').mockReturnValue(1)
+ jest.spyOn(rates, 'price').mockReturnValue(2)
+ const s = jest.spyOn(rates, 'save').mockReturnValue(3)
+ let k = 'load'
+ if (flag) k = 'price'
+ const saved = rates[k]
+ s()
+ mutate(saved)
+ s()
+ expect(s).toHaveBeenCalledTimes(1)`,
+				target:          "s",
+				preRetained:     true,
+				wantDepUnknown:  true, // impure mutate() may invoke module spy, while pre-escape s() stays retained
+				wantTestUnknown: false,
+			},
+			{
+				name: "cyclic_container_escape_terminates",
+				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
+ const box = { spy: b, self: null }
+ box.self = box
+ b()
+ mutate(box)
+ b()
+ expect(b).toHaveBeenCalledTimes(1)`,
+				target:          "b",
+				preRetained:     false,
+				wantDepUnknown:  true,
+				wantTestUnknown: true,
+			},
+		} {
+			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"ext." + ext:   extSrc,
+					"rates." + ext: ratesSrc,
+					"spy.test." + ext: `import {test,expect,jest} from '@jest/globals'
+import * as rates from './rates'
+import {mutate} from './ext'
+import {flag} from 'settings'
+test('escape',()=>{
+ ` + tc.body + `
+})
+`,
+				})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatalf("missing interaction check: failed=%t checks=%d", g.Failed(), len(g.Checks))
+				}
+				n := 0
+				for _, op := range g.Operations {
+					if op.Name == tc.target {
+						n++
+						wantRecorded := n == 2 || tc.preRetained
+						if got := checkedResult(g, op); got != wantRecorded {
+							t.Errorf("call %d (%s): checkedResult=%t, want %t", n, tc.target, got, wantRecorded)
+						}
+					}
+				}
+				if n != 2 {
+					t.Fatalf("target %s calls=%d, want 2", tc.target, n)
+				}
+				if gotUncertain := checkHasUnknownDep(g.Checks[0]); gotUncertain != tc.wantDepUnknown {
+					t.Errorf("interaction check uncertain=%t, want %t (deps=%+v)", gotUncertain, tc.wantDepUnknown, g.Checks[0].Operands[0].Deps)
+				}
+				if gotTestUnknown := len(g.Unknowns) > 0; gotTestUnknown != tc.wantTestUnknown {
+					t.Errorf("test has unknowns=%t (unknowns=%+v), want %t", gotTestUnknown, g.Unknowns, tc.wantTestUnknown)
 				}
 			})
 		}
@@ -528,38 +677,53 @@ test('price',()=>{
 
 func TestCleanupMemberSelection(t *testing.T) {
 	for _, tc := range []struct {
-		setup      string
-		registered bool
+		setup, callee, arg string
+		registered         bool
 	}{
-		{"pass", true},
-		{"self.temp = 1", true},
-		{"self.addCleanup = other", false},
+		{"pass", "self.addCleanup", "finish", true},
+		{"self.temp = 1", "self.addCleanup", "finish", true},
+		{"self.addCleanup = other", "self.addCleanup", "finish", false},
 		// The resolver cannot prove which assignment supplies this method.
-		{"saved = self.addCleanup; self.addCleanup = other; self.addCleanup = saved", false},
+		{"saved = self.addCleanup; self.addCleanup = other; self.addCleanup = saved", "self.addCleanup", "finish", false},
+		{"disable(self)", "self.addCleanup", "finish", false},
+		{"saved = self.addCleanup; other(self)", "self.addCleanup", "finish", false},
+		{"saved = self.addCleanup; other(self)", "saved", "finish", true},
+		{"disable(self); saved = self.addCleanup", "saved", "finish", false},
+		{"saved = self.addCleanup; disable(self)", "saved", "finish", true},
+		{"pass", "self.addCleanup", "disable(self)", true},
 	} {
-		t.Run(tc.setup, func(t *testing.T) {
+		t.Run(tc.setup+"/"+tc.callee+"/"+tc.arg, func(t *testing.T) {
 			g := lowered(t, map[string]string{"test_service.py": `import unittest
 from settings import other, report
 def finish():
     report()
+def disable(tc):
+    tc.addCleanup = None
+    return finish
 class ServiceTest(unittest.TestCase):
     def setUp(self):
         ` + tc.setup + `
-        self.addCleanup(finish)
+        ` + tc.callee + "(" + tc.arg + `)
     def test_value(self):
         self.assertTrue(self)
 `})
-			var ran, registered, unknown bool
+			var ran, registered, unknown int
 			for _, op := range g.Operations {
 				switch {
 				case op.StableTarget == "test_service.py#finish/0":
-					ran = true
-				case op.Name == "self.addCleanup":
-					registered, unknown = op.Total, op.Unknown
+					ran++
+				case op.Name == tc.callee && op.Total:
+					registered++
+				case op.Name == tc.callee && op.Unknown:
+					unknown++
 				}
 			}
-			if g.Failed() || ran != tc.registered || registered != tc.registered || unknown == tc.registered {
-				t.Fatalf("registered=%v unknown=%v ran=%v", registered, unknown, ran)
+			want := 0
+			if tc.registered {
+				want = 1
+			}
+			if g.Failed() || ran != want || registered != want || unknown != 1-want {
+				t.Fatalf("registered=%d unknown=%d ran=%d", registered, unknown, ran)
 			}
 		})
 	}
@@ -711,6 +875,197 @@ from store import Shop
 			op := g.Checks[0].Operands[0].Origin
 			if op == nil || op.Unknown == tc.known || op.Production != tc.known || (op.StableTarget == "store.py#Shop#price/2") != tc.known {
 				t.Fatalf("stored object method %+v", op)
+			}
+		})
+	}
+}
+
+func TestSavedCallableReplacement(t *testing.T) {
+	for _, tc := range []struct {
+		scope    string
+		original bool
+	}{
+		{"patch('app.price', new=other)", false},
+		{"patch('app.price', new=Fake())", false},
+		{"patch('app.price'), patch.object(app, 'price', new=other)", false},
+		{"patch('app.price', new=other), patch('app.price', new=Fake())", false},
+		{"patch('app.price'), patch('app.price', new=before)", true},
+	} {
+		t.Run(tc.scope, func(t *testing.T) {
+			first, second := "9", "9"
+			if tc.original {
+				first, second = "4", "6"
+			}
+			g := lowered(t, map[string]string{
+				"app.py": "def price(n):return n*2\n",
+				"test_prices.py": `import app
+from settings import other
+from unittest.mock import patch
+class Fake:
+    def __call__(self,n): return 9
+def test_prices():
+    before=app.price
+    with ` + tc.scope + `:
+        saved=app.price
+        assert saved(2)==` + first + `
+    alias=saved
+    assert alias(3)==` + second + `
+    assert before(2)==4
+    assert app.price(3)==6
+`,
+			})
+			if g.Failed() || len(g.Checks) != 4 {
+				t.Fatal("missing checked calls")
+			}
+			for i, check := range g.Checks {
+				op := check.Operands[0].Origin
+				original := i >= 2 || tc.original
+				if op == nil || op.Production != original || op.Unknown == original || (op.Target != "") != original {
+					t.Errorf("check %d call %+v", i, op)
+				}
+			}
+		})
+	}
+}
+
+func TestReplacementDataAuthority(t *testing.T) {
+	for _, tc := range []struct{ value, kind string }{{"7", "number"}, {"[7]", "collection"}} {
+		t.Run(tc.kind, func(t *testing.T) {
+			g := lowered(t, map[string]string{
+				"app.py": "def price(n):return n*2\n",
+				"test_prices.py": `import app
+import pytest
+from unittest.mock import patch
+def test_prices():
+    with patch("app.price",new=` + tc.value + `):
+        saved=app.price
+        assert saved==` + tc.value + `
+    with pytest.raises(TypeError):
+        saved(2)
+`,
+			})
+			if g.Failed() || len(g.Checks) < 1 || g.Checks[0].Operands[0].Kind != tc.kind {
+				t.Fatal("lost supplied data")
+			}
+			for _, op := range g.Operations {
+				if op.Name == "saved" {
+					if op.Production || op.Target != "" || !op.Unknown {
+						t.Fatalf("called original through data: %+v", op)
+					}
+					return
+				}
+			}
+			t.Fatal("missing saved call")
+		})
+	}
+}
+
+func TestSavedExportReplacement(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			g := lowered(t, map[string]string{
+				"app." + ext: "exports.price=function price(n){return n*2}",
+				"app.test." + ext: `import {expect,test} from 'vitest'
+import sinon from 'sinon'
+import {other} from 'settings'
+const app=require('./app')
+test('prices',()=>{
+  const early=app.price
+  sinon.replace(app,'price',other)
+  const saved=app.price
+  sinon.restore()
+  expect(saved(2)).toBe(9)
+  expect(early(3)).toBe(6)
+  expect(app.price(4)).toBe(8)
+})`,
+			})
+			if g.Failed() || len(g.Checks) != 3 {
+				t.Fatal("missing export checks")
+			}
+			for i, c := range g.Checks {
+				op := c.Operands[0].Origin
+				if op == nil || op.Unknown != (i == 0) || op.Production != (i != 0) {
+					t.Errorf("check %d call %+v", i, op)
+				}
+			}
+		})
+	}
+}
+
+func TestReplacementKeepsMembers(t *testing.T) {
+	for _, first := range []bool{false, true} {
+		install, other := "monkeypatch.setattr(app,'limit',alias)\n        assert alias.price(2)==3", "assert other.price(2)==3"
+		if !first {
+			install, other = other, install
+		}
+		g := lowered(t, map[string]string{
+			"app.py":   "limit=0\n",
+			"other.py": "def price(n):return n+1\ndef later(n):return n+2\n",
+			"test_price.py": `import app,other
+from settings import enabled
+def test_price(monkeypatch):
+    alias=other
+    if enabled:
+        ` + install + `
+    else:
+        ` + other + `
+    assert other.later(1)==3
+    assert alias.later(1)==3
+`,
+		})
+		if g.Failed() || len(g.Checks) != 4 {
+			t.Fatalf("install first=%t checks=%d", first, len(g.Checks))
+		}
+		for i, c := range g.Checks {
+			op := c.Operands[0].Origin
+			target := "other.py#price/1"
+			if i >= 2 {
+				target = "other.py#later/1"
+			}
+			if op == nil || op.Unknown || !op.Production || op.StableTarget != target {
+				t.Errorf("install first=%t check %d call %+v", first, i, op)
+			}
+		}
+	}
+}
+
+func TestReplacementReceiverAuthority(t *testing.T) {
+	for _, tc := range []struct{ value, early, target string }{
+		{"make()", "", ""},
+		{"make()", "    _=fake.price\n", ""},
+		{"Fake()", "", "test_shop.py#Fake#price/2"},
+		{"app.Service()", "", "app.py#Service#price/2"},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			g := lowered(t, map[string]string{
+				"app.py": "class Service:\n    def price(self,n):return n*2\nsvc=Service()\n",
+				"test_shop.py": `import app
+from settings import make
+from unittest.mock import patch
+class Fake:
+    def price(self,n): return 9
+def test_shop():
+    fake=` + tc.value + `
+` + tc.early + `    with patch.object(app,'svc',new=fake):
+        saved=app.svc
+        assert app.svc.price(2)==9
+        assert saved.price(2)==9
+    assert saved.price(2)==9
+    assert app.svc.price(2)==4
+`,
+			})
+			if g.Failed() || len(g.Checks) != 4 {
+				t.Fatal("missing service calls")
+			}
+			for i, c := range g.Checks {
+				want := tc.target
+				if i == 3 {
+					want = "app.py#Service#price/2"
+				}
+				op := c.Operands[0].Origin
+				if op == nil || op.StableTarget != want || op.Unknown != (want == "") || op.Production != (want == "app.py#Service#price/2") {
+					t.Errorf("check %d wants %q, got %+v", i, want, op)
+				}
 			}
 		})
 	}

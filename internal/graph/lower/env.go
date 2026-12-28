@@ -214,7 +214,7 @@ type about struct {
 	handed   bool          // a collection of literals, written as an argument: only the call has it
 	forwards bool          // requests elements of a source, not just its size
 	iterated bool          // a loop requested elements of this deferred value
-	sides    []syntax.Node // the two operands of a comparison
+	sides    []syntax.Node // written operands of a comparison or logical expression
 	anySize  bool          // whoever starts the test decides how many elements it has
 	bound    int           // how often a name was given it
 	read     bool          // a name that holds it was read

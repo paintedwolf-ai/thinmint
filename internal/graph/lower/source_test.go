@@ -83,6 +83,9 @@ func (w written) Identity(n syntax.Node) resolve.Identity {
 			return resolve.Identity{Outcome: resolve.Definite, Decl: d, Binding: resolve.Binding{Scope: s, Name: n.Name()}}
 		}
 	}
+	if n.Name() == "begin" {
+		return resolve.Identity{Outcome: resolve.External, Module: "tool", Members: []string{"begin"}}
+	}
 	if n.Name() == "AnyError" {
 		name := strings.Split(rootFailure[n.Tree().Surface().Name], ".")
 		return resolve.Identity{Outcome: resolve.External, Module: name[0], Members: name[1:]}
@@ -153,7 +156,7 @@ func (written) SuiteBase(string, resolve.Identity) bool               { return f
 
 // Registers says that begin(function) starts a test inside the running one.
 func (written) Registers(_ string, id resolve.Identity) (*frameworks.LifecycleRow, int) {
-	if id.Binding.Name != "begin" {
+	if id.Outcome != resolve.External || id.Module != "tool" || !slices.Equal(id.Members, []string{"begin"}) {
 		return nil, 0
 	}
 	return &frameworks.LifecycleRow{Registers: "test"}, 0
@@ -280,7 +283,7 @@ func lowered(t *testing.T, surface string, items ...draft) *walker {
 	for _, p := range fn.All(syntax.PartParameters) {
 		test.Inputs = append(test.Inputs, lifecycle.Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: "test"})
 	}
-	return l.walk(test, nil, 0, nil, l.budget)
+	return (&fileWalk{Lowerer: l}).walk(test, nil, 0, l.budget)
 }
 
 // on makes a call of a name with names as arguments.
