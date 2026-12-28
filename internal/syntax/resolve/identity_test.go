@@ -146,7 +146,7 @@ func TestImplicitNameResolution(t *testing.T) {
 }
 
 func TestImplicitMissCost(t *testing.T) {
-	p := new(Program)
+	p := New(nil, nil, nil, nil)
 	for _, surface := range language.Surfaces() {
 		f := &file{rules: &surface.Rules}
 		var found bool
