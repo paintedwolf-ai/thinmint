@@ -176,8 +176,10 @@ or out of a helper under the same parent. Changing a declaration together
 with its column names or changing both callback arity and row width can
 likewise obscure the origin. Supplying an extra cell to an unchanged
 positional signature can count as a new input on a test or its suite.
-An iteration variable has no callback signature. Adding or dropping a loop
-can therefore leave the origin of a case with a different input width open.
+An iteration variable has no callback signature. Changing the number of
+loops, binding a previously discarded sequence index, or switching between
+a sequence and a map can therefore leave a case's origin open. A different
+key in the same map still identifies a different case.
 An unchanged declaration can receive new inputs from another
 file. Those inputs can still count as new, as can extra rows when the
 earlier cases have already been paired.
