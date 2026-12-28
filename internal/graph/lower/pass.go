@@ -10,15 +10,54 @@ import (
 )
 
 type argument struct {
-	label  string
-	spread bool
-	keyed  bool
-	value  *graph.Value
+	label     string
+	spread    bool
+	keyed     bool
+	keys      []string
+	knownKeys bool
+	value     *graph.Value
 }
 
 func supplied(n syntax.Node, value *graph.Value) argument {
 	kind := n.Attr(syntax.AttrSpread)
-	return argument{label: n.Label(), spread: kind != "", keyed: kind == "map", value: value}
+	a := argument{label: n.Label(), spread: kind != "", keyed: kind == "map", value: value}
+	if a.keyed {
+		a.keys, a.knownKeys = mapSpreadKeys(n.One(syntax.PartValue))
+	}
+	return a
+}
+
+// mapSpreadKeys extracts deduplicated statically known string keys from a
+// literal mapping spread, distinguishing a complete key set (including empty
+// literals) from a mapping that may contain unknown keys.
+func mapSpreadKeys(v syntax.Node) (keys []string, complete bool) {
+	if !v.Valid() || v.Kind() != syntax.Collection || v.Attr(syntax.AttrForm) != "map" {
+		return nil, false
+	}
+	complete = true
+	for _, e := range v.All(syntax.PartEntries) {
+		if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" {
+			complete = false
+			continue
+		}
+		k := e.One(syntax.PartKey)
+		if !k.Valid() || k.Kind() != syntax.Literal || !k.Literal().Complete || k.Literal().Form != "text" {
+			complete = false
+			continue
+		}
+		if name := k.Literal().Value; !slices.Contains(keys, name) {
+			keys = append(keys, name)
+		}
+	}
+	return keys, complete
+}
+
+func passedArgs(arguments []argument) []passed {
+	given := make([]passed, len(arguments))
+	for i, a := range arguments {
+		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed, keys: a.keys, knownKeys: a.knownKeys}
+	}
+	return given
 }
 
 // passing gives arguments to parameters, each once.
@@ -64,10 +103,7 @@ func (c *call) takeReceiver(fn syntax.Node) *graph.Value {
 // Python's call-binding rules.
 func (c call) pass(fn *closure) bool {
 	receiver, parameters := c.passSelf(fn)
-	given := make([]passed, len(c.arguments))
-	for i, a := range c.arguments {
-		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed}
-	}
+	given := passedArgs(c.arguments)
 	if c.rules.CallStrictArguments && fn.node != c.at {
 		plan, ok := planStrictArguments(receiver, parameters, given)
 		if !ok {
@@ -140,11 +176,19 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 				return nil, false
 			}
 			seen[g.label] = true
+		} else if g.spread && g.keyed {
+			for _, k := range g.keys {
+				if seen[k] {
+					return nil, false
+				}
+				seen[k] = true
+			}
 		}
 	}
 	used, plan, hasBound := make([]bool, len(given)), make([]paramSlot, len(parameters)), make([]bool, len(parameters))
+	usedKeys := map[string]bool{}
 	hasList := slices.ContainsFunc(given, func(g passed) bool { return g.spread && !g.keyed })
-	hasMap := slices.ContainsFunc(given, func(g passed) bool { return g.spread && g.keyed })
+	hasUnknownMap := slices.ContainsFunc(given, func(g passed) bool { return g.spread && g.keyed && !g.knownKeys })
 	for i, ai := 0, 0; i < len(parameters); i++ {
 		if parameters[i].Attr(syntax.AttrVariadic) != "" || parameters[i].Attr(syntax.AttrBy) == "name" {
 			break
@@ -164,14 +208,20 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			continue
 		}
 		for ai, g := range given {
-			if used[ai] || g.spread || g.label != name {
-				continue
+			if !used[ai] && !g.spread && g.label == name {
+				if hasBound[i] {
+					return nil, false
+				}
+				used[ai], plan[i], hasBound[i] = true, paramSlot{kind: slotArg, arg: ai}, true
+				break
 			}
-			if hasBound[i] {
-				return nil, false
+			if g.spread && g.keyed && slices.Contains(g.keys, name) {
+				if hasBound[i] {
+					return nil, false
+				}
+				usedKeys[name], hasBound[i] = true, true
+				break
 			}
-			used[ai], plan[i], hasBound[i] = true, paramSlot{kind: slotArg, arg: ai}, true
-			break
 		}
 	}
 	var acceptList, acceptMap bool
@@ -188,7 +238,7 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			plan[i], hasBound[i] = paramSlot{kind: slotVariadic, indices: idx}, true
 		} else if !hasBound[i] {
 			by := p.Attr(syntax.AttrBy)
-			if (by != "name" && hasList) || (by != "position" && hasMap) {
+			if (by != "name" && hasList) || (by != "position" && hasUnknownMap) {
 				acceptList, acceptMap, hasBound[i] = acceptList || by != "name", acceptMap || by != "position", true
 			} else if !p.One(syntax.PartDefault).Valid() {
 				return nil, false
@@ -198,7 +248,24 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 		}
 	}
 	for ai, g := range given {
-		if !used[ai] && !(g.spread && ((g.keyed && acceptMap) || (!g.keyed && acceptList))) {
+		if used[ai] {
+			continue
+		}
+		if !g.spread {
+			return nil, false
+		}
+		if !g.keyed {
+			if !acceptList {
+				return nil, false
+			}
+			continue
+		}
+		for _, k := range g.keys {
+			if !usedKeys[k] {
+				return nil, false
+			}
+		}
+		if !g.knownKeys && !acceptMap {
 			return nil, false
 		}
 	}
@@ -241,9 +308,11 @@ func namesBase(rules *language.Rules, n syntax.Node) bool {
 
 // passed is how a call writes an argument.
 type passed struct {
-	label  string
-	spread bool
-	keyed  bool
+	label     string
+	spread    bool
+	keyed     bool
+	keys      []string
+	knownKeys bool
 }
 
 // argSelector assigns call arguments to parameters, each once, respecting
@@ -322,6 +391,67 @@ func spreadMaySupply(by string, given []passed) bool {
 	})
 }
 
+// argumentCandidates returns the call-argument indices that may supply param
+// (1-based over fn's parameters) and whether the binding is a single definite
+// non-spread argument.
+func argumentCandidates(fn syntax.Node, param int, given []passed, boundMethod bool) (indices []int, sure bool) {
+	allIndices := func() []int {
+		out := make([]int, len(given))
+		for i := range given {
+			out[i] = i
+		}
+		return out
+	}
+	if !fn.Valid() || param == 0 {
+		return allIndices(), false
+	}
+	parameters := fn.All(syntax.PartParameters)
+	if boundMethod {
+		if param <= 1 || param > len(parameters) {
+			return allIndices(), false
+		}
+		parameters = parameters[1:]
+		param--
+	}
+	if param > len(parameters) {
+		return nil, false
+	}
+	sel := newArgSelector(given)
+	for i, p := range parameters[:param] {
+		if p.Attr(syntax.AttrVariadic) != "" {
+			idx := sel.takeVariadic(p)
+			if i == param-1 {
+				return idx, false
+			}
+			continue
+		}
+		ai := sel.takeSingle(p)
+		if i < param-1 {
+			continue
+		}
+		if ai >= 0 {
+			return []int{ai}, true
+		}
+		by, name := p.Attr(syntax.AttrBy), parameterName(p)
+		var out []int
+		for gi, g := range given {
+			if sel.used[gi] || !g.spread {
+				continue
+			}
+			if g.keyed {
+				if by == "position" || (g.knownKeys && name != "" && !slices.Contains(g.keys, name)) {
+					continue
+				}
+			} else if by == "name" {
+				continue
+			}
+			out = append(out, gi)
+		}
+		return out, false
+	}
+	return nil, false
+}
+
 // taken says which argument a parameter takes, or -1 if the call
 // leaves it out. It is not known where a spread stands or a parameter takes
 // several, nor for a method, which can be called with its object as an argument.
@@ -329,25 +459,14 @@ func taken(fn syntax.Node, param int, given []passed, method bool) (argument int
 	if !fn.Valid() || param == 0 || method || slices.ContainsFunc(given, func(g passed) bool { return g.spread }) {
 		return 0, false
 	}
-	parameters := fn.All(syntax.PartParameters)
-	if param > len(parameters) {
+	indices, sure := argumentCandidates(fn, param, given, false)
+	if !sure {
+		if len(indices) == 0 && param <= len(fn.All(syntax.PartParameters)) && fn.All(syntax.PartParameters)[param-1].Attr(syntax.AttrVariadic) == "" {
+			return -1, true
+		}
 		return 0, false
 	}
-	sel := newArgSelector(given)
-	for i, p := range parameters[:param] {
-		if p.Attr(syntax.AttrVariadic) != "" {
-			if i == param-1 {
-				return 0, false
-			}
-			sel.takeVariadic(p)
-			continue
-		}
-		ai := sel.takeSingle(p)
-		if i == param-1 {
-			return ai, true
-		}
-	}
-	return 0, false
+	return indices[0], true
 }
 
 func parameterName(p syntax.Node) string {

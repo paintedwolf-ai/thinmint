@@ -227,7 +227,32 @@ func (c call) enter(fn *closure) *graph.Value {
 				u.Unknown = true
 				return u
 			}
-			return c.bodyOf(fn.node)
+			out := c.bodyOf(fn.node)
+			if fn.node != c.at && slices.ContainsFunc(c.arguments, func(a argument) bool { return a.spread }) {
+				if s := c.summary(fn.node); len(s.changes) > 0 {
+					by := out
+					if by == nil {
+						by = c.made(c.at, "call")
+					}
+					given := passedArgs(c.arguments)
+					boundMethod := fn.self != nil && c.takesSelf(c.rules, fn.node)
+					for _, of := range s.changes {
+						if of.of != anArgument {
+							continue
+						}
+						indices, sure := argumentCandidates(fn.node, of.param, given, boundMethod)
+						if sure {
+							continue
+						}
+						for _, ai := range indices {
+							if c.arguments[ai].spread && c.arguments[ai].value != nil {
+								spread{&c.state}.mutation().loseInside(c.arguments[ai].value, by)
+							}
+						}
+					}
+				}
+			}
+			return out
 		})
 	}
 	if fn.node == c.at {
