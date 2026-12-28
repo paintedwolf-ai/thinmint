@@ -619,10 +619,15 @@ func (w *merging) settle(paths []path) []path {
 next:
 	for j, p := range paths {
 		keys = keys[:0]
-		rest := 0
+		rest, pending := 0, p.known
 		for c := p.known; c != end; c = c.before {
 			w.cost.Work++
 			if c.is == nil && !c.join() {
+				// Only guards need a key. Include all intervening choices in order.
+				for pending != c {
+					rest = after.of(rest, pending)
+					pending = pending.before
+				}
 				k := apart{w.likeness(p, c.before.id()), c.of, rest}
 				if i, ok := at[k]; ok {
 					if o := out[i].choiceOf(c.of); o != nil && o.truth != c.truth {
@@ -634,9 +639,6 @@ next:
 				if j+1 < len(paths) {
 					keys = append(keys, k)
 				}
-			}
-			if c.before != end {
-				rest = after.of(rest, c)
 			}
 		}
 		for _, k := range keys {
