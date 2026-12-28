@@ -65,7 +65,10 @@ func TestProcessesGoThroughGitDoor(t *testing.T) {
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 2)
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/alias.go", 5, 20, invariants.ID{Call: "git_door_exec", Finding: "reference", Key: "internal/engine/alias.go:a:os/exec.Command"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/dot.go", 5, 16, invariants.ID{Call: "git_door_exec", Finding: "reference", Key: "internal/engine/dot.go:b:os/exec.Command"})
 	})
 
 	t.Run("direct os/exec.Cmd construction fails including new, var, and alias", func(t *testing.T) {
@@ -85,7 +88,12 @@ func byAlias() { _ = &cmdAlias{Path: "/bin/sh"} }
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 4)
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 4)
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/direct_cmd.go", 7, 24, invariants.ID{Call: "cmd_boundary", Finding: "construction", Key: "internal/engine/direct_cmd.go:byLit:os/exec.Cmd"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/direct_cmd.go", 8, 22, invariants.ID{Call: "cmd_boundary", Finding: "construction", Key: "internal/engine/direct_cmd.go:byNew:os/exec.Cmd"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/direct_cmd.go", 9, 22, invariants.ID{Call: "cmd_boundary", Finding: "construction", Key: "internal/engine/direct_cmd.go:byVar:os/exec.Cmd"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/direct_cmd.go", 10, 23, invariants.ID{Call: "cmd_boundary", Finding: "construction", Key: "internal/engine/direct_cmd.go:byAlias:os/exec.Cmd"})
 	})
 
 	t.Run("mutating Cmd execution fields outside gitCommand fails while I/O fields pass", func(t *testing.T) {
@@ -105,7 +113,16 @@ func hijack() {
 		})
 		cBad := snibtest.Fixture(t, invariants.Layout, "", badFiles)
 		defer cBad.Close()
-		snibtest.Expect(t, invariants.Evaluate(cBad, rule), snibtest.Violates, 4)
+		resBad := invariants.Evaluate(cBad, rule)
+		snibtest.Expect(t, resBad, snibtest.Violates, 4)
+		for _, s := range []struct {
+			line  int
+			field string
+		}{
+			{5, "Path"}, {6, "Args"}, {7, "Env"}, {8, "Dir"},
+		} {
+			snibtest.ExpectSite(t, resBad.Violations, "internal/engine/mutate_cmd.go", s.line, 2, invariants.ID{Call: "cmd_boundary", Finding: "cmd_mutation", Key: "internal/engine/mutate_cmd.go:hijack:Cmd." + s.field})
+		}
 
 		goodFiles := snibtest.With(cleanTree, map[string]string{
 			"internal/engine/legit_cmd.go": `package engine
@@ -250,6 +267,23 @@ func git(subcmd string, args ...string) (string, error) {
 		snibtest.ExpectSite(t, res.Violations, "internal/engine/shared_git.go", 3, 27, invariants.ID{Call: "git_door", Finding: "disallowed_subcommand", Key: "internal/engine/shared_git.go:probe:checkout"})
 	})
 
+	t.Run("all configured release and windows contexts participate independently", func(t *testing.T) {
+		t.Parallel()
+		extra := map[string]string{}
+		for _, ctx := range invariants.Layout.Contexts {
+			file := "internal/engine/ctx_" + ctx.GOOS + "_" + ctx.GOARCH + ".go"
+			extra[file] = "//go:build " + ctx.GOOS + " && " + ctx.GOARCH + "\n\npackage engine\n\nimport \"os/exec\"\n\nfunc ctxRun() { _ = exec.Command(\"sh\") }\n"
+		}
+		c := snibtest.Fixture(t, invariants.Layout, "", snibtest.With(cleanTree, extra))
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, len(invariants.Layout.Contexts))
+		for _, ctx := range invariants.Layout.Contexts {
+			file := "internal/engine/ctx_" + ctx.GOOS + "_" + ctx.GOARCH + ".go"
+			snibtest.ExpectSite(t, res.Violations, file, 7, 26, invariants.ID{Call: "git_door_exec", Finding: "reference", Key: file + ":ctxRun:os/exec.Command"})
+		}
+	})
+
 	t.Run("windows build-tagged os.StartProcess and exec.Command violate", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanTree, map[string]string{
@@ -257,7 +291,10 @@ func git(subcmd string, args ...string) (string, error) {
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
-		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 2)
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/win_proc.go", 11, 12, invariants.ID{Call: "git_door_exec", Finding: "reference", Key: "internal/engine/win_proc.go:winProc:os.StartProcess"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/win_proc.go", 12, 11, invariants.ID{Call: "git_door_exec", Finding: "reference", Key: "internal/engine/win_proc.go:winProc:os/exec.Command"})
 	})
 
 	t.Run("unsupported build tag fails closed as unexamined unless accounted in Layout.Unexamined", func(t *testing.T) {
