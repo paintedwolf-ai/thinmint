@@ -214,7 +214,7 @@ func (r doubles) place(at checks.Replaced) (*slot, *graph.Value, resolve.Identit
 		return nil, nil, resolve.Identity{}
 	}
 	object := r.valueOf(at.Object)
-	if object == nil {
+	if object == nil || r.represented(object).Kind == graph.JoinKind {
 		return nil, nil, resolve.Identity{}
 	}
 	s, id := stage{&r.state}.placeOf(at.Object, object, r.text(at.Member))
@@ -249,8 +249,13 @@ func (r doubles) stands(s *slot, at syntax.Node, id resolve.Identity) *graph.Val
 // placeOf is where a member is kept. That of a module or a class is kept by its
 // binding, since many names can lead to it.
 func (w stage) placeOf(object syntax.Node, held *graph.Value, name string) (*slot, resolve.Identity) {
-	if object.Valid() && w.about[held].instance == nil {
-		of := w.Identity(object)
+	if known := w.about[held]; object.Valid() && known.instance == nil {
+		var of resolve.Identity
+		if known.owner != nil {
+			of = *known.owner
+		} else {
+			of = w.Identity(object)
+		}
 		if of.Outcome == resolve.External || of.Outcome == resolve.Definite && (of.Decl.Kind() == syntax.Module || of.Decl.Kind() == syntax.Class) {
 			if id := w.Named(of, name); id.Binding != (resolve.Binding{}) {
 				return w.slotOf(id.Binding), id

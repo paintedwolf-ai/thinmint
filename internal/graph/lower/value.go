@@ -432,7 +432,7 @@ func (w *state) replacedByAnnotation(n syntax.Node) bool {
 	})
 }
 
-// declared notes that a value is a function or class of the project.
+// declared notes that a value is a function, class or module of the project.
 func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
 	if id.Outcome != resolve.Definite || w.replacedByAnnotation(id.Decl) {
 		return
@@ -443,8 +443,18 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 		w.about[v] = about{runs: &closure{node: id.Decl, up: w.frameAround(id.Decl), self: self}}
 	case syntax.Class:
 		v.Truth = w.declarationTruth(id.Decl, w.objectAlwaysTruthy())
-		w.about[v] = about{class: id.Decl}
+		fallthrough
+	case syntax.Module:
+		owner := id
+		w.about[v] = about{owner: &owner}
 	}
+}
+
+func (a about) class() syntax.Node {
+	if a.owner != nil && a.owner.Decl.Kind() == syntax.Class {
+		return a.owner.Decl
+	}
+	return syntax.Node{}
 }
 
 // method notes what a member of an object runs. Which one a method is depends on
