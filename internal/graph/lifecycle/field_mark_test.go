@@ -214,6 +214,14 @@ def direct():
     return "direct"
 `
 
+	hookNames := func(hooks []lifecycle.Hook) []string {
+		out := make([]string, 0, len(hooks))
+		for _, h := range hooks {
+			out = append(out, h.Provider.Name())
+		}
+		return out
+	}
+
 	t.Run("unconditional replacement drops prior usefixtures", func(t *testing.T) {
 		t.Parallel()
 		tests := discover(t, fixtures+`
@@ -223,9 +231,12 @@ pytestmark = []
 def test_a():
     assert True
 `)
-		if len(tests) != 1 || len(tests[0].Before) != 0 || !tests[0].Runs.Runs {
-			t.Fatalf("got tests=%d before=%d runs=%+v, want 1 test with 0 before hooks and Runs=true",
-				len(tests), len(tests[0].Before), tests[0].Runs)
+		if len(tests) != 1 {
+			t.Fatalf("expected 1 test, got %d", len(tests))
+		}
+		if len(tests[0].Before) != 0 || !tests[0].Runs.Runs {
+			t.Fatalf("got before=%v runs=%+v, want 0 before hooks and Runs=true",
+				hookNames(tests[0].Before), tests[0].Runs)
 		}
 	})
 
@@ -243,7 +254,7 @@ def test_a():
 			t.Fatalf("expected 1 test, got %d", len(tests))
 		}
 		if len(tests[0].Before) != 0 {
-			t.Errorf("stale unconditional fixture leaked after conditional replacement: before=%d", len(tests[0].Before))
+			t.Errorf("stale unconditional fixture leaked after conditional replacement: before=%v", hookNames(tests[0].Before))
 		}
 		if tests[0].Runs.Runs || tests[0].Runs.Never || len(tests[0].Gaps) == 0 {
 			t.Errorf("expected uncertain verdict and gap, got runs=%+v gaps=%d", tests[0].Runs, len(tests[0].Gaps))
@@ -263,8 +274,8 @@ def test_a():
 		if len(tests) != 1 {
 			t.Fatalf("expected 1 test, got %d", len(tests))
 		}
-		if len(tests[0].Before) != 1 {
-			t.Errorf("expected prior unconditional db fixture retained, got before=%d", len(tests[0].Before))
+		if got := hookNames(tests[0].Before); len(got) != 1 || got[0] != "db" {
+			t.Errorf("expected prior unconditional db fixture retained, got before=%v", got)
 		}
 		if tests[0].Runs.Runs || tests[0].Runs.Never || len(tests[0].Gaps) == 0 {
 			t.Errorf("expected uncertain verdict and gap for conditional append role, got runs=%+v gaps=%d", tests[0].Runs, len(tests[0].Gaps))
@@ -281,9 +292,134 @@ pytestmark = []
 def test_a():
     assert True
 `)
-		if len(tests) != 1 || len(tests[0].Before) != 1 || !tests[0].Runs.Runs {
-			t.Fatalf("expected 1 direct fixture hook and Runs=true, got tests=%d before=%d runs=%+v",
-				len(tests), len(tests[0].Before), tests[0].Runs)
+		if len(tests) != 1 {
+			t.Fatalf("expected 1 test, got %d", len(tests))
+		}
+		if got := hookNames(tests[0].Before); len(got) != 1 || got[0] != "direct" || !tests[0].Runs.Runs {
+			t.Fatalf("expected 1 direct fixture hook and Runs=true, got before=%v runs=%+v",
+				got, tests[0].Runs)
 		}
 	})
+}
+
+func TestPythonConditionalFieldMarkLenience(t *testing.T) {
+	t.Parallel()
+	discover := func(t *testing.T, src string) []*lifecycle.Test {
+		t.Helper()
+		surf, ok := language.ForPath("test_marks.py")
+		if !ok {
+			t.Fatal("python surface not found")
+		}
+		tree, err := syntax.Parse("test_marks.py", surf, []byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fw := frameworks.Builtin()
+		prog := resolve.New([]*syntax.Tree{tree}, nil, fw, nil)
+		tests, _, err := lifecycle.New(prog, fw, nil).Discover(tree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tests
+	}
+
+	cases := []struct {
+		name        string
+		src         string
+		wantRuns    [2]bool // [Runs, Never]
+		wantLenient *lifecycle.Verdict
+	}{
+		{
+			name: "unconditional xfail",
+			src: `import pytest
+pytestmark = [pytest.mark.xfail(reason="x")]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: true},
+		},
+		{
+			name: "unreachable append xfail stays non-lenient",
+			src: `import pytest
+pytestmark = []
+if False:
+    pytestmark += [pytest.mark.xfail(reason="x")]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: nil,
+		},
+		{
+			name: "conditional append xfail marks uncertain lenience while keeping Runs true",
+			src: `import pytest
+pytestmark = []
+if dynamic:
+    pytestmark += [pytest.mark.xfail(reason="x")]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+		},
+		{
+			name: "conditional replace xfail over empty marks uncertain lenience while keeping Runs true",
+			src: `import pytest
+pytestmark = []
+if dynamic:
+    pytestmark = [pytest.mark.xfail(reason="x")]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+		},
+		{
+			name: "conditional replace empty over xfail clears unconditional lenience to uncertain",
+			src: `import pytest
+pytestmark = [pytest.mark.xfail(reason="x")]
+if dynamic:
+    pytestmark = []
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+		},
+		{
+			name: "unconditional clear after conditional append removes lenience",
+			src: `import pytest
+pytestmark = []
+if dynamic:
+    pytestmark += [pytest.mark.xfail(reason="x")]
+pytestmark = []
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: nil,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tests := discover(t, tc.src)
+			if len(tests) != 1 || tests[0].Name != "test_a" {
+				t.Fatalf("got %d tests, want [test_a]", len(tests))
+			}
+			got := tests[0]
+			if [2]bool{got.Runs.Runs, got.Runs.Never} != tc.wantRuns {
+				t.Errorf("Runs=%+v, want [Runs=%t Never=%t]", got.Runs, tc.wantRuns[0], tc.wantRuns[1])
+			}
+			if tc.wantLenient == nil {
+				if got.Lenient != nil {
+					t.Errorf("Lenient=%+v, want nil", got.Lenient)
+				}
+			} else if got.Lenient == nil || got.Lenient.Runs != tc.wantLenient.Runs || got.Lenient.Never != tc.wantLenient.Never {
+				t.Errorf("Lenient=%+v, want %+v", got.Lenient, tc.wantLenient)
+			}
+		})
+	}
 }
