@@ -30,7 +30,9 @@ lists:
     It replaces a global, and no source names one.: >-
       vi.stubGlobal vi.unstubAllGlobals
     It is a check, and has a row in the table for waiting.: >-
-      vi.waitFor vi.waitUntil
+      vi.waitFor
+    It polls a predicate for a truthy return value rather than running assertion checks.: >-
+      vi.waitUntil
     It changes the settings of the run.: >-
       vi.setConfig vi.resetConfig
     It makes a double that no row describes, so its answers are open.: >-

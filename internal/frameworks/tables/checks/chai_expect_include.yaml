@@ -24,4 +24,6 @@ names:
   also: {effect: step}
   not: {effect: step, negates: rest}
   deep: {effect: step, yields: chai-deep-include}
+  # Ordered prefix inclusion (`include.ordered.members`) is intentionally excluded
+  # rather than conflated with unordered superset membership.
   members: {effect: check, kind: superset, operands: [{expected: 0}, {message: 1}]}

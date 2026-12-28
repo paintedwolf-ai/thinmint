@@ -64,11 +64,15 @@ func (e *engine) unasked(t *Test, f *found, scopes []*scope, in *inputs) *schedu
 				out.before[building] = append(out.before[building], h)
 			}
 		}
-		var early, last [stages][]Hook
+		var earlyBefore, lastBefore, early, last [stages][]Hook
 		for _, p := range e.hooksOf(s, "", f, in, &t.Gaps) {
 			at := p.stage()
 			if p.row.When != "after" {
-				out.before[at] = append(out.before[at], p.hook)
+				if p.first() {
+					earlyBefore[at] = append(earlyBefore[at], p.hook)
+				} else {
+					lastBefore[at] = append(lastBefore[at], p.hook)
+				}
 			}
 			switch {
 			case p.row.When == "after" && p.first():
@@ -78,6 +82,9 @@ func (e *engine) unasked(t *Test, f *found, scopes []*scope, in *inputs) *schedu
 			case p.row.When == "after", p.hook.Around.Valid():
 				last[at] = slices.Insert(last[at], 0, p.hook)
 			}
+		}
+		for at := range out.before {
+			out.before[at] = slices.Concat(out.before[at], earlyBefore[at], lastBefore[at])
 		}
 		for at := range out.after {
 			out.after[at] = slices.Concat(early[at], last[at], out.after[at])

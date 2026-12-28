@@ -54,7 +54,7 @@ names:
   doesNotMatch: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], syntax: regex, negates: next}
   throws:
   - {takes: {count: [1]}, effect: check, subject: {argument: 0}, use: must_fail}
-  - {takes: {types: [any, text]}, effect: check, subject: {argument: 0}, operands: [{message: 1}, {arguments: 3}], use: must_fail}
+  - {takes: {types: [any, text]}, effect: check, subject: {argument: 0}, operands: [{message: 1}, {arguments: 2}], use: must_fail}
   - {takes: {types: [any, class]}, effect: check, subject: {argument: 0}, operands: [{failure: 1}, {message: 2}, {arguments: 3}], use: must_fail}
   - {takes: {types: [any, pattern]}, effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}, {arguments: 3}], use: must_fail, syntax: regex, view: text}
   doesNotThrow:
