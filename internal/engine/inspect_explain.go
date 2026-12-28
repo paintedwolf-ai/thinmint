@@ -262,3 +262,44 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 	}
 	return rep, nil
 }
+
+func checkDescriptors(c *graph.Check, valueRefByPtr map[*graph.Value]string, opRefByPtr map[*graph.Operation]string) (operands, targets []string) {
+	seen := map[*graph.Value]bool{}
+	added := map[string]bool{}
+	add := func(ref string) {
+		if ref != "" && !added[ref] {
+			added[ref] = true
+			targets = append(targets, ref)
+		}
+	}
+	var walk func(v *graph.Value)
+	walk = func(v *graph.Value) {
+		if v == nil || seen[v] {
+			return
+		}
+		if _, isLit := literal(v); isLit {
+			return
+		}
+		seen[v] = true
+		if v.Origin != nil {
+			add(opRefByPtr[v.Origin])
+			add(valueRefByPtr[v])
+			return
+		}
+		if v.Kind != "function" && v.Name != "" {
+			add(valueRefByPtr[v])
+		}
+		for _, d := range deps(v) {
+			walk(d)
+		}
+	}
+	for _, opnd := range c.Operands {
+		operands = append(operands, valueRefByPtr[opnd])
+	}
+	// Walk only the checked subject operand (Operands[0]) so a shared named
+	// expected variable or fixture in Operands[1] never aligns distinct targets.
+	if len(c.Operands) > 0 {
+		walk(c.Operands[0])
+	}
+	return operands, targets
+}

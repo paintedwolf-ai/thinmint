@@ -1216,7 +1216,7 @@ such a step says that one element fails, and one after it belongs to the check. 
 `whole: true` on a `pattern` row says that the pattern must match all of the text, and
 `syntax` whether it is a `regex` or a `wildcard`. `accepts_type` on a `type` row is
 `exact`, `subtype` or `supertype`. Without it the check is unknown wherever the
-difference matters. With `boxes: true`, a primitive has the type of its wrapper.
+difference matters.
 `zero: true` on `empty` and `nonempty` counts null, false, zero and a text that
 `value.falsy` lists as empty too.
 
@@ -1730,6 +1730,11 @@ be passed by position or by label. An argument of a registering call that no row
 changes nothing. That rests on the assumption that nothing chooses tests by it, which
 the test records. `within` names the class around the test.
 `yields` names the chain that continues from what the registering call returns.
+A saved wrapper such as `const run = test.each(rows)` keeps the rows and
+conditions on its chain. The later `run(title, body)` registers the test.
+If the binding can change, the registration remains open. Passing the
+wrapper to another call leaves its direct use intact, but the recipient
+can change members such as `run.only`. Member calls then remain open.
 
 `marks` on an annotation row says that a member of its name without a row is a mark
 that only the project gives a meaning, as with pytest's `mark`. By itself it changes

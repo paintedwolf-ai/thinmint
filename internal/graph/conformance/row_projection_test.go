@@ -157,13 +157,69 @@ func TestArrayTableDeclarationGapExtentAtLowering(t *testing.T) {
 				if g.Failed() {
 					t.Fatalf("unexpected lowering failure")
 				}
+				if len(g.Checks) != 1 {
+					t.Fatalf("expected 1 retained body check, got %d", len(g.Checks))
+				}
 				hasDeclGap := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
-					return u.Extent == graph.DeclarationExtent
+					return u.Extent == graph.DeclarationExtent && !u.MayExit && !u.Jumps
 				})
 				if !hasDeclGap {
-					t.Errorf("expected DeclarationExtent unknown at lowering boundary, got unknowns=%+v", g.Unknowns)
+					t.Errorf("expected non-exiting DeclarationExtent unknown at lowering boundary, got unknowns=%+v", g.Unknowns)
+				}
+				on, known := g.OnModeledPath(g.Checks[0])
+				if !on || !known {
+					t.Errorf("row-only declaration uncertainty must preserve OnModeledPath for retained check: on=%v known=%v unknowns=%+v", on, known, g.Unknowns)
 				}
 			})
 		}
+
+		// Control: an actual non-row declaration gap (external beforeEach hook)
+		// marks DeclarationExtent with MayExit=true and disables OnModeledPath.
+		t.Run(ext+"/body-control-loss-control", func(t *testing.T) {
+			t.Parallel()
+			g := lowered(t, map[string]string{
+				"loss.test." + ext: "import {test, expect, beforeEach} from 'vitest'\nimport {make} from 'settings'\nbeforeEach(make)\ntest('loss', () => {\n  expect(1).toBe(1)\n})\n",
+			})
+			if len(g.Checks) != 1 {
+				t.Fatalf("expected 1 retained check alongside external hook gap, got %d (unknowns=%+v)", len(g.Checks), g.Unknowns)
+			}
+			hasControlLoss := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
+				return u.Extent == graph.DeclarationExtent && (u.MayExit || u.Jumps)
+			})
+			if !hasControlLoss {
+				t.Errorf("expected exiting/jumping DeclarationExtent unknown for external hook gap, got unknowns=%+v", g.Unknowns)
+			}
+			on, known := g.OnModeledPath(g.Checks[0])
+			if on || known {
+				t.Errorf("non-row declaration control loss must disable OnModeledPath: on=%v known=%v unknowns=%+v", on, known, g.Unknowns)
+			}
+		})
+	}
+}
+
+func TestHeldRowArguments(t *testing.T) {
+	plan := *pairPlan(t)
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			for _, method := range []string{"each", "for"} {
+				for _, head := range []string{"test." + method + "([0,1])", "const run = test." + method + "([0,1]); run"} {
+					src := "import {test,expect} from 'vitest'; " + head + "('present', n => { expect(n).toBeTruthy() })"
+					files := map[string]string{"rates.test." + ext: src}
+					got, detail, r := answer(plan, pair{Surface: ext, Rule: "T405"}, &pairCase{Expect: "clear", files: files})
+					if got != "clear" || len(r.all()) != 2 {
+						t.Fatalf("%s: expected two rows without a finding, got %s (%s)", head, got, detail)
+					}
+					for i, g := range r.all() {
+						if len(g.Parameters) != 1 || len(g.Checks) != 1 || len(g.Checks[0].Operands) != 1 {
+							t.Fatalf("%s: missing checked row %d", head, i)
+						}
+						cell := g.Parameters[0].Value
+						if cell != g.Checks[0].Operands[0] || cell.Raw != []string{"0", "1"}[i] {
+							t.Errorf("%s: wrong input to check %d", head, i)
+						}
+					}
+				}
+			}
+		})
 	}
 }

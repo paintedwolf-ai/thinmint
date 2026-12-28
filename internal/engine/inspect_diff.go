@@ -31,7 +31,7 @@ type UnmatchedEntity struct {
 type FactDiffRow struct {
 	EntityKind  string      `json:"entity_kind"`
 	EntityIndex int         `json:"entity_index"`
-	RightIndex  int         `json:"right_index,omitempty"`
+	RightIndex  *int        `json:"right_index,omitempty"`
 	Shifted     bool        `json:"shifted,omitempty"`
 	Fact        string      `json:"fact"`
 	Arg         string      `json:"arg,omitempty"`
@@ -253,7 +253,9 @@ func diffFacts(left, right *FactReport, entityFilter, factFilter string) *FactDi
 
 	sharedContext := len(alignedOpSigs) > 0 || len(alignedValSigs) > 0 || (len(lg["Operation"]) == 0 && len(rg["Operation"]) == 0 && len(lg["Value"]) > 0 && len(rg["Value"]) > 0 && len(pairs) > 1)
 
-	// 4. Check: align by exact expression, aligned subject/operation relation, or subject root.
+	// 4. Check: align by exact expression, unique aligned subject/operation relation, or subject root.
+	chkL, chkR := lg["Check"], rg["Check"]
+	uniqTargetPair := uniqueCheckTargetPairs(chkL, chkR, alignedRightOfLeft)
 	uChkL, uChkR := matchKind("Check", 5, func(l, r EntityFacts) int {
 		sc := 0
 		if l.Label != "" && l.Label == r.Label {
@@ -262,7 +264,7 @@ func diffFacts(left, right *FactReport, entityFilter, factFilter string) *FactDi
 		if l.Signature != "" && l.Signature == r.Signature {
 			sc += 6
 		}
-		if checkSharesAlignedTarget(l, r, alignedRightOfLeft) {
+		if uniqTargetPair[[2]int{l.Index, r.Index}] {
 			sc += 5
 		}
 		if l.Role != "" && l.Role == r.Role {
@@ -520,7 +522,8 @@ func diffFacts(left, right *FactReport, entityFilter, factFilter string) *FactDi
 					Right:       rt,
 				}
 				if le.Index != re.Index {
-					row.RightIndex = re.Index
+					ri := re.Index
+					row.RightIndex = &ri
 					row.Shifted = true
 				}
 				out.Diffs = append(out.Diffs, row)
@@ -539,22 +542,59 @@ func sigToken(sig, prefix string) string {
 	return ""
 }
 
-func checkSharesAlignedTarget(l, r EntityFacts, alignedRightOfLeft map[string]string) bool {
-	lTargets := map[string]bool{}
-	for _, f := range l.Facts {
-		if f.Truth != query.True || f.Arg == "" {
-			continue
-		}
-		if mapped, ok := alignedRightOfLeft[f.Arg]; ok {
-			lTargets[mapped] = true
+func uniqueCheckTargetPairs(ls, rs []EntityFacts, alignedRightOfLeft map[string]string) map[[2]int]bool {
+	if len(ls) == 0 || len(rs) == 0 {
+		return nil
+	}
+	leftsByTarget := map[string][]int{}
+	for li, l := range ls {
+		seen := map[string]bool{}
+		for _, ref := range l.alignTargets {
+			if mapped, ok := alignedRightOfLeft[ref]; ok && !seen[mapped] {
+				seen[mapped] = true
+				leftsByTarget[mapped] = append(leftsByTarget[mapped], li)
+			}
 		}
 	}
-	for _, f := range r.Facts {
-		if f.Truth == query.True && lTargets[f.Arg] {
-			return true
+	if len(leftsByTarget) == 0 {
+		return nil
+	}
+	lCount := make([]int, len(ls))
+	lCand := make([]int, len(ls))
+	rCount := make([]int, len(rs))
+	seenLeft := make([]int, len(ls))
+	for ri, r := range rs {
+		stamp := ri + 1
+		for _, ref := range r.alignTargets {
+			for _, li := range leftsByTarget[ref] {
+				if seenLeft[li] == stamp {
+					continue
+				}
+				seenLeft[li] = stamp
+				lCount[li]++
+				if lCount[li] == 1 {
+					lCand[li] = ri
+				}
+				rCount[ri]++
+			}
 		}
 	}
-	return false
+	unique := 0
+	for li, c := range lCount {
+		if c == 1 && rCount[lCand[li]] == 1 {
+			unique++
+		}
+	}
+	if unique == 0 {
+		return nil
+	}
+	out := make(map[[2]int]bool, unique)
+	for li, c := range lCount {
+		if c == 1 && rCount[lCand[li]] == 1 {
+			out[[2]int{ls[li].Index, rs[lCand[li]].Index}] = true
+		}
+	}
+	return out
 }
 
 func entityRefSet(entities []EntityFacts) map[string]bool {
