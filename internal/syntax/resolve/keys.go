@@ -76,7 +76,7 @@ func (q *naming) key(f *file, n syntax.Node) (Identity, bool) {
 	case of.Outcome == Unknown || of.Decl.Kind() != syntax.Class:
 		return q.possibleKey(f, n, Identity{}), true
 	}
-	ds := q.kinship.own(q.partsOf(of.Decl), n.Name(), valueSpace, f)
+	ds, _ := q.kinship.own(q.partsOf(of.Decl), n.Name(), valueSpace, n)
 	if ds = slices.DeleteFunc(ds, func(d *decl) bool { return d.kind != field }); len(ds) != 1 {
 		return unknown(absent), true
 	}

@@ -81,7 +81,7 @@ func (t *touching) walk(n syntax.Node, later bool) {
 
 // declared notes a function, class or import that gives a name outside a value.
 func (t *touching) declared(n syntax.Node, later bool) {
-	if d := t.fileOf(n).declares(n); d != nil && !t.within(d.home) {
+	if d := t.fileOf(n).declares(n); d != nil && !inScope(d.home, t.root) {
 		t.add(d.binding(t.fileOf(n).rules), false, true, later)
 	}
 }
@@ -113,7 +113,7 @@ func (t *touching) name(n syntax.Node, later bool) {
 		return
 	}
 	if d := f.said[n]; d != nil && d.kind == imported {
-		if !t.within(d.home) {
+		if !inScope(d.home, t.root) {
 			t.add(d.binding(f.rules), false, true, later)
 		}
 		return
@@ -152,7 +152,7 @@ func (t *touching) name(n syntax.Node, later bool) {
 }
 
 func (t *touching) add(b Binding, read, write, later bool) {
-	if t.within(b.Scope) || !b.Scope.Valid() && !write { // nothing in the tree changes a name from outside it
+	if inScope(b.Scope, t.root) || !b.Scope.Valid() && !write { // nothing in the tree changes a name from outside it
 		return
 	}
 	flags := t.state[b]
@@ -419,9 +419,9 @@ func (t *touching) changed(v syntax.Node) {
 	t.out.Complete = false
 }
 
-func (t *touching) within(scope syntax.Node) bool {
+func inScope(scope, root syntax.Node) bool {
 	for ; scope.Valid(); scope = scope.Parent() {
-		if scope == t.root {
+		if scope == root {
 			return true
 		}
 	}
