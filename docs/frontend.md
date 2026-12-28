@@ -179,7 +179,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `argument` | value, pattern?, test? | `label`, `spread`: list, map |
 | `lambda` | name?, parameters*, result?, body | `modifiers`, `value`: last, explicit; `others`: copy; `own_self`, `parameters_only` |
 | `member` | object?, name | `static`, `optional`, `closed` |
-| `index` | object, keys* | `optional`, `closed` |
+| `index` | object, keys* | `optional`, `closed`, `view` for a range sharing mutable storage (`range` for slicing, `list` only for an established list or its view) |
 | `name` | | `text`, `space`: value, type, macro, keyword |
 | `literal` | | `form`: text, bytes, number, bool, null, pattern; `value`, `complete`; `number`: integer, real, character, imaginary; `type` |
 | `template` | parts*, tag? | |

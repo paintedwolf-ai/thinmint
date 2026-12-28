@@ -27,6 +27,10 @@ type way struct {
 
 // newLoss puts a loss behind others.
 func (w *ways) newLoss(by *graph.Value, before ...*loss) *loss {
+	w.cost.Work += valueCost + len(before)
+	if w.overBudget() {
+		return nil
+	}
 	l := &loss{at: w.tick(), by: by, before: before, ways: w}
 	for i, b := range before {
 		if i == 0 {
