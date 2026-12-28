@@ -434,8 +434,9 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		key.inputs, _ = operandKey(inputs, nil)
 		f.unkeyed = key.inputs == ""
 	}
-	if c := checkOf(data); c != nil && c.CallSite != c.Span {
-		f.helperSite = uint8(slices.Index(f.Related, c.CallSite) + 1)
+	if c := checkOf(data); g.Change != "" && c != nil && c.CallSite != c.Span {
+		site := c.CallSite // keep the span without retaining its graph
+		f.helperSite = &site
 	}
 	f.Assumed = a.assumed(data, m.Proof)
 	if g.pending != nil {
