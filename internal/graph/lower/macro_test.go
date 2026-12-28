@@ -14,6 +14,7 @@ func TestMacroExpansionControlsEvaluation(t *testing.T) {
 		{"inside helper", "fn run() { other!(assert!(false)); }", "run()", 1, false, false},
 		{"registered in helper", "fn run() { assert!(false); }", "run()", 2, false, true},
 		{"ordinary arguments", "fn discard(_: ()) {}", "discard(assert!(false))", 2, false, true},
+		{"registration and local bang", "macro_rules! test { () => { assert!(false) }; }", "test!()", 2, false, true},
 		{"local check", "macro_rules! verify { () => { assert!(false) }; }", "verify!()", 2, false, true},
 		{"local pass", "macro_rules! verify { () => { assert!(true) }; }", "verify!()", 2, true, true},
 		{"return", "macro_rules! early { () => { return }; }", "early!()", 1, false, false},

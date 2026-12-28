@@ -166,7 +166,7 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 	}
 	a := asking{file: f, name: n.Name(), at: n, role: f.role(n)}
 	id, ok := q.lookup(a)
-	if !ok && a.role != anySpace {
+	if !ok && a.role != anySpace && a.role != attributeSpace {
 		a.role = anySpace
 		if other, found := q.lookup(a); found {
 			return other
@@ -214,6 +214,7 @@ const (
 	functionSpace
 	typeSpace
 	macroSpace
+	attributeSpace
 	rootSpace // type lookup that also needs evidence for absence at the crate root
 )
 
@@ -232,6 +233,8 @@ func (f *file) role(n syntax.Node) role {
 		return typeSpace
 	case "macro":
 		return macroSpace
+	case "attribute":
+		return attributeSpace
 	}
 	parent := n.Parent()
 	switch parent.Kind() {
@@ -263,7 +266,9 @@ func (f *file) holds(d *decl, r role) bool {
 	if r == anySpace || d.kind == imported {
 		return true
 	}
-	if apart(language.Macro) && d.macro != (r == macroSpace) {
+	// Local macro declarations introduce bang macros. Only imports can
+	// supply an attribute here before lookup reaches the prelude.
+	if r == attributeSpace || apart(language.Macro) && d.macro != (r == macroSpace) {
 		return false
 	}
 	if apart(language.Method) && d.home.Valid() && d.home.Kind() == syntax.Class && d.home.Attr(syntax.AttrForm) != "namespace" && r != typeSpace {
