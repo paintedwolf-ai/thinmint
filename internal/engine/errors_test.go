@@ -4,12 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func TestRecordErrors(t *testing.T) {
@@ -70,9 +73,9 @@ func TestFailedSupportFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(t.TempDir())
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	testgit.IsolateProcess(t)
 	const file, support = "test_value.py", "test_support.py"
 	const target = file + "::test_value"
 	if err := os.WriteFile(file, []byte("def test_value(): assert True\n"), 0600); err != nil {
@@ -84,11 +87,9 @@ func TestFailedSupportFile(t *testing.T) {
 	for _, args := range [][]string{
 		{"init", "-q"},
 		{"add", file, support},
-		{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "base"},
+		{"commit", "-qm", "base"},
 	} {
-		if _, err := git(args[0], args[1:]...); err != nil {
-			t.Fatal(err)
-		}
+		testgit.Run(t, dir, args...)
 	}
 	o := Options{Frameworks: set, Workers: 2, Paths: []string{file}, Severity: "low"}
 	if facts, err := InspectFacts(o, target, "Test", ""); err != nil || facts == nil {
@@ -117,5 +118,112 @@ func TestFailedSupportFile(t *testing.T) {
 	report, err = Scan(plan, o)
 	if err != nil || len(report.Run.Errors) != 1 || report.Run.Errors[0].Path != support || !strings.HasPrefix(report.Run.Errors[0].Reason, inBase) {
 		t.Fatalf("comparison: %v, %v", report, err)
+	}
+}
+
+func TestPythonMultilineParametrizeIdentityAndPairing(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sources []query.Source
+	for _, sub := range []string{"predicates", "rules"} {
+		entries, err := os.ReadDir(filepath.Join(root, sub))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			data, err := os.ReadFile(filepath.Join(root, sub, e.Name()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sources = append(sources, query.Source{Name: sub + "/" + e.Name(), Data: data})
+		}
+	}
+	plan, err := query.Compile(sources, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fw := frameworks.Builtin()
+	makeSrc := func(nl string) string {
+		return "import pytest\n\n" +
+			"@pytest.mark.parametrize(\"x\", [\"\"\"a" + nl + "b\"\"\"])\n" +
+			"def test_always_weak(x):\n" +
+			"    assert True\n"
+	}
+	lfSrc, crlfSrc, escapedSrc := makeSrc("\n"), makeSrc("\r\n"), makeSrc("\\r\\n")
+
+	scan := func(baseBody, workBody string) *Report {
+		t.Helper()
+		t.Chdir(t.TempDir())
+		if err := os.WriteFile("test_case.py", []byte(baseBody), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{
+			{"init", "-q"},
+			{"add", "test_case.py"},
+			{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "base"},
+		} {
+			if _, err := git(args[0], args[1:]...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		opts := Options{Frameworks: fw, Severity: "low", Workers: 1}
+		if workBody != "" {
+			if err := os.WriteFile("test_case.py", []byte(workBody), 0600); err != nil {
+				t.Fatal(err)
+			}
+			opts.Base = "HEAD"
+		}
+		rep, err := Scan(plan, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rep
+	}
+	byTest := func(rep *Report) map[string]*Group {
+		out := make(map[string]*Group, len(rep.Groups))
+		for _, g := range rep.Groups {
+			out[g.Test] = g
+		}
+		return out
+	}
+
+	lf := byTest(scan(lfSrc, ""))
+	crlf := byTest(scan(crlfSrc, ""))
+	escaped := byTest(scan(escapedSrc, ""))
+
+	gLF, okLF := lf["test_always_weak[0]"]
+	gCRLF, okCRLF := crlf["test_always_weak[0]"]
+	gEsc, okEsc := escaped["test_always_weak[0]"]
+	if !okLF || !okCRLF || !okEsc || len(gLF.Findings) == 0 || len(gCRLF.Findings) == 0 || len(gEsc.Findings) == 0 {
+		t.Fatalf("missing findings: lf=%+v crlf=%+v escaped=%+v", gLF, gCRLF, gEsc)
+	}
+	if gLF.ID != gCRLF.ID || gLF.Findings[0].ID != gCRLF.Findings[0].ID {
+		t.Fatalf("LF vs CRLF IDs diverged: lf=(%q,%q) crlf=(%q,%q)",
+			gLF.ID, gLF.Findings[0].ID, gCRLF.ID, gCRLF.Findings[0].ID)
+	}
+	if gEsc.ID == gLF.ID || gEsc.Findings[0].ID == gLF.Findings[0].ID {
+		t.Fatalf("explicit escaped CRLF collided with physical LF/CRLF identity: %q", gEsc.ID)
+	}
+
+	for dirName, pair := range map[string][2]string{
+		"lf_to_crlf": {lfSrc, crlfSrc},
+		"crlf_to_lf": {crlfSrc, lfSrc},
+	} {
+		rep := scan(pair[0], pair[1])
+		for _, g := range rep.Groups {
+			if g.Change == "added" {
+				t.Errorf("%s reported unchanged %s as added (group=%q)", dirName, g.Test, g.ID)
+			}
+			if g.Test == "test_always_weak[0]" && g.ID != gLF.ID {
+				t.Errorf("%s group ID = %q, want %q", dirName, g.ID, gLF.ID)
+			}
+		}
 	}
 }

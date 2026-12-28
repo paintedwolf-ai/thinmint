@@ -47,6 +47,7 @@ def test_discarded_comparison():
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 
 	plan := bundledPlanForTests(t)
 	rep, err := engine.Scan(plan, engine.Options{Severity: "low"})

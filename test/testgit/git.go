@@ -43,6 +43,26 @@ func Env(extra ...string) []string {
 	return out
 }
 
+// IsolateProcess strips all inherited GIT_* variables from the current test
+// process (restored automatically via t.Setenv) and disables global/system Git
+// config. Call only in non-parallel tests that run in-process production Git
+// readers (such as engine.Scan) inside a temporary checkout.
+func IsolateProcess(t testing.TB) {
+	t.Helper()
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "GIT_") {
+			t.Setenv(key, "")
+			if err := os.Unsetenv(key); err != nil {
+				t.Fatalf("unset %s: %v", key, err)
+			}
+		}
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_TERMINAL_PROMPT", "0")
+}
+
 // Command returns an exec.Cmd for git scoped to dir (when non-empty) with an
 // isolated per-command environment.
 func Command(dir string, args ...string) *exec.Cmd {

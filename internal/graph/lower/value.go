@@ -709,8 +709,10 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	given := object
 	object = w.pointee(object)
 	s := w.memberSlot(object, name)
-	if n.Kind() == syntax.Member {
-		s, _ = stage{&w.state}.placeOf(object, name)
+	keyed := n.Kind() == syntax.Entry && w.rules.MemberKeys == language.Yes
+	var selected resolve.Identity
+	if n.Kind() == syntax.Member || keyed {
+		s, selected = stage{&w.state}.placeOf(object, name)
 	}
 	w.readFrom = s
 	if v := (stage{&w.state}).readSlot(s, n); v != nil {
@@ -743,7 +745,12 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	var id resolve.Identity
 	source := object
 	if n.Kind() == syntax.Member {
-		id = w.memberIdentity(n, object)
+		var ok bool
+		if id, ok = w.memberIdentity(n, object); !ok {
+			v := w.derived(n, "member", object)
+			v.Name, v.Unknown = name, true
+			return v
+		}
 		// An unfilled direct field is independent of the record's other
 		// contents. A promoted member may depend on the embedded receiver.
 		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Field &&
@@ -767,6 +774,19 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		}
 		// An explicit receiver binds at selection, not in a field of the record.
 		if f := w.about[v].runs; f != nil && f.node.One(syntax.PartReceiver).Valid() {
+			return v
+		}
+	}
+	// A pattern may name a project function even when the evaluated
+	// object no longer supplies that declaration. Ordinary fields still
+	// share the value discovered by the first read.
+	if keyed {
+		id := w.Identity(n.One(syntax.PartValue))
+		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function && (selected.Outcome != resolve.Definite || selected.Decl != id.Decl) {
+			v.Unknown = true
+			return v
+		}
+		if s.object == nil {
 			return v
 		}
 	}
