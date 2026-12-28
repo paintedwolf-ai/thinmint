@@ -172,3 +172,18 @@ func checkConsumers(t *testing.T, ext, table, use string, rows int) {
 		"edit." + ext: runner + "import {cases} from './data';" + use,
 	}, path, rows)
 }
+
+func TestTableArguments(t *testing.T) {
+	t.Parallel()
+	const data = "import pytest\nnames=['x']\nrows=[1,2]\n"
+	const test = "@pytest.mark.parametrize(names, rows, ids=['a','b'])\ndef test_first(x): pass\n"
+	for next, count := range map[string]int{
+		"@pytest.mark.parametrize(names,rows, ids=['c','d'])\ndef test_other(x): pass": 2,
+		"@pytest.mark.parametrize('y',[1], ids=names)\ndef test_other(y): pass":        0,
+		"@pytest.mark.parametrize('y',[3,4], ids=rows)\ndef test_other(y): pass":       0,
+		"names.append('z')": 0,
+		"rows.append(3)":    0,
+	} {
+		checkTable(t, next, map[string]string{"test_rows.py": data + test + next + "\n"}, "test_rows.py", count)
+	}
+}

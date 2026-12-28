@@ -44,9 +44,9 @@ func TestTouchesBesideManyUses(t *testing.T) {
 // receipt across question orders.
 func TestTableReadInManyPlaces(t *testing.T) {
 	t.Parallel()
-	callAround := func(n syntax.Node) syntax.Node {
+	argumentOf := func(n syntax.Node) syntax.Node {
 		for up := n.Parent(); up.Valid(); up = up.Parent() {
-			if up.Kind() == syntax.Call {
+			if up.Kind() == syntax.Argument && up.Parent().Kind() == syntax.Call {
 				return up
 			}
 		}
@@ -59,11 +59,11 @@ func TestTableReadInManyPlaces(t *testing.T) {
 	repeating := map[string]string{"t.py": "rows = [1, 2]\ndef first():\n    take(rows)  #1\ndef second():\n    rows  #2\nkept = [3]\nkept  #3\n"}
 	for _, order := range [][]string{{"#1", "#2", "#1"}, {"#2", "#1", "#2"}} {
 		p := project(t, nil, repeating)
-		takeCall := callAround(at(t, p, "t.py", "#1", "rows"))
+		takeArg := argumentOf(at(t, p, "t.py", "#1", "rows"))
 		for _, mark := range order {
 			c, ok := p.Constant(at(t, p, "t.py", mark, "rows"))
-			if !ok || len(c.Items) != 2 || !slices.Equal(c.Shared, []syntax.Node{takeCall}) {
-				t.Errorf("repeating %v: at %s: ok=%v, items=%d, shared=%v (want [%v])", order, mark, ok, len(c.Items), c.Shared, takeCall)
+			if !ok || len(c.Items) != 2 || !slices.Equal(c.Shared, []syntax.Node{takeArg}) {
+				t.Errorf("repeating %v: at %s: ok=%v, items=%d, shared=%v (want [%v])", order, mark, ok, len(c.Items), c.Shared, takeArg)
 			}
 		}
 		if c, ok := p.Constant(at(t, p, "t.py", "#3", "kept")); !ok || len(c.Shared) != 0 {
@@ -77,12 +77,12 @@ func TestTableReadInManyPlaces(t *testing.T) {
 	nonRepeating := map[string]string{"t.py": "def run():\n    rows = [1, 2]\n    first(rows)  #1\n    second(rows)  #2\n    rows  #3\n"}
 	for _, order := range [][]string{{"#1", "#2", "#3", "#1"}, {"#3", "#1", "#2", "#3"}, {"#2", "#3", "#1", "#2"}} {
 		p := project(t, nil, nonRepeating)
-		firstCall := callAround(at(t, p, "t.py", "#1", "rows"))
-		secondCall := callAround(at(t, p, "t.py", "#2", "rows"))
+		firstArg := argumentOf(at(t, p, "t.py", "#1", "rows"))
+		secondArg := argumentOf(at(t, p, "t.py", "#2", "rows"))
 		want := map[string][]syntax.Node{
-			"#1": {secondCall},
-			"#2": {firstCall},
-			"#3": {firstCall, secondCall},
+			"#1": {secondArg},
+			"#2": {firstArg},
+			"#3": {firstArg, secondArg},
 		}
 		for _, mark := range order {
 			c, ok := p.Constant(at(t, p, "t.py", mark, "rows"))
