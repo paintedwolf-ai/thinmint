@@ -94,7 +94,7 @@ func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
 		}
 	}
 	unchanged := &snapshot{files: map[string]string{"cases.go": "same"}}
-	fixed := sitesBetween(unchanged, unchanged, "cases.go", "cases.go")
+	fixed := fileMoves{}.sitesBetween(unchanged, unchanged, "cases.go", "cases.go")
 	for _, rows := range [][]*graph.Test{
 		{edited},
 		{row("other.go", false)},

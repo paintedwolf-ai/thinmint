@@ -160,13 +160,13 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 		if len(before) == 0 {
 			continue
 		}
-		sites := sitesBetween(old, current, path, dest)
+		sites := moves.sitesBetween(old, current, path, dest)
 		retained := matchDeclarations(current.code[dest].Registrations, before, sites.after, sites.before, func(f registrationFile, t *lifecycle.Test, body bool) candidateKey {
 			if t.Parent != nil || t.Provisional || t.RowsUnknown || len(t.Rows) > 0 {
 				return candidateKey{open: true}
 			}
 			at := f.siteKey(t.Declaration.Tree().Path(), t.Declaration.Span())
-			return sites.declaration(t.Name, t.Container(), at, t.SourceHash, body)
+			return declaration(t.Name, t.Container(), at, t.SourceHash, body)
 		})
 		for _, t := range before {
 			if retained[t] != nil {
@@ -207,14 +207,13 @@ type priorEvidence struct {
 	tests     []*graph.Test
 	paired    map[*graph.Test]*graph.Test
 	uncertain bool
-	ambiguous map[*graph.Test]bool
-	newCaller map[string]bool
+	unmatched map[*graph.Test]string
 }
 
 // pair resolves shared uncertainty once per file. Identical bytes permit
 // site comparisons. Across edits an unresolved row leaves its family open.
-func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
-	p.sites = sitesBetween(old, current, from, path)
+func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
+	p.sites = moves.sitesBetween(old, current, from, path)
 
 	p.paired = pairTests(p.tests, tests, p.sites)
 	if len(p.paired) == len(tests) {
@@ -227,79 +226,96 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 	if p.uncertain {
 		return nil
 	}
-	p.ambiguous = make(map[*graph.Test]bool)
+	p.unmatched = make(map[*graph.Test]string)
 	domain := current.fileKey(path).surface.OriginFamily
 	if sources.content.other(current.files[path], from) || sources.hidden[domain] {
 		// Other origins can veto novelty but cannot damage a local inventory.
 		for _, t := range tests {
 			if p.paired[t] == nil {
-				p.ambiguous[t] = true
+				p.unmatched[t] = "ambiguous"
 			}
 		}
 		return nil
 	}
-	type declaration struct {
+	type registration struct {
 		siteKey
 		family string
 	}
-	settled := map[declaration]bool{}
-	callers := map[string]bool{}
-	if !current.unchanged(old, path) {
-		for _, reg := range old.code[from].Registrations {
-			callers[familyKey(reg.FullName(), reg.Container())] = true
-		}
-	}
+	// An unchanged site can be enrolled through another file. Use the
+	// same source relation on its parent when it registers via a helper.
+	settled := map[registration]string{}
 	families := map[string]bool{}
 	for _, f := range []registrationFile{p.sites.after, p.sites.before} {
 		for _, reg := range f.source.code[f.owner].Registrations {
 			family := familyKey(reg.FullName(), reg.Container())
-			at := declaration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
-			if f.source == current && reg.Parent != nil && !current.unchanged(old, path) && !callers[familyKey(reg.Parent.FullName(), reg.Parent.Container())] {
-				if p.newCaller == nil {
-					p.newCaller = map[string]bool{}
-				}
-				p.newCaller[family] = true
-			}
+			at := registration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
 			if !at.fixed {
 				if reg.RowsUnknown {
-					families[familyKey(reg.FullName(), reg.Container())] = true
+					families[family] = true
 				}
 				continue
 			}
 			if f.source == current {
 				_, duplicate := settled[at]
-				settled[at] = (old.code[from].Known || !old.tracked[from]) && !duplicate && !reg.Provisional && !reg.RowsUnknown
+				reason := "dependency"
+				if len(reg.Via) > 0 && reg.Parent != nil {
+					n := reg.Parent.Declaration
+					caller := f.siteKey(n.Tree().Path(), n.Span())
+					if caller.repeated {
+						reason = "ambiguous"
+					} else if !caller.fixed {
+						reason = "added"
+					}
+				}
+				if reason == "dependency" && at.path != reg.Declaration.Tree().Path() {
+					reason = "added"
+				}
+				if old.code[from].Unavailable(at.path, at.start, at.end) || duplicate || reg.Provisional || reg.RowsUnknown {
+					reason = "ambiguous"
+				}
+				settled[at] = reason
 			} else if reg.Provisional || reg.RowsUnknown {
-				settled[at] = false
+				settled[at] = "ambiguous"
 			}
 		}
 	}
 	// A nil entry denotes a prior key. Otherwise remember the first current
 	// occurrence so a duplicate can withhold both candidates.
 	seen := make(map[candidateKey]*graph.Test)
+	// The same registration under a different helper path may be
+	// an extraction or a copy. Only a file transfer proves the pairing.
+	declared := origins[string]{}
+	used := map[*graph.Test]bool{}
+	for _, prior := range p.paired {
+		used[prior] = true
+	}
 	for _, t := range p.tests {
-		k := p.sites.candidate(p.sites.before, t, false)
+		k := p.sites.before.candidate(t, false)
+		declared.add(k.name, k.path)
 		seen[k] = nil
+		if !used[t] {
+			seen[p.sites.before.candidate(t, true)] = nil
+		}
 		if k.open || t.Unread() {
 			if k.fixed {
-				settled[declaration{k.siteKey, scopedKey(t, caseName(t))}] = false
+				settled[registration{k.siteKey, scopedKey(t, caseName(t))}] = "ambiguous"
 			} else {
 				families[scopedKey(t, caseName(t))] = true
 			}
 		}
 	}
 	for _, t := range tests {
-		k := p.sites.candidate(p.sites.after, t, false)
+		k := p.sites.after.candidate(t, false)
 		if p.paired[t] != nil && k.fixed {
 			continue
 		}
 
 		if first, exists := seen[k]; exists {
 			if first != nil {
-				p.ambiguous[first] = true
+				p.unmatched[first] = "ambiguous"
 			}
 			if p.paired[t] == nil {
-				p.ambiguous[t] = true
+				p.unmatched[t] = "ambiguous"
 			}
 			continue
 		}
@@ -310,8 +326,12 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 		}
 		seen[k] = t
 		family := scopedKey(t, caseName(t))
-		if k.open || k.fixed && !settled[declaration{k.siteKey, family}] || families[family] || sources.families.other(familyOrigin{domain, family}, from) {
-			p.ambiguous[t] = true
+		if k.fixed {
+			p.unmatched[t] = settled[registration{k.siteKey, family}]
+		}
+		_, possible := seen[p.sites.after.candidate(t, true)]
+		if k.open || possible || declared.other(k.name, k.path) || k.fixed && p.unmatched[t] == "" || families[family] || sources.families.other(familyOrigin{domain, family}, from) {
+			p.unmatched[t] = "ambiguous"
 		}
 	}
 	return nil

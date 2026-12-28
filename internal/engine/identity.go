@@ -151,22 +151,20 @@ type candidateKey struct {
 	open bool
 }
 
-func (sites registrationSites) declaration(name string, scope []string, at siteKey, source func() [32]byte, body bool) candidateKey {
-	k := candidateKey{siteKey: at, name: familyKey(name, scope)}
+func declaration(name string, scope []string, at siteKey, source func() [32]byte, body bool) candidateKey {
+	k := candidateKey{siteKey: at, open: at.repeated}
 	if body {
 		h := source()
 		k.name = digest(name, string(h[:]))
-	} else if distinct, ok := sites.switched[k.name]; ok {
-		k.open = !distinct
-		h := source()
-		k.name = digest(k.name, string(h[:]))
+	} else {
+		k.name = familyKey(name, scope)
 	}
 	return k
 }
 
-func (sites registrationSites) candidate(f registrationFile, t *graph.Test, body bool) candidateKey {
+func (f registrationFile) candidate(t *graph.Test, body bool) candidateKey {
 	at := f.siteKey(t.Path, registrationSite(t))
-	k := sites.declaration(caseName(t), t.Container, at, func() [32]byte { return t.DeclarationHash }, body)
+	k := declaration(caseName(t), t.Container, at, func() [32]byte { return t.DeclarationHash }, body)
 	if t.RowKind != graph.SingleTest {
 		row, known := rowKey(t)
 		k.name = digest(k.name, row)
@@ -187,6 +185,11 @@ func matchDeclarations[T any](before, after []*T, leftFile, rightFile registrati
 				continue
 			}
 			k := key(file, t, body)
+			if !body && file.aligned != nil && (k.fixed || k.repeated) {
+				// A fixed site still competes with its siblings for a
+				// scoped name. Do not pair the remainder by elimination.
+				m[candidateKey{name: k.name, siteKey: siteKey{path: k.path}}] = nil
+			}
 			if k.open {
 				continue
 			}
@@ -215,15 +218,15 @@ func matchDeclarations[T any](before, after []*T, leftFile, rightFile registrati
 
 func pairTests(before, after []*graph.Test, sites registrationSites) map[*graph.Test]*graph.Test {
 	return matchDeclarations(before, after, sites.before, sites.after, func(f registrationFile, t *graph.Test, body bool) candidateKey {
-		if t.Unread() || body && t.RowKind != graph.SingleTest {
+		if t.Unread() {
 			return candidateKey{open: true}
 		}
-		k := sites.candidate(f, t, body)
+		k := f.candidate(t, body)
 		// A literal entry identifies an existing row only if the whole
 		// registration matches too. Unmatched collections stay open.
-		if entry := literalRow(t); entry != nil {
+		if entry := literalRow(t); entry != nil && !body {
 			k.name = digest(k.name, string(t.DeclarationHash[:]), string(entry[:]))
-			k.open = false
+			k.open = k.repeated
 		}
 		return k
 	})

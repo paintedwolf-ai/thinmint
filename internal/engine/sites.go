@@ -5,17 +5,38 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// A whole-file move translates only the owner. A helper is still
-// located in its own tree independently of the calling file.
+// Translate each declaration through its own file transfer. A helper
+// can move without its calling test, or vice versa.
 type registrationFile struct {
-	owner, peer   string
+	owner         string
+	moves         fileMoves
+	before        bool
 	source, other *snapshot
+	aligned       map[syntax.Span]syntax.Span
+}
+
+type siteKey struct {
+	path            string
+	start, end      int
+	fixed, repeated bool
 }
 
 func (f registrationFile) siteKey(path string, span syntax.Span) siteKey {
-	peer, relative := path, path
+	transfer := f.moves.at(path)
+	peer, relative := transfer.from, transfer.from
+	if f.before {
+		peer, relative = transfer.to, path
+	}
+	if relative == "" {
+		relative = path
+	}
 	if path == f.owner {
-		peer, relative = f.peer, ""
+		if at, ok := f.aligned[span]; ok {
+			if at == (syntax.Span{}) {
+				return siteKey{path: relative, repeated: true}
+			}
+			return siteKey{path: relative, start: at.Start, end: at.End, fixed: true}
+		}
 	}
 	loc := siteKey{path: relative}
 	if f.source != nil && f.source.files[path] != "" && f.source.files[path] == f.other.files[peer] {
@@ -24,81 +45,64 @@ func (f registrationFile) siteKey(path string, span syntax.Span) siteKey {
 	return loc
 }
 
-type siteKey struct {
-	path       string
-	start, end int
-	fixed      bool
-}
+type registrationSites struct{ before, after registrationFile }
 
-type registrationSites struct {
-	before, after registrationFile
-	switched      map[string]bool
-}
-
-func sitesBetween(old, current *snapshot, from, path string) registrationSites {
-	s := registrationSites{before: registrationFile{from, path, old, current}, after: registrationFile{path, from, current, old}}
-	if sum := old.files[from]; sum != "" && sum == current.files[path] {
+// Edited owners can contain calls that only one revision registers.
+// Compare complete top-level declarations, including those not enrolled,
+// without guessing from a title, adjacent statements or statement order.
+func (moves fileMoves) sitesBetween(old, current *snapshot, from, path string) registrationSites {
+	s := registrationSites{
+		before: registrationFile{owner: from, before: true, moves: moves, source: old, other: current},
+		after:  registrationFile{owner: path, moves: moves, source: current, other: old},
+	}
+	if old.files[from] == "" || old.files[from] == current.files[path] || old.sourceLoss(from) || current.sourceLoss(path) {
 		return s
 	}
-	a, b := old.code[from], current.code[path]
-	if !a.Known || !b.Known || len(a.Registrations) == 0 || len(b.Registrations) == 0 || old.sourceLoss(from) || current.sourceLoss(path) {
+	calls, parents := false, false
+	for _, f := range []registrationFile{s.before, s.after} {
+		for _, t := range f.source.code[f.owner].Registrations {
+			calls = calls || t.Declaration.Kind() == syntax.Call
+			parents = parents || t.Parent != nil
+		}
+	}
+	if !calls && !parents {
 		return s
 	}
-	before := uniqueCalls(a.Registrations)
-	after := uniqueCalls(b.Registrations)
-
-	var left, right statements
-	for name, x := range before {
-		y := after[name]
-		if !x.Valid() || !y.Valid() || x.Tree().Source(x.Span()) == y.Tree().Source(y.Span()) {
+	left, right := s.before.statements(calls, parents), s.after.statements(calls, parents)
+	s.before.aligned = map[syntax.Span]syntax.Span{}
+	s.after.aligned = map[syntax.Span]syntax.Span{}
+	for key, a := range left {
+		b := right[key]
+		if len(b) == 0 {
 			continue
 		}
-		one, two := lifecycle.SyntaxHash(x), lifecycle.SyntaxHash(y)
-		if one == two {
-			continue
+		var at syntax.Span
+		if len(a) == 1 && len(b) == 1 {
+			at = a[0]
 		}
-		if left == nil {
-			left, right = statements{}, statements{}
-			s.switched = map[string]bool{}
+		for _, n := range a {
+			s.before.aligned[n] = at
 		}
-		l, r := left.calls(x.Parent()), right.calls(y.Parent())
-		if l[one] > 0 && l[two] > 0 && r[one] > 0 && r[two] > 0 {
-			s.switched[name] = l[one] == 1 && l[two] == 1 && r[one] == 1 && r[two] == 1
+		for _, n := range b {
+			s.after.aligned[n] = at
 		}
 	}
 	return s
 }
 
-func uniqueCalls(tests []*lifecycle.Test) map[string]syntax.Node {
-	out := map[string]syntax.Node{}
-	for _, t := range tests {
-		n := t.Declaration
-		name := familyKey(t.FullName(), t.Container())
-		if _, duplicate := out[name]; duplicate || !n.Valid() || n.Kind() != syntax.Call || t.Parent != nil || t.Provisional || t.RowsUnknown || len(t.Rows) > 0 {
-			n = syntax.Node{}
-		}
-		out[name] = n
+func (f registrationFile) statements(calls, parents bool) map[string][]syntax.Span {
+	out := map[string][]syntax.Span{}
+	if f.source.index == nil {
+		return out
 	}
-	return out
-}
-
-// Count each enclosing block once. Repeated identical statements do
-// not establish which occurrence survived.
-type statements map[syntax.Node]map[string]int
-
-func (s statements) calls(parent syntax.Node) map[string]int {
-	if !parent.Valid() {
-		return nil
-	}
-	counts := s[parent]
-	if counts == nil {
-		counts = map[string]int{}
-		for _, n := range parent.All(syntax.PartItems) {
-			if n.Kind() == syntax.Call {
-				counts[lifecycle.SyntaxHash(n)]++
+	root := f.source.index.Root(f.owner)
+	if root.Valid() {
+		for _, n := range root.All(syntax.PartItems) {
+			if calls && n.Kind() == syntax.Call || parents && n.Kind() == syntax.Function {
+				key := lifecycle.SyntaxHash(n)
+				out[key] = append(out[key], n.Span())
 			}
 		}
-		s[parent] = counts
 	}
-	return counts
+	return out
 }
