@@ -38,7 +38,7 @@ kinds:
     parts: {annotations: {use: decorators}, bases: {use: heritage}, members: {field: body}}
   class:
     is: class
-    set: {form: class, name: {from: {field: name}}}
+    set: {form: class, scope: self, space: value, name: {from: {field: name}}}
     parts: {annotations: {field: decorator}, bases: {use: heritage}, members: {field: body}}
   field_definition:
     cases:

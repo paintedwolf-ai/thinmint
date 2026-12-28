@@ -59,11 +59,14 @@ func TestNamespaceValueSpace(t *testing.T) {
 	t.Parallel()
 	for _, file := range []string{"names.ts", "names.tsx"} {
 		for source, wantID := range map[string]string{
-			"namespace Array { export type Item = number }":                        "unknown",
-			"namespace Array { export namespace Child { export interface T {} } }": "unknown",
+			"namespace Array {}": "unknown",
+			"namespace Array { export const enum A { X } export const x = 1 }":     file + ":1 class",
+			"namespace Array { export const x = 1; export const enum A { X } }":    file + ":1 class",
+			"namespace Array { export type Item = number }":                        "external globalThis.Array",
+			"namespace Array { export namespace Child { export interface T {} } }": "external globalThis.Array",
 			"namespace Array { export namespace Child { export const x = 1 } }":    file + ":1 class",
 			"namespace Array { export class Item {} }":                             file + ":1 class",
-			"class Array {}\nnamespace Array { export type Item = number }":        "unknown",
+			"class Array {}\nnamespace Array { export type Item = number }":        file + ":1 class",
 			"namespace Array { export type Item = number }\nclass Array {}":        file + ":2 class",
 			"class Array {}\nnamespace Array { export function add() {} }":         file + ":2 class",
 		} {
@@ -72,6 +75,91 @@ func TestNamespaceValueSpace(t *testing.T) {
 				t.Errorf("%s: %s gives %s, want %s", file, source, got, wantID)
 			}
 		}
+	}
+}
+
+func TestTypeOnlyCompanion(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.ts", "names.tsx"} {
+		const companion = "namespace test { export interface Fixtures {} }"
+		for _, def := range []string{"function test() {}", "const test = () => 1"} {
+			for _, pair := range [][2]string{{def, companion}, {companion, def}} {
+				p := project(t, nil, map[string]string{file: pair[0] + "\n" + pair[1] + "\ntest() //1\nuse(test) //2\n"})
+				for _, site := range []string{"//1", "//2"} {
+					id := p.Identity(at(t, p, file, site, "test"))
+					if id.Outcome != Definite || id.Decl.Kind() == syntax.Class {
+						t.Errorf("%s: %s gives %s (%s)", file, pair, said(id), id.Reason)
+					}
+				}
+			}
+		}
+		const uncertain = "namespace Array { export namespace Child { export const enum Code { Ready } } }"
+		p := project(t, nil, map[string]string{file: uncertain + "\nuse(Array) //1\n"})
+		expect(t, p, file, []want{{"//1", "Array", "unknown"}})
+	}
+}
+
+func TestClassExpressionScope(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.js", "names.ts", "names.tsx"} {
+		const source = `const Other = class Array {
+  get() { return Array } //1
+}
+use(Array) //2
+use(Other.Array) //3
+`
+		p := project(t, nil, map[string]string{file: source})
+		expect(t, p, file, []want{
+			{"//1", "Array", file + ":1 class"},
+			{"//2", "Array", "external globalThis.Array"},
+			{"//3", "Other.Array", "unknown"},
+		})
+	}
+}
+
+func TestQualifiedTypeWithoutNamespaceValue(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{".ts", ".tsx"} {
+		const types = `export namespace Models {
+  export interface User { id: string }
+}
+`
+		const uses = `let u: Models.User //1
+use(Models) //2
+`
+		for _, imported := range []bool{false, true} {
+			source := "types" + ext
+			file := source
+			files := map[string]string{source: types}
+			if imported {
+				file = "client" + ext
+				files[file] = "import { Models } from './types'\n"
+			}
+			files[file] += uses
+			p := project(t, nil, files)
+			expect(t, p, file, []want{
+				{"//1", "Models.User", source + ":2 class"},
+				{"//2", "Models", "unknown"},
+			})
+		}
+	}
+}
+
+func TestEnumValueSpace(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.ts", "names.tsx"} {
+		const source = `export enum Range { Low = 1, High = 9 }
+const enum State { Ready }
+use(Range.Low) //1
+let state: State //2
+use(State.Ready) //3
+`
+		p := project(t, nil, map[string]string{file: source})
+		expect(t, p, file, []want{
+			{"//1", "Range.Low", file + ":1 field"},
+			{"//2", "State", file + ":2 class"},
+			{"//3", "State", "unknown"},
+		})
 	}
 }
 
