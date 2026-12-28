@@ -18,9 +18,16 @@ func TestRangeViewStorage(t *testing.T) {
 		{"tail:=data[1:]; data=[]bool{false,false}; tail[0]=true", "data[1]", always},
 		{"tail:=data[1:]; tail[0]=true; data[1]=true", "data[1]", never},
 		{"alias:=data; alias[1]=true", "data[1]", never},
+		{"tail:=data[1:]; tail[0]=true; data[1]=false; tail[0]=true", "data[1]", maybe},
+		{"tail:=data[1:]; tail[0]=false; data[1]=true; data[1]=false", "tail[0]", maybe},
+		{"tail:=data[1:]; if use {tail[0]=true}", "data[1]", maybe},
+		{"tail:=data[1:]; tail[0]=false; if use {data[1]=true}", "tail[0]", maybe},
+		{"other:=[]bool{false}; tail:=other; if use {tail=data[1:]}; tail[0]=true", "data[1]", maybe},
+		{"tail:=data[1:]; change:=func(){tail[0]=true}; change()", "data[1]", maybe},
+		{"tail:=data[1:]; if use {_=tail[0]}", "data[1]", always},
 	} {
 		body := setup + c.action + "\nif !" + c.read + " {return}"
-		if got := returned(testOf(t, "go", body, "")); got != c.want {
+		if got := returned(testOf(t, "go", body, "func enabled() bool\nvar use = enabled()")); got != c.want {
 			t.Errorf("%s: %s, want %s", body, got, c.want)
 		}
 	}
@@ -35,6 +42,8 @@ func TestRangeViewStorage(t *testing.T) {
 func TestRangeViewWriters(t *testing.T) {
 	for _, c := range []struct{ action, read string }{
 		{"Fill(data[1:])", "data[1]"},
+		{"all:=data[:]; tail:=all[1:]; Fill(tail)", "data[1]"},
+		{"tail:=data[1:]; change:=func(){ Fill(tail) }; change()", "data[1]"},
 		{"tail:=data[1:]; tail[0]=false; Fill(data)", "tail[0]"},
 	} {
 		g := lowerFiles(t, map[string]string{
@@ -55,11 +64,44 @@ func TestRangeIndexStorage(t *testing.T) {
 	for _, c := range []struct{ change, want string }{
 		{"let tail=&mut data[1..]; tail[0]=true;", maybe},
 		{"let mut other=[false,false]; let tail=&mut other[1..]; tail[0]=true;", always},
+		{"data[1]=false; let tail=&mut data[1..]; tail[0]=true;", maybe},
 		{"data[1]=true;", never},
 	} {
 		src := "#[test] fn check(){ let mut data=[false,false]; " + c.change + " if !data[1] {return;} assert!(true); }"
 		if got := returned(lowerFiles(t, map[string]string{"lib.rs": src}, "lib.rs")); got != c.want {
 			t.Errorf("%s: %s, want %s", c.change, got, c.want)
 		}
+	}
+}
+
+func TestImmutableRange(t *testing.T) {
+	const rest = "func consume(string)"
+	g := testOf(t, "go", `text:="ab"
+consume(text[1:])
+if text!="ab" {return}`, rest)
+	if got := returned(g); got != never {
+		t.Errorf("passing a substring changed the text: %s", got)
+	}
+}
+
+func TestOverloadedRangeIndex(t *testing.T) {
+	const src = `struct Wrapper { flag: bool, data: [bool; 1] }
+impl std::ops::Index<std::ops::RangeFull> for Wrapper {
+    type Output = [bool];
+    fn index(&self, _: std::ops::RangeFull) -> &[bool] { &self.data }
+}
+impl std::ops::IndexMut<std::ops::RangeFull> for Wrapper {
+    fn index_mut(&mut self, _: std::ops::RangeFull) -> &mut [bool] { &mut self.data }
+}
+#[test]
+fn check() {
+    let mut outer=Wrapper {flag:false, data:[false]};
+    let tail=&mut outer[..];
+    tail[0]=true;
+    if !outer.flag {return;}
+    assert!(true);
+}`
+	if got := returned(lowerFiles(t, map[string]string{"lib.rs": src}, "lib.rs")); got != always {
+		t.Errorf("a custom range became a view of the entire receiver: %s", got)
 	}
 }
