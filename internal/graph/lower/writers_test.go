@@ -488,3 +488,102 @@ func TestRenewStoredByChainIsLinear(t *testing.T) {
 		t.Fatalf("original alias lost reachability to target")
 	}
 }
+
+func TestSparseStoredPrevChainChargesBudgetAndIsolatesBranches(t *testing.T) {
+	t.Parallel()
+	const steps = 100
+	const midStep = 50
+
+	buildChain := func() (binder, *graph.Value, *graph.Value, *graph.Value, *graph.Value, *graph.Value, *graph.Value) {
+		w, _ := newWalk()
+		w.rules = &language.Rules{}
+		w.knowledge.maker = w.maker
+		b := binder{walker: &walker{state: *w}}
+		midTarget := &graph.Value{Kind: "id", Name: "midTarget"}
+		sibTarget := &graph.Value{Kind: "id", Name: "sibTarget"}
+		first := &graph.Value{Kind: collectionKind}
+		b.about[first] = about{storage: recordStorage, sized: &extents{0, 0}}
+		holder := b.slot(slot{name: resolve.Binding{Name: "box"}})
+		b.set(holder, first)
+
+		cur := first
+		var midNode *graph.Value
+		for i := 0; i < steps; i++ {
+			if i == midStep {
+				b.rememberStored(cur, midTarget)
+				midNode = cur
+			}
+			b.write(syntax.Node{}, cur, "k", &graph.Value{Kind: "id", Name: "v"})
+			cur = b.now.env.get(holder)
+		}
+		sibling := &graph.Value{Kind: collectionKind}
+		b.storedPrev[sibling] = midNode
+		b.storedBy[sibling] = append(b.storedBy[sibling], sibTarget)
+		return b, first, midNode, cur, sibling, midTarget, sibTarget
+	}
+
+	contains := func(vs []*graph.Value, want *graph.Value) bool {
+		for _, v := range vs {
+			if v == want {
+				return true
+			}
+		}
+		return false
+	}
+
+	t.Run("exact budget completes full sparse chain and preserves intermediate and sibling isolation", func(t *testing.T) {
+		t.Parallel()
+		b, first, _, cur, sibling, midTarget, sibTarget := buildChain()
+		workBefore := b.cost.Work
+		// Exact budget for all storedPrev link hops (steps - midStep = 50 links from cur to midNode).
+		b.budget = workBefore + (steps - midStep)
+		held := b.heldBy(cur)
+		if b.cost.Work != workBefore+(steps-midStep) {
+			t.Fatalf("work charged = %d, want %d (exact storedPrev link count)", b.cost.Work-workBefore, steps-midStep)
+		}
+		if b.reached[graph.WorkLimit] || len(b.test.Unknowns) != 0 {
+			t.Fatalf("exact budget unexpectedly triggered WorkLimit=%v unknowns=%d", b.reached[graph.WorkLimit], len(b.test.Unknowns))
+		}
+		if !contains(held, midTarget) || contains(held, sibTarget) {
+			t.Fatalf("heldBy(cur) mid=%v sib=%v, want mid=true sib=false", contains(held, midTarget), contains(held, sibTarget))
+		}
+		b.budget = 0
+		if contains(b.heldBy(first), midTarget) {
+			t.Fatalf("older alias first must not observe future midTarget")
+		}
+		sibHeld := b.heldBy(sibling)
+		if !contains(sibHeld, midTarget) || !contains(sibHeld, sibTarget) {
+			t.Fatalf("sibling branch mid=%v sib=%v, want both true", contains(sibHeld, midTarget), contains(sibHeld, sibTarget))
+		}
+	})
+
+	t.Run("budget cutoff stops traversal early and records WorkLimit and unknown", func(t *testing.T) {
+		t.Parallel()
+		b, _, _, cur, _, midTarget, _ := buildChain()
+		workBefore := b.cost.Work
+		b.budget = workBefore + 10
+		held := b.heldBy(cur)
+		if !b.reached[graph.WorkLimit] {
+			t.Fatalf("expected WorkLimit to be recorded on budget cutoff")
+		}
+		if len(b.test.Unknowns) == 0 {
+			t.Fatalf("expected declaration-level unknown to be recorded on WorkLimit cutoff")
+		}
+		if b.cost.Work != workBefore+11 {
+			t.Fatalf("expected traversal to stop immediately at budget+1 (%d), got work=%d", workBefore+11, b.cost.Work)
+		}
+		if contains(held, midTarget) {
+			t.Fatalf("cutoff traversal unexpectedly reached midTarget past budget")
+		}
+	})
+
+	t.Run("production caller path enforces WorkLimit and unknown on sparse chain", func(t *testing.T) {
+		t.Parallel()
+		b, _, _, cur, _, _, _ := buildChain()
+		b.budget = b.cost.Work + 10
+		b.mutation().loseHeld(cur, &graph.Value{Kind: "call"}, true)
+		if !b.reached[graph.WorkLimit] || len(b.test.Unknowns) == 0 {
+			t.Fatalf("loseHeld did not record WorkLimit/unknown on sparse chain cutoff: limit=%v unknowns=%d", b.reached[graph.WorkLimit], len(b.test.Unknowns))
+		}
+	})
+}
