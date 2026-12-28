@@ -104,6 +104,10 @@ type Region struct {
 	Checks     []*Check
 	Operations []*Operation
 	Exits      []*Exit
+	// Helpers also produce values and loops, including loops with no visits.
+	// The ranges in the test include nested helpers and exclude the end.
+	ValuesFrom, ValuesTo int
+	LoopsFrom, LoopsTo   int
 }
 
 // Exit is a control transfer leaving a region.
@@ -336,24 +340,9 @@ const (
 	NotSameBinding
 )
 
-// Invocation records how a helper check was reached. Checks share the
-// immutable prefix without keeping any of the caller's runtime state.
-type Invocation struct {
-	Span
-	Caller *Invocation
-}
-
-func (c *Check) EntrySite() Span {
-	at := c.Span
-	for v := c.CallSite; v != nil; v = v.Caller {
-		at = v.Span
-	}
-	return at
-}
-
 type Check struct {
 	Comparison *Value // condition split into operands during lowering
-	CallSite   *Invocation
+	CallSite   Span
 	SameType   bool // equality requires the same operand type
 	Fatal      bool
 	Binding    BindingMatch

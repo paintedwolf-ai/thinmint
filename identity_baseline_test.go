@@ -636,3 +636,50 @@ func TestRemovedHelperCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestPriorHelperRegions(t *testing.T) {
+	const prod = "import sys\nCOLORS={'a':'red','b':'blue'}\ndef items():return ['a','b']\ndef pick(x):return COLORS[x]\ndef fetch():return sys.argv[1:]\n"
+	const setup = "from prod import items,pick,fetch\n"
+	const call = setup + "from test_helpers import verify\ndef test_shop():\n    verify()\n"
+	const known = setup + "def verify():\n"
+	const opaque = "from outside import verify\n"
+	const loop = "    for x in items():\n        y=pick(x)\n        assert y in ['red','blue']\n"
+	const empty = "    rows=fetch()\n    for row in rows:\n        assert row\n"
+	for _, tc := range []struct {
+		name, before, body, local, rule string
+		open, fresh                     int
+	}{
+		{"loop beside local", opaque, loop, loop, "T309", 1, 1},
+		{"added loop", known + "    pass\n", loop, "", "T309", 0, 1},
+		{"zero visit path", opaque, empty, "", "T621", 1, 0},
+		{"added path", known + "    pass\n", empty, "", "T621", 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := func(helper, local string) map[string]string {
+				return map[string]string{"test_shop.py": call + local, "test_helpers.py": helper, "prod.py": prod}
+			}
+			base := stageFixture(t, files(tc.before, ""), files(known+tc.body, tc.local))
+			r := mustScan(t, bundledPlanForTests(t), engine.Options{Base: base, Severity: "low"})
+			var open, fresh int
+			for _, g := range r.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID != tc.rule {
+						continue
+					}
+					if r.BaseUnknown(g, f.ID) {
+						open++
+					}
+					if r.IsNewFinding(g, f.ID) {
+						fresh++
+						if tc.local != "" && f.Span.Path != "test_shop.py" {
+							t.Errorf("wrong new finding: %v", f.Span)
+						}
+					}
+				}
+			}
+			if open != tc.open || fresh != tc.fresh {
+				t.Fatalf("%s open=%d new=%d", tc.rule, open, fresh)
+			}
+		})
+	}
+}

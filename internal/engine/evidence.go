@@ -123,7 +123,7 @@ func observationSites(o *constraintObservation, related func(graph.Span)) {
 	related(o.operation.Span)
 	if o.check != nil {
 		related(o.check.Span)
-		related(o.check.EntrySite())
+		related(o.check.CallSite)
 	}
 	if o.result != nil {
 		related(o.result.Span)
@@ -241,7 +241,7 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 	case *casePair:
 		related(v.a.Span)
 	case *graph.Check:
-		related(v.EntrySite())
+		related(v.CallSite)
 		for _, op := range v.Operands {
 			related(op.Span)
 		}
@@ -258,7 +258,7 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 				related(location(n.Data))
 				switch item := n.Data.(type) {
 				case *graph.Check:
-					related(item.EntrySite())
+					related(item.CallSite)
 				case *constraintObservation:
 					observationSites(item, related)
 				}
@@ -440,8 +440,8 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		key.inputs, _ = operandKey(inputs, nil)
 		f.unkeyed = key.inputs == ""
 	}
-	if c := checkOf(data); g.Change != "" && c != nil {
-		f.helperSite = c.CallSite
+	if g.Change != "" && m.Rule.Scope != "change" {
+		f.subject = data
 	}
 	f.Assumed = a.assumed(data, m.Proof)
 	if g.pending != nil {

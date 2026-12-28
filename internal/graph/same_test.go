@@ -209,28 +209,3 @@ func TestIdentityIsAFact(t *testing.T) {
 		t.Error("the order of the checks is not compared")
 	}
 }
-
-func TestSameFactsComparesInvocationPlaces(t *testing.T) {
-	route := func() *Invocation {
-		return &Invocation{Span: Span{Path: "helpers.py", Start: 8, End: 13}, Caller: &Invocation{Span: Span{Path: "test_a.py", Start: 20, End: 29}}}
-	}
-	pair := func(a, b *Invocation) *Test {
-		return &Test{Checks: []*Check{{Kind: "equal", CallSite: a}, {Kind: "equal", CallSite: b}}}
-	}
-	link := route()
-	shared, distinct := pair(link, link), pair(route(), route())
-	if !SameFacts(shared, distinct) || !SameFacts(distinct, shared) {
-		t.Fatal("sharing a call prefix changed the facts")
-	}
-	for _, change := range []func(*Check){
-		func(c *Check) { c.CallSite.Path = "other.py" },
-		func(c *Check) { c.CallSite.Caller.Path = "test_b.py" },
-		func(c *Check) { c.Kind = "negative" },
-	} {
-		changed := pair(route(), route())
-		change(changed.Checks[1])
-		if SameFacts(shared, changed) {
-			t.Error("lost a changed call or check")
-		}
-	}
-}

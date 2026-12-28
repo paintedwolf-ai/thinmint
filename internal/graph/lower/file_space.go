@@ -41,15 +41,6 @@ func (left *fileSpace) retain(t *graph.Test) bool {
 		!chargeEntries(left, t.Paths) || !chargeEntries(left, t.Regions) || !chargeEntries(left, t.Unknowns) {
 		return false
 	}
-	seen := make(map[*graph.Invocation]bool)
-	for _, c := range t.Checks {
-		for v := c.CallSite; v != nil && !seen[v]; v = v.Caller {
-			if !left.take(1, unsafe.Sizeof(*v)) {
-				return false
-			}
-			seen[v] = true
-		}
-	}
 	for _, v := range t.Values {
 		if inputs := v.Cardinality; inputs != nil && (!left.take(1, unsafe.Sizeof(*inputs)) || !left.links(cap(inputs.Sources))) {
 			return false
