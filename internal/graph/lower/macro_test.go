@@ -212,3 +212,79 @@ fn sample() {
 		}
 	}
 }
+
+func TestRustAssertionDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		path, pass, fail, kind string
+	}{
+		{"pretty_assertions::assert_eq", "1, 1", "1, 2", "equal"},
+		{"pretty_assertions::assert_ne", "1, 2", "1, 1", "not_equal"},
+		{"pretty_assertions::assert_str_eq", `"a", "a"`, `"a", "b"`, "equal"},
+		{"pretty_assertions::assert_matches", "1, 1", "1, 2", "equal"},
+		{"similar_asserts::assert_eq", "1, 1", "1, 2", "equal"},
+		{"similar_asserts::assert_str_eq", `"a", "a"`, `"a", "b"`, "equal"},
+		{"assert_matches::assert_matches", "1, 1", "1, 2", "equal"},
+		{"assert_matches::debug_assert_matches", "1, 1", "1, 2", "equal"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			for _, args := range []string{tc.pass, tc.fail} {
+				src := "use " + tc.path + ` as verify;
+fn bump(x: &mut i32) -> i32 { *x += 1; *x }
+fn detail() -> i32 { 7 }
+#[test] fn sample() {
+    let mut value = 0;
+    verify!(` + args + `, "{} {value}", bump(&mut value), value = detail());
+    assert_eq!(value, 0);
+}`
+				g := branchTest(t, "rs", "tests/case.rs", src)
+				if len(g.Paths) != 1 || len(g.Paths[0].Checks) == 0 {
+					t.Fatalf("%s: paths %v", args, g.Paths)
+				}
+				p := g.Paths[0]
+				check := p.Checks[0]
+				if check.Kind != tc.kind || check.Message == nil || len(check.Operands) != 2 {
+					t.Fatalf("%s: wrong comparison or message %+v", args, check)
+				}
+				if args == tc.fail {
+					if len(p.Operations) != 2 || p.Operations[0].Name != "bump" || p.Operations[1].Name != "detail" ||
+						len(p.Checks) != 1 || len(p.Exits) != 1 || p.Exits[0].Check != check {
+						t.Errorf("failure: operations %v, checks %v, exits %v", p.Operations, p.Checks, p.Exits)
+					}
+					continue
+				}
+				if !p.IsSuccessful() || len(p.Operations) != 0 || len(p.Checks) != 2 || len(p.Checks[1].Operands) != 2 {
+					t.Fatalf("passing comparison evaluated its message: %+v", p)
+				}
+				if got := p.Checks[1].Operands[0]; got.Unknown || got.Raw != "0" {
+					t.Errorf("message changed the checked value: %+v", got)
+				}
+			}
+		})
+	}
+}
+
+func TestRustAssertionOperandBoundaries(t *testing.T) {
+	for _, body := range []string{
+		`pretty_assertions::assert_eq!(x = 1, (), "{}", x)`,
+		`similar_asserts::assert_eq!((), x = 1, "{}", x)`,
+		`similar_asserts::assert_eq!(left: bump(&mut x), right: 1, "{id}", id = 1)`,
+		`pretty_assertions::assert_matches!(1, n if bump(&mut x) == n, "{id}", id = 1)`,
+		`assert_matches::assert_matches!(1, n => bump(&mut x), "{id}", id = 1)`,
+		`assert_matches::debug_assert_matches!(1, n if n == 1 => bump(&mut x), "{id}", id = 1)`,
+	} {
+		src := `fn bump(v: &mut i32) -> i32 { *v += 1; *v }
+#[test] fn sample() {
+    let mut x = 0;
+    ` + body + `;
+    assert_eq!(x, 0);
+    assert!(true);
+}`
+		g := branchTest(t, "rs", "tests/case.rs", src)
+		if len(g.Checks) < 2 || len(g.Unknowns) == 0 {
+			t.Fatalf("%s: unmodeled operand lost its uncertainty", body)
+		}
+		if _, known := g.OnModeledPath(g.Checks[len(g.Checks)-1]); known {
+			t.Errorf("%s: an operand that may write was treated as a diagnostic", body)
+		}
+	}
+}
