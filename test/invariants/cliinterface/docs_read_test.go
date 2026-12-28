@@ -44,12 +44,59 @@ func main(){flag.String("format","","output")}
 		files := map[string]string{
 			"internal/cli/spec.go": baseFiles["internal/cli/spec.go"],
 			"main.go":              baseFiles["main.go"],
-			"docs/guide.md":        "# Guide\n",
+			"docs/guide.md":        baseFiles["README.md"],
 		}
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		attachTable(c)
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Fails, 0)
+	})
+
+	t.Run("docs guide carrying sole valid command passes", func(t *testing.T) {
+		t.Parallel()
+		files := map[string]string{
+			"internal/cli/spec.go": baseFiles["internal/cli/spec.go"],
+			"main.go":              baseFiles["main.go"],
+			"README.md":            "`thinmint explain` `thinmint scan --format json` `thinmint frameworks` `thinmint languages` `thinmint predicates` `thinmint facts` `thinmint rules`",
+			"docs/guide.md":        "Check version with `thinmint version`.\n",
+		}
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		attachTable(c)
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+
+	t.Run("readable docs guide violation fails", func(t *testing.T) {
+		t.Parallel()
+		c := snibtest.Fixture(t, invariants.Layout, "", snibtest.With(baseFiles, map[string]string{
+			"docs/guide.md": "Run `thinmint scan --bogus-flag`.\n",
+		}))
+		defer c.Close()
+		attachTable(c)
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 2)
+	})
+
+	t.Run("docs subcommand wrong flag fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(baseFiles, map[string]string{
+			"docs/guide.md": "Run `thinmint rules test --format json` and `thinmint rules reference --format json`.\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		formats := []string{"text", "json", "sarif", "markdown"}
+		invariants.Part(c, "command table", func() ([]cli.CommandSpec, error) {
+			return []cli.CommandSpec{
+				{Name: "scan", Formats: formats, Flags: []cli.FlagSpec{{Name: "format", Usage: "output"}}},
+				{Name: "explain", Formats: formats},
+				{Name: "facts"},
+				{Name: "frameworks"},
+				{Name: "languages"},
+				{Name: "predicates"},
+				{Name: "rules", Formats: []string{"text", "json"}, Flags: []cli.FlagSpec{{Name: "format", Usage: "text or json"}}},
+				{Name: "version"},
+			}, nil
+		})
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
 	})
 
 	t.Run("missing docs directory fails", func(t *testing.T) {
