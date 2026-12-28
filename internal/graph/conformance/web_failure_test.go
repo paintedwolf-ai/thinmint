@@ -85,3 +85,84 @@ test('guard', (finish) => {
 		}
 	}
 }
+
+func TestNodeAssertStrictAndLegacyFailCatchRoute(t *testing.T) {
+	t.Parallel()
+	for _, mod := range []string{"node:assert", "node:assert/strict"} {
+		for _, tc := range []struct {
+			name, body             string
+			fails, caught, hasPost bool
+		}{
+			{
+				name:   "uncaught-one-arg",
+				body:   `assert.fail('boom'); assert.ok(true)`,
+				fails:  true,
+				caught: false,
+			},
+			{
+				name:   "uncaught-four-arg",
+				body:   `assert.fail(1, 2, 'boom', '!='); assert.ok(true)`,
+				fails:  true,
+				caught: false,
+			},
+			{
+				name:    "caught-one-arg",
+				body:    `try { assert.fail('boom') } catch (err) { assert.ok(true) }`,
+				fails:   false,
+				caught:  true,
+				hasPost: true,
+			},
+			{
+				name:    "caught-three-arg",
+				body:    `try { assert.fail(1, 2, 'boom') } catch (err) { assert.ok(true) }`,
+				fails:   false,
+				caught:  true,
+				hasPost: true,
+			},
+			{
+				name:    "caught-four-arg",
+				body:    `try { assert.fail(1, 2, 'boom', '!=') } catch (err) { assert.ok(true) }`,
+				fails:   false,
+				caught:  true,
+				hasPost: true,
+			},
+			{
+				name:    "caught-five-arg",
+				body:    `try { assert.fail(1, 2, 'boom', '===', helper) } catch (err) { assert.ok(true) }`,
+				fails:   false,
+				caught:  true,
+				hasPost: true,
+			},
+		} {
+			t.Run(mod+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
+				g := lowered(t, map[string]string{
+					"test.test.ts": `import { test } from 'vitest'
+import assert from '` + mod + `'
+function helper() {}
+test('fail route', () => { ` + tc.body + ` })`,
+				})
+				var failed, caught, passed bool
+				var reachableChecks int
+				for _, p := range g.Paths {
+					passed = passed || g.IsPathSuccessful(p)
+					reachableChecks += len(p.Checks)
+					for _, e := range p.Exits {
+						if e.Kind == "throw" || e.Kind == "fail" {
+							failed = failed || !e.Caught
+							caught = caught || e.Caught
+						}
+					}
+				}
+				wantChecks := 0
+				if tc.hasPost {
+					wantChecks = 1
+				}
+				if failed != tc.fails || caught != tc.caught || passed == tc.fails || reachableChecks != wantChecks {
+					t.Errorf("%s %s: failed=%t caught=%t passed=%t reachableChecks=%d (want failed=%t caught=%t passed=%t reachableChecks=%d)",
+						mod, tc.name, failed, caught, passed, reachableChecks, tc.fails, tc.caught, !tc.fails, wantChecks)
+				}
+			})
+		}
+	}
+}

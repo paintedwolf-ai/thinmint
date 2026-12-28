@@ -82,18 +82,88 @@ func TestExtendedRejects(t *testing.T) {
 
 func TestExtendedRejectsSplitModuleBuiltinCollision(t *testing.T) {
 	t.Parallel()
-	colliding := directory(t, map[string]string{
-		"soup_py.yaml": "framework: soup\nsurfaces: [py]\nbind: [{import: pytest.mark}]\nnames:\n  skip: {registers: test, by: annotation}\n",
-	})
-	if _, err := Extended(colliding); err == nil {
-		t.Fatal("Extended accepted split-module table colliding with built-in pytest.mark.skip")
+	for _, way := range []string{"import", "base", "provided"} {
+		t.Run("rejects-"+way+"-pytest-mark-skip", func(t *testing.T) {
+			t.Parallel()
+			colliding := directory(t, map[string]string{
+				"soup_py.yaml": "framework: soup\nsurfaces: [py]\nbind: [{" + way + ": pytest.mark}]\nnames:\n  skip: {registers: test, by: annotation}\n",
+			})
+			_, err := Extended(colliding)
+			if err == nil || !strings.Contains(err.Error(), "pytest") || !strings.Contains(err.Error(), "pytest.mark.skip") {
+				t.Fatalf("way=%s: got err=%v, want built-in pytest / pytest.mark.skip conflict", way, err)
+			}
+		})
 	}
 
-	nonColliding := directory(t, map[string]string{
-		"soup_py.yaml": "framework: soup\nsurfaces: [py]\nbind: [{import: pytest.mark}]\nnames:\n  custom_marker: {registers: test, by: annotation}\n",
+	t.Run("admits-non-competing-surface-base-control", func(t *testing.T) {
+		t.Parallel()
+		otherSurface := directory(t, map[string]string{
+			"soup_go.yaml": "framework: soup\nsurfaces: [go]\nbind: [{base: pytest.mark}]\nnames:\n  skip: {registers: test, by: annotation}\n",
+		})
+		if _, err := Extended(otherSurface); err != nil {
+			t.Fatalf("Extended rejected non-competing surface control: %v", err)
+		}
 	})
-	if _, err := Extended(nonColliding); err != nil {
-		t.Fatalf("Extended rejected non-colliding pytest.mark entry: %v", err)
+
+	t.Run("admits-and-resolves-custom-marker-both-splits", func(t *testing.T) {
+		t.Parallel()
+		nonColliding := directory(t, map[string]string{
+			"soup_py.yaml": "framework: soup\nsurfaces: [py]\nbind: [{import: pytest.mark}]\nnames:\n  custom_marker: {registers: test, by: annotation}\n",
+		})
+		set, err := Extended(nonColliding)
+		if err != nil {
+			t.Fatalf("Extended rejected non-colliding pytest.mark entry: %v", err)
+		}
+		for _, id := range []resolve.Identity{
+			{Outcome: resolve.External, Module: "pytest.mark", Members: []string{"custom_marker"}},
+			{Outcome: resolve.External, Module: "pytest", Members: []string{"mark", "custom_marker"}},
+		} {
+			m, ok := set.Row("py", id)
+			if !ok || len(m.From) != 1 || m.From[0].Framework != "soup" || m.From[0].Name != "custom_marker" {
+				t.Errorf("Row(py, %s.%v) = (ok=%v, from=%+v), want single soup.custom_marker", id.Module, id.Members, ok, m.From)
+			}
+		}
+		for _, id := range []resolve.Identity{
+			{Outcome: resolve.External, Module: "pytest.mark", Members: []string{"skip"}},
+			{Outcome: resolve.External, Module: "pytest", Members: []string{"mark", "skip"}},
+		} {
+			m, ok := set.Row("py", id)
+			if !ok || len(m.From) != 1 || m.From[0].Framework != "pytest" || m.From[0].Name != "mark.skip" {
+				t.Errorf("Row(py, %s.%v) = (ok=%v, from=%+v), want single built-in pytest.mark.skip", id.Module, id.Members, ok, m.From)
+			}
+		}
+	})
+}
+
+func TestExtendedRejectsCallableModuleBuiltinCollision(t *testing.T) {
+	t.Parallel()
+	colliding := directory(t, map[string]string{
+		"custom_assert.yaml": "framework: custom_assert\nsurfaces: [js, ts, tsx]\nbind:\n- {import: \"node:assert\", callable: custom_check}\nnames:\n  custom_check: {effect: check, kind: falsy, subject: {argument: 0}}\n",
+	})
+	_, err := Extended(colliding)
+	if err == nil || !strings.Contains(err.Error(), "node-assert") || !strings.Contains(err.Error(), "callable node:assert") {
+		t.Fatalf("Extended(custom callable on node:assert): got %v, want built-in node-assert callable conflict", err)
+	}
+
+	// No-callable control: adding a new member without callable on the same module is allowed and resolves cleanly.
+	noCallable := directory(t, map[string]string{
+		"custom_assert.yaml": "framework: custom_assert\nsurfaces: [js, ts, tsx]\nbind:\n- {import: \"node:assert\"}\nnames:\n  custom_check: {effect: check, kind: falsy, subject: {argument: 0}}\n",
+	})
+	set, err := Extended(noCallable)
+	if err != nil {
+		t.Fatalf("Extended(non-callable member on node:assert) failed: %v", err)
+	}
+	m, ok := set.Row("js", resolve.Identity{Outcome: resolve.External, Module: "node:assert", Members: []string{"custom_check"}})
+	if !ok || len(m.From) != 1 || m.From[0].Framework != "custom_assert" {
+		t.Fatalf("Row(js, node:assert.custom_check) = (ok=%v, from=%+v), want single custom_assert", ok, m.From)
+	}
+
+	// Non-competing surface control: callable on a surface where node:assert is not bound is allowed.
+	otherSurface := directory(t, map[string]string{
+		"custom_assert_py.yaml": "framework: custom_assert_py\nsurfaces: [py]\nbind:\n- {import: \"node:assert\", callable: custom_check}\nnames:\n  custom_check: {effect: check, kind: falsy, subject: {argument: 0}}\n",
+	})
+	if _, err := Extended(otherSurface); err != nil {
+		t.Fatalf("Extended(non-competing surface callable) failed: %v", err)
 	}
 }
 

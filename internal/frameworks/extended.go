@@ -54,7 +54,7 @@ func (s *Set) taken() error {
 	for _, t := range Builtin().tables {
 		frameworks[t.Framework], files[t.kind+"/"+t.Name] = true, true
 		for _, row := range t.reached() {
-			rows[row] = t.Name
+			rows[row.key] = t.Name
 		}
 	}
 	var errs []error
@@ -67,17 +67,24 @@ func (s *Set) taken() error {
 			errs = append(errs, fmt.Errorf("%s: %q is a framework that comes with thinmint, so an added table needs another name", t.Name, t.Framework))
 		}
 		for _, row := range t.reached() {
-			if of, ok := rows[row]; ok {
-				errs = append(errs, fmt.Errorf("%s: the built-in table %s has this row already: %s", t.Name, of, row))
+			if of, ok := rows[row.key]; ok {
+				errs = append(errs, fmt.Errorf("%s: the built-in table %s has this row already: %s", t.Name, of, row.text))
 			}
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// reached lists every way to a row of the table, as normalized text matching reaches.
-func (t *Table) reached() []string {
-	var out []string
+type reachedRow struct {
+	key  string
+	text string
+}
+
+// reached lists every effective lookup route to a row of the table, matching
+// the routes evaluated by reaches (ordinary external import/base/provided
+// bindings, loaded-value callable bindings, ambient, chain, and matcher).
+func (t *Table) reached() []reachedRow {
+	var out []reachedRow
 	for _, surface := range t.Surfaces {
 		sep := separator(surface)
 		for _, b := range t.Bind {
@@ -87,17 +94,24 @@ func (t *Table) reached() []string {
 					way, at = w[0], w[1]
 				}
 			}
+			extBase := b.externalBase()
 			for _, name := range append(sortedNames(t.Checks), sortedNames(t.Lifecycle)...) {
 				target := name
-				if at != "" {
-					switch way {
-					case "import", "base", "provided":
-						target = at + sep + strings.ReplaceAll(name, ".", sep)
-					default:
-						target = at + " " + name
-					}
+				keyWay := way
+				if extBase != "" {
+					target = extBase + sep + strings.ReplaceAll(name, ".", sep)
+					keyWay = "external"
+				} else if at != "" {
+					target = at + " " + name
 				}
-				out = append(out, strings.Join([]string{t.kind, surface, way, target}, " "))
+				out = append(out, reachedRow{
+					key:  strings.Join([]string{t.kind, surface, keyWay, target}, " "),
+					text: strings.Join([]string{t.kind, surface, way, target}, " "),
+				})
+				if b.Import != "" && b.Callable == name {
+					loaded := strings.Join([]string{t.kind, surface, "callable", b.Import}, " ")
+					out = append(out, reachedRow{key: loaded, text: loaded})
+				}
 			}
 		}
 	}
