@@ -9,13 +9,15 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 // BasePolicy reads and decodes the budget policy at base. If the policy file
 // did not exist at base (for example, the commit introducing the budget), ok is
 // false and note explains why exception-change comparison was skipped.
 func BasePolicy(root, base, policyPath string, decode func([]byte) (Policy, error)) (Policy, bool, string, error) {
-	check := exec.Command("git", "-C", root, "cat-file", "-e", base+":"+policyPath)
+	check := testgit.Command(root, "cat-file", "-e", base+":"+policyPath)
 	if err := check.Run(); err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
@@ -23,7 +25,7 @@ func BasePolicy(root, base, policyPath string, decode func([]byte) (Policy, erro
 		}
 		return Policy{}, false, "", fmt.Errorf("check base policy %s:%s: %w", base, policyPath, err)
 	}
-	raw, err := exec.Command("git", "-C", root, "show", base+":"+policyPath).Output()
+	raw, err := testgit.Command(root, "show", base+":"+policyPath).Output()
 	if err != nil {
 		return Policy{}, false, "", fmt.Errorf("read base policy %s:%s: %w", base, policyPath, err)
 	}
