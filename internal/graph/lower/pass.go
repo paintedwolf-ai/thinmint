@@ -347,7 +347,7 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			}
 		}
 		availPos := posLimit - prefixBound
-		if !hasStarArgs && spreadMin+posNonSpread > availPos {
+		if (!hasStarArgs || posLimit < posEnd) && spreadMin+posNonSpread > availPos {
 			return nil, false
 		}
 		// Bind positional arguments whose exact slot is proven from the left

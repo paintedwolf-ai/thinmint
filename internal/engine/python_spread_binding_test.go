@@ -497,6 +497,46 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 `,
 			wantRule: false,
 		},
+		{
+			name: "non-empty list spread with varargs rejects collision with keyword-bound fixed parameter",
+			source: `def test_case():
+    def f(a, *args):
+        return "ok"
+    s = f(*[1], a=2)
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "empty list spread with varargs allows keyword-bound fixed parameter",
+			source: `def test_case():
+    def f(a, *args):
+        return "ok"
+    s = f(*[], a=2)
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "multi-item list spread with varargs spills surplus into star args",
+			source: `def test_case():
+    def f(a, *args):
+        return "ok"
+    s = f(*[1, 2])
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "unknown list spread with varargs and keyword-bound fixed parameter remains conservatively admissible",
+			source: `def test_case(xs):
+    def f(a, *args):
+        return "ok"
+    s = f(*xs, a=2)
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
 	}
 
 	for _, tc := range cases {
