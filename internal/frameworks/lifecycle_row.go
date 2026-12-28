@@ -19,7 +19,6 @@ type LifecycleRow struct {
 	Body        []Source `doc:"body"`
 	Within      []Source `doc:"within"` // names the class around the test
 	Yields      string   `doc:"yields"` // the chain that continues here
-	Runs        string   `doc:"runs" oneof:"all one"`
 	Modifies    []string `doc:"modifies" oneof:"skip focus lenient rows tag must_fail"`
 	SkipWhen    string   `doc:"skip_when" oneof:"true false unknown"`
 	Condition   []Source `doc:"condition"`
