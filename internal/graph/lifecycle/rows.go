@@ -21,7 +21,7 @@ func (e *reader) addRows(t *Test, f *found) {
 	for _, loop := range f.loops {
 		e.relied = append(e.relied, loop.assumed...)
 		rows := loop.rows()
-		sequence = loop.table
+		sequence = loop.table.sequence
 		if len(rows) == 0 {
 			t.unreadRows(loop.at, true)
 			return
@@ -74,7 +74,7 @@ func (e *reader) addRows(t *Test, f *found) {
 		}
 	}
 	for i, row := range rows {
-		rows[i].LiteralHash = e.literalHash(row, t.Declaration, sequence, i)
+		rows[i].LiteralHash = e.literalHash(row, t.Declaration, sequence)
 	}
 	f.made = made
 	t.Rows = rows
@@ -139,12 +139,37 @@ func rowTargets(rows []Row) []syntax.Node {
 	var out []syntax.Node
 	for _, r := range rows {
 		for _, c := range r.Cells {
-			if !slices.Contains(out, c.Target) {
+			if c.Key != nil && c.Key.Target.Valid() && !slices.Contains(out, c.Key.Target) {
+				out = append(out, c.Key.Target)
+			}
+			if c.Target.Valid() && !slices.Contains(out, c.Target) {
 				out = append(out, c.Target)
 			}
 		}
 	}
 	return out
+}
+
+// RowArities reports the formal widths of the callbacks whose parameters
+// receive cells. A loop binding has no callback signature to compare.
+func (t *Test) RowArities() []int {
+	var owners []syntax.Node
+	var widths []int
+	for _, target := range rowTargets(t.Rows) {
+		if !target.Valid() || target.Kind() != syntax.Parameter {
+			return nil
+		}
+		owner := target.Parent()
+		if !slices.Contains(owners, owner) {
+			owners = append(owners, owner)
+			width := len(callableOf(owner).parameters())
+			if width == 0 {
+				return nil
+			}
+			widths = append(widths, width)
+		}
+	}
+	return widths
 }
 
 // An iteration is read when the first registration in its body is reached.
@@ -156,7 +181,7 @@ type iteration struct {
 }
 
 type iterationInputs struct {
-	table   syntax.Node
+	table   entrySource
 	items   []syntax.Node
 	assumed []resolve.Assumption
 }
@@ -166,25 +191,37 @@ func (i *iteration) empty(e *reader) bool {
 		i.iterationInputs = &iterationInputs{}
 		if over := i.at.One(syntax.PartOver); over.Valid() {
 			i.assumed = e.gather(func() {
-				items, table, ok := e.elements(over, nil)
+				items, table, ok := e.elements(over, e.loopSource)
 				if ok {
 					i.items, i.table = items, table
 				}
 			})
 		}
 	}
-	return i.table.Valid() && len(i.items) == 0 && len(i.assumed) == 0 &&
-		!i.at.Tree().HasLoss() && !i.table.Tree().HasLoss()
+	return i.table.sequence.Valid() && len(i.items) == 0 && len(i.assumed) == 0 &&
+		!i.at.Tree().HasLoss() && !i.table.sequence.Tree().HasLoss()
 }
 
 func (i iteration) rows() []Row {
-	target := i.at.One(syntax.PartTarget)
-	if !target.Valid() {
+	key, value := i.at.IterationTargets()
+	if key.Valid() && key.Kind() == syntax.Binding {
+		key = key.One(syntax.PartTargets)
+	}
+	keyed := key.Valid() && i.table.other.Valid()
+	if key.Valid() && key.Kind() == syntax.Pattern && key.Attr(syntax.AttrForm) == "any" {
+		key = syntax.Node{}
+	}
+	position := i.table.sequence.Valid() && key.Valid()
+	if !value.Valid() && !position || key.Valid() && key.Kind() != syntax.Name {
 		return nil
 	}
 	var out []Row
-	for _, item := range i.items {
-		out = append(out, Row{At: item, Cells: []Cell{{Target: target, Value: item}}})
+	for p, item := range i.items {
+		cell := Cell{Target: value, Value: item}
+		if position || keyed {
+			cell.Key = &LoopKey{Loop: i.at, Target: key, Map: i.table.other, Position: p}
+		}
+		out = append(out, Row{At: item, Cells: []Cell{cell}})
 	}
 	return out
 }

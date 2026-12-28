@@ -121,8 +121,8 @@ func TestFailedSupportFile(t *testing.T) {
 	}
 }
 
-func TestPythonStrictBindingVerdicts(t *testing.T) {
-	testgit.IsolateProcess(t)
+func compileBuiltinPlan(t *testing.T) *query.Plan {
+	t.Helper()
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
@@ -148,6 +148,12 @@ func TestPythonStrictBindingVerdicts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return plan
+}
+
+func TestPythonStrictBindingVerdicts(t *testing.T) {
+	testgit.IsolateProcess(t)
+	plan := compileBuiltinPlan(t)
 	fw := frameworks.Builtin()
 
 	for _, tc := range []struct {
@@ -201,5 +207,122 @@ func TestPythonStrictBindingVerdicts(t *testing.T) {
 				t.Errorf("%s: T405=%v, want %v (groups=%d)", tc.name, gotT405, tc.wantT405, len(rep.Groups))
 			}
 		})
+	}
+}
+
+func TestPythonMultilineParametrizeIdentityAndPairing(t *testing.T) {
+	testgit.IsolateProcess(t)
+	plan := compileBuiltinPlan(t)
+	fw := frameworks.Builtin()
+	makeSrc := func(nl string) string {
+		return "import pytest\n\n" +
+			"@pytest.mark.parametrize(\"x\", [\"\"\"a" + nl + "b\"\"\"])\n" +
+			"def test_always_weak(x):\n" +
+			"    assert True\n"
+	}
+	lfSrc, crlfSrc, escapedSrc := makeSrc("\n"), makeSrc("\r\n"), makeSrc("\\r\\n")
+	crlfEditedSrc := crlfSrc + "\r\n@pytest.mark.parametrize(\"y\", [\"\"\"c\r\nd\"\"\"])\r\ndef test_added_weak(y):\r\n    assert True\r\n"
+
+	scan := func(baseBody, workBody string) *Report {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "test_case.py"), []byte(baseBody), 0600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "init", "-q")
+		testgit.Run(t, dir, "add", "test_case.py")
+		testgit.Run(t, dir, "commit", "-qm", "base")
+		t.Chdir(dir)
+		opts := Options{Frameworks: fw, Severity: "low", Workers: 1}
+		if workBody != "" {
+			if err := os.WriteFile(filepath.Join(dir, "test_case.py"), []byte(workBody), 0600); err != nil {
+				t.Fatal(err)
+			}
+			opts.Base = "HEAD"
+		}
+		rep, err := Scan(plan, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rep
+	}
+	byTest := func(rep *Report) map[string]*Group {
+		out := make(map[string]*Group, len(rep.Groups))
+		for _, g := range rep.Groups {
+			out[g.Test] = g
+		}
+		return out
+	}
+
+	lf := byTest(scan(lfSrc, ""))
+	crlf := byTest(scan(crlfSrc, ""))
+	escaped := byTest(scan(escapedSrc, ""))
+
+	gLF, okLF := lf["test_always_weak[0]"]
+	gCRLF, okCRLF := crlf["test_always_weak[0]"]
+	gEsc, okEsc := escaped["test_always_weak[0]"]
+	if !okLF || !okCRLF || !okEsc || len(gLF.Findings) == 0 || len(gCRLF.Findings) == 0 || len(gEsc.Findings) == 0 {
+		t.Fatalf("missing findings: lf=%+v crlf=%+v escaped=%+v", gLF, gCRLF, gEsc)
+	}
+	if gLF.ID != gCRLF.ID || gLF.Findings[0].ID != gCRLF.Findings[0].ID {
+		t.Fatalf("LF vs CRLF IDs diverged: lf=(%q,%q) crlf=(%q,%q)",
+			gLF.ID, gLF.Findings[0].ID, gCRLF.ID, gCRLF.Findings[0].ID)
+	}
+	if gEsc.ID == gLF.ID || gEsc.Findings[0].ID == gLF.Findings[0].ID {
+		t.Fatalf("explicit escaped CRLF collided with physical LF/CRLF identity: %q", gEsc.ID)
+	}
+
+	for dirName, pair := range map[string][2]string{
+		"lf_to_crlf": {lfSrc, crlfSrc},
+		"crlf_to_lf": {crlfSrc, lfSrc},
+	} {
+		rep := scan(pair[0], pair[1])
+		if rep.Run.Base == "" || len(rep.Run.Errors) != 0 || len(rep.Run.Warnings) != 0 {
+			t.Fatalf("%s did not produce a clean comparison: base=%q errs=%v warns=%v",
+				dirName, rep.Run.Base, rep.Run.Errors, rep.Run.Warnings)
+		}
+		for _, g := range rep.Groups {
+			if g.Change != "" {
+				t.Errorf("%s reported unchanged %s with change=%q (group=%q)", dirName, g.Test, g.Change, g.ID)
+			}
+			if g.Test == "test_always_weak[0]" && g.ID != gLF.ID {
+				t.Errorf("%s group ID = %q, want %q", dirName, g.ID, gLF.ID)
+			}
+		}
+	}
+
+	edited := scan(lfSrc, crlfEditedSrc)
+	if edited.Run.Base == "" || len(edited.Run.Errors) != 0 || len(edited.Run.Warnings) != 0 {
+		t.Fatalf("edited comparison incomplete: base=%q errs=%v warns=%v",
+			edited.Run.Base, edited.Run.Errors, edited.Run.Warnings)
+	}
+	editedByTest := byTest(edited)
+	if g, ok := editedByTest["test_always_weak[0]"]; ok && g.Change != "" {
+		t.Errorf("edited comparison marked unchanged test_always_weak[0] as change=%q", g.Change)
+	}
+	if g, ok := editedByTest["test_added_weak[0]"]; !ok || g.Change != "added" {
+		t.Fatalf("edited comparison did not report added test_added_weak[0]: %+v", g)
+	}
+}
+
+func TestIdenticalCoverageStopsAtReadableOwner(t *testing.T) {
+	s := &snapshot{named: newSelection([]string{"suite", "suite/one.py", "suite/two.py"}, nil, nil), parsing: map[string]parseCoverage{}}
+	s.named.coverage["suite"].read = []string{"suite/one.py", "suite/two.py", "suite/three.py"}
+	s.named.coverage["suite/one.py"].read = []string{"suite/one.py"}
+	s.named.coverage["suite/two.py"].read = []string{"suite/two.py"}
+	var calls []string
+	s.lower = func(path string) ([]*graph.Test, error) {
+		calls = append(calls, path)
+		test := &graph.Test{}
+		if path == "suite/one.py" {
+			test.Lose()
+		}
+		return []*graph.Test{test}, nil
+	}
+	if err := s.coverIdentical(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(calls, []string{"suite/one.py", "suite/two.py"}) || s.parsing["suite/one.py"] != existingLoss || s.parsing["suite/two.py"] != readable {
+		t.Fatalf("calls=%v, coverage=%v", calls, s.parsing)
 	}
 }

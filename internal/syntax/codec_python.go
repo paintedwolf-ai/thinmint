@@ -102,10 +102,10 @@ func pythonString(l literal) ([]piece, bool) {
 					text, read = pythonEscape(text, bytes)
 					ok = ok && read
 				}
-				out = append(out, piece{text: string(l.source[at:start])}, piece{text: text})
+				out = append(out, piece{text: normalizePythonNewlines(string(l.source[at:start]))}, piece{text: text})
 				at = after
 			}
-			out = append(out, piece{text: string(l.source[at:end])})
+			out = append(out, piece{text: normalizePythonNewlines(string(l.source[at:end]))})
 		}
 	}
 	out = joined(out)
@@ -113,6 +113,16 @@ func pythonString(l literal) ([]piece, bool) {
 		out[0].form = "bytes"
 	}
 	return out, ok
+}
+
+// normalizePythonNewlines translates physical CRLF and CR line endings in
+// un-escaped Python source text to LF without altering decoded escape sequences.
+func normalizePythonNewlines(s string) string {
+	if !strings.ContainsRune(s, '\r') {
+		return s
+	}
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.ReplaceAll(s, "\r", "\n")
 }
 
 // joined leaves out empty text beside holes and joins the rest.
@@ -178,8 +188,8 @@ func pythonSpec(l literal) ([]piece, bool) {
 			continue
 		}
 		start, after := k.ByteRange()
-		out = append(out, piece{text: string(l.source[at:start])}, piece{node: k})
+		out = append(out, piece{text: normalizePythonNewlines(string(l.source[at:start]))}, piece{node: k})
 		at = after
 	}
-	return joined(append(out, piece{text: string(l.source[at:end])})), true
+	return joined(append(out, piece{text: normalizePythonNewlines(string(l.source[at:end]))})), true
 }

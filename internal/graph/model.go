@@ -26,8 +26,10 @@ const (
 )
 
 type Parameter struct {
-	Value *Value
-	Name  string // resolved key of a named binding, empty for ordered inputs
+	Key      *Value // bound dense position or written map key
+	MapEntry bool   // a missing key leaves the scalar identity open
+	Value    *Value
+	Name     string // resolved key of a named binding, empty for ordered inputs
 }
 
 type Test struct {
@@ -360,11 +362,10 @@ const (
 	CharacterNumber
 )
 
-// ValueSemantics records projections, literal details and access semantics.
+// ValueSemantics records literal details and access semantics.
 type ValueSemantics struct {
-	SizeOf          *Value  // whose size this is
-	Text            *string // of a literal that is known in full
-	NumberMayBeBool bool    // the numeric type also admits boolean results
+	decodedText     bool
+	NumberMayBeBool bool // the numeric type also admits boolean results
 	NumberKind      NumberKind
 	IndexAccess     bool
 	Representative  bool // stands for an arbitrary item of a loop
@@ -412,8 +413,7 @@ func (v *Value) TruthByConstruction() bool {
 
 type Value struct {
 	ValueMutation
-	ValueSemantics
-	IterSources []*Value
+	Cardinality *CardinalityInputs
 	Span
 	Kind, Raw, Name, Type string
 	Args, Deps            []*Value
@@ -421,6 +421,7 @@ type Value struct {
 	Origin                *Operation
 
 	// Keep byte-sized facts together to avoid padding every value.
+	ValueSemantics
 	TestingHandle, MemberCall bool
 	iterationBound            cardinality
 	IterKind                  IteratorKind
@@ -877,8 +878,8 @@ func literal(v *Value) bool {
 }
 
 func (v *Value) StringValue() (string, bool) {
-	if v != nil && v.Text != nil {
-		return *v.Text, true
+	if text, ok := v.DecodedText(); ok {
+		return text, true
 	}
 	if v == nil || v.Kind != "text" || len(v.Raw) < 2 {
 		return "", false

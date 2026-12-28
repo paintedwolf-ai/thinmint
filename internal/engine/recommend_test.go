@@ -346,7 +346,7 @@ func TestCandidateSpecificRejectionProof(t *testing.T) {
 
 func TestReplayAlternativeSoundness(t *testing.T) {
 	makeSizeCheck := func(subj *graph.Value, kind string, n string) *graph.Check {
-		sizeVal := &graph.Value{Span: graph.Span{Path: "test_a.py"}, Kind: "call", Name: "len", ValueSemantics: graph.ValueSemantics{SizeOf: subj}, Args: []*graph.Value{subj}, Deps: []*graph.Value{subj}}
+		sizeVal := &graph.Value{Span: graph.Span{Path: "test_a.py"}, Kind: "call", Name: "len", Cardinality: &graph.CardinalityInputs{Size: subj}, Args: []*graph.Value{subj}, Deps: []*graph.Value{subj}}
 		numVal := &graph.Value{Span: graph.Span{Path: "test_a.py"}, Kind: "number", Raw: n, Type: "number"}
 		return &graph.Check{Kind: kind, Operands: []*graph.Value{sizeVal, numVal}}
 	}
@@ -532,6 +532,23 @@ def test_sibling_idle():
 	}
 	if ans, _, ok := groundedExpectedForOperation(idleTests, weakIdle, weakIdle.Operations[0]); ok {
 		t.Fatalf("idle sibling equality must not ground advice, got %+v", ans)
+	}
+
+	// Expected-failure sibling equality (e.g. pytest.raises) must NOT ground advice.
+	efTests := lowerFile(`import pytest
+from prod import calc
+def test_weak():
+    assert calc("ok") is not None
+def test_sibling_raises():
+    with pytest.raises(ValueError):
+        assert calc("ok") == "wrong"
+`)
+	weakEF := findTest(efTests, "test_weak")
+	if len(weakEF.Operations) != 1 {
+		t.Fatalf("expected 1 op in test_weak, got %d", len(weakEF.Operations))
+	}
+	if ans, _, ok := groundedExpectedForOperation(efTests, weakEF, weakEF.Operations[0]); ok {
+		t.Fatalf("expected_failure sibling equality must not ground advice, got %+v", ans)
 	}
 
 	// Paired reachable sibling equality DOES ground advice.
