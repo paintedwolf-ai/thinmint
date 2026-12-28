@@ -218,7 +218,7 @@ func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, con
 	if consume == nil {
 		kept = make([][]*graph.Test, len(found))
 	} else {
-		f.effort = &effort{path: path, remaining: maxTurnover, work: maxFileWork}
+		f.effort = &effort{live: &live, remaining: maxTurnover, work: maxFileWork}
 	}
 	for i, t := range found {
 		if t.Parent != nil {
@@ -243,10 +243,10 @@ func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, con
 			}
 			bytes, failed := f.readBlock(t, i, &live)
 			if errors.Is(failed, graph.ErrFileLimit) {
-				return nil, errors.Join(failed, err)
+				return nil, failed
 			}
 			if failed != nil {
-				err = errors.Join(err, fmt.Errorf("reading the test %s failed: %w", t.FullName(), failed))
+				err = errors.Join(err, failed)
 			}
 			slices.SortFunc(f.block, func(a, b DeclarationRows) int { return a.Index - b.Index })
 			for _, rows := range f.block {
@@ -268,7 +268,7 @@ func (l *Lowerer) blocks(found []*lifecycle.Test, path string, limit uint64, con
 				continue
 			}
 			if stop := consume(f.block, &live); stop != nil {
-				return nil, errors.Join(stop, err)
+				return nil, stop
 			}
 			clear(f.block)
 			live.used -= bytes
@@ -288,12 +288,12 @@ func (f *fileWalk) readBlock(t *lifecycle.Test, index int, live *Retention) (uin
 		f.left = min(remaining, f.effort.remaining)
 	}
 	before := f.left
-	err := f.guarded(t, index)
+	err := f.guarded(t, index, live)
 	if err == graph.ErrFileLimit {
 		if f.effort != nil && before < remaining {
-			return 0, &FileRefusal{Path: live.Path, Resource: "graph turnover", Unit: "bytes", Limit: maxTurnover}
+			return 0, live.Refuse("graph turnover", "bytes", maxTurnover)
 		}
-		return 0, &FileRefusal{Path: live.Path, Resource: "graph storage", Unit: "bytes", Limit: live.Limit}
+		return 0, live.Refuse("graph storage", "bytes", live.Limit)
 	}
 	bytes := before - f.left
 	if f.effort != nil {
@@ -305,12 +305,14 @@ func (f *fileWalk) readBlock(t *lifecycle.Test, index int, live *Retention) (uin
 
 // guarded commits all rows or a single failed declaration. Until the whole
 // block is known, its children remain available for separate reading.
-func (f *fileWalk) guarded(t *lifecycle.Test, index int) (err error) {
+func (f *fileWalk) guarded(t *lifecycle.Test, index int, live *Retention) (err error) {
 	defer func() {
 		if at := recover(); at != nil {
 			cause := defect.Describe(at)
+			err = fmt.Errorf("reading the test %s failed: %s", t.FullName(), cause)
+			live.NoteDefect(err.Error())
 			if stop := f.effort.require(0); stop != nil {
-				err = errors.Join(stop, fmt.Errorf("reading the test %q failed: %s", t.FullName(), cause))
+				err = stop
 				return
 			}
 			placeholder := lost(t, cause)
@@ -320,7 +322,6 @@ func (f *fileWalk) guarded(t *lifecycle.Test, index int) (err error) {
 			}
 			clear(f.block)
 			f.block = append(f.block[:0], DeclarationRows{index, []*graph.Test{placeholder}})
-			err = errors.New(cause)
 		}
 	}()
 	own, ran, err := f.runs(t)

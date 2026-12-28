@@ -72,17 +72,30 @@ type Consumer func([]DeclarationRows, *Retention) error
 
 // Retention lasts through final numbering, after the last block is released.
 type Retention struct {
-	Path  string
-	Limit uint64
-	used  uint64
+	Path        string
+	Limit       uint64
+	used        uint64
+	firstDefect string
 }
 
 func (r *Retention) Keep(n uint64) error {
 	if n > r.Limit-r.used {
-		return &FileRefusal{Path: r.Path, Resource: "graph and evidence storage", Unit: "bytes", Limit: r.Limit}
+		return r.Refuse("graph and evidence storage", "bytes", r.Limit)
 	}
 	r.used += n
 	return nil
+}
+
+// NoteDefect borrows the first diagnostic for a possible later refusal.
+// Completed files still report every failure.
+func (r *Retention) NoteDefect(reason string) {
+	if r.firstDefect == "" {
+		r.firstDefect = reason
+	}
+}
+
+func (r *Retention) Refuse(resource, unit string, limit uint64) *FileRefusal {
+	return &FileRefusal{Path: r.Path, Resource: resource, Unit: unit, Limit: limit, FirstDefect: r.firstDefect}
 }
 
 // Full scans may turn over up to eight live allowances and spend eight
@@ -93,7 +106,7 @@ const (
 )
 
 type effort struct {
-	path      string
+	live      *Retention
 	remaining fileSpace
 	work      int
 }
@@ -102,12 +115,15 @@ func (e *effort) require(n int) error {
 	if e == nil || e.work >= n {
 		return nil
 	}
-	return &FileRefusal{Path: e.path, Resource: "lowering", Unit: "work units", Limit: maxFileWork, Reservation: uint64(n)}
+	stop := e.live.Refuse("lowering", "work units", maxFileWork)
+	stop.Reservation = uint64(n)
+	return stop
 }
 
 // FileRefusal invalidates the entire scan, including previously read blocks.
 type FileRefusal struct {
 	Path, Resource, Unit string
+	FirstDefect          string
 	Limit                uint64
 	Reservation          uint64 // nonzero if the next row could not start
 }
@@ -117,7 +133,11 @@ func (r *FileRefusal) Error() string {
 	if r.Reservation > 0 {
 		reason = fmt.Sprintf("cannot reserve %d %s for the next row", r.Reservation, r.Unit)
 	}
-	return fmt.Sprintf("%s: file %s %s (limit %d %s)", display.Path(r.Path), r.Resource, reason, r.Limit, r.Unit)
+	message := fmt.Sprintf("%s: file %s %s (limit %d %s)", display.Path(r.Path), r.Resource, reason, r.Limit, r.Unit)
+	if r.FirstDefect != "" {
+		return fmt.Sprintf("%s (first defect: %q)", message, r.FirstDefect)
+	}
+	return message
 }
 
 func (r *FileRefusal) Unwrap() error { return graph.ErrFileLimit }
