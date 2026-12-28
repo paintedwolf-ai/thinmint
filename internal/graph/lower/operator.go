@@ -15,6 +15,14 @@ type operators struct{ *walker }
 
 func (w operators) operator(n syntax.Node, target *writeLocation) *graph.Value {
 	ops, operands := n.Ops(), n.All(syntax.PartOperands)
+	if len(operands) == 1 && ops[0] == syntax.OpAddress {
+		var indexed *graph.Value
+		v := evaluation{walker: w.walker, indexed: &indexed}.valueAt(operands[0])
+		if v == nil {
+			return nil
+		}
+		return w.address(n, operands[0], v, indexed)
+	}
 	left := w.value(operands[0])
 	if left == nil {
 		return nil
@@ -23,7 +31,7 @@ func (w operators) operator(n syntax.Node, target *writeLocation) *graph.Value {
 		if target != nil && ops[0] == syntax.OpDereference {
 			target.object = left
 		}
-		return w.unary(n, ops[0], operands[0], left)
+		return w.unary(n, ops[0], left)
 	}
 	switch ops[0] {
 	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
@@ -73,14 +81,12 @@ func (w operators) chain(n syntax.Node, ops []syntax.Operator, operands []syntax
 	return value
 }
 
-func (w operators) unary(n syntax.Node, op syntax.Operator, operand syntax.Node, v *graph.Value) *graph.Value {
+func (w operators) unary(n syntax.Node, op syntax.Operator, v *graph.Value) *graph.Value {
 	switch op {
 	case syntax.OpVoid:
 		return w.undefined(n)
 	case syntax.OpPropagate:
 		return w.propagate(n, v)
-	case syntax.OpAddress:
-		return w.address(n, operand, v)
 	case syntax.OpDereference:
 		if to := w.pointee(v); to != v {
 			return to
@@ -92,11 +98,15 @@ func (w operators) unary(n syntax.Node, op syntax.Operator, operand syntax.Node,
 }
 
 // address is a pointer to a variable, or to a value that has no name.
-func (w *state) address(n, operand syntax.Node, v *graph.Value) *graph.Value {
+func (w *state) address(n, operand syntax.Node, v, indexed *graph.Value) *graph.Value {
 	out := w.expression(n, symbol(syntax.OpAddress), v)
 	if w.namedRecord(v) {
 		// The address follows the live slot. Args retains the initializer.
 		out.Deps = nil
+	}
+	if indexed != nil {
+		// The pointee slot must inherit the backing loss on creation.
+		w.linkView(indexed, out)
 	}
 	to := w.memberSlot(out, "*")
 	b := resolve.Binding{}
@@ -109,7 +119,7 @@ func (w *state) address(n, operand syntax.Node, v *graph.Value) *graph.Value {
 	} else {
 		w.put(w.now.env, to, v)
 		// A later store through this detached address can change the field.
-		if s := w.readFrom; operand.Kind() == syntax.Member && s != nil && w.namedRecord(s.object) {
+		if s := w.readFrom; indexed == nil && operand.Kind() == syntax.Member && s != nil && w.namedRecord(s.object) {
 			spread{w}.lose(s, out)
 		}
 	}

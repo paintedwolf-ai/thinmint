@@ -254,6 +254,10 @@ func (b binder) bindThrough(t syntax.Node, p, v *graph.Value) {
 		return
 	}
 	if s := b.about[p].address; s != nil {
+		if b.views[p] != nil {
+			b.markWrite(p)
+			spread{&b.state}.mutation().loseViews(p, cmp.Or(v, p), true)
+		}
 		b.set(s, v)
 		return
 	}

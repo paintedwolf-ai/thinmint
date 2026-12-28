@@ -244,3 +244,43 @@ func TestWritesThroughStoredRow(t *testing.T) {
 		}
 	}
 }
+
+func TestIndexedAddress(t *testing.T) {
+	const setup = "data:=[]bool{false,false}; "
+	for _, c := range []struct{ action, read, want string }{
+		{"p:=&data[1]; *p=true", "data[1]", maybe},
+		{"tail:=data[1:]; p:=&tail[0]; *p=true", "data[1]", maybe},
+		{"p:=&data[1]; alias:=p; *alias=true", "data[1]", maybe},
+		{"p:=&data[1]; data[0]=true; *p=true", "data[1]", maybe},
+		{"p:=&data[1]; data[1]=true", "*p", maybe},
+		{"p:=&data[1]; *p=true", "*p", never},
+		{"p:=&data[1]; data=[]bool{false,false}; *p=true", "data[1]", always},
+		{"p:=&data[1]; _=p", "data[1]", always},
+		{"saved:=data[1]; p:=&saved; *p=true", "data[1]", always},
+		{"p:=&data[1]; *p=true; data[1]=false", "data[1]", always},
+		{"fill(&data[1])", "data[1]", maybe},
+		{"other:=[]bool{false}; fill(&other[0])", "data[1]", always},
+	} {
+		body := setup + c.action + "; if !" + c.read + " {return}"
+		if got := returned(testOf(t, "go", body, "func fill(*bool)")); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
+
+func TestIndexedFieldAddress(t *testing.T) {
+	const setup = "data:=[]Item{{Flag:false},{Flag:false}}; "
+	const rest = "type Item struct{ Flag bool }\nfunc fill(*bool)"
+	for _, c := range []struct{ action, want string }{
+		{"p:=&data[1].Flag; *p=true", maybe},
+		{"tail:=data[1:]; p:=&tail[0].Flag; *p=true", maybe},
+		{"fill(&data[1].Flag)", maybe},
+		{"_= &data[1].Flag", always},
+		{"other:=[]Item{{Flag:false}}; fill(&other[0].Flag)", always},
+	} {
+		body := setup + c.action + "; if !data[1].Flag {return}"
+		if got := returned(testOf(t, "go", body, rest)); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
