@@ -52,7 +52,7 @@ func (p *Program) leading(f *file, n syntax.Node) ([]string, bool) {
 	var out []string
 	for n.Kind() != syntax.Module {
 		home := syntax.Node{}
-		if d := f.said[n]; d != nil {
+		if d := f.saidAt(n); d != nil {
 			out, home = append(out, d.name), d.home
 		} else if n.Kind() == syntax.Function || n.Kind() == syntax.Class || n.Kind() == syntax.Field {
 			out, home = append(out, n.Name()), f.homeOf(n)

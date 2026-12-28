@@ -79,7 +79,7 @@ func (t *touching) passScope(b Binding) syntax.Node {
 	if f == nil || f.tree != n.Tree() {
 		return syntax.Node{}
 	}
-	d := f.said[target]
+	d := f.saidAt(target)
 	if d == nil || d.from != n || d.binding(f.rules) != b || !local(Binding{Scope: d.home}) || !inScope(n, d.home) {
 		return syntax.Node{}
 	}

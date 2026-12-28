@@ -38,7 +38,7 @@ func (q *query) resolve(n syntax.Node) Identity {
 	case syntax.Name:
 		return q.bare(f, n).usedAt(n)
 	case syntax.Pattern:
-		if d := f.said[n]; d != nil {
+		if d := f.saidAt(n); d != nil {
 			if id, ok := q.compared(f, d); ok {
 				return id
 			}
@@ -154,7 +154,7 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 		}
 		return unknown("a word of the language")
 	}
-	if d := f.said[n]; d != nil {
+	if d := f.saidAt(n); d != nil {
 		return q.declared(f, d, anySpace)
 	}
 	if imp, key := f.importAround(n); imp.Valid() {

@@ -2,6 +2,7 @@ package resolve
 
 import (
 	"slices"
+	"sort"
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -155,18 +156,18 @@ type file struct {
 	rules    *language.Rules
 	root     syntax.Node
 	scopes   map[syntax.Node]*scope
-	said     map[syntax.Node]*decl // the declaration that a name or pattern makes
-	imports  []*decl               // every import, in order
-	loads    []syntax.Node         // calls to a function that may load a file
-	exports  map[string]*decl      // names that the file only passes on
-	passes   []*decl               // wildcard imports that the file only passes on
-	whole    []*decl               // assignments to what the file gives as a whole
-	apart    bool                  // the short name of that object was given another value
-	joined   bool                  // both names were given the same value
-	added    []*decl               // functions and classes that add members to another type
-	assigned map[string][]*decl    // assignments to names, where assigning does not declare
-	blocked  map[string][]*decl    // functions of blocks, where a script gives them to the names around as well
-	members  map[string][]*decl    // assignments to members, by the member's name
+	sites    []*decl            // declarations indexed by the position of the name or pattern
+	imports  []*decl            // every import, in order
+	loads    []syntax.Node      // calls to a function that may load a file
+	exports  map[string]*decl   // names that the file only passes on
+	passes   []*decl            // wildcard imports that the file only passes on
+	whole    []*decl            // assignments to what the file gives as a whole
+	apart    bool               // the short name of that object was given another value
+	joined   bool               // both names were given the same value
+	added    []*decl            // functions and classes that add members to another type
+	assigned map[string][]*decl // assignments to names, where assigning does not declare
+	blocked  map[string][]*decl // functions of blocks, where a script gives them to the names around as well
+	members  map[string][]*decl // assignments to members, by the member's name
 	classes  []syntax.Node
 
 	late     []func() // names whose owner is known only once the whole file is read
@@ -186,12 +187,13 @@ type walker struct{ *file }
 func newFile(t *syntax.Tree) *file {
 	f := &file{
 		tree: t, path: t.Path(), rules: &t.Surface().Rules, root: t.Root(),
-		scopes: map[syntax.Node]*scope{}, exports: map[string]*decl{}, said: map[syntax.Node]*decl{}, assigned: map[string][]*decl{}, blocked: map[string][]*decl{}, members: map[string][]*decl{}, tables: map[syntax.Node]bool{},
+		scopes: map[syntax.Node]*scope{}, exports: map[string]*decl{}, assigned: map[string][]*decl{}, blocked: map[string][]*decl{}, members: map[string][]*decl{}, tables: map[syntax.Node]bool{},
 	}
 	walker{f}.visit(f.root, place{f.root, f.root, syntax.Node{}})
 	for _, add := range f.late {
 		add()
 	}
+	f.orderSites()
 	f.assigns()
 	if f.excluded = WithTests.leaves(f.root) || f.ignored(); !f.excluded && len(f.rules.BuildNames) > 0 {
 		f.prune()
@@ -200,6 +202,30 @@ func newFile(t *syntax.Tree) *file {
 	f.calls = sync.OnceValue(func() callList { return listCalls(f.root, f.rules) })
 	f.owned = sync.OnceValue(f.listOwned)
 	return f
+}
+
+func (f *file) recordSite(d *decl) {
+	if d.saidPos != (syntax.Position{}) {
+		f.sites = append(f.sites, d)
+	}
+}
+
+// Delayed bindings can arrive out of order. Keep the last declaration at a
+// repeated site visible by preserving insertion order and searching past ties.
+func (f *file) orderSites() {
+	slices.SortStableFunc(f.sites, func(a, b *decl) int { return a.saidPos.Compare(b.saidPos) })
+}
+
+func (f *file) saidAt(n syntax.Node) *decl {
+	pos := f.tree.Position(n)
+	if pos == (syntax.Position{}) {
+		return nil
+	}
+	i := sort.Search(len(f.sites), func(i int) bool { return f.sites[i].saidPos.Compare(pos) > 0 })
+	if i > 0 && f.sites[i-1].saidPos == pos {
+		return f.sites[i-1]
+	}
+	return nil
 }
 
 func (f *file) scope(n syntax.Node) *scope {
@@ -235,9 +261,7 @@ func (f *file) add(d *decl) {
 	if d.name == "" {
 		return
 	}
-	if n := d.said(); n.Valid() {
-		f.said[n] = d
-	}
+	f.recordSite(d)
 	if d.kind == function && d.home.Kind() == syntax.Block && len(f.rules.ScopeHoists.Owns) > 0 {
 		f.blocked[d.name] = append(f.blocked[d.name], d)
 	}

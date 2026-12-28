@@ -236,7 +236,7 @@ func (q evaluation) joined(n syntax.Node, prefix string, parts []syntax.Node, bu
 // the exported declaration.
 func (q evaluation) declaredBinding(id Identity) Binding {
 	f := q.fileOf(id.Decl)
-	if d := f.said[id.Decl]; d != nil && d.home.Valid() {
+	if d := f.saidAt(id.Decl); d != nil && d.home.Valid() {
 		return d.binding(f.rules)
 	}
 	return id.Binding

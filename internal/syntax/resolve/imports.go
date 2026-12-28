@@ -48,7 +48,7 @@ func (q *importing) imports(f *file, imp syntax.Node) Identity {
 // inImport resolves a name inside an import: a part of its path, or a name it lists.
 func (q *importing) inImport(f *file, imp, entry, n syntax.Node) Identity {
 	if entry.Valid() {
-		if d := f.said[entry.One(syntax.PartValue)]; d != nil {
+		if d := f.saidAt(entry.One(syntax.PartValue)); d != nil {
 			return q.naming.declared(f, d, anySpace)
 		}
 		return unknown("a name of an import that binds nothing")
