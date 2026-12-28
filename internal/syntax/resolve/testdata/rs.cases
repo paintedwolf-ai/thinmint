@@ -581,6 +581,101 @@ impl Check for A { fn verify(&self) {} }
 impl A { fn verify(self: &mut Self) {} }
 fn main() { A.verify(); } //? A.verify
 
+=== private inherent method in a parent module
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+--- src/main.rs
+struct A;
+trait Check { fn verify(&self); }
+impl A { fn verify(&self) {} }
+impl Check for A { fn verify(&self) {} }
+mod tests {
+    use super::*;
+    pub fn run() { A.verify(); } //? A.verify
+}
+fn main() { tests::run(); }
+
+=== public inherent method called from a nested test
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+--- src/main.rs
+pub struct A(u8);
+trait Check { fn verify(&self) -> bool; }
+impl A { pub fn verify(&self) -> bool { self.0 > 0 } }
+impl Check for A { fn verify(&self) -> bool { false } }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn verify() { let ok = A(1).verify(); assert!(ok); } //? A(1).verify
+}
+fn main() {}
+
+=== private method in a child module
+is: src/main.rs:6 function
+runs: src/main.rs:6 function
+today: unknown
+--- src/main.rs
+mod data {
+    pub struct A {}
+    impl A { fn verify(&self) {} }
+}
+trait Check { fn verify(&self); }
+impl Check for data::A { fn verify(&self) {} }
+fn main() { data::A{}.verify(); } //? data::A{}.verify
+
+=== associated function of the type before one of a trait
+is: src/main.rs:4 function
+--- src/main.rs
+struct A;
+trait Build { fn make() -> Self; }
+impl Build for A { fn make() -> Self { A } }
+impl A { fn make() -> Self { A } }
+fn main() { let _ = A::make(); } //? A::make
+
+=== associated function of a trait without one on the type
+is: src/main.rs:3 function
+--- src/main.rs
+struct A;
+trait Build { fn make() -> Self; }
+impl Build for A { fn make() -> Self { A } }
+fn main() { let _ = A::make(); } //? A::make
+
+=== aliased specialization behind an unparameterized target
+is: src/main.rs:5 function
+runs: src/main.rs:5 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+mod specialized { pub type W = super::W<u8>; }
+trait Check { fn verify(&self); }
+impl specialized::W { fn verify(&self) {} }
+impl Check for W<bool> { fn verify(&self) {} }
+fn main() { let w = W(true); w.verify(); } //? w.verify
+
+=== aliased non-generic owner
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+--- src/main.rs
+struct W;
+mod alias { pub type W = super::W; }
+trait Check { fn verify(&self); }
+impl alias::W { fn verify(&self) {} }
+impl Check for W { fn verify(&self) {} }
+fn main() { W.verify(); } //? W.verify
+
+=== bounded inherent method
+is: src/main.rs:5 function
+runs: src/main.rs:5 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+struct Item;
+trait Check { fn verify(&self); }
+impl<T> W<T> where T: Copy { fn verify(&self) {} }
+impl Check for W<Item> { fn verify(&self) {} }
+fn main() { let w = W(Item); w.verify(); } //? w.verify
+
 === method of a trait
 is: src/main.rs:3 function
 --- src/main.rs

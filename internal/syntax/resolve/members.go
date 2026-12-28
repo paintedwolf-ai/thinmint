@@ -447,7 +447,7 @@ func (q *kinship) own(parts []part, name string, r role, at syntax.Node) []*decl
 			out = append(out, a.decl.at(parts[0].node))
 		}
 	}
-	if len(supplied) != 0 && !directWins(out, supplied, at) {
+	if len(supplied) != 0 && !directWins(parts, out, supplied, at) {
 		out = append(out, supplied...)
 	}
 	to := q.fileOf(at)
@@ -455,8 +455,8 @@ func (q *kinship) own(parts []part, name string, r role, at syntax.Node) []*decl
 }
 
 // A direct method wins at the same receiver step. Different borrows,
-// specialized implementations and visibility across modules remain open.
-func directWins(direct, supplied []*decl, at syntax.Node) bool {
+// generic targets and visibility outside the declaring scope remain open.
+func directWins(parts []part, direct, supplied []*decl, at syntax.Node) bool {
 	if len(direct) != 1 {
 		return false
 	}
@@ -466,8 +466,12 @@ func directWins(direct, supplied []*decl, at syntax.Node) bool {
 	}
 	target := d.home.One(syntax.PartExtends)
 	if !target.Valid() || target.One(syntax.PartArguments).Valid() || d.conditional(at) ||
-		d.home.Parent() != moduleAround(at) {
+		!inScope(at, d.home.Parent()) ||
+		slices.ContainsFunc(parts, func(p part) bool { return p.node.One(syntax.PartTypeParameters).Valid() }) {
 		return false
+	}
+	if at.Kind() == syntax.Member && at.Has(syntax.IsStatic) {
+		return true // An associated path has no receiver adjustments.
 	}
 	step := func(fn syntax.Node) string {
 		receiver := fn.One(syntax.PartReceiver)
