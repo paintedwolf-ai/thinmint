@@ -681,3 +681,46 @@ func TestImportedRowStorageChange(t *testing.T) {
 		}
 	}
 }
+
+// The same helper can be called at live and excluded sites in one parent.
+// Its checks must belong to the registered child only.
+func TestSubtestEmptyIteration(t *testing.T) {
+	const header = "package shop\nimport \"testing\"\n"
+	const child = `t.Run("child",func(t *testing.T){if false {t.Fatal()}})`
+	const peer = `t.Run("peer",func(t *testing.T){if false {t.Fatal()}})`
+	for _, tc := range []struct {
+		name, data, body string
+		runs             bool
+	}{
+		{"direct", "", "for range []int{} {" + child + "}", false},
+		{"stored", "var rows=[]int{}", "for i:=range rows{_=i; check(t)}", false},
+		{"zero array", "type Rows [0]int;var rows=Rows{}", "for range rows{check(t)}", false},
+		{"implicit elements", "type Rows [1]int;var rows=Rows{}", "for range rows{check(t)}", true},
+		{"changed", "var rows=[]int{}", "rows=append(rows,1);for range rows{check(t)}", true},
+		{"escaped", "var rows=[]int{};func fill(p *[]int){*p=append(*p,1)}", "fill(&rows);for range rows{check(t)}", true},
+		{"same helper", "", "for range []int{} {check(t)};check(t)", true},
+		{"live first", "", "check(t);for range []int{} {check(t)}", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newIdentityRepo(t, map[string]string{
+				"go.mod":         "module shop\n\ngo 1.24\n",
+				"shop_test.go":   header + "func TestShop(t *testing.T){" + tc.body + ";" + peer + "}\n",
+				"helper_test.go": header + "func check(t *testing.T){" + child + "}\n",
+				"rows.go":        "package shop\n" + tc.data + "\n",
+			}).scan(engine.Options{})
+			want := []string{"TestShop/peer"}
+			if tc.runs {
+				want = append(want, "TestShop/child")
+			}
+			var names []string
+			for _, g := range r.Groups {
+				names = append(names, g.Test)
+			}
+			slices.Sort(names)
+			slices.Sort(want)
+			if len(r.Run.Errors) != 0 || r.Run.Tests != 1+len(want) || r.Run.Checks != len(want) || !slices.Equal(names, want) || len(findingIDs(r, "GCONST")) != len(want) {
+				t.Fatalf("tests=%d checks=%d findings=%v errors=%v", r.Run.Tests, r.Run.Checks, names, r.Run.Errors)
+			}
+		})
+	}
+}
