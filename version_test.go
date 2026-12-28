@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -138,4 +140,203 @@ func TestVersionDistinguishesRevisionStates(t *testing.T) {
 			t.Fatalf("%s without build information %q", key, got)
 		}
 	}
+}
+
+func extractWorkflowStepScript(t *testing.T, workflowPath, stepName string) string {
+	t.Helper()
+	raw, err := os.ReadFile(workflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	inStep, inRun := false, false
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.Contains(line, "name: "+stepName) {
+			inStep = true
+			continue
+		}
+		if inStep && !inRun {
+			if line == "        run: |" {
+				inRun = true
+			}
+			continue
+		}
+		if inRun {
+			if strings.HasPrefix(line, "          ") {
+				out = append(out, line[10:])
+			} else {
+				break
+			}
+		}
+	}
+	if len(out) == 0 {
+		t.Fatalf("failed to extract step %q from %s", stepName, workflowPath)
+	}
+	return strings.Join(out, "\n") + "\n"
+}
+
+func TestReleaseVerifyWorkflowScript(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not available")
+	}
+	realSHA, err := exec.LookPath("sha256sum")
+	if err != nil {
+		t.Skip("sha256sum not available")
+	}
+	workflowPath, err := filepath.Abs(filepath.Join(".github", "workflows", "release.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := extractWorkflowStepScript(t, workflowPath, "Compare platforms and write checksums")
+	expectedTargets := []string{
+		"thinmint-darwin-amd64",
+		"thinmint-darwin-arm64",
+		"thinmint-linux-amd64",
+		"thinmint-linux-arm64",
+	}
+
+	makeDist := func(t *testing.T) (root, dist string) {
+		t.Helper()
+		root = t.TempDir()
+		dist = filepath.Join(root, "dist")
+		if err := os.MkdirAll(dist, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, target := range expectedTargets {
+			for name, body := range map[string]string{
+				target:               "binary-" + target + "\n",
+				target + ".version":  "revision deadbeef\n",
+				target + ".scan.json": "{\"ok\":true}\n",
+				target + ".notices":  "thinmint license\n",
+			} {
+				if err := os.WriteFile(filepath.Join(dist, name), []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		return root, dist
+	}
+
+	runVerify := func(t *testing.T, dist string, extraPath string) ([]byte, error) {
+		t.Helper()
+		cmd := exec.Command("bash", "-c", script)
+		cmd.Dir = dist
+		env := append(os.Environ(), "RELEASE_WORKFLOW="+workflowPath)
+		if extraPath != "" {
+			env = append(env, "PATH="+extraPath+string(os.PathListSeparator)+os.Getenv("PATH"))
+		}
+		cmd.Env = env
+		return cmd.CombinedOutput()
+	}
+
+	t.Run("complete_matrix_passes_and_stages_exact_publish_set", func(t *testing.T) {
+		t.Parallel()
+		root, dist := makeDist(t)
+		out, err := runVerify(t, dist, "")
+		if err != nil {
+			t.Fatalf("expected complete inventory to pass, err=%v\n%s", err, out)
+		}
+		entries, err := os.ReadDir(filepath.Join(root, "publish"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range entries {
+			got = append(got, e.Name())
+		}
+		slices.Sort(got)
+		want := []string{
+			"NOTICES",
+			"SHA256SUMS",
+			"thinmint-darwin-amd64",
+			"thinmint-darwin-arm64",
+			"thinmint-linux-amd64",
+			"thinmint-linux-arm64",
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("publish entries = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("wrong_identity_with_matching_sidecars_fails", func(t *testing.T) {
+		t.Parallel()
+		_, dist := makeDist(t)
+		for _, suffix := range []string{"", ".version", ".scan.json", ".notices"} {
+			oldPath := filepath.Join(dist, "thinmint-darwin-arm64"+suffix)
+			newPath := filepath.Join(dist, "thinmint-other-arm64"+suffix)
+			if err := os.Rename(oldPath, newPath); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if out, err := runVerify(t, dist, ""); err == nil {
+			t.Fatalf("expected substituted target identity to fail, got pass:\n%s", out)
+		}
+	})
+
+	t.Run("extra_dotted_file_matching_glob_fails", func(t *testing.T) {
+		t.Parallel()
+		_, dist := makeDist(t)
+		if err := os.WriteFile(filepath.Join(dist, "thinmint-other.ext-arm64"), []byte("stray\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := runVerify(t, dist, ""); err == nil {
+			t.Fatalf("expected extra dotted file to fail, got pass:\n%s", out)
+		}
+	})
+
+	for _, ext := range []string{"version", "scan.json", "notices"} {
+		t.Run("partial_failing_sha256sum_on_"+ext, func(t *testing.T) {
+			t.Parallel()
+			_, dist := makeDist(t)
+			fakeBin := t.TempDir()
+			wrapper := filepath.Join(fakeBin, "sha256sum")
+			body := "#!/usr/bin/env bash\n" +
+				"for a in \"$@\"; do\n" +
+				"  if [[ \"$a\" == *." + ext + " ]]; then\n" +
+				"    \"" + realSHA + "\" \"$1\" \"$2\" \"$3\"\n" +
+				"    exit 1\n" +
+				"  fi\n" +
+				"done\n" +
+				"exec \"" + realSHA + "\" \"$@\"\n"
+			if err := os.WriteFile(wrapper, []byte(body), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := runVerify(t, dist, fakeBin); err == nil {
+				t.Fatalf("expected partial failing sha256sum on .%s to fail, got pass:\n%s", ext, out)
+			}
+		})
+	}
+
+	t.Run("short_output_sha256sum_exiting_zero_fails", func(t *testing.T) {
+		t.Parallel()
+		_, dist := makeDist(t)
+		fakeBin := t.TempDir()
+		wrapper := filepath.Join(fakeBin, "sha256sum")
+		body := "#!/usr/bin/env bash\n" +
+			"for a in \"$@\"; do\n" +
+			"  if [[ \"$a\" == *.notices ]]; then\n" +
+			"    \"" + realSHA + "\" \"$1\" \"$2\" \"$3\"\n" +
+			"    exit 0\n" +
+			"  fi\n" +
+			"done\n" +
+			"exec \"" + realSHA + "\" \"$@\"\n"
+		if err := os.WriteFile(wrapper, []byte(body), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := runVerify(t, dist, fakeBin); err == nil {
+			t.Fatalf("expected short-output sha256sum exiting 0 to fail, got pass:\n%s", out)
+		}
+	})
+
+	t.Run("differing_notices_digest_fails", func(t *testing.T) {
+		t.Parallel()
+		_, dist := makeDist(t)
+		if err := os.WriteFile(filepath.Join(dist, "thinmint-darwin-arm64.notices"), []byte("different license\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := runVerify(t, dist, ""); err == nil {
+			t.Fatalf("expected differing notices digest to fail, got pass:\n%s", out)
+		}
+	})
 }
