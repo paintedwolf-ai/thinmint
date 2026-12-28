@@ -192,22 +192,29 @@ test('price',()=>{
 func TestEscapedSpyOwner(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, fw := range [][2]string{{"jest", "@jest/globals"}, {"vi", "vitest"}} {
-			for _, tc := range []struct{ step, read, want string }{
-				{"mutate(first)", "saved", ""},
-				{"mutate(second)", "first.load", ""},
-				{"mutate(second)", "saved", ""},
-				{"mutate({held:second})", "saved", ""},
-				{"mutate(other)", "saved", "7"},
-				{"consume(second)", "saved", "original"},
-				{"saved.mockRestore();saved.mockReturnValue(9);mutate(second)", "saved", "9"},
+			const local = "export function load(){return 1}"
+			for _, tc := range []struct{ source, step, read, want string }{
+				{local, "mutate(first)", "saved", ""},
+				{local, "mutate(second)", "first.load", ""},
+				{local, "mutate(second)", "saved", ""},
+				{local, "mutate({held:second})", "saved", ""},
+				{local, "mutate(other)", "saved", "7"},
+				{local, "consume(second)", "saved", "original"},
+				{"export {load} from './impl'", "mutate(second)", "saved", ""},
+				{"export * from './impl'", "mutate(second)", "saved", ""},
+				{"export * from './impl'", "mutate(impl)", "saved", ""},
+				{"export * from './impl'", "mutate(other)", "saved", "7"},
+				{local, "saved.mockRestore();saved.mockReturnValue(9);mutate(second)", "saved", "9"},
 			} {
-				t.Run(ext+"/"+fw[0]+"/"+tc.step+"/"+tc.read, func(t *testing.T) {
+				t.Run(ext+"/"+fw[0]+"/"+tc.source+"/"+tc.step+"/"+tc.read, func(t *testing.T) {
 					g := lowered(t, map[string]string{
-						"rates." + ext: "export function load(){return 1}",
+						"rates." + ext: tc.source,
+						"impl." + ext:  local,
 						"other." + ext: "export function load(){return 2}",
 						"quote.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
 import * as first from './rates'
 import * as second from './rates'
+import * as impl from './impl'
 import * as other from './other'
 import {mutate} from 'external-helper'
 function consume(obj){obj.load()}

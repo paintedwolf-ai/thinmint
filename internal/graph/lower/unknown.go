@@ -5,6 +5,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // opaque reads source that has no model, by the names and calls inside it.
@@ -167,17 +168,22 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 			looked[x] = true
 		}
 	}
-	// Separate imports can hold the same namespace. Match the owner of
-	// the installed binding, including replacements installed by path.
-	scopes, modules := map[syntax.Node]bool{}, map[string]bool{}
+	// Separate imports can hold the same namespace. A re-export can
+	// expose a different namespace from the one that owns the binding.
+	namespace := func(v *graph.Value) resolve.Binding {
+		if id := c.about[v].namespace(); id != nil {
+			if id.Decl.Valid() {
+				return resolve.Binding{Scope: id.Decl}
+			}
+			return resolve.Binding{Module: id.FullName()}
+		}
+		return resolve.Binding{}
+	}
+	reached := map[resolve.Binding]bool{}
 	c.cost.Work += len(looked)
 	for v := range looked {
-		if owner := c.about[v].namespace(); owner != nil {
-			if owner.Decl.Valid() {
-				scopes[owner.Decl] = true
-			} else if name := owner.FullName(); name != "" {
-				modules[name] = true
-			}
+		if b := namespace(v); b != (resolve.Binding{}) {
+			reached[b] = true
 		}
 	}
 	// Code given the object can consume an answer or restore the member.
@@ -185,7 +191,9 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 	m := w.mutation()
 	for _, d := range c.standing.begun {
 		b := d.at.name
-		if !looked[d.owner] && !looked[d.by] && !scopes[b.Scope] && !modules[b.Module] || d.absent(c.now) {
+		b.Name = ""
+		exposed := looked[d.owner] || looked[d.by] || reached[b] || reached[namespace(d.owner)]
+		if !exposed || d.absent(c.now) {
 			continue
 		}
 		if is, sure := c.settled(c.now.env.get(d.at)); !sure || is == d.value || is.Unknown {
