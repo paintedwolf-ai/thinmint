@@ -217,16 +217,26 @@ func identify(tests []*graph.Test, path string) map[*graph.Test]caseIdentity {
 	return ids
 }
 
-// relocate removes a declaration's own path from a resolved target. Renaming
-// a test file must not change what a call to its local helper is.
-func relocate(target, path string) string {
-	parts := strings.Split(target, "#")
-	for i, part := range parts {
-		if rest, ok := strings.CutPrefix(part, path); ok && (rest == "" || strings.HasPrefix(rest, "::")) {
-			parts[i] = "." + rest
+// Resolve locality in the operation's own revision. An external file
+// can move to the old owner path without becoming a local function.
+func (moves fileMoves) operationKey(op *graph.Operation, owner string) string {
+	name, target := canonicalBinding(op.Name), op.StableTarget
+	if target == "" {
+		return digest("op", name, op.Target)
+	}
+	if op.Summary != nil && (op.Summary.Path == owner || len(moves) != 0) {
+		// Only the declared path identifies the separator in names containing '#'.
+		from := op.Summary.Path
+		if rest, known := strings.CutPrefix(target, from+"#"); known && from != "" {
+			switch to := moves.at(from).to; {
+			case from == owner:
+				target = ".#" + rest
+			case to != "" && to != from:
+				target = to + "#" + rest
+			}
 		}
 	}
-	return strings.Join(parts, "#")
+	return digest("op", name, target)
 }
 
 // Identical source can change which of two same-named calls registers a
