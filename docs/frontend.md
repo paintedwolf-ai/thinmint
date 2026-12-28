@@ -1558,7 +1558,7 @@ change. Every call records the binding its callee was read from.
 | `original` | `called`, `not_called`, or `by` an operand: the double calls the original if that function does |
 | `sets` | on a row that configures a double: `value`, `implementation`, `failure`, `results`: a sequence of answers, `original`: a call runs what is replaced, or `binding`: the replaced name holds the value itself, and is no double unless the value is one. The operand `result` is what is set. For `results`, the next answer and exhaustion are unknown. Control flow after the call or observation of its deferred result is uncertain, including inside a handler. |
 | `once` | beside `sets`: it holds for one call. Several in a row are used in order. |
-| `clears` | the calls made before it no longer count. A reset that also takes away what the double was given has `sets` as well, without an operand `result`. If the reset may not run, the count is unknown |
+| `clears` | the calls made before it no longer count. A reset that also takes away what the double was given has `sets` as well, without an operand `result`. When combined with `ends: this`, saved references lose the configured and queued answers while the binding is restored. If the reset may not run, the count is unknown |
 | `settles` | beside `sets`, or on the row that makes the double: `value` or `failure`. A call gives a promise that is already settled that way, and only an await gives the value or the failure. |
 
 The interval is placed on the regions of the test, so it ends on every exit from
