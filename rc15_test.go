@@ -6,11 +6,14 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 type rc15ScanResult struct {
+	plan       *query.Plan
 	discovered map[string]bool
+	declPath   map[string]string
 	unresolved map[string]bool
 	witnesses  map[string]*engine.Witness
 	open       map[string]int
@@ -75,13 +78,16 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	}
 	rep := mustScan(t, plan, engine.Options{Severity: "low", Rules: []string{"EmptyIteration"}, Diagnostics: true})
 	res := rc15ScanResult{
+		plan:       plan,
 		discovered: map[string]bool{},
+		declPath:   map[string]string{},
 		unresolved: map[string]bool{},
 		witnesses:  map[string]*engine.Witness{},
 		open:       rep.Run.Unknowns.Open,
 	}
 	for _, d := range rep.Diagnostics {
 		res.discovered[d.Test] = true
+		res.declPath[d.Test] = d.Declaration.Path
 		if d.Unresolved {
 			res.unresolved[d.Test] = true
 		}
@@ -475,9 +481,9 @@ fn control_integration_test_helper() {
 		}
 	}
 	// Do not lock in absent Rust replay support: each prod_* case must either
-	// emit a valid empty-collection witness or carry an open EmptyIteration
-	// obligation (unresolved test or open accepts_empty_collection gap).
-	hasOpenReplay := res.open["EmptyIteration: accepts_empty_collection"] > 0
+	// emit a valid empty-collection witness or carry per-case open/unresolved
+	// evidence via ExplainRule so an unrelated open sibling cannot mask a missing subject.
+	explainOpts := engine.Options{Severity: "low", Rules: []string{"EmptyIteration"}}
 	for _, pos := range []string{
 		"prod_loop_vacuous",
 		"prod_all_quantifier_vacuous",
@@ -490,8 +496,26 @@ fn control_integration_test_helper() {
 			if w.Type != "collection" || w.Value != "[]" {
 				t.Errorf("Rust prod %q produced unexpected witness %+v", pos, w)
 			}
-		} else if !res.unresolved[pos] && !hasOpenReplay {
-			t.Errorf("Rust prod %q produced neither EmptyIteration witness nor open obligation (open=%v)", pos, res.open)
+			continue
+		}
+		if res.unresolved[pos] {
+			continue
+		}
+		target := res.declPath[pos] + "::" + pos
+		exp, err := engine.ExplainRule(res.plan, explainOpts, "EmptyIteration", target)
+		if err != nil {
+			t.Errorf("Rust prod %q: ExplainRule(%q): %v", pos, target, err)
+			continue
+		}
+		hasPerCaseOpen := false
+		for _, b := range exp.Bindings {
+			if b.Truth == query.Unknown || (b.Truth == query.True && !b.Emitted && b.WithheldReason != "") {
+				hasPerCaseOpen = true
+				break
+			}
+		}
+		if !hasPerCaseOpen {
+			t.Errorf("Rust prod %q produced neither EmptyIteration witness nor per-case open/withheld binding (bindings=%+v)", pos, exp.Bindings)
 		}
 	}
 }
