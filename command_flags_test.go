@@ -2,10 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/cli"
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/test/invariants/cliinterface"
 )
@@ -120,6 +124,211 @@ func TestCommandFindingSelection(t *testing.T) {
 	for _, args := range [][]string{{"explain", id, "test_other.py"}, {"explain", "--rule", r.Groups[0].Findings[0].Rule.ID, id}} {
 		if code, out, _ := runBinary(t, bin, dir, args...); code != 2 || out != "" {
 			t.Fatalf("%v: exit %d, %s", args, code, out)
+		}
+	}
+}
+
+func TestRulesSubcommandFlagParity(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	spec, ok := cli.Lookup("rules")
+	if !ok {
+		t.Fatal("missing rules command spec")
+	}
+	specBySub := map[string][]cli.FlagSpec{}
+	helpBySub := map[string]map[string]string{}
+	for _, sub := range []string{"test", "reference"} {
+		key := "rules " + sub
+		specBySub[key] = spec.Options([]string{sub})
+		out, err := exec.Command(bin, "rules", sub, "--help").CombinedOutput()
+		if err != nil {
+			t.Fatalf("thinmint rules %s --help failed: %v\n%s", sub, err, string(out))
+		}
+		helpBySub[key] = cliinterface.ParseHelpFlags(string(out))
+	}
+	for _, msg := range cliinterface.CheckCommandFlagParity(specBySub, helpBySub) {
+		t.Error(msg)
+	}
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"rules", "reference", "--format", "json"},
+		{"rules", "--format", "json", "reference"},
+	} {
+		if code, out, stderr := runBinary(t, bin, dir, args...); code != 2 || out != "" || stderr == "" {
+			t.Errorf("%v: exit %d, stdout=%q stderr=%q", args, code, out, stderr)
+		}
+	}
+}
+
+type referenceGroup struct {
+	Key     string
+	Entries []string
+}
+
+func parseReferenceGroups(doc string) []referenceGroup {
+	var groups []referenceGroup
+	for _, line := range strings.Split(doc, "\n") {
+		if key, ok := strings.CutPrefix(line, "## "); ok {
+			groups = append(groups, referenceGroup{Key: strings.TrimSpace(key)})
+			continue
+		}
+		if len(groups) == 0 {
+			continue
+		}
+		rest, ok := strings.CutPrefix(line, "- `")
+		if !ok {
+			continue
+		}
+		end := strings.IndexByte(rest, '`')
+		if end <= 0 {
+			continue
+		}
+		token := rest[:end]
+		if paren := strings.IndexByte(token, '('); paren > 0 {
+			token = token[:paren]
+		}
+		groups[len(groups)-1].Entries = append(groups[len(groups)-1].Entries, token)
+	}
+	return groups
+}
+
+func compareReferenceGroups(got, want []referenceGroup, checkKeys bool) error {
+	if len(got) != len(want) {
+		return fmt.Errorf("group count = %d, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if checkKeys && got[i].Key != want[i].Key {
+			return fmt.Errorf("group %d key = %q, want %q", i, got[i].Key, want[i].Key)
+		}
+		seen := make(map[string]bool, len(got[i].Entries))
+		for _, e := range got[i].Entries {
+			if seen[e] {
+				return fmt.Errorf("group %d (%q): duplicate entry %q", i, got[i].Key, e)
+			}
+			seen[e] = true
+		}
+		if !slices.Equal(got[i].Entries, want[i].Entries) {
+			return fmt.Errorf("group %d (%q): entries = %v, want %v", i, got[i].Key, got[i].Entries, want[i].Entries)
+		}
+	}
+	return nil
+}
+
+func TestRulesReferenceOrdering(t *testing.T) {
+	t.Parallel()
+	bin := buildThinmintBinary(t)
+	dir := t.TempDir()
+
+	runOK := func(args ...string) string {
+		t.Helper()
+		code, out, stderr := runBinary(t, bin, dir, args...)
+		if code != 0 || stderr != "" || out == "" {
+			t.Fatalf("%v: exit %d, stderr=%q, stdout len=%d", args, code, stderr, len(out))
+		}
+		return out
+	}
+
+	defOut := runOK("rules", "reference")
+	entitySuffix := runOK("rules", "reference", "--by", "entity")
+	entityPrefix := runOK("rules", "--by", "entity", "reference")
+	questionSuffix := runOK("rules", "reference", "--by", "question")
+	questionPrefix := runOK("rules", "--by", "question", "reference")
+
+	if entitySuffix != defOut || entityPrefix != defOut {
+		t.Fatalf("explicit --by entity output differs from default rules reference")
+	}
+	if questionSuffix != questionPrefix {
+		t.Fatalf("prefix and suffix --by question outputs differ")
+	}
+	if questionSuffix == defOut {
+		t.Fatalf("--by question output unexpectedly identical to default entity ordering")
+	}
+
+	reg := engine.Registry()
+	wantEntity := []referenceGroup{
+		{Entries: slices.Sorted(maps.Keys(reg.Scopes))},
+		{Entries: slices.Sorted(maps.Keys(reg.Fields))},
+		{Entries: slices.Sorted(maps.Keys(reg.Choices))},
+		{Entries: slices.Sorted(maps.Keys(reg.Facts))},
+		{Entries: slices.Sorted(maps.Keys(reg.Witnesses))},
+	}
+	gotEntity := parseReferenceGroups(defOut)
+	if err := compareReferenceGroups(gotEntity, wantEntity, false); err != nil {
+		t.Fatalf("entity reference projection mismatch: %v", err)
+	}
+
+	byQ := map[string][]string{}
+	for name := range reg.Facts {
+		q := "Other facts"
+		if meta, ok := reg.FactDocs[name]; ok && meta.Question != "" {
+			q = meta.Question
+		}
+		byQ[q] = append(byQ[q], name)
+	}
+	var wantQuestion []referenceGroup
+	for _, q := range slices.Sorted(maps.Keys(byQ)) {
+		entries := byQ[q]
+		slices.Sort(entries)
+		wantQuestion = append(wantQuestion, referenceGroup{Key: q, Entries: entries})
+	}
+	gotQuestion := parseReferenceGroups(questionSuffix)
+	if err := compareReferenceGroups(gotQuestion, wantQuestion, true); err != nil {
+		t.Fatalf("question reference projection mismatch: %v", err)
+	}
+
+	// Prove the structural projection distinguishes misgrouped, missing, duplicate, and shuffled entries.
+	cloneGroups := func(src []referenceGroup) []referenceGroup {
+		out := make([]referenceGroup, len(src))
+		for i, g := range src {
+			out[i] = referenceGroup{Key: g.Key, Entries: slices.Clone(g.Entries)}
+		}
+		return out
+	}
+	if len(gotQuestion) < 2 {
+		t.Fatalf("expected at least 2 question groups, got %d", len(gotQuestion))
+	}
+	misgrouped := cloneGroups(gotQuestion)
+	moved := misgrouped[0].Entries[0]
+	misgrouped[0].Entries = misgrouped[0].Entries[1:]
+	misgrouped[1].Entries = append(misgrouped[1].Entries, moved)
+	if err := compareReferenceGroups(misgrouped, wantQuestion, true); err == nil {
+		t.Error("projection failed to reject misgrouped fact")
+	}
+
+	missing := cloneGroups(gotQuestion)
+	missing[0].Entries = missing[0].Entries[1:]
+	if err := compareReferenceGroups(missing, wantQuestion, true); err == nil {
+		t.Error("projection failed to reject missing fact")
+	}
+
+	duplicate := cloneGroups(gotQuestion)
+	duplicate[0].Entries = append(duplicate[0].Entries, duplicate[0].Entries[0])
+	if err := compareReferenceGroups(duplicate, wantQuestion, true); err == nil {
+		t.Error("projection failed to reject duplicate fact")
+	}
+
+	shuffled := cloneGroups(gotQuestion)
+	swapped := false
+	for i := range shuffled {
+		if len(shuffled[i].Entries) >= 2 {
+			shuffled[i].Entries[0], shuffled[i].Entries[1] = shuffled[i].Entries[1], shuffled[i].Entries[0]
+			swapped = true
+			break
+		}
+	}
+	if !swapped {
+		t.Fatal("expected at least one question group with >= 2 facts")
+	}
+	if err := compareReferenceGroups(shuffled, wantQuestion, true); err == nil {
+		t.Error("projection failed to reject shuffled fact order")
+	}
+
+	for _, args := range [][]string{
+		{"rules", "reference", "--by", "invalid"},
+		{"rules", "--by", "invalid", "reference"},
+	} {
+		if code, out, stderr := runBinary(t, bin, dir, args...); code != 2 || out != "" || stderr == "" {
+			t.Errorf("%v: exit %d, stdout=%q stderr=%q", args, code, out, stderr)
 		}
 	}
 }

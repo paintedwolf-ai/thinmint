@@ -388,3 +388,56 @@ def test_box():
 		}
 	}
 }
+
+func TestEscapedSpyOwner(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, fw := range [][2]string{{"jest", "@jest/globals"}, {"vi", "vitest"}} {
+			const local = "export function load(){return 1}"
+			for _, tc := range []struct{ source, step, read, want string }{
+				{local, "mutate(first)", "saved", ""},
+				{local, "mutate(second)", "first.load", ""},
+				{local, "mutate(second)", "saved", ""},
+				{local, "mutate({held:second})", "saved", ""},
+				{local, "mutate(other)", "saved", "7"},
+				{local, "consume(second)", "saved", "original"},
+				{"export {load} from './impl'", "mutate(second)", "saved", ""},
+				{"export * from './impl'", "mutate(second)", "saved", ""},
+				{"export * from './impl'", "mutate(impl)", "saved", ""},
+				{"export * from './impl'", "mutate(other)", "saved", "7"},
+				{local, "saved.mockRestore();saved.mockReturnValue(9);mutate(second)", "saved", "9"},
+			} {
+				t.Run(ext+"/"+fw[0]+"/"+tc.source+"/"+tc.step+"/"+tc.read, func(t *testing.T) {
+					g := lowered(t, map[string]string{
+						"rates." + ext: tc.source,
+						"impl." + ext:  local,
+						"other." + ext: "export function load(){return 2}",
+						"quote.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
+import * as first from './rates'
+import * as second from './rates'
+import * as impl from './impl'
+import * as other from './other'
+import {mutate} from 'external-helper'
+function consume(obj){obj.load()}
+test('quote',()=>{
+ const saved=` + fw[0] + `.spyOn(first,'load').mockReturnValueOnce(7)
+ ` + tc.step + `
+ expect(` + tc.read + `()).toBeGreaterThan(0)
+})`,
+					})
+					if g.Failed() || len(g.Checks) != 1 {
+						t.Fatal("missing checked call")
+					}
+					v := g.Checks[0].Operands[0]
+					op := v.Origin
+					configured := tc.want != "" && tc.want != "original"
+					if op == nil || op.Unknown != (tc.want == "") || op.ConfiguredReturn != configured || tc.want == "original" && !op.Production {
+						t.Fatalf("checked use %+v", op)
+					}
+					if configured && (len(v.Deps) != 1 || v.Deps[0].Raw != tc.want) {
+						t.Fatalf("answer %v, want %s", v.Deps, tc.want)
+					}
+				})
+			}
+		}
+	}
+}

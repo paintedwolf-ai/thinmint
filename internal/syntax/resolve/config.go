@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"path"
@@ -230,7 +231,7 @@ func relaxed(data []byte) []byte {
 				stop, skip = "*/", 2
 			}
 			end := len(out)
-			if at := strings.Index(string(out[i+2:]), stop); at >= 0 {
+			if at := bytes.Index(out[i+2:], []byte(stop)); at >= 0 {
 				end = i + 2 + at + skip
 			}
 			blank(i, end)

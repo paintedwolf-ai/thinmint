@@ -108,6 +108,7 @@ func scanRealFixture(t *testing.T, files map[string]string, ruleSources []query.
 		t.Fatal(err)
 	}
 	defer func() { _ = os.Chdir(origDir) }()
+	testgit.IsolateProcess(t)
 
 	rep, err := engine.Scan(plan, engine.Options{
 		Frameworks:  fw,
