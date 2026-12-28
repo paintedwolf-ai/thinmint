@@ -320,11 +320,11 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 		}
 	}
 	var acceptList, acceptMap bool
+	posLimit := prefixBound
+	for posLimit < posEnd && !hasBound[posLimit] {
+		posLimit++
+	}
 	if hasAnyListSpread {
-		posLimit := prefixBound
-		for posLimit < posEnd && !hasBound[posLimit] {
-			posLimit++
-		}
 		var posItems []int
 		spreadMin, posNonSpread := 0, 0
 		for ai, g := range given {
