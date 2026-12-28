@@ -1,9 +1,17 @@
 package engine
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
-	"testing"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func TestReviewRespectsEvaluatedIdentity(t *testing.T) {
@@ -119,4 +127,198 @@ rules:
 	if pos, neg := evalOne(uncertain); pos || neg {
 		t.Fatalf("uncertain: pos=%v neg=%v, want false/false (abstain under both polarities)", pos, neg)
 	}
+}
+
+func TestFactDiffShiftToZeroAndFilterIndependentAlignment(t *testing.T) {
+	dir := t.TempDir()
+	testgit.Run(t, dir, "init")
+	files := map[string]string{
+		"prod.py": `def op_a(x):
+    return x + 1
+def op_b(x):
+    return x + 2
+def op_c(x):
+    return x + 3
+def op_d(x):
+    return x + 4
+`,
+		"test_align.py": `from prod import op_a, op_b, op_c, op_d
+
+def test_shift0_left():
+    a = op_a(1)
+    b = op_b(2)
+    assert a == 2
+    assert b == 4
+
+def test_shift0_right():
+    b = op_b(2)
+    assert b > 0
+
+def test_unshifted_left():
+    a = op_a(1)
+    assert a == 2
+
+def test_unshifted_right():
+    a = op_a(1)
+    assert a > 0
+
+def test_reorder_left():
+    a = op_a(1)
+    b = op_b(2)
+    c = op_c(3)
+    assert a == 2
+    assert b == 4
+    assert c == 6
+
+def test_reorder_right():
+    a = op_a(1)
+    b = op_b(2)
+    c = op_c(3)
+    assert (b + 1) > 0
+    assert len([a]) == 1
+    assert c == 6
+
+def test_same_const_left():
+    a = op_a(1)
+    b = op_b(2)
+    assert a == 2
+    assert b == 2
+
+def test_same_const_right():
+    c = op_c(1)
+    d = op_d(2)
+    assert c == 2
+    assert d == 2
+`,
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testgit.Run(t, dir, "add", ".")
+	t.Chdir(dir)
+	opts := Options{Frameworks: frameworks.Builtin(), Workers: 1}
+
+	t.Run("shift to zero preserves right_index in JSON while unshifted omits it", func(t *testing.T) {
+		shifted, err := InspectFactsDiff(opts, "test_align.py::test_shift0_left", "test_align.py::test_shift0_right", "Check", "check_kind")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(shifted.Diffs) == 0 {
+			t.Fatal("expected check_kind diffs on Check#1->#0")
+		}
+		sawZero := false
+		for _, row := range shifted.Diffs {
+			raw, err := json.Marshal(row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var obj map[string]any
+			if err := json.Unmarshal(raw, &obj); err != nil {
+				t.Fatal(err)
+			}
+			if row.Shifted && row.RightIndex != nil && *row.RightIndex == 0 {
+				sawZero = true
+				got, ok := obj["right_index"]
+				if !ok || got != float64(0) {
+					t.Errorf("shifted-to-0 JSON missing right_index=0: %s", string(raw))
+				}
+			}
+		}
+		if !sawZero {
+			t.Fatalf("expected shifted Check#1->#0 row, got %+v", shifted.Diffs)
+		}
+
+		unshifted, err := InspectFactsDiff(opts, "test_align.py::test_unshifted_left", "test_align.py::test_unshifted_right", "Check", "check_kind")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(unshifted.Diffs) == 0 {
+			t.Fatal("expected unshifted check_kind diffs")
+		}
+		for _, row := range unshifted.Diffs {
+			raw, err := json.Marshal(row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var obj map[string]any
+			if err := json.Unmarshal(raw, &obj); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := obj["right_index"]; ok {
+				t.Errorf("unshifted JSON must omit right_index: %s", string(raw))
+			}
+			if _, ok := obj["shifted"]; ok {
+				t.Errorf("unshifted JSON must omit shifted: %s", string(raw))
+			}
+		}
+	})
+
+	t.Run("narrow filter matches projected full alignment and enum diffs under reorder", func(t *testing.T) {
+		full, err := InspectFactsDiff(opts, "test_align.py::test_reorder_left", "test_align.py::test_reorder_right", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		narrowCheck, err := InspectFactsDiff(opts, "test_align.py::test_reorder_left", "test_align.py::test_reorder_right", "Check", "check_kind")
+		if err != nil {
+			t.Fatal(err)
+		}
+		narrowVal, err := InspectFactsDiff(opts, "test_align.py::test_reorder_left", "test_align.py::test_reorder_right", "Value", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fullCheckAlign, fullValAlign []EntityAlignment
+		for _, a := range full.Alignments {
+			if a.Kind == "Check" {
+				fullCheckAlign = append(fullCheckAlign, a)
+			} else if a.Kind == "Value" {
+				fullValAlign = append(fullValAlign, a)
+			}
+		}
+		var fullCheckKindDiffs []FactDiffRow
+		for _, d := range full.Diffs {
+			if d.EntityKind == "Check" && d.Fact == "check_kind" {
+				fullCheckKindDiffs = append(fullCheckKindDiffs, d)
+			}
+		}
+		if len(fullCheckAlign) != 3 {
+			t.Fatalf("expected all 3 checks aligned, got %+v", fullCheckAlign)
+		}
+		if !reflect.DeepEqual(narrowCheck.Alignments, fullCheckAlign) {
+			t.Errorf("narrow Check alignments diverged from projected full:\nnarrow=%+v\nfull=%+v", narrowCheck.Alignments, fullCheckAlign)
+		}
+		if !reflect.DeepEqual(narrowCheck.Diffs, fullCheckKindDiffs) {
+			t.Errorf("narrow check_kind diffs diverged from projected full:\nnarrow=%+v\nfull=%+v", narrowCheck.Diffs, fullCheckKindDiffs)
+		}
+		if !reflect.DeepEqual(narrowVal.Alignments, fullValAlign) {
+			t.Errorf("narrow Value alignments diverged from projected full:\nnarrow=%+v\nfull=%+v", narrowVal.Alignments, fullValAlign)
+		}
+		sawEnumFlip := false
+		for _, d := range narrowCheck.Diffs {
+			if strings.HasPrefix(d.Arg, "left:") || strings.HasPrefix(d.Arg, "right:") {
+				t.Errorf("choice arg must not be side-qualified: %+v", d)
+			}
+			if d.Arg == "equality" && d.Left == query.True && d.Right == query.False {
+				sawEnumFlip = true
+			}
+		}
+		if !sawEnumFlip {
+			t.Errorf("expected actual changed enum tuple equality true->false, got %+v", narrowCheck.Diffs)
+		}
+	})
+
+	t.Run("different targets sharing same constant do not align", func(t *testing.T) {
+		for _, tc := range []struct{ ent, fact string }{{"", ""}, {"Check", "check_kind"}} {
+			diff, err := InspectFactsDiff(opts, "test_align.py::test_same_const_left", "test_align.py::test_same_const_right", tc.ent, tc.fact)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, a := range diff.Alignments {
+				if a.Kind == "Check" {
+					t.Errorf("filter=(%q,%q): unrelated checks sharing constant 2 must not align: %+v", tc.ent, tc.fact, a)
+				}
+			}
+		}
+	})
 }
