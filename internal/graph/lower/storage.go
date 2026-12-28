@@ -16,11 +16,14 @@ const (
 	unknownStorage
 	collectionStorage
 	recordStorage
-	sequenceStorage // a list or a pointer to an array
-	arrayStorage    // an array copied like a record
+	sequenceStorage  // a list or a pointer to an array
+	projectedStorage // a sequence whose mutable elements have slots
+	arrayStorage     // an array copied like a record
 )
 
-func (s storageKind) indexed() bool { return s == sequenceStorage || s == arrayStorage }
+func (s storageKind) indexed() bool {
+	return s == sequenceStorage || s == projectedStorage || s == arrayStorage
+}
 
 func (s storageKind) recordLike() bool { return s == recordStorage || s == arrayStorage }
 
@@ -128,30 +131,63 @@ type viewGroup struct {
 	lost slot
 }
 
-// Ranges need not start at zero. Keep distinct element slots for each
-// projection, sharing only the history of possible writes.
-func (w *ways) shareView(n syntax.Node, object, v *graph.Value) {
-	if n.One(syntax.PartKeys).Kind() != syntax.Range || object.Type == graph.TextType {
+// A selection with no known key can outlive a change to its source.
+// Give mutable list elements ordinary slots once, so renewal updates
+// their identities even if a slice still refers to the original list.
+func (e evaluation) project(n syntax.Node, object, v *graph.Value) {
+	if object.Type == graph.TextType {
+		return
+	}
+	if n.Attr(syntax.AttrView) == "" {
+		e.exposeElements(object)
+	}
+	if n.One(syntax.PartKeys).Kind() != syntax.Range {
 		return
 	}
 	switch n.Attr(syntax.AttrView) {
 	case "range":
+		e.linkView(object, v)
 	case "list":
-		if !w.indexedStorage(object) {
-			return
+		if e.indexedStorage(object) {
+			e.linkView(object, v)
 		}
 	case "":
-		// An ordinary range of a list copies the slots, not their contents.
-		if w.about[object].storage == sequenceStorage {
-			a := w.about[v]
-			a.storage = sequenceStorage
-			w.about[v] = a
+		// An ordinary range of a list copies slots, not their contents.
+		if e.about[object].storage == projectedStorage {
+			a := e.about[v]
+			a.storage = projectedStorage
+			e.about[v] = a
 		}
-		return
-	default:
+	}
+}
+
+func (e evaluation) exposeElements(object *graph.Value) {
+	a := e.about[object]
+	if a.storage != sequenceStorage {
 		return
 	}
-	w.linkView(object, v)
+	if object.Kind == collectionKind && object.Name == "list" {
+		e.cost.Work += len(object.Args)
+		if e.overBudget() {
+			return
+		}
+		parts, _ := e.parts(object)
+		for _, p := range parts {
+			if !p.known || e.referenceCollection(p.value) == no {
+				continue
+			}
+			e.cost.Work += 1 + len(e.holders[p.value])
+			if e.overBudget() {
+				return
+			}
+			s := e.memberSlot(object, p.key)
+			if s.first == nil && s.written == 0 {
+				e.discover(s, p.value)
+			}
+		}
+	}
+	a.storage = projectedStorage
+	e.about[object] = a
 }
 
 func (w *ways) indexedStorage(object *graph.Value) bool {
@@ -245,7 +281,7 @@ func (w *mutation) loseProjections(object, by *graph.Value, target syntax.Node) 
 		}
 		// Replacing a slot of a shallow copy cannot change the old
 		// element. Mutating through that slot or escaping it can.
-		replaced := v == object && target.Valid() && w.about[v].storage == sequenceStorage
+		replaced := v == object && target.Valid() && w.about[v].storage == projectedStorage
 		if source != nil && !replaced && w.about[v].address == nil && (v == object || w.views[v] == nil && w.views[source] == nil) {
 			w.loseHeld(source, by, false)
 		}
@@ -303,7 +339,8 @@ func (w *mutation) loseGroup(object, by *graph.Value) bool {
 // Slicing a call result gives no additional reason to replace that result.
 func (w *ways) revisedLiteral(v *graph.Value) bool {
 	g := w.views[v]
-	return g != nil && w.losses[v] != &g.lost && g.base.first.Kind == collectionKind
+	return v.Kind == "id" && w.about[v].storage == projectedStorage ||
+		g != nil && w.losses[v] != &g.lost && g.base.first.Kind == collectionKind
 }
 
 // Aliases held on every path must use the same join as the current backing
