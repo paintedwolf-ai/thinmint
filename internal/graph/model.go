@@ -713,8 +713,6 @@ type Unknown struct {
 	// What the source that is not known can do. docs/frontend.md says which
 	// answers each one makes unknown.
 	MayCheck, MayExit, Jumps bool
-	// MayReplace says that it may put a double in the place of a function.
-	MayReplace bool
 	// OfPath says that it is only the reason why a path is unknown.
 	OfPath bool
 
