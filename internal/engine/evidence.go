@@ -228,21 +228,14 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 			f.Witness.Cause, f.Witness.CallName = v.kind, callName
 			break
 		}
-		rejKind, groundSpan := rejectingKindForConstraintObservation(a.fileTests, v, alt)
 		assumptions := "Local to this operation and its modeled uses in this test. This alternative satisfies every modeled check on this result."
 		if v.part.v != nil {
 			assumptions = "Local to this operation and its modeled uses in this test. The alternative stands for " + v.part.v.Raw + " and satisfies every modeled check on it."
 		}
-		groundSite := ""
-		if groundSpan.Path != "" {
-			related(groundSpan)
-			groundSite = fmt.Sprintf("%s:%d", groundSpan.Path, groundSpan.Line)
-			assumptions += " Grounded by sibling expectation at " + groundSite + "."
-		}
 		if alt.Kind == "collection" {
 			assumptions += " Element kinds follow the literal result, not a declared element type."
 		}
-		f.Witness = &Witness{Type: "observation_trace", traceText: alt.Kind == "text", Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, RejectingKind: rejKind, GroundSite: groundSite, CallName: callName, Assumptions: assumptions}
+		f.Witness = &Witness{Type: "observation_trace", traceText: alt.Kind == "text", Validated: true, ValidatedValue: alt.Raw, Cause: v.kind, CallName: callName, Assumptions: assumptions}
 		shown, _ := f.Witness.Example()
 		f.Witness.Value = trace + "; alternative " + shown
 	case *casePair:
