@@ -168,3 +168,53 @@ price(2) //outside
 		}
 	}
 }
+
+func TestParameterExpressionsDoNotSeeBody(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, pattern := range []string{"{fallback = price(1)}", "[fallback = price(1)]", "{cart: {fallback = price(1)}}", "{[price(1)]: fallback}"} {
+			t.Run(ext+"/"+pattern, func(t *testing.T) {
+				file, lib := "cart."+ext, "catalog."+ext
+				src := `import {price} from "./catalog"
+function direct(` + pattern + `) { //direct
+  function price(n) { return n + 1 }
+  return price(fallback) //body
+}
+const run = (` + pattern + `) => { //arrow
+  function price(n) { return n + 1 }
+  return price(fallback) //closure
+}`
+				p := project(t, nil, map[string]string{file: src, lib: "export function price(n) {return n}"})
+				for _, site := range []string{"//direct", "//arrow", "//body", "//closure"} {
+					got := p.Identity(at(t, p, file, site, "price"))
+					want := lib
+					if site == "//body" || site == "//closure" {
+						want = file
+					}
+					if got.Outcome != Definite || got.Decl.Kind() != syntax.Function || got.Decl.Tree().Path() != want {
+						t.Errorf("%s resolved to %s, want function in %s", site, said(got), want)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestParameterDefaultsRespectPosition(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		file := "cart." + ext
+		p := project(t, nil, map[string]string{file: `function price(n) {return n}
+function before(price,
+  {fallback = price(1)} //earlier
+) { return fallback }
+function after(
+  {fallback = price(1)}, //later
+  price = n => n
+) { return fallback }`})
+		if got := p.Identity(at(t, p, file, "//earlier", "price")); got.Outcome != Definite || got.Decl.Kind() != syntax.Parameter {
+			t.Errorf("%s earlier parameter: %s", file, said(got))
+		}
+		if got := p.Identity(at(t, p, file, "//later", "price")); got.Outcome != Unknown {
+			t.Errorf("%s later parameter: %s", file, said(got))
+		}
+	}
+}
