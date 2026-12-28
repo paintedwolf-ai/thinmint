@@ -42,6 +42,10 @@ func TestImportedRegistration(t *testing.T) {
 					t.Errorf("%s yielded %q, open %v, want %q", bridge, got, open, want)
 				}
 			}
+			for _, runner := range []string{"vitest", "@playwright/test"} {
+				check("import {test} from '"+runner+"'; export const run = test.extend({})", "renders runs")
+			}
+			check("import {test} from 'vitest'; export const run = test.skipIf(true).each([0])", "renders never")
 			check("export function run(name, fn) {}", "")
 			for _, runner := range []string{"vitest", "vite-plus/test", "@jest/globals"} {
 				names := " {test as run} from '" + runner + "'"
@@ -177,6 +181,7 @@ func TestHeldRegistration(t *testing.T) {
 				{"const run = test.skipIf(false); run('a', ()=>{})", "a runs", 0},
 				{"const run = test.skipIf(true).each([0]); run('a', n=>{})", "a never", 0},
 				{"let run = test.each([0]); run = other(); run('a', n=>{})", "", 1},
+				{"const run = test.each([0]); run('a', n=>{}); handOff(run); run('b', n=>{})", "", 2},
 				{"const run = test.each([0]); handOff(run); run('a', n=>{})", "", 1},
 			} {
 				tree, err := syntax.Parse("a.test."+lang, surf, []byte("import {test} from 'vitest'; "+tc.body))

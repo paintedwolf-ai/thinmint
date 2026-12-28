@@ -56,8 +56,12 @@ func (q evaluation) held(b Binding, d *decl, c Constant) receipt {
 
 // HoldsCall reports whether a binding still holds the result of one call.
 // Its uses as a callee are allowed, but handing it to another call is open.
-func (p *Program) HoldsCall(b Binding, value syntax.Node) (bool, []Assumption) {
+func (p *Program) HoldsCall(id Identity, value syntax.Node) (bool, []Assumption) {
 	q := evaluation{p.query()}
+	if id.Outcome != Definite || !id.Decl.Valid() {
+		return false, nil
+	}
+	b := q.declaredBinding(id)
 	type callee heldIn
 	ok := remember(q.asker, &q.uses, callee{b, value}, func() bool {
 		ds := q.declarations(b)
