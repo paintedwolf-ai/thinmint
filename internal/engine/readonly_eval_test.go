@@ -180,9 +180,6 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 			}
 		}
 		open := idx.Open()
-		if len(open.Failed) > 0 {
-			t.Fatalf("%s: unexpected index failures: %+v", label, open.Failed)
-		}
 		byFile := map[string][]*graph.Test{}
 		for _, fpath := range paths {
 			lowered, readErr := open.Tests(fpath, graph.FileLimit)
@@ -192,6 +189,9 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 			if ft := lowered; len(ft) > 0 {
 				byFile[fpath] = ft
 			}
+		}
+		if failed := open.Failed(); len(failed) > 0 {
+			t.Fatalf("%s: unexpected index failures: %+v", label, failed)
 		}
 		return &snapshot{
 			files: files, selected: selected, tracked: tracked, index: idx,
@@ -272,7 +272,7 @@ func TestRuleEvaluationDoesNotMutateFacts(t *testing.T) {
 	}
 
 	// Four defeating mutation controls on a real lowered test with two checks.
-	_, ctrlFiles := buildSnapshot(map[string]string{
+	_, ctrlFiles := buildSnapshot("mutation controls", map[string]string{
 		"test_ctrl.py": "def test_ctrl():\n    xs = [1, 2]\n    assert xs[0] == 1\n    assert xs[1] == 2\n",
 	})
 	ctrlTest := ctrlFiles["test_ctrl.py"][0]
