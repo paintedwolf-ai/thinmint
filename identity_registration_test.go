@@ -751,7 +751,11 @@ func TestSubtestRegistrationAcrossHelpers(t *testing.T) {
 				// The direct call and the loop can both register one/rate.
 				want := []string{tc.direct}
 				if table == "[]int{1}" {
-					want = append(want, "TestShop/one/rate", "TestShop/two/rate")
+					first := "TestShop/one/rate"
+					if tc.direct == first {
+						first += " #2"
+					}
+					want = append(want, first, "TestShop/two/rate")
 				}
 				slices.Sort(want)
 				var got []string
