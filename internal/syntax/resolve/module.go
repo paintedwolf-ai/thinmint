@@ -3,19 +3,17 @@ package resolve
 import (
 	"path"
 	"slices"
-	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// modules is the tree that module declarations build out of files. A file that
-// none of them names is the root of a program or library.
+// modules records the files that module declarations can name.
 type modules struct {
 	library map[*file]LibraryRole
 	files   map[syntax.Node]string    // the file of a module that is declared without a body
 	above   map[*file][]syntax.Node   // the declarations that name a file
-	dirs    map[*file]string          // where the modules of a file are looked for
+	roots   map[*file]bool            // files that can be roots even when named by a module
 	macros  map[*file]map[string]bool // possible textual macros in connected modules
 }
 
@@ -23,48 +21,6 @@ const (
 	noModule  = "the tree has no file for the module"
 	noLibrary = "the tree holds the package but not its library"
 )
-
-// grow finds the file of each module. Where a file looks for its modules depends
-// on whether it is a root itself.
-func (p *Program) grow() {
-	m := &modules{files: map[syntax.Node]string{}, above: map[*file][]syntax.Node{}, dirs: map[*file]string{}, macros: map[*file]map[string]bool{}}
-	p.modules = m
-	var all, rest []*file
-	for _, f := range p.order {
-		if f.rules.ImportPath.By == language.Module {
-			all = append(all, f)
-		}
-	}
-	stands := func(f *file) bool { // for its directory
-		return slices.ContainsFunc(f.rules.ImportPath.Suffixes, func(s string) bool { return s == "/"+path.Base(f.path) })
-	}
-	for _, f := range all {
-		p.linking = f.path
-		if stands(f) {
-			p.branchOut(f, path.Dir(f.path))
-		} else {
-			rest = append(rest, f)
-		}
-	}
-	// Whatever another file names is no root, so the others are tried as roots first.
-	named := map[string]bool{}
-	for _, f := range rest {
-		p.linking = f.path
-		for _, n := range f.outlines() {
-			if at := p.fileOfModule(f, n, path.Dir(f.path)); at != f.path {
-				named[at] = true
-			}
-		}
-	}
-	for _, f := range rest {
-		p.linking = f.path
-		if !named[f.path] && m.dirs[f] == "" {
-			p.branchOut(f, path.Dir(f.path))
-		}
-	}
-	p.indexMacros(all)
-	p.indexLibraries()
-}
 
 // A macro can be visible in another module of the same program. Files shared
 // by several roots join their scopes conservatively, even in a cycle.
@@ -99,29 +55,6 @@ func (p *Program) indexMacros(all []*file) {
 				}
 			}
 		}
-	}
-}
-
-// branchOut records the modules of a file, and of those below it.
-func (p *Program) branchOut(f *file, dir string) {
-	m := p.modules
-	if m.dirs[f] != "" {
-		return
-	}
-	m.dirs[f] = dir
-	for _, n := range f.outlines() {
-		at := p.fileOfModule(f, n, dir)
-		m.files[n] = at
-		other := p.files[at]
-		if other == nil {
-			continue
-		}
-		m.above[other] = append(m.above[other], n)
-		below := path.Dir(at)
-		if stated, _ := f.pathOf(n); stated == "" && !strings.HasSuffix(at, "/"+n.Name()+other.rules.ImportPath.Suffixes[len(other.rules.ImportPath.Suffixes)-1]) {
-			below = strings.TrimSuffix(at, path.Ext(at))
-		}
-		p.branchOut(other, below)
 	}
 }
 
@@ -271,6 +204,9 @@ func (p *Program) anchored(f *file, from syntax.Node, word string) (Identity, bo
 	case word == words.Self:
 		at = []syntax.Node{from}
 	case word == words.Parent:
+		if from.Kind() == syntax.Module && p.modules.roots[f] {
+			return unknown(noModule), true
+		}
 		at = p.modulesAbove(from)
 	case word == words.Root:
 		at = p.rootsOf(from, map[syntax.Node]bool{})
@@ -298,6 +234,9 @@ func (p *Program) rootsOf(n syntax.Node, seen map[syntax.Node]bool) []syntax.Nod
 		return []syntax.Node{root}
 	}
 	var out []syntax.Node
+	if p.modules.roots[p.fileOf(root)] {
+		out = append(out, root)
+	}
 	for _, up := range above {
 		out = append(out, p.rootsOf(up, seen)...)
 	}
