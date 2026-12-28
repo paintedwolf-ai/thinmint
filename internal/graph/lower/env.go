@@ -188,6 +188,7 @@ type memory struct {
 	readFrom   *slot // where the last member was read
 	history    *history
 	choices    numbers
+	removable  map[*graph.Value]bool // ever given a choice that forget can remove
 	slots      map[slot]*slot
 	byFrame    map[*frame][]*slot
 	byObject   map[*graph.Value][]*slot

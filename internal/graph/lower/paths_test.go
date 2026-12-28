@@ -219,3 +219,64 @@ func TestSettlingPreservesJoinedValues(t *testing.T) {
 		t.Error("opposite guards with equal choices should lose only the guard")
 	}
 }
+
+func TestMutationThroughGuardAlias(t *testing.T) {
+	for _, target := range []string{"alias", "other"} {
+		g := branchTest(t, "py", "test_item.py", `class Box:
+    def __bool__(self):
+        return self.ready
+
+def test_item(item):
+    other = Box()
+    alias = item
+    if item:
+        `+target+`.ready = False
+        if item:
+            assert item.ready
+        else:
+            assert not item.ready
+`)
+		seen := map[int]bool{}
+		for _, p := range g.Paths {
+			for _, c := range p.Checks {
+				seen[c.Line] = true
+			}
+		}
+		if !seen[11] || seen[13] != (target == "alias") {
+			t.Errorf("write to %s: reachable checks %v", target, seen)
+		}
+	}
+}
+
+func TestForgetOnSharedChildPath(t *testing.T) {
+	w, slot := newWalk()
+	py := st.Surface(t, "py")
+	w.rules = &py.Rules
+	current := &graph.Value{}
+	w.set(slot, current)
+	saved := w.joined([]*graph.Value{nil, current})
+	guard := &graph.Value{}
+	left := w.more(w.more(nil, saved, nil, false), guard, nil, true)
+	right := w.more(nil, saved, current, false)
+	parents := []path{{known: left}, {known: right}}
+	// A subtest inherits the common choice even if one path also has a guard.
+	child := w.sharedBy([]path{parents[0], {known: w.more(nil, saved, nil, false)}})
+	w.now.paths = []path{child}
+	spread{w}.forget(saved)
+	if child.choiceOf(saved) == nil || w.now.paths[0].choiceOf(saved) != nil {
+		t.Fatal("child must forget the missing alternative on its own path")
+	}
+
+	w.now.paths = parents
+	stage := stage{w}
+	if stage.restored(saved, slot) != current {
+		t.Fatal("missing alternative should retain the current binding")
+	}
+	spread{w}.forget(saved)
+	if restored := stage.restored(saved, slot); restored.Kind != graph.JoinKind || len(restored.Deps) != 2 || restored.Deps[0] != saved || restored.Deps[1] != current {
+		t.Fatal("lost choice should leave restoration uncertain")
+	}
+	if parents[1].on(saved) != current || !parents[0].choiceOf(guard).truth {
+		t.Fatal("lost a concrete alternative or an unrelated guard")
+	}
+}
