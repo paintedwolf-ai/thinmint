@@ -1,18 +1,17 @@
 package resolve
 
-import (
-	"slices"
+import "github.com/paintedwolf-ai/thinmint/internal/syntax"
 
-	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-)
-
-func (f *file) extendsMacros(a syntax.Node) bool {
-	if a.Kind() != syntax.Annotation {
-		// Conditional attributes can extend the scope on some builds.
-		return slices.ContainsFunc(a.Children(), f.extendsMacros)
+func (f *file) extendsMacros(n syntax.Node) bool {
+	extends := func(v syntax.Node) bool {
+		return v.Kind() == syntax.Name && v.Name() == f.rules.ImportPath.MacroUse
 	}
-	v := a.One(syntax.PartValue)
-	return v.Valid() && v.Kind() == syntax.Name && v.Name() == f.rules.ImportPath.MacroUse
+	for _, a := range n.All(syntax.PartAnnotations) {
+		if hasAnnotation(a, extends) {
+			return true
+		}
+	}
+	return false
 }
 
 // textualShadow asks whether a textual macro may displace the ordinary
