@@ -471,3 +471,149 @@ exceptions: {}
 		t.Fatalf("expected ExceptionChanged failure for self-granted pkg/ok.go exception, got failures=%+v", excOut.Failures)
 	}
 }
+
+// TestStructuralBudgetsChangeSetAccuracyAtGrowthGate verifies at the real
+// growth gate that:
+//   - untracked, staged, and committed additions trigger identical declaration
+//     and file failures even when declarations begin after line 1;
+//   - tracked edits outside an existing oversized declaration leave it untouched;
+//   - adversarial diff prefix and path quoting configs (diff.noprefix,
+//     diff.mnemonicPrefix, core.quotepath) neither drop nor misattribute growth
+//     on b/-prefixed or non-ASCII paths while unchanged controls stay clear.
+func TestStructuralBudgetsChangeSetAccuracyAtGrowthGate(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	gitRun(t, dir, "init", "-q")
+	gitRun(t, dir, "config", "diff.noprefix", "true")
+	gitRun(t, dir, "config", "diff.mnemonicPrefix", "true")
+	gitRun(t, dir, "config", "core.quotepath", "true")
+
+	smallPolicy := `limits:
+  source_files: {warn: 8, limit: 15}
+  test_files: {warn: 8}
+  source_directories: {warn: 2, limit: 6}
+  test_directories: {warn: 2, limit: 6}
+  go_struct_fields: {warn: 2, limit: 4}
+  go_receiver_methods: {warn: 2, limit: 4}
+  go_receiver_lines: {warn: 8, limit: 15}
+exceptions: {}
+`
+	trackedWithLegacyStruct := strings.Join([]string{
+		"package pkg",
+		"",
+		"func Helper() int { return 1 }",
+		"",
+		"type LegacyStruct struct {",
+		"\tF1 int",
+		"\tF2 int",
+		"\tF3 int",
+		"\tF4 int",
+		"\tF5 int",
+		"}",
+		"",
+	}, "\n")
+
+	writeFixture(t, dir, map[string]string{
+		policyPath:        smallPolicy,
+		"pkg/tracked.go":  trackedWithLegacyStruct,
+		"pkg/legacy.go":   generateGoFile("pkg", "Legacy", 18),   // 22 lines > limit 15 (unchanged control)
+		"b/pkg/legacy.go": generateGoFile("bpkg", "BLegacy", 18), // 22 lines > limit 15
+		"pkg/café.go":     generateGoFile("pkg", "Cafe", 18),     // 22 lines > limit 15
+	})
+	gitRun(t, dir, "add", ".")
+	gitRun(t, dir, "commit", "-q", "-m", "base")
+	baseSHA := gitRun(t, dir, "rev-parse", "HEAD")
+
+	// Control 1: clean unchanged checkout passes with zero failures.
+	cleanOut, err := runBudgetCheck(checkConfig{Root: dir, Base: baseSHA, Enforce: true})
+	if err != nil {
+		t.Fatalf("clean control error: %v", err)
+	}
+	if len(cleanOut.Failures) != 0 {
+		t.Fatalf("clean control failed unexpectedly: %+v", cleanOut.Failures)
+	}
+
+	// Control 2: editing Helper outside LegacyStruct leaves LegacyStruct untouched.
+	writeFixture(t, dir, map[string]string{
+		"pkg/tracked.go": strings.Replace(trackedWithLegacyStruct, "return 1", "return 2", 1),
+	})
+	helperOut, err := runBudgetCheck(checkConfig{Root: dir, Base: baseSHA, Enforce: true})
+	if err != nil {
+		t.Fatalf("helper edit check error: %v", err)
+	}
+	if len(helperOut.Failures) != 0 {
+		t.Fatalf("tracked edit outside LegacyStruct unexpectedly failed: %+v", helperOut.Failures)
+	}
+	writeFixture(t, dir, map[string]string{"pkg/tracked.go": trackedWithLegacyStruct})
+
+	// T004: growth in b/pkg/legacy.go and pkg/café.go under diff.noprefix +
+	// diff.mnemonicPrefix + core.quotepath must fail on those exact files while
+	// unchanged pkg/legacy.go stays clear.
+	writeFixture(t, dir, map[string]string{
+		"b/pkg/legacy.go": generateGoFile("bpkg", "BLegacy", 20), // grew 22 -> 24
+		"pkg/café.go":     generateGoFile("pkg", "Cafe", 20),     // grew 22 -> 24
+	})
+	prefixOut, err := runBudgetCheck(checkConfig{Root: dir, Base: baseSHA, Enforce: true})
+	if err != nil {
+		t.Fatalf("prefix/quoted growth check error: %v", err)
+	}
+	failedFiles := map[string]bool{}
+	for _, f := range prefixOut.Failures {
+		if f.Category == "source_files" && f.Kind == sizebudget.OverLimit {
+			failedFiles[f.ID] = true
+		}
+	}
+	if !failedFiles["b/pkg/legacy.go"] || !failedFiles["pkg/café.go"] {
+		t.Fatalf("expected over_limit for b/pkg/legacy.go and pkg/café.go, got failures=%+v", prefixOut.Failures)
+	}
+	if failedFiles["pkg/legacy.go"] {
+		t.Fatalf("unchanged control pkg/legacy.go was misattributed as failing: %+v", prefixOut.Failures)
+	}
+	// Restore before T010 staging comparison.
+	writeFixture(t, dir, map[string]string{
+		"b/pkg/legacy.go": generateGoFile("bpkg", "BLegacy", 18),
+		"pkg/café.go":     generateGoFile("pkg", "Cafe", 18),
+	})
+
+	// T010: adding an oversized struct declared after line 1 must produce the
+	// same go_struct_fields over_limit failure whether untracked, staged, or committed.
+	oversizedAdded := strings.Join([]string{
+		"package pkg",
+		"",
+		"// header line 1",
+		"// header line 2",
+		"type Wide struct {",
+		"\tA int",
+		"\tB int",
+		"\tC int",
+		"\tD int",
+		"\tE int",
+		"}",
+		"",
+	}, "\n")
+	writeFixture(t, dir, map[string]string{"pkg/wide.go": oversizedAdded})
+
+	expectWideFailure := func(stage string, head string) {
+		t.Helper()
+		out, err := runBudgetCheck(checkConfig{Root: dir, Base: baseSHA, Head: head, Enforce: true})
+		if err != nil {
+			t.Fatalf("%s check error: %v", stage, err)
+		}
+		var got []string
+		for _, f := range out.Failures {
+			got = append(got, fmt.Sprintf("%s:%s:%s", f.Kind, f.Category, f.ID))
+		}
+		slices.Sort(got)
+		want := []string{"over_limit:go_struct_fields:pkg/pkg.Wide"}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s failures = %v, want %v", stage, got, want)
+		}
+	}
+
+	expectWideFailure("untracked", "")
+	gitRun(t, dir, "add", "pkg/wide.go")
+	expectWideFailure("staged", "")
+	gitRun(t, dir, "commit", "-q", "-m", "add wide")
+	headSHA := gitRun(t, dir, "rev-parse", "HEAD")
+	expectWideFailure("committed", headSHA)
+}
