@@ -3,10 +3,13 @@ package checks
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
@@ -75,5 +78,66 @@ names:
 				t.Errorf("following check join = %q, want empty (independent)", checkSteps[2].Joined)
 			}
 		})
+	}
+}
+
+func TestChaiDeepEqualComparesStructuredDeep(t *testing.T) {
+	t.Parallel()
+	surface, ok := language.ForPath("x.test.js")
+	if !ok {
+		t.Fatal("missing js surface")
+	}
+	src := `import { expect } from "chai";
+test("x", () => {
+  const got = [1, 2];
+  expect(got).to.equal([1, 2]);
+  expect(got).to.deep.equal([1, 2]);
+});
+`
+	tree, err := syntax.Parse("x.test.js", surface, []byte(src))
+	if err != nil {
+		t.Fatalf("syntax.Parse: %v", err)
+	}
+	set := frameworks.Builtin()
+	prog := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
+	ctx := Context{Program: prog, Set: set}
+
+	var checkSteps []Step
+	var walk func(syntax.Node)
+	walk = func(n syntax.Node) {
+		if !n.Valid() {
+			return
+		}
+		if n.Kind() == syntax.Call {
+			if expr, ok := Read(ctx, n); ok {
+				for _, step := range expr.Steps {
+					if step.Row != nil && step.Row.Effect == "check" {
+						checkSteps = append(checkSteps, step)
+					}
+				}
+				return
+			}
+		}
+		for _, c := range n.Children() {
+			walk(c)
+		}
+	}
+	walk(tree.Root())
+
+	if len(checkSteps) != 2 {
+		t.Fatalf("got %d resolved chai check steps, want 2: %+v", len(checkSteps), checkSteps)
+	}
+	plain, deep := checkSteps[0], checkSteps[1]
+	if plain.Kind != frameworks.Equal || deep.Kind != frameworks.Equal {
+		t.Fatalf("expected equal checks, got plain=%q deep=%q", plain.Kind, deep.Kind)
+	}
+	if slices.Contains(plain.Compares, frameworks.Comparison("deep")) || slices.Contains(plain.Compares, frameworks.Comparison("same_type")) {
+		t.Errorf("plain equal unexpectedly carried deep/same_type compares: %v", plain.Compares)
+	}
+	if !slices.Contains(deep.Compares, frameworks.Comparison("deep")) {
+		t.Errorf("deep.equal missing structured deep comparison: %v", deep.Compares)
+	}
+	if !slices.Contains(deep.Compares, frameworks.Comparison("same_type")) {
+		t.Errorf("deep.equal missing structured same_type comparison: %v", deep.Compares)
 	}
 }

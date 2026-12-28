@@ -168,26 +168,3 @@ func TestAppendedModuleMarkSkipControls(t *testing.T) {
 		})
 	}
 }
-
-func TestChaiDeepEqualSemanticsOnCompositeValue(t *testing.T) {
-	files := map[string]string{
-		"x.test.js": `import { expect } from "chai";
-test("x", () => {
-  const got = [1, 2];
-  expect(got).to.equal([1, 2]);
-  expect(got).to.deep.equal([1, 2]);
-});
-`,
-	}
-	x := lowered(t, files)
-	if x.Failed() || len(x.Checks) != 2 {
-		t.Fatalf("expected 2 checks, got %d (failed=%v unknowns=%v)", len(x.Checks), x.Failed(), x.Unknowns)
-	}
-	plain, deep := x.Checks[0], x.Checks[1]
-	if plain.Kind != "equal" || deep.Kind != "equal" {
-		t.Fatalf("expected both checks to be equal, got plain=%q deep=%q", plain.Kind, deep.Kind)
-	}
-	if plain.SameType || !deep.SameType {
-		t.Fatalf("expected plain equal SameType=false and deep.equal SameType=true, got plain=%v deep=%v", plain.SameType, deep.SameType)
-	}
-}
