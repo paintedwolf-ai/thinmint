@@ -759,10 +759,17 @@ func TestExplainRuleWB04SharedContextAndWitnessEligibility(t *testing.T) {
 	bundledPlan := bundledPlanForTests(t)
 
 	repo := t.TempDir()
-	// test_pos matches T405 (emitted finding with exact ID).
-	// test_withheld has an untyped helper call with len(res) == 2 where T703 predicate is true
-	// but replay withholds the finding because the return type is unknown.
-	testPy := `def fetch():
+	// prod.py holds a resolved production helper returning a list so T703's
+	// predicate evaluates True on weak cardinality checks, while contradictory
+	// length checks in test_withheld force replay to withhold the admits finding.
+	// test_explain.py also keeps a test-local helper in test_unknown to contrast
+	// True-but-withheld against non-True bindings.
+	prodPy := `def fetch() -> list[int]:
+    return [1, 2]
+`
+	testPy := `from prod import fetch
+
+def local_fetch():
     return external()
 
 def test_pos():
@@ -771,12 +778,20 @@ def test_pos():
 def test_withheld():
     res = fetch()
     assert len(res) == 2
+    assert len(res) == 3
+
+def test_unknown():
+    res = local_fetch()
+    assert len(res) == 2
 `
+	if err := os.WriteFile(filepath.Join(repo, "prod.py"), []byte(prodPy), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(repo, "test_explain.py"), []byte(testPy), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "add", "test_explain.py")
+	runGit(t, repo, "add", "prod.py", "test_explain.py")
 	runGit(t, repo, "commit", "-q", "-m", "init")
 
 	orig, err := os.Getwd()
@@ -802,10 +817,10 @@ def test_withheld():
 				}
 			}
 		}
-		if g.Test == "test_withheld" {
+		if g.Test == "test_withheld" || g.Test == "test_unknown" {
 			for _, f := range g.Findings {
 				if f.Rule.ID == "T703" {
-					t.Fatalf("expected scan to withhold T703 on untyped test_withheld, got %+v", f)
+					t.Fatalf("expected scan to withhold T703 on %s, got %+v", g.Test, f)
 				}
 			}
 		}
@@ -829,24 +844,54 @@ def test_withheld():
 		t.Fatalf("expected ExplainRule to emit exact scan FindingID %s, got %+v", posFindingID, posExplain.Bindings)
 	}
 
-	// 2. ExplainRule on test_withheld for T703: if any binding evaluated True, it MUST show Emitted=false with WithheldReason!
+	// 2. ExplainRule on test_withheld for T703 must produce an actual True
+	// binding that is withheld (Emitted=false, empty FindingID, non-empty WithheldReason).
 	withheldExplain, err := engine.ExplainRule(bundledPlan, engine.Options{}, "T703", "test_explain.py::test_withheld")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var textBuf bytes.Buffer
-	writeWhyNot(&textBuf, withheldExplain)
+	if err := writeWhyNot(&textBuf, withheldExplain); err != nil {
+		t.Fatalf("writeWhyNot: %v", err)
+	}
+	lines := strings.Split(textBuf.String(), "\n")
+	sawTrueWithheld := false
 	for _, b := range withheldExplain.Bindings {
 		if b.Truth == query.True {
-			if b.Emitted {
-				t.Fatalf("ExplainRule claimed Emitted=true on test_withheld where scan emitted no T703 finding: %+v", b)
+			if b.Emitted || b.FindingID != "" {
+				t.Fatalf("ExplainRule claimed emitted finding on test_withheld where scan emitted none: %+v", b)
 			}
 			if b.WithheldReason == "" {
 				t.Fatalf("ExplainRule must explain why a True predicate produced no finding: %+v", b)
 			}
-			if !strings.Contains(textBuf.String(), "no finding emitted:") {
-				t.Fatalf("writeWhyNot must render withheld reason, got:\n%s", textBuf.String())
+			prefix := "  " + b.SubjectID + " ("
+			reason := terminal(b.WithheldReason)
+			paired := false
+			for _, line := range lines {
+				if strings.HasPrefix(line, prefix) && strings.Contains(line, reason) {
+					paired = true
+					break
+				}
 			}
+			if !paired {
+				t.Fatalf("writeWhyNot must pair subject %q with its own withheld reason %q on the same binding line, got:\n%s", b.SubjectID, reason, textBuf.String())
+			}
+			sawTrueWithheld = true
+		}
+	}
+	if !sawTrueWithheld {
+		t.Fatalf("expected at least one True-but-withheld binding for test_withheld, got %+v", withheldExplain.Bindings)
+	}
+
+	// 3. Control: test-local helper in test_unknown is not a production call, so
+	// T703 must have no True binding (distinguishing unknown/false from true-but-withheld).
+	unknownExplain, err := engine.ExplainRule(bundledPlan, engine.Options{}, "T703", "test_explain.py::test_unknown")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range unknownExplain.Bindings {
+		if b.Truth == query.True {
+			t.Fatalf("expected no True binding for test-local helper in test_unknown, got %+v", b)
 		}
 	}
 }
