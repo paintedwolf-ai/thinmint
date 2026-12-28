@@ -18,7 +18,7 @@ var built = map[string][]string{
 
 	// What a check states. compares has its own rule in states.
 	"kind": nil, "compares": nil, "each": nil, "never_accepts": nil,
-	"accepts_type": nil, "boxes": nil, // no rule replays a check of a type
+	"accepts_type": nil,
 	"syntax": {"regex"}, "nulls": {"null"}, "combines": {"max"}, "view": {"size", "message", "type_tag"},
 
 	"use": {"value", "must_fail", "must_not_fail", "holds_checks"}, "accepts": nil, "skip_when": nil,
