@@ -16,7 +16,7 @@ import (
 
 // singleExampleOutcome requires an isolated example run to report both a
 // completed count and a passing count of 1 when no failures are recorded.
-func singleExampleOutcome(expect string, rep *engine.ExampleReport, err error) (got, detail string) {
+func singleExampleOutcome(expect string, rep *engine.ExampleTestReport, err error) (got, detail string) {
 	switch {
 	case err != nil:
 		return "error", err.Error()
@@ -45,10 +45,10 @@ func exemplified(plan query.Plan, rule query.Rule, ex query.Example) (got, detai
 }
 
 func TestSingleExampleOutcomeRequiresCompletedCounts(t *testing.T) {
-	if got, detail := singleExampleOutcome("match", &engine.ExampleReport{Total: 1, Passed: 1}, nil); got != "match" || detail != "" {
+	if got, detail := singleExampleOutcome("match", &engine.ExampleTestReport{Total: 1, Passed: 1}, nil); got != "match" || detail != "" {
 		t.Fatalf("completed passing report = (%q, %q), want (\"match\", \"\")", got, detail)
 	}
-	for name, rep := range map[string]*engine.ExampleReport{
+	for name, rep := range map[string]*engine.ExampleTestReport{
 		"nil report":            nil,
 		"empty report":          {Total: 0, Passed: 0},
 		"unpassed single count": {Total: 1, Passed: 0},
@@ -59,7 +59,7 @@ func TestSingleExampleOutcomeRequiresCompletedCounts(t *testing.T) {
 			t.Errorf("%s: got (%q, %q), want (\"error\", non-empty detail)", name, got, detail)
 		}
 	}
-	got, detail := singleExampleOutcome("match", &engine.ExampleReport{
+	got, detail := singleExampleOutcome("match", &engine.ExampleTestReport{
 		Total:    1,
 		Failures: []engine.ExampleFailure{{Got: "unknown", Detail: "unresolved call"}},
 	}, nil)
