@@ -8,11 +8,16 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
+// A resolved item can point outside its original entry. Keep the source
+// to check ownership before taking a key from the surrounding syntax.
+type entrySource struct {
+	sequence, other syntax.Node
+}
+
 // elements lists the items of a list that is written out, through a variable
 // that nothing else changes, or a call whose row says that it makes one.
 // A framework can require a particular collection form at the source.
-// For a dense typed sequence it also returns the literal owning the slots.
-func (e *reader) elements(n syntax.Node, accept func(syntax.Node) bool) (items []syntax.Node, table syntax.Node, ok bool) {
+func (e *reader) elements(n syntax.Node, accept func(syntax.Node) bool) (items []syntax.Node, table entrySource, ok bool) {
 	switch n.Kind() {
 	case syntax.Collection:
 		entries := n.All(syntax.PartEntries)
@@ -31,7 +36,9 @@ func (e *reader) elements(n syntax.Node, accept func(syntax.Node) bool) (items [
 			items[i] = x.One(syntax.PartValue)
 		}
 		if sequence {
-			table = n
+			table.sequence = n
+		} else {
+			table.other = n
 		}
 		return items, table, true
 	case syntax.Call:
@@ -43,10 +50,7 @@ func (e *reader) elements(n syntax.Node, accept func(syntax.Node) bool) (items [
 		return nil, table, false
 	}
 	e.relied = append(e.relied, c.Assumed...)
-	switch {
-	case c.Literal.Form != "":
-		return []syntax.Node{n}, table, true // one value where a list may stand
-	case c.Items == nil || len(c.Items) > maxRows || e.mayChange(c):
+	if c.Items == nil || len(c.Items) > maxRows || e.mayChange(c) {
 		return nil, table, false
 	}
 	sequence, complete := c.Iteration(e.entryIdentity, e.Constant)
@@ -54,7 +58,9 @@ func (e *reader) elements(n syntax.Node, accept func(syntax.Node) bool) (items [
 		return nil, table, false
 	}
 	if sequence {
-		table = c.At
+		table.sequence = c.At
+	} else {
+		table.other = c.At
 	}
 	for _, item := range c.Items {
 		items = append(items, item.At)
@@ -125,6 +131,19 @@ func rowSequence(n syntax.Node) bool {
 	}
 	form := n.Attr(syntax.AttrForm)
 	return form == "list" || form == "tuple"
+}
+
+// An item can come from a written sequence or a typed collection whose
+// element type identifies its values. A record's fields are not loop items.
+func (e *reader) loopSource(n syntax.Node) bool {
+	if rowSequence(n) {
+		return true
+	}
+	if !n.Valid() || n.Kind() != syntax.Collection {
+		return false
+	}
+	typ, _ := resolve.CollectionShape(n, e.entryIdentity)
+	return typ.ElementType().Valid()
 }
 
 // wholeRows decides once for the table. A single non-array proves that

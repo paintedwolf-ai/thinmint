@@ -1,6 +1,10 @@
 package conformance_test
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+)
 
 func TestRowProjectionEvidence(t *testing.T) {
 	p := *pairPlan(t)
@@ -28,6 +32,90 @@ func TestResult(t *testing.T) {
 			got, detail, _ := answer(p, pair{Surface: "go", Rule: "T703"}, &pairCase{Expect: tc.want, files: files})
 			if got != tc.want {
 				t.Fatalf("expected %s, got %s (%s)", tc.want, got, detail)
+			}
+		})
+	}
+}
+
+func TestRowCallbackArguments(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, typed := range []bool{false, true} {
+			if typed && ext == "js" {
+				continue
+			}
+			name, param, imports := ext, "ctx", ""
+			if typed {
+				name += "/typed"
+				param += ": TestContext"
+				imports = ", type TestContext"
+			}
+			t.Run(name, func(t *testing.T) {
+				observe := func(registration string) *graph.Test {
+					return lowered(t, map[string]string{"rates.test." + ext: "import { test, expect" + imports + " } from 'vitest';\ntest." + registration + "('runs', (item, " + param + ") => { if(ctx) expect(item).toEqual(ctx) })"})
+				}
+				actual := func(g *graph.Test) *graph.Value {
+					t.Helper()
+					if len(g.Checks) != 1 || len(g.Checks[0].Operands) != 2 {
+						t.Fatal("missing comparison")
+					}
+					return g.Checks[0].Operands[1]
+				}
+				for _, rows := range []string{"[[1]]", "[{rate:1}]"} {
+					missing := observe("each(" + rows + ")")
+					if len(missing.Unknowns) != 1 || missing.Unknowns[0].Site.Line != 2 || len(missing.Paths) != 2 {
+						t.Fatalf("each(%s) supplied a context or lost the missing input", rows)
+					}
+					if len(missing.Paths[0].Checks)+len(missing.Paths[1].Checks) != 1 || actual(missing).AlwaysTruthy() {
+						t.Errorf("each(%s) should leave check reachability open", rows)
+					}
+					whole := observe("for(" + rows + ")")
+					if !actual(whole).TruthByConstruction() || len(whole.Unknowns) != 0 || len(whole.Paths) != 1 || len(whole.Paths[0].Checks) != 1 || !whole.Paths[0].IsSuccessful() {
+						t.Errorf("for(%s) lost the context after the row", rows)
+					}
+				}
+				unread := observe("for(externalRows)")
+				if !actual(unread).TruthByConstruction() || len(unread.Unknowns) == 0 || len(unread.Paths) != 1 || len(unread.Paths[0].Checks) != 1 {
+					t.Error("an unread whole row still precedes the context")
+				}
+				for _, method := range []string{"for", "each"} {
+					src := "import { test, expect" + imports + " } from 'vitest';\ntest." + method + "(externalRows)('runs', (" + param + ") => { if (!ctx) expect(1).toEqual(ctx) })"
+					row := lowered(t, map[string]string{"rates.test." + ext: src})
+					if actual(row).AlwaysTruthy() || len(row.Unknowns) == 0 || len(row.Paths) != 2 || len(row.Paths[0].Checks)+len(row.Paths[1].Checks) != 1 {
+						t.Errorf("%s: the runner cannot supply the unread row", method)
+					}
+				}
+				g := observe("each([[1, false]])")
+				if len(g.Parameters) != 2 || actual(g) != g.Parameters[1].Value || actual(g).Raw != "false" || len(g.Paths) != 1 || len(g.Paths[0].Checks) != 0 {
+					t.Error("the second operand must be the supplied false cell")
+				}
+			})
+		}
+	}
+}
+
+func TestHeldRowArguments(t *testing.T) {
+	plan := *pairPlan(t)
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			for _, method := range []string{"each", "for"} {
+				for _, head := range []string{"test." + method + "([0,1])", "const run = test." + method + "([0,1]); run"} {
+					src := "import {test,expect} from 'vitest'; " + head + "('present', n => { expect(n).toBeTruthy() })"
+					files := map[string]string{"rates.test." + ext: src}
+					got, detail, r := answer(plan, pair{Surface: ext, Rule: "T405"}, &pairCase{Expect: "clear", files: files})
+					if got != "clear" || len(r.all()) != 2 {
+						t.Fatalf("%s: expected two rows without a finding, got %s (%s)", head, got, detail)
+					}
+					for i, g := range r.all() {
+						if len(g.Parameters) != 1 || len(g.Checks) != 1 || len(g.Checks[0].Operands) != 1 {
+							t.Fatalf("%s: missing checked row %d", head, i)
+						}
+						cell := g.Parameters[0].Value
+						if cell != g.Checks[0].Operands[0] || cell.Raw != []string{"0", "1"}[i] {
+							t.Errorf("%s: wrong input to check %d", head, i)
+						}
+					}
+				}
 			}
 		})
 	}

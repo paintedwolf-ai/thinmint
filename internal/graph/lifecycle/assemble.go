@@ -79,7 +79,7 @@ func (e *engine) assemble(f *found) *Test {
 		t.Inputs = append(t.Inputs, Input{Target: p, Name: parameterName(p), Through: "parameter"})
 	}
 	in.noRows = t.RowsUnknown
-	t.Inputs = append(t.Inputs, in.of(f.body, f.role, supplied)...)
+	t.Inputs = append(t.Inputs, in.callback(f, supplied)...)
 	in.noRows = false
 	t.Before = slices.Concat(hooks.before[:]...)
 	t.After = slices.Concat(hooks.after[forTest], hooks.after[forScope])
