@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
@@ -599,15 +598,11 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 		if len(c.Operands) < 2 {
 			return constraint{}, false
 		}
-		var surface *language.Surface
-		if s, ok := language.ForPath(c.Path); ok {
-			surface = s
-		}
-		k := normalizedTypeKind(surface, c.Operands[1])
+		k := typeKind(c.Accepts)
 		if k == "" {
 			return constraint{}, false
 		}
-		boolNum := surfaceBoolIsNumber(surface)
+		boolNum := c.Accepts == graph.IntegerOrBoolDomain
 		if c.Operands[0] == subject {
 			op := "type"
 			if c.Variant == "negated" {

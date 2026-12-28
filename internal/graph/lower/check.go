@@ -33,8 +33,11 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	c.Fatal = failing(s.Row)
 	c.Message = r.message(s)
 	r.states(c, s, subject, operands, false)
-	if c.Kind == "type" && c.Variant == "" && r.handleType(s, subject, operands) {
-		c.Variant = "handle"
+	if c.Kind == "type" && c.Variant == "" && c.Accepts == graph.PendingDomain && !r.replaced &&
+		subject != nil && subject.Kind == "pending" && !subject.Unknown && !subject.Mutated && !subject.Killed {
+		if o := r.about[subject].later; o != nil && o.eager {
+			c.Variant = "handle"
+		}
 	}
 	known := c.Kind != "condition"
 	condition := r.conditionFor(s, subject, operands)

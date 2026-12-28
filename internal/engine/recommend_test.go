@@ -437,8 +437,8 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	testObj := &graph.Test{
 		Values: []*graph.Value{subjObj, memberName},
 		Checks: []*graph.Check{
-			{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
-			{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
+			{Kind: "type", Accepts: graph.ObjectDomain, Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
+			{Kind: "type", Accepts: graph.TextDomain, Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
 		},
 	}
 	aObj := newArena()
@@ -451,9 +451,9 @@ func TestReplayAlternativeSoundness(t *testing.T) {
 	testContra := &graph.Test{
 		Values: []*graph.Value{subjObj, memberName},
 		Checks: []*graph.Check{
-			{Kind: "type", Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
-			{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
-			{Kind: "type", Operands: []*graph.Value{memberName, {Kind: "text", Raw: "number"}}},
+			{Kind: "type", Accepts: graph.ObjectDomain, Operands: []*graph.Value{subjObj, {Kind: "text", Raw: "object"}}},
+			{Kind: "type", Accepts: graph.TextDomain, Operands: []*graph.Value{memberName, {Kind: "text", Raw: "string"}}},
+			{Kind: "type", Accepts: graph.NumberDomain, Operands: []*graph.Value{memberName, {Kind: "text", Raw: "number"}}},
 		},
 	}
 	aContra := newArena()
