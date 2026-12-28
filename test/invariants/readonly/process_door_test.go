@@ -321,7 +321,7 @@ func git(subcmd string, args ...string) (string, error) {
 		for _, ctx := range invariants.Layout.Contexts {
 			file := "internal/engine/ctx_" + ctx.GOOS + "_" + ctx.GOARCH + ".go"
 			snibtest.ExpectSite(t, res.Violations, file, 8, 11, invariants.ID{Call: "git_door_exec", Finding: "reference", Key: file + ":ctxRun:os/exec.Command"})
-			snibtest.ExpectSite(t, res.Violations, file, 9, 7, invariants.ID{Call: "git_door_exec", Finding: "cmd_boundary", Key: file + ":ctxRun:os/exec.Cmd"})
+			snibtest.ExpectSite(t, res.Violations, file, 9, 7, invariants.ID{Call: "cmd_boundary", Finding: "construction", Key: file + ":ctxRun:os/exec.Cmd"})
 		}
 	})
 
