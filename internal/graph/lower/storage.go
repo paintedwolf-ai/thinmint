@@ -141,6 +141,14 @@ func (e evaluation) project(n syntax.Node, object, v *graph.Value) {
 	}
 	if n.Attr(syntax.AttrView) == "" {
 		e.exposeElements(object)
+		if e.someOf[v] == object && e.about[object].storage != projectedStorage {
+			if e.projected == nil {
+				e.projected = make(map[*graph.Value][]*slot)
+			}
+			if _, ok := e.projected[object]; !ok {
+				e.projected[object] = nil
+			}
+		}
 	}
 	if n.One(syntax.PartKeys).Kind() != syntax.Range {
 		return
@@ -260,6 +268,38 @@ func (w *mutation) nestedWrite(object, by *graph.Value, target syntax.Node) {
 	w.changed(nil)
 }
 
+// An unresolved selection can retain a slot's old occupant. Renew a
+// shallow list on the first subsequent write, sharing one source across
+// all preceding reads. Its original elements remain possible aliases.
+func (w *mutation) replaceSlot(object, by *graph.Value, name string) *graph.Value {
+	displaced, selected := w.projected[object]
+	if selected && w.about[object].storage == shallowStorage {
+		w.cost.Work += len(w.byObject[object])
+		if w.overBudget() {
+			return object
+		}
+		current := w.stale(object, by, entries, nil, nil)
+		w.someOf[current] = w.someOf[object]
+		return current
+	}
+	current := w.renew(object, by, entries)
+	if !selected || current != object {
+		return current
+	}
+	// An unknown receiver may copy or share storage. Keep the old
+	// occupant live alongside the current slot through later mutations.
+	old := w.now.env.kept(w.memberSlot(object, name))
+	if old != nil && old != by && w.about[old].literal == nil {
+		w.cost.Work += 1 + len(w.holders[old])
+		if !w.overBudget() {
+			slot := &slot{at: w.nextSlot()}
+			w.put(w.now.env, slot, old)
+			w.projected[object] = append(displaced, slot)
+		}
+	}
+	return current
+}
+
 // A write to an element can reach the backing storage through any live
 // element slot, even when the element was read earlier. Follow only the
 // evaluated receiver chain. Literal parents are handled by stale.
@@ -282,16 +322,24 @@ func (w *mutation) loseProjections(object, by *graph.Value, target syntax.Node) 
 			w.cost.Work += len(w.holders[v])
 		}
 		if source != nil {
-			w.cost.Work += len(source.Args) + len(source.Deps) + len(w.byObject[source]) + len(w.storedBy[source])
+			w.cost.Work += len(source.Args) + len(source.Deps) + len(w.byObject[source]) + len(w.storedBy[source]) + len(w.projected[source])
 		}
 		if w.overBudget() {
 			return false
 		}
 		if source != nil && w.about[v].address == nil && (v == object || w.views[v] == nil && w.views[source] == nil) {
-			w.loseHeld(source, by, false)
+			if w.loseHeld(source, by, false) {
+				for _, slot := range w.projected[source] {
+					w.loseMembers(w.now.env.kept(slot), by)
+				}
+			}
 		}
 		if len(w.views) != 0 {
 			w.loseHolders(v, by, target)
+		}
+		if v.Kind == "id" && w.about[v].storage == shallowStorage {
+			v = source
+			continue
 		}
 		if v.Kind != "member" || len(v.Args) == 0 {
 			break

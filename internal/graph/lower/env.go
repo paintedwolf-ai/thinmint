@@ -195,6 +195,7 @@ type memory struct {
 	storedPrev map[*graph.Value]*graph.Value   // prior renewed revision carrying earlier storedBy entries
 	stored     map[*graph.Value]bool           // values written into a member, element, or global slot
 	containers map[*graph.Value][]*graph.Value // the literals that a value is an element of
+	projected  map[*graph.Value][]*slot        // sources of live selections, with any displaced elements still reachable
 	someOf     map[*graph.Value]*graph.Value   // source of a selection within unknown elements
 	views      map[*graph.Value]*viewGroup     // backing storage and its projections
 	losses     map[*graph.Value]*slot          // where the last loss of an object is

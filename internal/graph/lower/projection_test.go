@@ -143,3 +143,45 @@ func TestRepeatedSelectionsShareElementSlots(t *testing.T) {
 		t.Errorf("additional slices charged work by width: %d vs %d", wide, narrow)
 	}
 }
+
+func TestSelectionSurvivesSourceOverwrite(t *testing.T) {
+	for _, setup := range []string{
+		"part = [seed]",
+		"part = [seed][:]",
+		"part = [seed][:][:]",
+		"part = fetch()",
+	} {
+		next, replace := never, never
+		if setup == "part = fetch()" {
+			// No proof that indexing the fetched value copies its slots.
+			next, replace = maybe, maybe
+		}
+		for _, tc := range []struct{ steps, read, want string }{
+			{"part[0] = other\ncopy[0]['ok'] = True", "box", maybe},
+			{"part[0] = other\ncopy[0]['ok'] = True", "other", next},
+			{"part[0] = other\ncopy[0]['ok'] = True", "unrelated", never},
+			{"part[0] = other\ncopy[0] = unrelated", "box", replace},
+			{"part[0] = other\nbox['ok'] = False\ncopy[0]['ok'] = True", "box", maybe},
+			{"alias = copy[0]\npart[0] = other\nalias['ok'] = True", "box", maybe},
+			{"part[0] = other\nalias = copy[0]\nalias['ok'] = True", "box", maybe},
+			{"part[0] = other\nfresh = part[:]\nfresh[0]['ok'] = True", "other", maybe},
+			{"part[0] = other\npart[0]['ok'] = True", "box", never},
+		} {
+			body := fmt.Sprintf(`seed = {'ok': False}
+box = {'ok': False}
+other = {'ok': False}
+unrelated = {'ok': False}
+%s
+part[0] = box
+copy = part[:]
+%s
+if %s['ok']:
+    return
+assert unrelated`, setup, tc.steps, tc.read)
+			g := testOf(t, "py", body, "")
+			if got := returned(g); got != tc.want || len(g.Paths) == 0 || len(g.Cost.Limits) != 0 {
+				t.Errorf("%s\nreturned %s, want %s, limits %v", body, got, tc.want, g.Cost.Limits)
+			}
+		}
+	}
+}
