@@ -51,7 +51,7 @@ func TestNameIndexWindows(t *testing.T) {
 	}
 	first := at(t, p, "a.go", "//1", "item")
 	last := at(t, p, "c.go", "//5", "item")
-	if !w.matches(w.taken["item"], first, last) {
+	if !w.matches(w.taken("item"), first, last) {
 		t.Error("address lookup must include only the two address operands in file order")
 	}
 	block := first.Parent()
@@ -105,11 +105,11 @@ func TestOccurrenceStorage(t *testing.T) {
 	trees, support := parsed(t, files)
 	p := New(trees, support, nil, nil)
 	w := p.words()
-	items := w.all["item"]
-	if len(items) != 3*len(files) || len(w.taken["item"]) != len(files) || unsafe.Sizeof(items[0]) > 8 {
-		t.Fatalf("%d items, %d addresses, %d bytes per occurrence", len(items), len(w.taken["item"]), unsafe.Sizeof(occurrence{}))
+	items := w.all("item")
+	if len(items) != 3*len(files) || len(w.taken("item")) != len(files) || unsafe.Sizeof(items[0]) > 8 {
+		t.Fatalf("%d items, %d addresses, %d bytes per occurrence", len(items), len(w.taken("item")), unsafe.Sizeof(occurrence{}))
 	}
-	block := w.node(w.taken["item"][0]).Parent()
+	block := w.node(w.taken("item")[0]).Parent()
 	for block.Valid() && block.Kind() != syntax.Block {
 		block = block.Parent()
 	}
@@ -125,5 +125,41 @@ func TestOccurrenceStorage(t *testing.T) {
 		}
 	}); allocs != 0 {
 		t.Fatalf("local read allocated %g times", allocs)
+	}
+}
+
+func TestOccurrenceRangesAcrossRevisions(t *testing.T) {
+	shared, _ := parsed(t, map[string]string{"b.go": "package p\nfunc f(x int){ _=&x; _=x }\n"})
+	inserted, _ := parsed(t, map[string]string{"a.go": "package p\nfunc g(x int){ _=x }\n"})
+	before := New(shared, nil, nil, nil)
+	after := New(append(slices.Clone(shared), inserted...), nil, nil, nil)
+	for _, p := range []*Program{before, after, before} {
+		w := p.words()
+		uses, addresses := w.all("x"), w.taken("x")
+		want := 3
+		if p == after {
+			want += 2
+		}
+		if len(uses) != want || len(addresses) != 1 || w.node(addresses[0]).Tree() != shared[0] || addresses[0] != uses[want-2] {
+			t.Fatalf("wrong uses or address after file rank change: %v %v", uses, addresses)
+		}
+		if p == after && w.node(uses[0]).Tree() != inserted[0] {
+			t.Fatal("missing first file")
+		}
+		if got := w.within("x", shared[0].Root()); !slices.Equal(got, uses[want-3:]) {
+			t.Fatalf("wrong file window: %v", got)
+		}
+		total := 0
+		for name := range w.byName {
+			for _, list := range [][]occurrence{w.all(name), w.taken(name)} {
+				if cap(list) != len(list) {
+					t.Fatalf("append to %q can overwrite another list", name)
+				}
+				total += len(list)
+			}
+		}
+		if len(w.refs) != total || cap(w.refs) != total {
+			t.Fatalf("allocated %d slots for %d references", cap(w.refs), total)
+		}
 	}
 }
