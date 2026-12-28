@@ -14,10 +14,10 @@ import (
 // options is what a configuration file says, by section and name with a dot
 // between them.
 type options struct {
-	toml          bool
-	values        map[string]option
-	sections      []string
-	arraySections []string
+	toml       bool
+	values     map[string]option
+	sections   []string
+	arrayPaths [][]string
 }
 
 type option struct {
@@ -70,6 +70,10 @@ func (o options) isRunnerOptionKey(key string, sections []string) (isAddopts, ok
 	return false, false
 }
 
+func pathHasPrefix(path, prefix []string) bool {
+	return len(prefix) > 0 && len(prefix) <= len(path) && slices.Equal(path[:len(prefix)], prefix)
+}
+
 // readOptions reads a TOML or INI file. It is false if a line fits neither form.
 func readOptions(name string, data []byte) (options, bool) {
 	out := options{values: map[string]option{}, toml: path.Ext(name) == ".toml"}
@@ -79,14 +83,19 @@ func readOptions(name string, data []byte) (options, bool) {
 	ok := syntax.ReadSettings(data, out.toml, func(s syntax.Setting) {
 		if s.Heading != "" {
 			if out.toml {
-				inArray = strings.HasPrefix(s.Heading, "[[")
 				sectionPath = slices.Clone(s.Path)
-				key := tomlPathKey(sectionPath)
-				if inArray {
-					out.arraySections = append(out.arraySections, key)
+				if strings.HasPrefix(s.Heading, "[[") {
+					inArray = true
+					out.arrayPaths = append(out.arrayPaths, sectionPath)
 					return
 				}
-				out.sections = append(out.sections, key)
+				inArray = slices.ContainsFunc(out.arrayPaths, func(arr []string) bool {
+					return pathHasPrefix(sectionPath, arr)
+				})
+				if inArray {
+					return
+				}
+				out.sections = append(out.sections, tomlPathKey(sectionPath))
 				return
 			}
 			inArray = false
@@ -190,7 +199,10 @@ func (p *project) givenIn(dir string, files []frameworks.SettingsFile, by *frame
 
 func (o options) hasArray(sections []string) bool {
 	return o.toml && slices.ContainsFunc(sections, func(section string) bool {
-		return slices.Contains(o.arraySections, o.sectionKey(section))
+		segs := strings.Split(section, ".")
+		return slices.ContainsFunc(o.arrayPaths, func(arr []string) bool {
+			return pathHasPrefix(segs, arr)
+		})
 	})
 }
 
