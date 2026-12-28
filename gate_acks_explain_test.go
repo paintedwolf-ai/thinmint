@@ -1035,41 +1035,45 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 	}
 	wantID := ctrlRep.Groups[0].Findings[0].ID
 
-	// Unisolated control: intentionally malformed synthetic HOME/.gitconfig with no
-	// routing variables must fail when global config is not suppressed.
-	unisolatedEnv := make([]string, 0, len(os.Environ())+2)
-	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "GIT_") || strings.HasPrefix(kv, "HOME=") || strings.HasPrefix(kv, "XDG_CONFIG_HOME=") {
-			continue
+	// Config-only comparison: both unisolated and isolated binaries start from the
+	// exact same ambient process state (malformed synthetic HOME/.gitconfig, no
+	// GIT_CONFIG_GLOBAL suppression, no routing variables). Dropping global config
+	// suppression in runBinary would fail identically to the unisolated control.
+	t.Run("malformed_home_config_only", func(t *testing.T) {
+		for _, kv := range os.Environ() {
+			k, _, ok := strings.Cut(kv, "=")
+			if ok && strings.HasPrefix(k, "GIT_") {
+				t.Setenv(k, "")
+				_ = os.Unsetenv(k)
+			}
 		}
-		unisolatedEnv = append(unisolatedEnv, kv)
-	}
-	unisolatedEnv = append(unisolatedEnv, "HOME="+poisonHome, "XDG_CONFIG_HOME="+filepath.Join(poisonHome, ".config"))
-	unisolatedCmd := exec.Command(bin, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
-	unisolatedCmd.Dir = target
-	unisolatedCmd.Env = unisolatedEnv
-	if out, err := unisolatedCmd.CombinedOutput(); err == nil {
-		t.Fatalf("unisolated binary unexpectedly succeeded under malformed synthetic HOME/.gitconfig: %s", out)
-	}
+		t.Setenv("HOME", poisonHome)
+		t.Setenv("XDG_CONFIG_HOME", filepath.Join(poisonHome, ".config"))
 
-	// Config-only control (malformed HOME, no routing variables): isolated runBinary must succeed.
-	t.Setenv("HOME", poisonHome)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(poisonHome, ".config"))
-	code, stdout, stderr := runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
-	if code != 0 {
-		t.Fatalf("runBinary under malformed HOME exited %d: stderr=%s", code, stderr)
-	}
-	var cfgRep engine.Report
-	if err := json.Unmarshal([]byte(stdout), &cfgRep); err != nil {
-		t.Fatalf("parse runBinary JSON under malformed HOME: %v\n%s", err, stdout)
-	}
-	if len(cfgRep.Groups) != 1 || cfgRep.Groups[0].Test != "test_const" || len(cfgRep.Groups[0].Findings) == 0 || cfgRep.Groups[0].Findings[0].ID != wantID {
-		t.Fatalf("runBinary under malformed HOME got groups=%+v, want test_const finding %q", cfgRep.Groups, wantID)
-	}
+		unisolatedCmd := exec.Command(bin, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+		unisolatedCmd.Dir = target
+		if out, err := unisolatedCmd.CombinedOutput(); err == nil {
+			t.Fatalf("unisolated binary unexpectedly succeeded under malformed synthetic HOME/.gitconfig: %s", out)
+		}
+
+		code, stdout, stderr := runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+		if code != 0 {
+			t.Fatalf("runBinary under malformed HOME exited %d: stderr=%s", code, stderr)
+		}
+		var cfgRep engine.Report
+		if err := json.Unmarshal([]byte(stdout), &cfgRep); err != nil {
+			t.Fatalf("parse runBinary JSON under malformed HOME: %v\n%s", err, stdout)
+		}
+		if len(cfgRep.Groups) != 1 || cfgRep.Groups[0].Test != "test_const" || len(cfgRep.Groups[0].Findings) == 0 || cfgRep.Groups[0].Findings[0].ID != wantID {
+			t.Fatalf("runBinary under malformed HOME got groups=%+v, want test_const finding %q", cfgRep.Groups, wantID)
+		}
+	})
 
 	// Index-only control (GIT_INDEX_FILE pointing at distinct decoy inventory, no GIT_DIR/GIT_WORK_TREE).
+	t.Setenv("HOME", poisonHome)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(poisonHome, ".config"))
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
-	code, stdout, stderr = runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+	code, stdout, stderr := runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
 	if code != 0 {
 		t.Fatalf("runBinary under index-only override exited %d: stderr=%s", code, stderr)
 	}
