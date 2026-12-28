@@ -398,3 +398,22 @@ func TestMutationCanAlsoReachTheWholeObject(t *testing.T) {
 		}
 	}
 }
+
+func TestWholeModuleLossInsideSkipsWalkWhenOverBudget(t *testing.T) {
+	t.Parallel()
+	w, _ := newWalk()
+	root := &graph.Value{Kind: collectionKind}
+	child := &graph.Value{Kind: collectionKind}
+	root.Args = []*graph.Value{child}
+	w.storedBy[child] = []*graph.Value{root}
+	w.reached = map[string]bool{}
+	w.ways.budget = 10
+	w.cost.Work = 11
+	wholeModuleLossInside(spread{w}, []*graph.Value{root})
+	if w.cost.Work != 11 {
+		t.Fatalf("over-budget wholeModuleLossInside still performed work: %d", w.cost.Work)
+	}
+	if len(w.test.Unknowns) == 0 {
+		t.Fatalf("expected work limit unknown to be recorded")
+	}
+}
