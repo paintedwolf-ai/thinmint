@@ -40,14 +40,14 @@ func (ps *paths) manifest(name string, data []byte) {
 // A file configuring tools alone does not identify a project root.
 func (ps *paths) installer(dir string, data []byte, toml bool, sections ...string) {
 	found := false
-	var arrayPaths [][]string
-	hasArrayPrefix := func(segs []string) bool {
-		for _, arr := range arrayPaths {
-			if len(arr) <= len(segs) && slices.Equal(arr, segs[:len(arr)]) {
-				return true
-			}
+	var targets [][]string
+	var excluded []bool
+	if toml {
+		targets = make([][]string, len(sections))
+		excluded = make([]bool, len(sections))
+		for i, sec := range sections {
+			targets[i] = strings.Split(sec, ".")
 		}
-		return false
 	}
 	ok := syntax.ReadSettings(data, toml, func(s syntax.Setting) {
 		if s.Heading == "" {
@@ -55,14 +55,15 @@ func (ps *paths) installer(dir string, data []byte, toml bool, sections ...strin
 		}
 		if toml {
 			if strings.HasPrefix(s.Heading, "[[") {
-				arrayPaths = append(arrayPaths, slices.Clone(s.Path))
+				for i, target := range targets {
+					if len(s.Path) <= len(target) && slices.Equal(s.Path, target[:len(s.Path)]) {
+						excluded[i] = true
+					}
+				}
 				return
 			}
-			if hasArrayPrefix(s.Path) {
-				return
-			}
-			for _, sec := range sections {
-				if slices.Equal(s.Path, strings.Split(sec, ".")) {
+			for i, target := range targets {
+				if !excluded[i] && slices.Equal(s.Path, target) {
 					found = true
 					return
 				}
