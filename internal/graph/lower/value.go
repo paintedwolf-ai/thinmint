@@ -688,10 +688,10 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	}
 	w.readFrom = s
 	if v := (stage{&w.state}).readSlot(s, n); v != nil {
-		return w.selection(n, object, v, selected)
+		return w.selection(n, object, given, v, selected)
 	}
 	if held := w.entryOf(object, name); held != nil {
-		held = w.selection(n, object, held, selected)
+		held = w.selection(n, object, given, held, selected)
 		if w.about[given].stands == nil {
 			// A copied receiver can still hold the same backing storage.
 			if w.referenceCollection(held) == yes {

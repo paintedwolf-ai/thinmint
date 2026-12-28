@@ -345,6 +345,7 @@ type Check struct {
 	Caught     *Value
 	Span
 	Kind, Expr, Variant string
+	ExpressionHash      [32]byte // parsed subject, independent of displayed text
 	ExpectedFailures    []string
 	Operands, Controls  []*Value
 	Message             *Value
@@ -365,6 +366,7 @@ const (
 // ValueSemantics records literal details and access semantics.
 type ValueSemantics struct {
 	decodedText     bool
+	BareForm        bool // kind and name fully describe the syntax of a leaf
 	NumberMayBeBool bool // the numeric type also admits boolean results
 	NumberKind      NumberKind
 	IndexAccess     bool
