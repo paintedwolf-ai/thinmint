@@ -170,14 +170,14 @@ func TestEnclosingUncertaintyUsesDeclaredFields(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing registry type %s", kind)
 			}
-			for field := range n.Incomplete {
+			for field := range n.Gaps {
 				if _, ok := fields[field]; !ok {
 					t.Errorf("undeclared uncertainty on %s.%s", kind, field)
 				}
 			}
 			for field, typ := range fields {
-				if strings.HasPrefix(typ, "[]") && n.Incomplete[field] != hidden {
-					t.Errorf("%s.%s incomplete = %t, want %t", kind, field, n.Incomplete[field], hidden)
+				if strings.HasPrefix(typ, "[]") && n.Incomplete(field) != hidden {
+					t.Errorf("%s.%s incomplete = %t, want %t", kind, field, n.Incomplete(field), hidden)
 				}
 			}
 		}

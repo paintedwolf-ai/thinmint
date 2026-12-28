@@ -56,16 +56,16 @@ rules:
 			t.Fatalf("want %s, got %+v (%v)", want, trace, err)
 		}
 		partial := want == query.Unknown
-		if root.Incomplete["operations"] != partial || root.Incomplete["arguments"] != partial || root.Incomplete["results"] != partial || len(g.Paths) == 0 {
-			t.Fatalf("test %v paths %v", root.Incomplete, g.Paths)
+		if root.Incomplete("operations") != partial || root.Incomplete("arguments") != partial || root.Incomplete("results") != partial || len(g.Paths) == 0 {
+			t.Fatalf("test %v paths %v", root.Gaps, g.Paths)
 		}
 		for _, p := range g.Paths {
 			// A path can already be incomplete from merging histories.
-			if a.wrap(p).Incomplete["operations"] != (partial || p.Unknown || p.Merged) {
+			if a.wrap(p).Incomplete("operations") != (partial || p.Unknown || p.Merged) {
 				t.Fatalf("unexpected operation completeness for path %+v", p)
 			}
 		}
-		if len(g.Regions) == 0 || g.Regions[0].Kind != "body" || a.wrap(g.Regions[0]).Incomplete["operations"] {
+		if len(g.Regions) == 0 || g.Regions[0].Kind != "body" || a.wrap(g.Regions[0]).Incomplete("operations") {
 			t.Fatal("lost the body region's own calls")
 		}
 	}

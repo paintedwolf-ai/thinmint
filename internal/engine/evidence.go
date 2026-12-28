@@ -146,9 +146,7 @@ func checkOf(data any) *graph.Check {
 
 func (r *Report) collect(g *Group, a *arena, result query.Result) {
 	r.undecided(result.Unknown, result.Open...)
-	for _, c := range result.Cuts {
-		r.cut(g, c)
-	}
+	r.collectCuts(g, a, result.Cuts)
 	for _, m := range result.Matches {
 		r.collectMatch(g, a, m)
 	}
@@ -448,6 +446,9 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		g.pending.keys = append(g.pending.keys, key)
 	} else {
 		key.apply(g.ID, &f)
+		if r.transfers != nil {
+			r.transfers.note(data, f, g.ID, g.Declaration.Path)
+		}
 	}
 	g.Findings = append(g.Findings, f)
 	return ""
@@ -458,10 +459,10 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 type findingKey struct{ subject, inputs string }
 
 func (k findingKey) apply(owner string, f *Finding) {
-	f.key = digest(f.Rule.ID, owner, k.subject)
-	f.ID = f.key
+	k.subject = digest(f.Rule.ID, owner, k.subject)
+	f.key, f.ID = k, k.subject
 	if k.inputs != "" {
-		f.ID = digest(f.key, k.inputs)
+		f.ID = digest(k.subject, k.inputs)
 	}
 }
 
@@ -492,11 +493,7 @@ func bindingKey(data any, f Finding, path string) string {
 		}
 		return digest(parts...)
 	case *graph.Operation:
-		target := v.StableTarget
-		if target == "" {
-			target = v.Target
-		}
-		return digest("op", canonicalBinding(v.Name), relocate(target, path))
+		return fileMoves(nil).operationKey(v, path)
 	case *graph.Value:
 		// The operand key includes position and, for an unfixed slot,
 		// the binding. The whole assignment is not a result's name.
@@ -539,6 +536,9 @@ func bindingKey(data any, f Finding, path string) string {
 			parts = append(parts, canonicalBinding(v.before.operation.Name))
 		}
 		return digest(parts...)
+	}
+	if f.Evidence == "" {
+		f.Evidence = evidence(data)
 	}
 	return digest(f.Rule.Scope, canonicalBinding(f.Evidence))
 }
