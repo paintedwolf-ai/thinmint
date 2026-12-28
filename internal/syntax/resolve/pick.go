@@ -60,10 +60,7 @@ func withValue(ds []*decl) []*decl {
 	if all(ds, func(d *decl) bool { return d.kind != function }) || all(ds, func(d *decl) bool { return d.kind != variable }) {
 		return ds
 	}
-	named := func(d *decl) bool {
-		return d.kind == variable && d.from.Kind() == syntax.Binding && len(d.from.All(syntax.PartValues)) == 0
-	}
-	return slices.DeleteFunc(slices.Clone(ds), named)
+	return slices.DeleteFunc(slices.Clone(ds), bareBinding)
 }
 
 func all[T any](list []T, holds func(T) bool) bool {

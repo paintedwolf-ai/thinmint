@@ -21,6 +21,7 @@ const (
 // target is what an exit can leave: a function, a loop, a block or the test.
 type target struct {
 	key   *graph.Value // key supplied on entering the current iteration
+	item  *graph.Value // element supplied on entering the current iteration
 	node  syntax.Node
 	frame *frame
 	// what the target takes

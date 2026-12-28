@@ -860,6 +860,9 @@ names, wildcard imports, implicit imports.
 
 - A local hides every outer meaning from the point `scope.hoists` allows. Before
   that point, the name is unknown if the language gives it no other meaning.
+  In JavaScript and TypeScript a function declaration is visible throughout
+  the enclosing function body, including before its declaration. Parameter
+  defaults do not see declarations inside that body.
 - A binding made by a pattern, parameter, loop, handler, resource or import is a
   local like any other.
 - An imported name is followed through re-exports, aliases and constant bindings

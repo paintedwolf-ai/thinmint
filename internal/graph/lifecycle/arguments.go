@@ -79,3 +79,78 @@ func flagValue(args []string, flag, want string) (answer, bool) {
 	}
 	return result, found
 }
+
+func splitSettingKey(key string) (section, field string, ok bool) {
+	i := strings.LastIndexByte(key, '.')
+	if i < 0 {
+		return "", "", false
+	}
+	return key[:i], key[i+1:], true
+}
+
+func isOptionKey(key string) bool {
+	_, field, ok := splitSettingKey(key)
+	return ok && (field == "addopts" || field == "opts")
+}
+
+func isToxCommandKey(key string) bool {
+	sec, field, ok := splitSettingKey(key)
+	if !ok {
+		return false
+	}
+	if sec != "testenv" && !strings.HasPrefix(sec, "testenv:") {
+		return false
+	}
+	return field == "commands" || field == "commands_pre" || field == "commands_post"
+}
+
+func selectedCommands(set options, text, opt string) markReads {
+	var out markReads
+	for _, rawLine := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+		if opt == "-m" {
+			line = pythonModule.ReplaceAllString(line, "")
+		}
+		if args, known := set.arguments(option{text: line, fixed: true}); known {
+			out.add(selectedArgs(args, opt))
+		} else {
+			out.add(selected(line, opt))
+			if strings.Contains(line, opt) {
+				out.any = true
+			}
+		}
+	}
+	return out
+}
+
+func selectedArgs(args []string, opt string) markReads {
+	var out markReads
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			break
+		}
+		var text string
+		switch {
+		case arg == opt:
+			if i+1 >= len(args) {
+				out.any = true
+				continue
+			}
+			i++
+			text = args[i]
+		case strings.HasPrefix(arg, opt+"="):
+			text = arg[len(opt)+1:]
+		case len(opt) == 2 && opt[0] == '-' && opt[1] != '-' && strings.HasPrefix(arg, opt):
+			text = arg[len(opt):]
+		default:
+			continue
+		}
+		out.any = out.any || text == "" || unreadable.MatchString(text)
+		out.names = append(out.names, markName.FindAllString(text, -1)...)
+	}
+	return out
+}
