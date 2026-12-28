@@ -407,3 +407,46 @@ func TestRate(t *testing.T) {
 		})
 	}
 }
+
+func TestPositionalRowOrder(t *testing.T) {
+	table := func(values, names, reads string) string {
+		return "import {test,expect} from 'vitest'; test.each([" + values + "])('rate',(" + names + ")=>{ const used=[" + reads + "];expect(true).toBe(true)})"
+	}
+	base := table("[1,2]", "a,b", "a,b")
+	const js = "shop.test.js"
+	const goPath = "shop_test.go"
+	loops := func(outer, inner string) string {
+		const start = "package shop\nimport (\"testing\"; \"github.com/stretchr/testify/assert\")\nfunc TestShop(t *testing.T){"
+		const end = "t.Run(\"rate\",func(t *testing.T){_,_=a,b;assert.True(t,true)})}}}"
+		return start + "for _," + outer + "{for _," + inner + "{" + end
+	}
+	a, b := "a:=range []int{1}", "b:=range []int{2}"
+	for _, tc := range []struct{ name, path, before, after, change string }{
+		{"columns", js, base, table("[2,1]", "b,a", "a,b"), "ambiguous"},
+		{"rename", js, base, table("[1,2]", "x,y", "x,y"), "modified"},
+		{"renamed columns", js, base, table("[2,1]", "x,y", "x,y"), "ambiguous"},
+		{"values", js, base, table("[2,1]", "a,b", "a,b"), "added"},
+		{"reversed reads", js, base, table("[2,1]", "a,b", "b,a"), "added"},
+		{"new input", js, base, table("[3,1]", "b,a", "a,b"), "added"},
+		{"multiplicity", js, table("[1,1,2]", "a,b,c", "a,b"), table("[2,2,1]", "c,b,a", "a,b"), "added"},
+		{"nested loops", goPath, loops(a, b), loops(b, a), "ambiguous"},
+		{"loop values", goPath, loops(a, b), loops("a:=range []int{2}", "b:=range []int{1}"), "added"},
+		{"map keys", goPath, loops("a:=range map[int]int{3:1}", "b:=range map[int]int{4:2}"), loops("b:=range map[int]int{3:2}", "a:=range map[int]int{4:1}"), "added"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{tc.path: tc.before})
+			repo.replace(map[string]string{tc.path: tc.after})
+			repo.checkOrigin(tc.path, tc.change)
+		})
+	}
+	t.Run("opposite row retained", func(t *testing.T) {
+		repo := newIdentityRepo(t, map[string]string{js: base})
+		repo.replace(map[string]string{js: table("[1,2],[2,1]", "a,b", "a,b")})
+		for _, direct := range []bool{false, true} {
+			r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+			if len(r.Groups) != 2 || !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+				t.Fatalf("direct=%t groups=%v gates=%v", direct, r.Groups, gatedRules(r))
+			}
+		}
+	})
+}

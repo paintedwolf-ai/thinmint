@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -62,24 +63,47 @@ func rowKey(t *graph.Test) (string, bool) {
 			}
 			parts = append(parts, p.Name)
 		}
-		switch role := keyRole(p); role {
-		case "map":
-			parts = scalarParts(append(parts, role), p.Key)
-			if parts == nil {
-				return "open", false
-			}
-		case "index":
-			if !stableInput(p.Key) {
-				return "open", false
-			}
-			parts = append(parts, role, p.Key.Raw)
-		}
-		parts = scalarParts(parts, p.Value)
+		parts = cellParts(parts, p)
 		if parts == nil {
 			return "open", false
 		}
 	}
 	return digest(parts...), true
+}
+
+func cellParts(parts []string, p graph.Parameter) []string {
+	switch role := keyRole(p); role {
+	case "map":
+		parts = scalarParts(append(parts, role), p.Key)
+		if parts == nil {
+			return nil
+		}
+	case "index":
+		if !stableInput(p.Key) {
+			return nil
+		}
+		parts = append(parts, role, p.Key.Raw)
+	}
+	return scalarParts(parts, p.Value)
+}
+
+// Only a veto on novelty. Sorting whole cells keeps each key with its value
+// and preserves multiplicities without trying permutations of the row.
+func unorderedInputs(t *graph.Test, family string) string {
+	if t.RowKind != graph.IndexedRow || len(t.Parameters) < 2 || t.Parameters[0].Name != "" {
+		return ""
+	}
+	cells := make([]string, 0, len(t.Parameters)+1)
+	var parts [7]string
+	for _, p := range t.Parameters {
+		cell := cellParts(parts[:0], p)
+		if p.Name != "" || cell == nil {
+			return ""
+		}
+		cells = append(cells, digest(cell...))
+	}
+	slices.Sort(cells)
+	return digest(append(cells, family)...)
 }
 
 func scalarParts(parts []string, v *graph.Value) []string {

@@ -139,8 +139,8 @@ func rowTargets(rows []Row) []syntax.Node {
 	var out []syntax.Node
 	for _, r := range rows {
 		for _, c := range r.Cells {
-			if c.Key != nil && c.Key.Target.Valid() && !slices.Contains(out, c.Key.Target) {
-				out = append(out, c.Key.Target)
+			if key := c.keyTarget(); key.Valid() && !slices.Contains(out, key) {
+				out = append(out, key)
 			}
 			if c.Target.Valid() && !slices.Contains(out, c.Target) {
 				out = append(out, c.Target)
@@ -148,6 +148,57 @@ func rowTargets(rows []Row) []syntax.Node {
 		}
 	}
 	return out
+}
+
+// SameRowOrder requires an unambiguous sequence of simple targets.
+// The order of reads in the test body says nothing about registration.
+func (t *Test) SameRowOrder(other *Test) bool {
+	targets := func(t *Test) []Cell {
+		if len(t.Rows) == 0 || len(t.Rows[0].Cells) < 2 || t.Rows[0].Cells[0].Name != "" {
+			return nil
+		}
+		first := t.Rows[0].Cells
+		for _, row := range t.Rows[1:] {
+			if !slices.EqualFunc(first, row.Cells, func(a, b Cell) bool {
+				return a.Target == b.Target && a.keyTarget() == b.keyTarget()
+			}) {
+				return nil
+			}
+		}
+		return first
+	}
+	left := targets(t)
+	seen := map[string]bool{}
+	same := func(a, b syntax.Node) bool {
+		if !a.Valid() || !b.Valid() || a.Kind() != b.Kind() {
+			return false
+		}
+		switch a.Kind() {
+		case syntax.Parameter:
+			a, b = a.One(syntax.PartTarget), b.One(syntax.PartTarget)
+		case syntax.Binding:
+			a, b = a.One(syntax.PartTargets), b.One(syntax.PartTargets)
+		}
+		if !a.Valid() || !b.Valid() || a.Kind() != syntax.Name || b.Kind() != syntax.Name {
+			return false
+		}
+		if a.Name() == "" || a.Name() != b.Name() || seen[a.Name()] {
+			return false
+		}
+		seen[a.Name()] = true
+		return true
+	}
+	return len(left) > 0 && slices.EqualFunc(left, targets(other), func(a, b Cell) bool {
+		x, y := a.keyTarget(), b.keyTarget()
+		return same(a.Target, b.Target) && (!x.Valid() && !y.Valid() || same(x, y))
+	})
+}
+
+func (c Cell) keyTarget() syntax.Node {
+	if c.Key != nil {
+		return c.Key.Target
+	}
+	return syntax.Node{}
 }
 
 // RowArities reports the formal widths of the callbacks whose parameters
