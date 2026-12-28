@@ -75,6 +75,9 @@ func Provided(name string) *Identity {
 	return &Identity{Outcome: External, Module: name, flags: flagProvided}
 }
 
+// Supplied reports whether the lifecycle supplied the receiver.
+func (id Identity) Supplied() bool { return id.flags&flagProvided != 0 }
+
 // LoadedValue distinguishes the value returned by a loader from a namespace.
 func (id Identity) LoadedValue() bool {
 	return id.Outcome == External && len(id.Members) == 0 && id.flags&flagLoaded != 0

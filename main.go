@@ -445,14 +445,23 @@ func runTo(args []string, stdout io.Writer) error {
 	}
 	if *gate && len(gated) > 0 {
 		if *format != "markdown" {
-			writeHidden(r, gatedList, *format == "text")
+			var hiddenOut io.Writer = os.Stderr
+			if *format == "text" {
+				hiddenOut = stdout
+			}
+			if err := writeHidden(hiddenOut, r, gatedList, *format == "text"); err != nil {
+				return err
+			}
 		}
 		return gateError{count: len(gated)}
 	}
 	if r.Run.Incomplete(*gate) {
 		return fmt.Errorf("analysis incomplete")
 	}
-	return nil
+	if *gate && *format == "text" && r.Run.Unresolved > 0 {
+		_, err = fmt.Fprintln(stdout, unresolvedGateNote(r.Run))
+	}
+	return err
 }
 
 // Observation witnesses describe the independent expectation as well as
@@ -476,7 +485,7 @@ func witnessScope(f *engine.Finding) string {
 	return f.Rule.Risk
 }
 
-func writeHidden(r *engine.Report, blockers []engine.Finding, text bool) {
+func writeHidden(w io.Writer, r *engine.Report, blockers []engine.Finding, text bool) error {
 	shown := map[string]bool{}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
@@ -490,11 +499,11 @@ func writeHidden(r *engine.Report, blockers []engine.Finding, text bool) {
 		}
 	}
 	if len(hidden) == 0 {
-		return
+		return nil
 	}
-	w := os.Stderr
+	ew := &errWriter{w: w}
+	w = ew
 	if text {
-		w = os.Stdout
 		fmt.Fprintf(w, "Gate blockers hidden by display filters (%d):\n", len(hidden))
 	} else {
 		fmt.Fprintf(w, "thinmint: %d gate blocker(s) hidden by display filters:\n", len(hidden))
@@ -505,6 +514,7 @@ func writeHidden(r *engine.Report, blockers []engine.Finding, text bool) {
 			fmt.Fprintln(w, "    advice:", terminal(f.Recommendation))
 		}
 	}
+	return ew.err
 }
 
 func findingTag(explain, gated bool, claim string) string {

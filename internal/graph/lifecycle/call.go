@@ -62,20 +62,19 @@ func (e *reader) callRoles(n syntax.Node) (roles []role, open syntax.Node) {
 	return e.chainRoles(n, steps(n), 0)
 }
 
-// made gives the rows for calling a variable that holds what a chain yields, as
-// in const test = base.extend(options). It is lost if what the chain yields is
-// not known.
-func (e *reader) made(surface string, id resolve.Identity, depth int) (m frameworks.Match, ok, lost bool) {
+// made continues a held chain with its registration links intact. The
+// initializer explains the wrapper, while the later call supplies the body.
+func (e *reader) made(surface string, id resolve.Identity, depth int, member bool) (prefix []role, m frameworks.Match, ok, lost bool) {
 	if id.Outcome != resolve.Definite || depth > maxRoleAliases {
-		return m, false, false
+		return nil, m, false, false
 	}
 	value := e.held(id)
 	if !value.Valid() || value.Kind() != syntax.Call {
-		return m, false, false
+		return nil, m, false, false
 	}
 	roles, open := e.chainRoles(value, steps(value), depth+1)
 	if len(roles) == 0 || open.Valid() {
-		return m, false, false
+		return nil, m, false, false
 	}
 	chain := ""
 	for _, r := range roles {
@@ -84,7 +83,12 @@ func (e *reader) made(surface string, id resolve.Identity, depth int) (m framewo
 		}
 	}
 	m, ok = e.Link(surface, chain, called)
-	return m, ok, lost
+	if !ok || lost {
+		return nil, m, ok, lost
+	}
+	held, assumed := e.program.HoldsCall(id, value, member)
+	roles[0] = roles[0].assuming(assumed...)
+	return roles, m, ok, !held
 }
 
 func (e *reader) chainRoles(n syntax.Node, chain []step, depth int) (roles []role, open syntax.Node) {
@@ -104,8 +108,12 @@ func (e *reader) chainRoles(n syntax.Node, chain []step, depth int) (roles []rol
 		}
 		if !ok {
 			var lost bool
-			if m, ok, lost = e.made(surface(n), id, depth); lost {
-				return []role{{at: n, id: id, unknown: []string{"registers"}}}, open
+			if roles, m, ok, lost = e.made(surface(n), id, depth, chain[i].node.Kind() != syntax.Call); lost {
+				missing := resolve.Identity{
+					Binding: id.Binding, Candidates: []syntax.Node{id.Decl}, Assumed: id.Assumed,
+					Outcome: resolve.Unknown, Reason: "the held registration cannot be established",
+				}
+				return []role{{at: n, id: missing, unknown: []string{"registers"}}}, open
 			}
 		}
 		if !ok {
@@ -116,13 +124,13 @@ func (e *reader) chainRoles(n syntax.Node, chain []step, depth int) (roles []rol
 		if at < 0 {
 			return nil, open
 		}
-		return e.linkRoles(e.roleOf(m, chain[i+at].node, id), chain[i+1:])
+		return e.linkRoles(roles, e.roleOf(m, chain[i+at].node, id), chain[i+1:])
 	}
 	return nil, open
 }
 
-func (e *reader) linkRoles(start role, links []step) (roles []role, open syntax.Node) {
-	roles = append(roles, start)
+func (e *reader) linkRoles(prefix []role, start role, links []step) (roles []role, open syntax.Node) {
+	roles = append(prefix, start)
 	chain := yields(start)
 	for _, l := range links {
 		m, ok := e.Link(surface(l.node), chain, l.name)
@@ -211,6 +219,14 @@ func (e *engine) walkCall(n syntax.Node, p place) bool {
 	if i < 0 {
 		e.mayRegister(n, p, roles)
 		return false
+	}
+	// A link taking its own arguments does not supply those same arguments
+	// to a registration. A separate earlier registration still stands.
+	for _, link := range roles[i+1:] {
+		if !open.Valid() && link.at == roles[i].at && link.row != nil && (link.registers("rows") ||
+			link.row.Registers == "" && (link.row.Rows != nil || len(link.row.Condition) != 0 || yields(link) != "")) {
+			return true
+		}
 	}
 	r, others := roles[i], slices.Delete(slices.Clone(roles), i, i+1)
 	switch {
