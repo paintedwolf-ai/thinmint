@@ -353,8 +353,8 @@ names:
 	annotations := lifecycleTables(t, marks)
 	both := lifecycleTables(t, marks, sharedName)
 	for _, surface := range []string{"js", "py"} {
-		queries := func(ordinary, inside, top []*syntax.Draft, calls bool) int {
-			marked := with(st.Func("adds", inside...), on(dotted("plugin.test")))
+		queries := func(ordinary, top []*syntax.Draft, calls bool) int {
+			marked := with(st.Func("adds"), on(dotted("plugin.test")))
 			tree := st.File(t, st.Surface(t, surface), "a", append(top,
 				st.Func("production", ordinary...),
 				st.Call(st.Name("wrapper"), marked),
@@ -370,21 +370,46 @@ names:
 			}
 			return p.queries
 		}
-		plain := queries(nil, nil, nil, false)
+		plain := queries(nil, nil, false)
 		var work []*syntax.Draft
 		for range 64 {
 			work = append(work, st.Call(st.Name("work")))
 		}
-		if got := queries(work, nil, nil, false); got != plain {
+		if got := queries(work, nil, false); got != plain {
 			t.Errorf("%s: calls in ordinary code changed lookups from %d to %d", surface, plain, got)
 		}
-		if queries(nil, work, nil, false) <= plain {
-			t.Errorf("%s: a test may call a helper", surface)
-		}
-		if queries(nil, nil, work, false) <= plain {
+		if queries(nil, work, false) <= plain {
 			t.Errorf("%s: a top-level call may skip the file", surface)
 		}
-		queries(nil, nil, nil, true)
+		queries(nil, nil, true)
+	}
+
+	// Calling a member can register a decorated local function even when
+	// the framework has no call registrations or handles.
+	const helper = `import plugin
+class Scope:
+    @plugin.test
+    def outer(self):
+        self.helper()
+    def helper(self):
+        @plugin.test
+        def nested(): pass
+`
+	for _, source := range []string{helper, strings.Replace(helper, "        @plugin.test\n", "", 1)} {
+		tests, open, err := discoverIn(t, annotations, "test_mark.py", map[string]string{"test_mark.py": source})
+		if err != nil || len(open) != 0 || len(tests) == 0 || tests[0].Name != "outer" || !tests[0].Runs.Runs {
+			t.Fatalf("tests %s, open %v, error %v", under(tests), open, err)
+		}
+		if source != helper {
+			if len(tests) != 1 {
+				t.Fatalf("unmarked local registered: %s", under(tests))
+			}
+			continue
+		}
+		children := slices.DeleteFunc(tests[1:], func(x *Test) bool { return x.Parent == nil })
+		if len(children) != 1 || children[0].Parent != tests[0] || children[0].Name != "nested" || !children[0].Runs.Runs || len(children[0].Via) != 1 {
+			t.Fatalf("expected one child registered through helper, got %s", under(children))
+		}
 	}
 }
 
