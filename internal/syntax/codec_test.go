@@ -146,6 +146,8 @@ func TestParsedLiteralCodecs(t *testing.T) {
 		{"py_escapes", "a.py", "x = \"a\\nb\\x41\"\n", []wantLit{{"a\nbA", true, "text"}}},
 		{"py_raw", "a.py", "x = r\"a\\nb\"\n", []wantLit{{`a\nb`, true, "text"}}},
 		{"py_bytes", "a.py", "x = b\"a\\x41\"\n", []wantLit{{"aA", true, "bytes"}}},
+		{"py_bytes_non_ascii", "a.py", "x = b\"\\xff\"\n", []wantLit{{"\xff", true, "bytes"}}},
+		{"py_text_non_ascii", "a.py", "x = \"\\xff\"\n", []wantLit{{"\u00ff", true, "text"}}},
 		{"py_named_unicode_incomplete", "a.py", "x = \"\\N{LATIN SMALL LETTER A}\"\n", []wantLit{{"\\N{LATIN SMALL LETTER A}", false, "text"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -157,6 +159,9 @@ func TestParsedLiteralCodecs(t *testing.T) {
 			tree, err := Parse(tc.path, surface, []byte(tc.src))
 			if err != nil {
 				t.Fatalf("Parse(%s): %v", tc.path, err)
+			}
+			if tree.HasLoss() {
+				t.Fatalf("Parse(%s) reported unexpected parse loss", tc.path)
 			}
 			var got []wantLit
 			var walk func(Node)
