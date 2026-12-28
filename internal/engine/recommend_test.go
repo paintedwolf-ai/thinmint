@@ -534,21 +534,99 @@ def test_sibling_idle():
 		t.Fatalf("idle sibling equality must not ground advice, got %+v", ans)
 	}
 
-	// Expected-failure sibling equality (e.g. pytest.raises) must NOT ground advice.
-	efTests := lowerFile(`import pytest
+	// Expected-failure sibling equality (e.g. pytest.raises) must NOT ground advice,
+	// including when nested inside synchronous try/finally or except blocks.
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{
+			name: "direct",
+			body: "    with pytest.raises(ValueError):\n        assert calc(\"ok\") == \"wrong\"\n",
+		},
+		{
+			name: "nested_finally",
+			body: "    with pytest.raises(AssertionError):\n        try:\n            pass\n        finally:\n            assert calc(\"ok\") == \"wrong\"\n",
+		},
+		{
+			name: "nested_except",
+			body: "    with pytest.raises(AssertionError):\n        try:\n            raise ValueError(\"x\")\n        except ValueError:\n            assert calc(\"ok\") == \"wrong\"\n",
+		},
+	} {
+		t.Run("expected_failure_"+tc.name, func(t *testing.T) {
+			efTests := lowerFile("import pytest\nfrom prod import calc\ndef test_weak():\n    assert calc(\"ok\") is not None\ndef test_sibling_raises():\n" + tc.body)
+			weakEF := findTest(efTests, "test_weak")
+			if len(weakEF.Operations) != 1 {
+				t.Fatalf("expected 1 op in test_weak, got %d", len(weakEF.Operations))
+			}
+			if ans, _, ok := groundedExpectedForOperation(efTests, weakEF, weakEF.Operations[0]); ok {
+				t.Fatalf("%s expected_failure sibling equality must not ground advice, got %+v", tc.name, ans)
+			}
+		})
+	}
+
+	// Mixed live sibling + disqualified nested finally inside pytest.raises must
+	// still ground from the live sibling rather than falsely abstaining.
+	mixedTests := lowerFile(`import pytest
 from prod import calc
 def test_weak():
     assert calc("ok") is not None
-def test_sibling_raises():
-    with pytest.raises(ValueError):
-        assert calc("ok") == "wrong"
+def test_sibling_live():
+    assert calc("ok") == "ok"
+def test_sibling_raises_finally():
+    with pytest.raises(AssertionError):
+        try:
+            pass
+        finally:
+            assert calc("ok") == "wrong"
 `)
-	weakEF := findTest(efTests, "test_weak")
-	if len(weakEF.Operations) != 1 {
-		t.Fatalf("expected 1 op in test_weak, got %d", len(weakEF.Operations))
+	weakMixed := findTest(mixedTests, "test_weak")
+	if ans, _, ok := groundedExpectedForOperation(mixedTests, weakMixed, weakMixed.Operations[0]); !ok || ans.Raw != "ok" {
+		t.Fatalf("mixed live + disqualified nested finally expected grounded \"ok\", got %+v (ok=%v)", ans, ok)
 	}
-	if ans, _, ok := groundedExpectedForOperation(efTests, weakEF, weakEF.Operations[0]); ok {
-		t.Fatalf("expected_failure sibling equality must not ground advice, got %+v", ans)
+
+	// Ordinary synchronous cleanup (try/finally) outside pytest.raises DOES ground advice.
+	cleanupTests := lowerFile(`from prod import calc
+def test_weak():
+    assert calc("ok") is not None
+def test_sibling_cleanup():
+    try:
+        pass
+    finally:
+        assert calc("ok") == "ok"
+`)
+	weakCleanup := findTest(cleanupTests, "test_weak")
+	if ans, _, ok := groundedExpectedForOperation(cleanupTests, weakCleanup, weakCleanup.Operations[0]); !ok || ans.Raw != "ok" {
+		t.Fatalf("ordinary cleanup outside raises expected grounded \"ok\", got %+v (ok=%v)", ans, ok)
+	}
+
+	// Deferred cleanup body (t.Cleanup) is parented under body, not expected_failure,
+	// and remains distinct from synchronous enclosing expected-failure protection.
+	idxGo := index.New(map[string]bool{"g_test.go": true}, conventions)
+	if err := idxGo.Add("g_test.go", []byte(`package p
+import ("testing"; "github.com/stretchr/testify/assert")
+func calc(s string) string { return s }
+func TestWeak(t *testing.T) {
+	assert.NotEmpty(t, calc("ok"))
+}
+func TestSiblingDeferred(t *testing.T) {
+	t.Cleanup(func() {
+		assert.Equal(t, "ok", calc("ok"))
+	})
+}
+`)); err != nil {
+		t.Fatal(err)
+	}
+	goTests, err := idxGo.Open().Tests("g_test.go", graph.FileLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sibDeferred := findTest(goTests, "TestSiblingDeferred")
+	if len(sibDeferred.Checks) != 1 {
+		t.Fatalf("expected 1 check in TestSiblingDeferred, got %d", len(sibDeferred.Checks))
+	}
+	if inExpectedFailureScope(sibDeferred, sibDeferred.Checks[0]) {
+		t.Fatal("deferred t.Cleanup check must not be treated as inside expected_failure")
 	}
 
 	// Paired reachable sibling equality DOES ground advice.
