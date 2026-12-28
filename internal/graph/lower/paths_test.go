@@ -3,8 +3,11 @@ package lower
 import (
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
@@ -217,5 +220,257 @@ func TestSettlingPreservesJoinedValues(t *testing.T) {
 	got := w.settle([]path{branch(true, value), branch(false, value)})
 	if len(got) != 1 || got[0].choiceOf(guard) != nil || !keeps(got[0], value) {
 		t.Error("opposite guards with equal choices should lose only the guard")
+	}
+}
+
+func TestSettlingPreservesExactGuardAssignmentsAndJoinedCorrelation(t *testing.T) {
+	t.Parallel()
+	// Bit layout for (a, b): 0=(F,F), 1=(F,T), 2=(T,F), 3=(T,T).
+	evalMask := func(paths []path, a, b *graph.Value) uint8 {
+		var mask uint8
+		for _, p := range paths {
+			ca, cb := p.choiceOf(a), p.choiceOf(b)
+			for av := 0; av <= 1; av++ {
+				if ca != nil && ca.truth != (av == 1) {
+					continue
+				}
+				for bv := 0; bv <= 1; bv++ {
+					if cb != nil && cb.truth != (bv == 1) {
+						continue
+					}
+					mask |= 1 << (av*2 + bv)
+				}
+			}
+		}
+		return mask
+	}
+	evalJoined := func(paths []path, a, b, j *graph.Value) map[*graph.Value]uint8 {
+		byVal := map[*graph.Value]uint8{}
+		for _, p := range paths {
+			cj := p.choiceOf(j)
+			var jv *graph.Value
+			if cj != nil {
+				jv = cj.is
+			}
+			byVal[jv] |= evalMask([]path{p}, a, b)
+		}
+		return byVal
+	}
+	var permute func([]int) [][]int
+	permute = func(xs []int) [][]int {
+		if len(xs) <= 1 {
+			return [][]int{append([]int(nil), xs...)}
+		}
+		var res [][]int
+		for i, x := range xs {
+			rest := append(append([]int(nil), xs[:i]...), xs[i+1:]...)
+			for _, sub := range permute(rest) {
+				res = append(res, append([]int{x}, sub...))
+			}
+		}
+		return res
+	}
+
+	// Exhaustive 64 subset x permutation check across both guard orders.
+	for _, swapOrder := range []bool{false, true} {
+		for subset := uint8(1); subset < 16; subset++ {
+			var elems []int
+			for bit := 0; bit < 4; bit++ {
+				if subset&(1<<bit) != 0 {
+					elems = append(elems, bit)
+				}
+			}
+			for _, perm := range permute(elems) {
+				w := &merging{ways: &ways{maker: &maker{}, memory: newMemory()}}
+				a, b := &graph.Value{}, &graph.Value{}
+				var paths []path
+				for _, bit := range perm {
+					av, bv := bit/2 == 1, bit%2 == 1
+					var c *choice
+					if swapOrder {
+						c = w.more(w.more(nil, b, nil, bv), a, nil, av)
+					} else {
+						c = w.more(w.more(nil, a, nil, av), b, nil, bv)
+					}
+					paths = append(paths, path{known: c})
+				}
+				before := evalMask(paths, a, b)
+				out := paths
+				for n := 0; n != len(out); {
+					n = len(out)
+					out = w.settle(out)
+				}
+				after := evalMask(out, a, b)
+				if after != before {
+					t.Fatalf("swap=%v perm=%v: represented assignments drifted before=0b%04b after=0b%04b (outLen=%d)",
+						swapOrder, perm, before, after, len(out))
+				}
+				if subset == 0b1111 && len(out) != 1 {
+					t.Errorf("swap=%v perm=%v: full 4-corner set did not converge to 1 path (got %d)", swapOrder, perm, len(out))
+				}
+			}
+		}
+	}
+
+	// Joined-slot controls: {++, -+, +-} with shared vs distinct joined values
+	// must preserve exact assignment-to-value correlation without fabricating --.
+	for _, sameJoin := range []bool{true, false} {
+		w := &merging{ways: &ways{maker: &maker{}, memory: newMemory()}}
+		a, b := &graph.Value{}, &graph.Value{}
+		j := &graph.Value{Kind: graph.JoinKind}
+		v1, v2 := &graph.Value{}, &graph.Value{}
+		mk := func(av, bv bool, jv *graph.Value) path {
+			c := w.more(nil, a, nil, av)
+			c = w.more(c, b, nil, bv)
+			c = w.more(c, j, jv, false)
+			return path{known: c}
+		}
+		thirdVal := v2
+		if sameJoin {
+			thirdVal = v1
+		}
+		paths := []path{mk(true, true, v1), mk(false, true, v1), mk(true, false, thirdVal)}
+		before := evalJoined(paths, a, b, j)
+		out := paths
+		for n := 0; n != len(out); {
+			n = len(out)
+			out = w.settle(out)
+		}
+		after := evalJoined(out, a, b, j)
+		if len(before) != len(after) {
+			t.Fatalf("sameJoin=%v: joined value count drifted before=%v after=%v", sameJoin, before, after)
+		}
+		for k, wantMask := range before {
+			if after[k] != wantMask {
+				t.Errorf("sameJoin=%v value=%p: mask=0b%04b, want 0b%04b", sameJoin, k, after[k], wantMask)
+			}
+		}
+	}
+}
+
+func TestSettlingDoesNotFabricateUnreachableGuardPath(t *testing.T) {
+	t.Parallel()
+	lowerOne := func(t *testing.T, src string) *graph.Test {
+		t.Helper()
+		surf, ok := language.ForPath("test_guards.py")
+		if !ok {
+			t.Fatal("python surface not found")
+		}
+		tree, err := syntax.Parse("test_guards.py", surf, []byte(src))
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		fw := frameworks.Builtin()
+		prog := resolve.New([]*syntax.Tree{tree}, nil, fw, nil)
+		tests, _, err := New(prog, fw, nil).File(tree, 1<<20)
+		if err != nil || len(tests) != 1 {
+			t.Fatalf("lower file: tests=%d err=%v", len(tests), err)
+		}
+		return tests[0]
+	}
+
+	// Indeterminate fixture parameters x, y produce two input Unknowns;
+	// OnModeledPath verifies modeled reachability of the final check only
+	// (not group completeness or a downstream finding).
+	unreachable := lowerOne(t, `import pytest
+
+@pytest.fixture
+def x():
+    return object()
+
+@pytest.fixture
+def y():
+    return object()
+
+def test_unreachable(x, y):
+    if x:
+        1 if y else 2
+        x
+    else:
+        if y:
+            x
+        else:
+            return
+        x
+    if x:
+        return
+    if y:
+        return
+    assert False
+`)
+	if len(unreachable.Checks) != 1 {
+		t.Fatalf("unreachable checks=%d, want 1", len(unreachable.Checks))
+	}
+	if onPath, known := unreachable.OnModeledPath(unreachable.Checks[0]); onPath || !known {
+		t.Errorf("unreachable final check OnModeledPath=(%v, %v), want (false, true)", onPath, known)
+	}
+
+	// Positive control: removing the early return on (not x and not y) makes
+	// the final check genuinely reachable.
+	reachable := lowerOne(t, `import pytest
+
+@pytest.fixture
+def x():
+    return object()
+
+@pytest.fixture
+def y():
+    return object()
+
+def test_reachable(x, y):
+    if x:
+        1 if y else 2
+        x
+    else:
+        if y:
+            x
+        else:
+            pass
+        x
+    if x:
+        return
+    if y:
+        return
+    assert False
+`)
+	if len(reachable.Checks) != 1 {
+		t.Fatalf("reachable checks=%d, want 1", len(reachable.Checks))
+	}
+	if onPath, known := reachable.OnModeledPath(reachable.Checks[0]); !onPath || !known {
+		t.Errorf("reachable control OnModeledPath=(%v, %v), want (true, true)", onPath, known)
+	}
+
+	// Early-convergence control: removing the inner conditional keeps the
+	// final check unreachable.
+	early := lowerOne(t, `import pytest
+
+@pytest.fixture
+def x():
+    return object()
+
+@pytest.fixture
+def y():
+    return object()
+
+def test_early_converge(x, y):
+    if x:
+        x
+    else:
+        if y:
+            x
+        else:
+            return
+        x
+    if x:
+        return
+    if y:
+        return
+    assert False
+`)
+	if len(early.Checks) != 1 {
+		t.Fatalf("early convergence checks=%d, want 1", len(early.Checks))
+	}
+	if onPath, known := early.OnModeledPath(early.Checks[0]); onPath || !known {
+		t.Errorf("early convergence control OnModeledPath=(%v, %v), want (false, true)", onPath, known)
 	}
 }
