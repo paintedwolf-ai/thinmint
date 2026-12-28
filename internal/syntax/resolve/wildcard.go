@@ -74,7 +74,7 @@ func (q *importing) only(f *file, open []supply, name string) Identity {
 	if !ok || id.Outcome == Unknown {
 		return unknown(maySupply, id.Candidates...)
 	}
-	return id.assuming([]Assumption{{Reason: ImportSupplies, Name: name, At: open[0].from.node}})
+	return id.assuming([]Assumption{{Reason: ImportSupplies, Name: name, At: open[0].from.node()}})
 }
 
 // would is what imports give if they give a name at all. ok is false if that is
@@ -90,7 +90,7 @@ func would(open []supply, more ...Identity) (id Identity, ok bool) {
 }
 
 func (s supply) assumption(name string) Assumption {
-	return Assumption{Reason: ImportLacks, Name: name, At: s.from.node}
+	return Assumption{Reason: ImportLacks, Name: name, At: s.from.node()}
 }
 
 // supplied is what the wildcards of a file give for a name. If the file also
@@ -222,7 +222,7 @@ func (q *importing) supply(f *file, w *decl, name string, r role) (s supply, sur
 		s.in = other
 		names, constant := other.exportList()
 		if !constant {
-			s.id = q.memberOf(of, name, r, w.node)
+			s.id = q.memberOf(of, name, r, w.node())
 			return s, s.id.Reason == absent
 		}
 		hidden := f.rules.ImportExports.Hidden
@@ -236,7 +236,7 @@ func (q *importing) supply(f *file, w *decl, name string, r role) (s supply, sur
 	if q.hides(of.Decl, name, w.from) {
 		return s, true
 	}
-	s.id = q.memberOf(of, name, r, w.node)
+	s.id = q.memberOf(of, name, r, w.node())
 	s.has = s.id.Reason != absent && s.id.Reason != unsure
 	return s, s.id.Reason != unsure
 }
@@ -253,11 +253,11 @@ func (f *file) readExports() (names []string, constant bool) {
 	if len(ds) == 0 {
 		return nil, true
 	}
-	value := ds[0].value
+	value := ds[0].value()
 	if len(ds) > 1 || ds[0].conditional(syntax.Node{}) || !value.Valid() || value.Kind() != syntax.Collection {
 		return nil, false
 	}
-	if changed(f.root, ds[0].said, list) {
+	if changed(f.root, ds[0].said(), list) {
 		return nil, false
 	}
 	names = []string{}

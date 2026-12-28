@@ -88,7 +88,7 @@ func (t *touching) declared(n syntax.Node, later bool) {
 
 // declares is what a function, class or import that names itself declares.
 func (f *file) declares(n syntax.Node) *decl {
-	made := func(d *decl) bool { return d.node == n }
+	made := func(d *decl) bool { return d.node() == n }
 	if i := slices.IndexFunc(f.imports, made); i >= 0 && f.imports[i].name != "" {
 		return f.imports[i]
 	}
@@ -204,14 +204,14 @@ func (t *touching) others(b Binding, named bool) {
 		switch {
 		case d.kind == parameter:
 			t.out.Complete = t.out.Complete && named
-		case d.value.Valid():
-			t.changed(d.value)
+		case d.value().Valid():
+			t.changed(d.value())
 		case d.via != nil && d.via.whole.Valid():
 			t.changed(d.via.whole)
 		case d.from.Kind() == syntax.Loop:
 			t.changed(d.from.One(syntax.PartOver))
 		case d.from.Kind() == syntax.Binding && len(d.from.All(syntax.PartValues)) == 0:
-		case d.kind == field && !d.node.One(syntax.PartValue).Valid():
+		case d.kind == field && !d.node().One(syntax.PartValue).Valid():
 		default:
 			t.out.Complete = false
 		}
@@ -516,8 +516,8 @@ func (p *Program) TestWrites(bodies []syntax.Node) (map[Binding]bool, bool) {
 				continue
 			}
 			for _, d := range q.declarations(b) {
-				if d.kind == function && q.fileOf(d.node).tests() {
-					bodies = append(bodies, d.node)
+				if d.kind == function && q.fileOf(d.node()).tests() {
+					bodies = append(bodies, d.node())
 				}
 			}
 		}
