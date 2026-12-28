@@ -10,12 +10,13 @@ import (
 
 // elements lists the items of a list that is written out, through a variable
 // that nothing else changes, or a call whose row says that it makes one.
+// A framework can require a particular collection form at the source.
 // For a dense typed sequence it also returns the literal owning the slots.
-func (e *reader) elements(n syntax.Node, listOnly bool) (items []syntax.Node, table syntax.Node, ok bool) {
+func (e *reader) elements(n syntax.Node, accept func(syntax.Node) bool) (items []syntax.Node, table syntax.Node, ok bool) {
 	switch n.Kind() {
 	case syntax.Collection:
 		entries := n.All(syntax.PartEntries)
-		if len(entries) > maxRows || listOnly && !rowList(n) {
+		if len(entries) > maxRows || accept != nil && !accept(n) {
 			return nil, table, false
 		}
 		entries, sequence, complete := resolve.IterationEntries(n, entries, e.entryIdentity, e.Constant)
@@ -38,7 +39,7 @@ func (e *reader) elements(n syntax.Node, listOnly bool) (items []syntax.Node, ta
 		return items, table, ok
 	}
 	c, ok := e.program.Entries(n)
-	if !ok || listOnly && !rowList(c.At) {
+	if !ok || accept != nil && !accept(c.At) {
 		return nil, table, false
 	}
 	e.relied = append(e.relied, c.Assumed...)
@@ -169,7 +170,7 @@ func (e *reader) unpack(n syntax.Node, targets []syntax.Node, reach string, whol
 	switch n.Kind() {
 	case syntax.Collection:
 		if form := n.Attr(syntax.AttrForm); form != "map" && form != "record" {
-			items, _, ok := e.elements(n, false)
+			items, _, ok := e.elements(n, nil)
 			return items, ok && len(items) != 0
 		}
 		return []syntax.Node{n}, !slices.ContainsFunc(n.All(syntax.PartEntries), func(entry syntax.Node) bool {

@@ -1870,6 +1870,12 @@ same implicit position identify the same literal row. A loop that binds
 the index includes its position in that identity. Map keys remain part
 of the row even when the loop discards the key.
 
+For a framework table supplied as a collection, thinmint reads a list or
+tuple. Some runners require a list. Text, dictionaries and sets used as
+tables leave the rows unknown. For example, pytest iterates characters
+of a string and keys of a dictionary. Both can still be whole values
+inside a list of cases.
+
 To determine which rows a saved table registers, the resolver follows
 writes and escapes across files, including direct uses of individual rows.
 A call or function in a constant list can occupy a known slot without its
