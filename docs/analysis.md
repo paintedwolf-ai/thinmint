@@ -297,6 +297,8 @@ For ordinary Python iteration, thinmint carries bounds through a directly observ
 
 [Text output](../internal/engine/review.go) shows one explanation for findings on the same evaluated binding with the same scope, risk, severity and observation status. A concrete replacement takes precedence over a location alone. Text output labels each finding with its ID, including additional findings grouped under one explanation. For a finding that relies on assumptions it prints the full `thinmint explain FINDING_ID` command. In JSON use `groups[].findings[].id` for the individual proof. The group ID identifies the declaration. A separately evaluated call with identical spelling has its own binding.
 
+With `--changed BASE`, the header describes the declaration and marks incomplete analysis. Each finding, including each additional ID, shows whether it is `new` or `existing`. A `base unknown` finding could not be compared reliably and cannot block the change. With `--gate`, the gate marker identifies each displayed blocker.
+
 When an iteration counterexample and a zero-iteration bypass concern the same single loop at the same priority, text output leads with the counterexample. The bypass remains available under it. Selecting just the bypass rule still shows the bypass on its own.
 
 JSON, SARIF and Markdown keep every finding. The optional binding token is meaningful within its declaration group and scan only. Missing or ambiguous bindings stay separate. Filtering happens before display grouping.
