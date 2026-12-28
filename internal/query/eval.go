@@ -56,6 +56,7 @@ type evaluation struct {
 	complete  map[completeKey]Truth
 	proof     []Step
 	budget    int
+	remaining *Visits
 	tracing   bool
 	truncated bool
 	trace     *traceNode
@@ -105,7 +106,18 @@ func (p *Plan) UsesScope(scope string) bool {
 // The fact callback consumes a borrowed argument slice valid for one call only.
 // Graph IDs must be unique per type and each identity has one canonical pointer.
 func (p *Plan) Eval(scope string, roots map[string]any, fact func(string, []any) Truth) Result {
-	e := evaluation{plan: p, roots: roots, fact: fact}
+	result, _ := p.EvalWithin(scope, roots, fact, nil)
+	return result
+}
+
+// Visits is a caller's remaining allowance across roots, rules and proof
+// replay. It is independent of local budgets that restart within a rule.
+type Visits int
+
+// EvalWithin uses the same rule limits as Eval. If the shared allowance runs
+// out, it returns no partial matches. A nil allowance imposes no extra limit.
+func (p *Plan) EvalWithin(scope string, roots map[string]any, fact func(string, []any) Truth, remaining *Visits) (Result, bool) {
+	e := evaluation{plan: p, roots: roots, fact: fact, remaining: remaining}
 	defer e.release()
 	var res Result
 	for i := range p.Rules {
@@ -114,8 +126,24 @@ func (p *Plan) Eval(scope string, roots map[string]any, fact func(string, []any)
 			continue
 		}
 		p.evalRule(&e, r, &res)
+		if remaining != nil && *remaining < 0 {
+			return Result{}, false
+		}
 	}
-	return res
+	return res, true
+}
+
+func (e *evaluation) charge(cost int) bool {
+	if e.remaining != nil {
+		if *e.remaining < Visits(cost) {
+			*e.remaining = -1
+			e.budget = -1
+			return false
+		}
+		*e.remaining -= Visits(cost)
+	}
+	e.budget -= cost
+	return e.budget >= 0
 }
 
 // EvalRule runs a single rule from an immutable plan on a single root using
@@ -190,7 +218,7 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 		if hits <= 32 {
 			// Only replay reportable matches to materialize evidence. Keep the
 			// original tuple budget independent of proof construction.
-			trace := evaluation{plan: p, roots: e.roots, fact: e.fact, budget: maxVisits, tracing: true, scratch: e.scratch}
+			trace := evaluation{plan: p, roots: e.roots, fact: e.fact, budget: maxVisits, tracing: true, scratch: e.scratch, remaining: e.remaining}
 			if trace.test(sel.args[1], &f) != True || trace.budget < 0 {
 				res.undecided(r, "proof replay")
 				limit := ProofReplay
@@ -473,7 +501,7 @@ func completenessCause(n *traceNode) *Step {
 	return nil
 }
 
-func (e *evaluation) visit() bool { e.budget--; return e.budget >= 0 }
+func (e *evaluation) visit() bool { return e.charge(1) }
 func (e *evaluation) ref(x *expression, f *frame) (any, bool) {
 	var v any
 	if x.slot < 0 {
@@ -668,8 +696,7 @@ func (e *evaluation) decide(x *expression, f *frame) Truth {
 				return e.unknown(x)
 			}
 			if m, ok := e.cache[k]; ok {
-				e.budget -= m.cost
-				if e.budget < 0 {
+				if !e.charge(m.cost) {
 					if cur != nil {
 						cur.children = append(cur.children, &traceNode{op: "budget", span: x.span, truth: Unknown})
 						cur.truth = Unknown
