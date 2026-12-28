@@ -263,7 +263,7 @@ func TestReplayWithholdsOpaqueReachAndHandlesNegatedTypes(t *testing.T) {
 				{Kind: "text", Raw: `"n1!"`},
 			},
 			Checks: []*graph.Check{
-				{Kind: "type", Operands: []*graph.Value{subj, {Kind: "text", Raw: `"str"`}}},
+				{Kind: "type", Accepts: graph.TextDomain, Operands: []*graph.Value{subj, {Kind: "text", Raw: `"str"`}}},
 				{Kind: "equal", Operands: []*graph.Value{unk, {Kind: "text", Raw: `"n1!"`}}},
 			},
 			Paths: []*graph.Path{{}},
