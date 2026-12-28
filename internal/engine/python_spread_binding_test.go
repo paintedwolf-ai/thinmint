@@ -3,7 +3,6 @@ package engine
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -11,7 +10,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
-func scanPythonRuleIDs(t *testing.T, plan *query.Plan, source string) []string {
+func scanPythonSpreadReport(t *testing.T, plan *query.Plan, source string) *Report {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "test_spread_binding.py")
@@ -30,15 +29,13 @@ func scanPythonRuleIDs(t *testing.T, plan *query.Plan, source string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var ids []string
-	for _, g := range report.Groups {
-		for _, f := range g.Findings {
-			if !slices.Contains(ids, f.Rule.ID) {
-				ids = append(ids, f.Rule.ID)
-			}
-		}
+	if report.Run.Tests != 1 {
+		t.Fatalf("tests=%d, want 1", report.Run.Tests)
 	}
-	return ids
+	if len(report.Run.Errors) != 0 {
+		t.Fatalf("unexpected scan errors: %+v", report.Run.Errors)
+	}
+	return report
 }
 
 func TestPythonMappingSpreadStrictBinding(t *testing.T) {
@@ -241,14 +238,137 @@ func TestPythonMappingSpreadStrictBinding(t *testing.T) {
 `,
 			wantRule: false,
 		},
+		{
+			name: "nested empty mapping spread preserves valid binding",
+			source: `def test_case():
+    def f(a):
+        return "ok"
+    s = f(**{"a": 1, **{}})
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "nested mapping spread overrides same key within single dict",
+			source: `def test_case():
+    def f(a):
+        return "ok"
+    s = f(**{"a": 1, **{"a": 2}})
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "nested mapping spread with extra key rejects without kwargs",
+			source: `def test_case():
+    def f(a):
+        return "ok"
+    s = f(**{"a": 1, **{"b": 2}})
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "nested unknown mapping spread may be empty",
+			source: `def test_case(d):
+    def f(a):
+        return "ok"
+    s = f(**{"a": 1, **d})
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "literal numeric key rejected for fixed parameter",
+			source: `def test_case():
+    def f(a):
+        return "ok"
+    s = f(**{1: "x"})
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "literal numeric key rejected even with kwargs",
+			source: `def test_case():
+    def f(**kw):
+        return "ok"
+    s = f(**{1: "x"})
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
+		{
+			name: "dynamic key admitted with kwargs",
+			source: `def test_case(k):
+    def f(**kw):
+        return "ok"
+    s = f(**{k: "x"})
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "valid string key admitted with kwargs",
+			source: `def test_case():
+    def f(**kw):
+        return "ok"
+    s = f(**{"a": "x"})
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "trailing positional after spread reaches helper check on second parameter",
+			source: `def test_case():
+    def check_second(a, b):
+        assert b.startswith("")
+    check_second(*["x"], "ok")
+`,
+			wantRule: true,
+		},
+		{
+			name: "trailing positional after spread binds second parameter return value",
+			source: `def test_case():
+    def return_second(a, b):
+        return b
+    s = return_second(*[123], "ok")
+    assert s.startswith("")
+`,
+			wantRule: true,
+		},
+		{
+			name: "trailing positional after spread does not misbind first parameter",
+			source: `def test_case():
+    def return_first(a, b):
+        return a
+    s = return_first(*[123], "ok")
+    assert s.startswith("")
+`,
+			wantRule: false,
+		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := scanPythonRuleIDs(t, plan, tc.source)
-			hasT405 := slices.Contains(got, "T405")
+			report := scanPythonSpreadReport(t, plan, tc.source)
+			var t405Sites []int
+			for _, g := range report.Groups {
+				for _, f := range g.Findings {
+					if f.Rule.ID == "T405" {
+						if f.Span.Path != "test_spread_binding.py" {
+							t.Errorf("unexpected T405 path: %+v", f.Span)
+						}
+						t405Sites = append(t405Sites, f.Span.Line)
+					}
+				}
+			}
+			hasT405 := len(t405Sites) > 0
 			if hasT405 != tc.wantRule {
-				t.Fatalf("rules=%v (hasT405=%t), want hasT405=%t", got, hasT405, tc.wantRule)
+				t.Fatalf("t405Sites=%v (hasT405=%t), want hasT405=%t; unknowns=%+v", t405Sites, hasT405, tc.wantRule, report.Run.Unknowns)
+			}
+			if tc.wantRule && report.Run.Unknowns.Extents["call"] != 0 {
+				t.Fatalf("expected 0 call unknowns for valid binding, got %+v", report.Run.Unknowns)
 			}
 		})
 	}
