@@ -177,17 +177,17 @@ test('ignored throwing argument aborts before extra and continuation', (t) => {
 			t.Errorf("check %q (%s) must be idle after guaranteed-throwing ignored argument", c.Expr, c.Kind)
 		}
 	}
-	for _, p := range tt.Paths {
+	for i, p := range tt.Paths {
 		if len(p.Checks) != 0 {
-			t.Errorf("path %q unexpectedly reached %d check(s) after guaranteed-throwing ignored argument", p.Outcome, len(p.Checks))
+			t.Errorf("path[%d] unexpectedly reached %d check(s) after guaranteed-throwing ignored argument", i, len(p.Checks))
 		}
 		for _, op := range p.Operations {
 			if op.Name == "extraOp" {
-				t.Errorf("path %q unexpectedly reached extraOp after guaranteed-throwing ignored argument", p.Outcome)
+				t.Errorf("path[%d] unexpectedly reached extraOp after guaranteed-throwing ignored argument", i)
 			}
 		}
-		if p.Outcome == "return" || p.Outcome == "normal" {
-			t.Errorf("expected abrupt path outcome after guaranteed-throwing ignored argument, got %q", p.Outcome)
+		if len(p.Exits) == 0 || p.Exits[len(p.Exits)-1].Kind != "throw" {
+			t.Errorf("path[%d] expected throw exit after guaranteed-throwing ignored argument, got exits=%+v", i, p.Exits)
 		}
 	}
 
