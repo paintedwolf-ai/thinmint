@@ -167,7 +167,11 @@ func isQueryRegistry(t types.Type, queryPkg string, allowPointer bool) bool {
 // promoted embedded fields). Assigning a whole Registry value into a named
 // result or an enclosing struct field is not a Registry field write.
 func isQueryRegistryFieldWrite(pkg *snib.TypedPackage, lhs ast.Expr, queryPkg string) bool {
-	if idx, ok := ast.Unparen(lhs).(*ast.IndexExpr); ok {
+	for {
+		idx, ok := ast.Unparen(lhs).(*ast.IndexExpr)
+		if !ok {
+			break
+		}
 		lhs = idx.X
 	}
 	sel, ok := ast.Unparen(lhs).(*ast.SelectorExpr)

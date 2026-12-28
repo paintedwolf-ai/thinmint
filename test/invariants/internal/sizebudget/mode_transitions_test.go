@@ -94,9 +94,18 @@ func TestComputeChangeSetExcludesSymlinksAndTracksModeTransitions(t *testing.T) 
 			if !slices.Contains(cs.Added, added) || !cs.TouchesFile(added) || !cs.TouchesLines(added, 3, 5) {
 				t.Errorf("%s: type-change %q missing from Added/span coverage: added=%v lines=%v", label, added, cs.Added, cs.Lines[added])
 			}
+			if ok, err := isValidTextPair(dir, base, head, added); err != nil || ok {
+				t.Errorf("%s: isValidTextPair(%q) = (%v, %v), want (false, nil) for symlink->regular pair", label, added, ok, err)
+			}
 		}
 		if !slices.Contains(cs.Removed, "pkg/reg_to_link.go") || len(cs.Lines["pkg/reg_to_link.go"]) != 0 {
 			t.Errorf("%s: regular->symlink transition wrong: removed=%v lines=%v", label, cs.Removed, cs.Lines["pkg/reg_to_link.go"])
+		}
+		if ok, err := isValidTextPair(dir, base, head, "pkg/reg_to_link.go"); err != nil || ok {
+			t.Errorf("%s: isValidTextPair(reg_to_link) = (%v, %v), want (false, nil) for regular->symlink pair", label, ok, err)
+		}
+		if ok, err := isValidTextPair(dir, base, head, "pkg/exec_mod.go"); err != nil || !ok {
+			t.Errorf("%s: isValidTextPair(exec_mod) = (%v, %v), want (true, nil) for regular->regular pair", label, ok, err)
 		}
 		if !cs.TouchesDirectory("pkg") {
 			t.Errorf("%s: expected pkg directory touched by type transitions", label)
@@ -155,8 +164,8 @@ func TestTextPairEncodingsSideControlsAndRegularErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("committed ComputeChangeSet: %v", err)
 	}
-	if !csComm.TouchesLines("pkg/utf8.go", 3, 4) {
-		t.Errorf("committed utf8.go lines=%v, want [3 4]", csComm.Lines["pkg/utf8.go"])
+	if !csComm.TouchesLines("pkg/utf8.go", 3, 3) || !csComm.TouchesLines("pkg/utf8.go", 4, 4) || csComm.TouchesLines("pkg/utf8.go", 1, 2) {
+		t.Errorf("committed utf8.go lines=%v, want exact {3, 4} excluding {1, 2}", csComm.Lines["pkg/utf8.go"])
 	}
 	if csComm.TouchesFile("pkg/bad_base.go") || csComm.TouchesFile("pkg/bad_target.go") {
 		t.Errorf("committed invalid UTF-8 sides should be skipped: lines=%v", csComm.Lines)
@@ -190,6 +199,54 @@ func TestTextPairEncodingsSideControlsAndRegularErrors(t *testing.T) {
 		t.Cleanup(func() { _ = os.Chmod(unreadable, 0o644) })
 		if _, _, err := readRegularWorkingFile(dir, "pkg/side.go"); err == nil {
 			t.Errorf("expected genuine permission error on unreadable regular file to propagate")
+		}
+	}
+}
+
+func TestComputeChangeSetExcludesUnsuppressedSymlinkChurn(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	runGit(t, dir, "init", "-q")
+	writeFile := func(rel string, data []byte) {
+		t.Helper()
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile("pkg/a.go", []byte("package pkg\nfunc A() int { return 1 }\n"))
+	writeFile("pkg/b.go", []byte("package pkg\nfunc B() int { return 2 }\n"))
+	if err := os.Symlink("a.go", filepath.Join(dir, "pkg", "link.go")); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-q", "-m", "base")
+	base := runGit(t, dir, "rev-parse", "HEAD")
+
+	_ = os.Remove(filepath.Join(dir, "pkg", "link.go"))
+	if err := os.Symlink("b.go", filepath.Join(dir, "pkg", "link.go")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile("pkg/a.go", []byte("package pkg\nfunc A() int { return 3 }\n"))
+
+	for _, head := range []string{"", "HEAD"} {
+		if head == "HEAD" {
+			runGit(t, dir, "add", ".")
+			runGit(t, dir, "commit", "-q", "-m", "next")
+			head = runGit(t, dir, "rev-parse", "HEAD")
+		}
+		cs, err := ComputeChangeSet(dir, base, head, nil)
+		if err != nil {
+			t.Fatalf("head=%q ComputeChangeSet: %v", head, err)
+		}
+		if cs.TouchesFile("pkg/link.go") || len(cs.Lines["pkg/link.go"]) != 0 {
+			t.Errorf("head=%q unsuppressed symlink leaked into changeset: lines=%v", head, cs.Lines["pkg/link.go"])
+		}
+		if !cs.TouchesLines("pkg/a.go", 2, 2) || cs.TouchesLines("pkg/a.go", 1, 1) {
+			t.Errorf("head=%q regular edit lines=%v, want exact {2}", head, cs.Lines["pkg/a.go"])
 		}
 	}
 }
