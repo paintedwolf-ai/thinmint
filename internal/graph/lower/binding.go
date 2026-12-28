@@ -121,7 +121,7 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 	var after *graph.Value
 	switch op {
 	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
-		after = operators{w.walker}.shortCircuit(op, n, before, right)
+		after = operators{w.walker}.shortCircuit(op, n, before, right, target, source)
 	default:
 		after = operators{w.walker}.binary(n, op, before, right())
 	}
