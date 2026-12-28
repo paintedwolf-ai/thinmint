@@ -201,3 +201,106 @@ func TestX(t *testing.T) { assert.True(t,true) }
 		})
 	}
 }
+
+func TestMovedOwnerCoverage(t *testing.T) {
+	const shop = "def test_ready(): pass\nfrom base import Parent\nclass ShopCase(Parent):\n    def test_price(self): pass\n"
+	const parent = "import unittest\nclass Parent(unittest.TestCase): pass\n"
+	const peer = "def test_peer(): pass\n"
+	const damaged = "def test_unfinished():\n    assert True +\n"
+	for name, c := range map[string]struct {
+		before, after  map[string]string
+		exclusion, gap string
+	}{
+		"enters pattern":              {map[string]string{"shop.py": shop}, map[string]string{"test_a.py": shop}, "", "test_a.py"},
+		"enters with resolved parent": {map[string]string{"shop.py": shop, "base.py": parent}, map[string]string{"test_a.py": shop, "base.py": parent}, "", ""},
+		"stays outside":               {map[string]string{"shop.py": shop}, map[string]string{"store.py": shop}, "", ""},
+		"same open registration":      {map[string]string{"test_a.py": shop}, map[string]string{"test_b.py": shop}, "", ""},
+		"exchange":                    {map[string]string{"test_a.py": shop, "test_b.py": peer}, map[string]string{"test_b.py": shop, "test_a.py": peer}, "", ""},
+		"copy":                        {map[string]string{"test_a.py": shop}, map[string]string{"test_a.py": shop, "test_b.py": shop}, "", "test_b.py"},
+		"new gap":                     {map[string]string{"test_a.py": shop, "base.py": parent}, map[string]string{"test_b.py": shop}, "", "test_b.py"},
+		"excluded":                    {map[string]string{"test_a.py": shop, "base.py": parent}, map[string]string{"shop.py": shop, "base.py": parent}, "shop.py", ""},
+		"excluded and new gap":        {map[string]string{"test_a.py": shop, "base.py": parent}, map[string]string{"shop.py": shop}, "shop.py", "shop.py"},
+		"every test unread":           {map[string]string{"test_a.py": damaged}, map[string]string{"test_b.py": damaged}, "", "test_b.py"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, files := range []map[string]string{c.before, c.after} {
+				files["pytest.ini"] = "[pytest]\npython_files = test_*.py\n"
+				files["test_keep.py"] = "def test_keep(): pass\n"
+			}
+			repo := newIdentityRepo(t, c.before)
+			repo.replace(c.after)
+			for _, direct := range []bool{false, true} {
+				run := repo.scan(engine.Options{Base: "HEAD", Direct: direct}).Run
+				warning := run.SelectionNotices.Exclusion
+				if (warning != "") != (c.exclusion != "") || !strings.Contains(warning, c.exclusion) {
+					t.Errorf("direct=%t: expected exclusion %q, got %q", direct, c.exclusion, warning)
+				}
+				gaps := run.UnanalyzedPaths
+				if c.gap == "" {
+					if run.Incomplete(true) || len(gaps) != 0 {
+						t.Errorf("direct=%t: unexpected gap %v", direct, gaps)
+					}
+					continue
+				}
+				if !run.Incomplete(true) || len(gaps) != 1 || gaps[0].Path != c.gap || gaps[0].Reason == "" {
+					t.Errorf("direct=%t: expected gap %q, got %v", direct, c.gap, gaps)
+				}
+			}
+		})
+	}
+}
+
+func TestOpenRegistrationAfterFileSelection(t *testing.T) {
+	const path = "shop.py"
+	files := func(pattern, source string) map[string]string {
+		return map[string]string{
+			path:           source,
+			"test_keep.py": "def test_keep(): pass\n",
+			"pytest.ini":   "[pytest]\npython_files = test_*.py " + pattern + "\n",
+		}
+	}
+	for kind, body := range map[string]struct {
+		source, reason, uncertain string
+		unread                    bool
+	}{
+		"open":    {"from vendorlib import Parent\nclass ShopCase(Parent):\n    def test_price(self): pass\n", "Parent", "Parent", false},
+		"damaged": {"def test_price():\n    assert True +\n", "syntax", "test_price", true},
+		"unread":  {"def test_price(): pass\x00", "NUL", "NUL", true},
+	} {
+		for name, c := range map[string]struct {
+			before, after  string
+			gap, uncertain bool
+		}{
+			"enters":          {"", "shop.py", true, false},
+			"possibly enters": {"", "sh[oa]p.py", true, true},
+			"still excluded":  {"", "store.py", false, false},
+			"still selected":  {"shop.py", "*.py", false, false},
+			"leaves":          {"shop.py", "", false, false},
+		} {
+			t.Run(kind+"/"+name, func(t *testing.T) {
+				repo := newIdentityRepo(t, files(c.before, body.source))
+				repo.replace(files(c.after, body.source))
+				reason := body.reason
+				if c.uncertain {
+					reason = body.uncertain
+				}
+				if body.unread && c.before != "" && c.after != "" {
+					named := repo.scan(engine.Options{Base: "HEAD", Paths: []string{path}}).Run
+					if !named.Incomplete(true) || len(named.UnanalyzedPaths) != 1 || named.UnanalyzedPaths[0].Path != path {
+						t.Errorf("explicit request: %v", named.UnanalyzedPaths)
+					}
+				}
+				for _, direct := range []bool{false, true} {
+					run := repo.scan(engine.Options{Base: "HEAD", Direct: direct}).Run
+					gaps := run.UnanalyzedPaths
+					if run.Incomplete(true) != c.gap || !c.gap && len(gaps) != 0 {
+						t.Fatalf("direct=%t: unexpected coverage %v", direct, gaps)
+					}
+					if c.gap && (len(gaps) != 1 || gaps[0].Path != path || !strings.Contains(gaps[0].Reason, reason)) {
+						t.Errorf("direct=%t: expected gap at %s, got %v", direct, path, gaps)
+					}
+				}
+			})
+		}
+	}
+}

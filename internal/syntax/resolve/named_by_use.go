@@ -77,7 +77,7 @@ func (p *Program) importer(f *file) *importer {
 
 // namedByPath reports whether only the path of an import says what name it binds.
 func (f *file) namedByPath(d *decl, id Identity) bool {
-	return d.name != "" && !d.said.Valid() && d.from.Attr(syntax.AttrForm) != "wildcard" && f.rules.ImportPath.By == language.Directory &&
+	return d.name != "" && !d.said().Valid() && d.from.Attr(syntax.AttrForm) != "wildcard" && f.rules.ImportPath.By == language.Directory &&
 		id.Outcome == External && !slices.Contains(f.rules.ImportPath.Library.Modules, id.Module)
 }
 

@@ -5,27 +5,17 @@ package sizebudget
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func runGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(),
-		"GIT_AUTHOR_NAME=Test",
-		"GIT_AUTHOR_EMAIL=test@example.com",
-		"GIT_COMMITTER_NAME=Test",
-		"GIT_COMMITTER_EMAIL=test@example.com",
-	)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v failed: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
+	return testgit.Run(t, dir, args...)
 }
 
 func TestComputeChangeSetTracksEditsMovesDeletionsAndUntracked(t *testing.T) {
@@ -87,5 +77,87 @@ func TestComputeChangeSetTracksEditsMovesDeletionsAndUntracked(t *testing.T) {
 	}
 	if _, err := ComputeChangeSet(dir, "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", "", nil); err == nil {
 		t.Error("unknown base commit should fail")
+	}
+}
+
+func TestComputeChangeSetIsolatedFromInheritedGitEnv(t *testing.T) {
+	write := func(t *testing.T, dir, rel, content string) {
+		t.Helper()
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runExercise := func(t *testing.T, dir string) *ChangeSet {
+		t.Helper()
+		runGit(t, dir, "init", "-q")
+		write(t, dir, "pkg/a.go", "package pkg\n\nfunc A() int { return 1 }\n")
+		runGit(t, dir, "add", ".")
+		runGit(t, dir, "commit", "-q", "-m", "base")
+		base := runGit(t, dir, "rev-parse", "HEAD")
+		write(t, dir, "pkg/a.go", "package pkg\n\nfunc A() int { return 2 }\n")
+		write(t, dir, "pkg/new.go", "package pkg\n\nfunc N() int { return 3 }\n")
+		cs, err := ComputeChangeSet(dir, base, "", nil)
+		if err != nil {
+			t.Fatalf("ComputeChangeSet: %v", err)
+		}
+		return cs
+	}
+
+	// Clean no-override control.
+	controlCS := runExercise(t, t.TempDir())
+
+	for _, tc := range []struct {
+		name  string
+		apply func(t *testing.T, foreign string)
+	}{
+		{
+			name: "index-only override",
+			apply: func(t *testing.T, foreign string) {
+				t.Setenv("GIT_INDEX_FILE", filepath.Join(foreign, ".git", "index"))
+			},
+		},
+		{
+			name: "full override",
+			apply: func(t *testing.T, foreign string) {
+				t.Setenv("GIT_DIR", filepath.Join(foreign, ".git"))
+				t.Setenv("GIT_WORK_TREE", foreign)
+				t.Setenv("GIT_INDEX_FILE", filepath.Join(foreign, ".git", "index"))
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			foreign := t.TempDir()
+			runGit(t, foreign, "init", "-q")
+			write(t, foreign, "foreign.go", "package foreign\n")
+			runGit(t, foreign, "add", ".")
+			runGit(t, foreign, "commit", "-q", "-m", "foreign")
+			beforeCommits := runGit(t, foreign, "rev-list", "--all")
+			beforeRefs := runGit(t, foreign, "show-ref")
+			beforeIndex := runGit(t, foreign, "ls-files", "--stage")
+
+			tc.apply(t, foreign)
+
+			got := runExercise(t, t.TempDir())
+			if !reflect.DeepEqual(got.Lines, controlCS.Lines) || !reflect.DeepEqual(got.Added, controlCS.Added) || !reflect.DeepEqual(got.Removed, controlCS.Removed) {
+				t.Fatalf("isolated ChangeSet differs from clean control:\ngot:  lines=%v added=%v removed=%v\nwant: lines=%v added=%v removed=%v",
+					got.Lines, got.Added, got.Removed, controlCS.Lines, controlCS.Added, controlCS.Removed)
+			}
+			if got := runGit(t, foreign, "rev-list", "--all"); got != beforeCommits {
+				t.Errorf("foreign commits changed: got %q, want %q", got, beforeCommits)
+			}
+			if got := runGit(t, foreign, "show-ref"); got != beforeRefs {
+				t.Errorf("foreign refs changed: got %q, want %q", got, beforeRefs)
+			}
+			if got := runGit(t, foreign, "ls-files", "--stage"); got != beforeIndex {
+				t.Errorf("foreign index changed: got %q, want %q", got, beforeIndex)
+			}
+			if raw, err := os.ReadFile(filepath.Join(foreign, "foreign.go")); err != nil || strings.TrimSpace(string(raw)) != "package foreign" {
+				t.Errorf("foreign working file changed: err=%v body=%q", err, string(raw))
+			}
+		})
 	}
 }

@@ -54,7 +54,7 @@ func (f *file) reaching(ds []*decl, use, home syntax.Node, later bool) sight {
 			straight, sure = append(straight, d), true
 			continue
 		}
-		straight, sure = []*decl{d}, true
+		straight, sure = append(straight[:0], d), true
 	}
 	out := sight{ds: append(straight, other...), maybe: !sure}
 	if all(out.ds, func(d *decl) bool { return d.kind == removal }) {
@@ -157,7 +157,7 @@ func (f *file) leaks(name string, s, at syntax.Node) bool {
 func (d *decl) ends() int {
 	switch d.from.Kind() {
 	case syntax.Loop, syntax.Handler, syntax.Arm, syntax.Conversion:
-		return d.said.Span().End
+		return d.said().Span().End
 	}
 	return d.from.Span().End
 }
