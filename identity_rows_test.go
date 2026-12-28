@@ -711,3 +711,75 @@ func TestSubtestSequenceRows(t *testing.T) {
 		}
 	})
 }
+
+func TestRowBindingTransitions(t *testing.T) {
+	const py = "test_value.py"
+	const plain = "def test_value(): assert True"
+	const named = "import pytest\n@pytest.mark.parametrize('n', [1])\ndef test_value(n): assert True"
+	for _, change := range []struct{ name, before, after string }{
+		{"introduce", plain, named}, {"collapse", named, plain},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, map[string]string{py: change.before})
+			repo.replace(map[string]string{py: change.after})
+			repo.checkOrigin(py, "ambiguous")
+		})
+	}
+
+	const path = "rates.test.js"
+	const single = "test('value', () => { expect(true).toBe(true) });"
+	const row = "test.each([[1]])('value', n => { expect(true).toBe(true) });"
+	const wide = "test.each([[1, 2]])('value', (n, m) => { expect(true).toBe(true) });"
+	const suite = "describe('rates', () => { " + single + " });"
+	const table = "describe.each([1])('rates', n => { " + single + " });"
+	files := func(body string) map[string]string {
+		return map[string]string{path: "import { test, expect, describe } from 'vitest';\n" + body}
+	}
+	for _, tc := range []struct{ name, before, after, change string }{
+		{"new table", single, row, "ambiguous"},
+		{"single again", row, single, "ambiguous"},
+		{"more arguments", row, wide, "ambiguous"},
+		{"fewer arguments", wide, row, "ambiguous"},
+		{"suite table", suite, table, "ambiguous"},
+		{"plain suite", table, suite, "ambiguous"},
+		{"suite value", table, strings.Replace(table, "[1]", "[2]", 1), "added"},
+		{"paired neighbor", single, single + row, "added"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(tc.before))
+			repo.replace(files(tc.after))
+			repo.checkOrigin(path, tc.change)
+		})
+	}
+	t.Run("external width", func(t *testing.T) {
+		table := func(rows string) map[string]string {
+			project := files("import {cases} from './table'; test.each(cases)('value', (n,m) => {expect(true).toBe(true)})")
+			project["table.js"] = "export const cases = " + rows
+			return project
+		}
+		repo := newIdentityRepo(t, table("[[1]]"))
+		repo.replace(table("[[1,2]]"))
+		r := repo.scan(engine.Options{Base: "HEAD"})
+		if len(r.Groups) != 1 || r.Groups[0].Change != "dependency" || !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+			t.Errorf("unchanged registration lost new external input: %v", r.Groups)
+		}
+		if direct := repo.scan(engine.Options{Base: "HEAD", Direct: true}); len(direct.Groups) != 0 {
+			t.Errorf("direct selected external change: %v", direct.Groups)
+		}
+	})
+	t.Run("unrelated addition beside repeated cases", func(t *testing.T) {
+		repo := newIdentityRepo(t, files(single+single))
+		repo.replace(files(row + row + strings.Replace(single, "value", "peer", 1)))
+		for _, direct := range []bool{false, true} {
+			r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
+			if !slices.Equal(gatedRules(r), []string{"GCONST"}) {
+				t.Fatalf("direct=%t: expected one blocker, got %v", direct, r.Groups)
+			}
+			for _, g := range r.Groups {
+				if (g.Test == "peer") == g.AmbiguousBase {
+					t.Errorf("direct=%t: incorrect origin for %s", direct, g.Test)
+				}
+			}
+		}
+	})
+}
