@@ -7,6 +7,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -25,20 +26,14 @@ func (t *trial) captureRow() {
 			t.held = make([]*slot, len(t.row.Cells))
 		}
 		var v *graph.Value
-		if n.Valid() && registrationValue(n) {
+		if n.Valid() && t.registrationValue(n) {
 			v = t.eval(n)
 		} else {
 			if !n.Valid() {
 				n = t.row.At
 			}
 			v = unknown{at: n, extent: graph.VariableExtent, reason: "the value computed while registering a row is not known"}.value(t.walker)
-			change := spread{&t.state}.mutation()
-			for _, x := range v.Deps {
-				if x != nil && t.about[x].literal == nil {
-					change.loseMembers(x, v)
-				}
-			}
-			t.loseOutside(v)
+			call{walker: t.walker, at: n}.reachable(v, v.Deps)
 		}
 		s := &slot{at: t.nextSlot()}
 		t.set(s, v)
@@ -47,19 +42,28 @@ func (t *trial) captureRow() {
 }
 
 // A call that supplied the table is not a call made by the test.
-func registrationValue(n syntax.Node) bool {
+func (t *trial) registrationValue(n syntax.Node) bool {
 	switch n.Kind() {
-	case syntax.Literal, syntax.Name, syntax.Lambda:
+	case syntax.Literal, syntax.Name:
+		return true
+	case syntax.Lambda:
+		if t.rules.ScopeDefaults == language.Around {
+			for _, p := range n.All(syntax.PartParameters) {
+				if d := p.One(syntax.PartDefault); d.Valid() && !t.registrationValue(d) {
+					return false
+				}
+			}
+		}
 		return true
 	case syntax.Conversion:
 		if !n.Has(syntax.IsErased) {
 			return false
 		}
 		v := n.One(syntax.PartValue)
-		return v.Valid() && registrationValue(v)
+		return v.Valid() && t.registrationValue(v)
 	case syntax.Collection, syntax.Entry, syntax.Member, syntax.OperatorNode:
 		for _, child := range n.Children() {
-			if !registrationValue(child) {
+			if !t.registrationValue(child) {
 				return false
 			}
 		}
