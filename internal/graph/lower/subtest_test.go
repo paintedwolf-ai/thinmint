@@ -346,3 +346,26 @@ func TestShop(t *testing.T) {
 		}
 	}
 }
+
+func TestJoinLossWork(t *testing.T) {
+	damaged := &graph.Value{}
+	at := st.File(t, st.Surface(t, "go"), "shop.go", st.Name("broken")).Root()
+	join := &graph.Value{Kind: graph.JoinKind, Deps: make([]*graph.Value, 32)}
+	join.Deps[0] = damaged
+	for _, fits := range []bool{true, false} {
+		w, _ := newWalk()
+		w.reached = map[string]bool{}
+		w.damaged = map[*graph.Value]syntax.Node{damaged: at}
+		w.budget = w.cost.Work + len(join.Deps)
+		if !fits {
+			w.budget--
+		}
+		consumeDamage(w, join)
+		if fits {
+			consumeDamage(w, join)
+		}
+		if w.test.ParseLoss() != fits || w.reached[graph.WorkLimit] == fits {
+			t.Errorf("fits=%t: loss=%t, limits=%v", fits, w.test.ParseLoss(), w.reached)
+		}
+	}
+}
