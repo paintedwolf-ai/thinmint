@@ -55,9 +55,7 @@ func (l *looping) each(over syntax.Node) flow {
 	l.fails("iterate", over)
 	left := spread{&l.state}.wentThrough(guard)
 	ended := l.repeat(guard, func() {
-		if t := l.n.One(syntax.PartTarget); t.Valid() {
-			l.place(t, guard)
-		}
+		l.place(guard)
 		l.eval(l.n.One(syntax.PartBody))
 	})
 	if left != guard {
@@ -70,20 +68,19 @@ func (l *looping) each(over syntax.Node) flow {
 }
 
 // place gives the targets of a loop the element, its key, or both.
-func (l *looping) place(t syntax.Node, guard *graph.Value) {
+func (l *looping) place(guard *graph.Value) {
+	key, item := l.n.IterationTargets()
 	switch {
-	case t.Kind() == syntax.Binding:
-		for _, x := range t.All(syntax.PartTargets) {
-			l.place(x, guard)
-		}
-	case t.Kind() == syntax.Entry && t.One(syntax.PartKey).Valid():
-		l.bind(t.One(syntax.PartKey), l.key(guard))
-		l.bind(t.One(syntax.PartValue), l.facts.Element)
-	case l.n.IteratesKeys():
-		l.facts.Element = l.key(guard) // the body gets nothing else of the element
-		l.bind(t, l.facts.Element)
-	default:
-		l.bind(t, l.single(guard))
+	case key.Valid() && item.Valid():
+		l.to.key = l.key(guard)
+		l.bind(key, l.to.key)
+		l.bind(item, l.facts.Element)
+	case key.Valid():
+		l.to.key = l.key(guard)
+		l.facts.Element = l.to.key
+		l.bind(key, l.facts.Element)
+	case item.Valid():
+		l.bind(item, l.single(guard))
 	}
 }
 

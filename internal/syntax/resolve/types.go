@@ -284,9 +284,8 @@ func (q typing) entered(d *decl) Identity {
 // element is the type of what a loop takes from a list whose type says it.
 func (q typing) element(d *decl) Identity {
 	over := d.from.One(syntax.PartOver)
-	up := d.said.Parent()
-	item := up == d.from && !d.from.IteratesKeys() || up.Kind() == syntax.Entry && up.One(syntax.PartValue) == d.said
-	if !over.Valid() || !item {
+	_, item := d.from.IterationTargets()
+	if !over.Valid() || !item.Valid() || item != d.said {
 		return unknown(untyped)
 	}
 	lists := []syntax.Node{over}

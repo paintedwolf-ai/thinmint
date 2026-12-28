@@ -309,10 +309,11 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 		case syntax.Template, syntax.Range, syntax.Pattern, syntax.Module, syntax.Class:
 			return true
 		case syntax.Loop:
-			if up.One(syntax.PartOver) != at || up.IteratesKeys() {
+			_, item := up.IterationTargets()
+			if up.One(syntax.PartOver) != at || !item.Valid() {
 				return true
 			}
-			return h.given(up.One(syntax.PartTarget), items(held))
+			return h.given(item, items(held))
 		case syntax.Arm:
 			if up.One(syntax.PartBody) != at {
 				return true

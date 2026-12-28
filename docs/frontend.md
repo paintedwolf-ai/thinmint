@@ -1870,11 +1870,13 @@ same implicit position identify the same literal row. A loop that binds
 the index includes its position in that identity. Map keys remain part
 of the row even when the loop discards the key.
 
-A loop can bind just a key or index, as in a single-variable Go range
-or JavaScript `for…in`. In that case the scanner leaves the registered
-rows unknown. It cannot use the item as the key. Iteration over an integer
-or string also leaves rows unknown. A proven empty typed sequence still
-rules out registration before any binding.
+In a Go range over a dense array or slice, a single variable receives
+the position. The row retains the item for identity. A key alone over a
+map or a JavaScript `for…in` leaves the rows unknown, as does iteration
+over an integer or string. A proven empty typed sequence rules out
+registration before any binding. The key convention describes keyed
+collections only. The scanner does not specialize values from Go channels
+or iterator functions.
 
 For a framework table supplied as a collection, thinmint reads a list or
 tuple. Some runners require a list. Text, dictionaries and sets used as

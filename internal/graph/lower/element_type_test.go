@@ -179,8 +179,9 @@ func TestLoopRowBinding(t *testing.T) {
 		loop, known string
 		values      []string
 	}{
-		{"for i:=range []int{10}", "0", nil},
-		{"var i int; for i=range []int{10}", "0", nil},
+		{"for i:=range []int{10}", "0", []string{"0"}},
+		{"for i:=range [2]int{1:10,0:20}", "", []string{"0", "1"}},
+		{"var i int; for i=range []int{10}", "0", []string{"0"}},
 		{"m:=map[int]int{2:10}; for i:=range m", "2", nil},
 		{"for i:=range 3", "", nil},
 		{"const n=3;for i:=range n", "", nil},
@@ -238,6 +239,26 @@ func TestValue(t *testing.T) {
 			if got.Kind != "number" || got.Raw != want {
 				t.Errorf("%s operand %d: got %s %q, want %s", source, i, got.Kind, got.Raw, want)
 			}
+		}
+	}
+}
+
+func TestReassignedLoopPosition(t *testing.T) {
+	const src = `package p
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestValue(t *testing.T){
+ for i := range []int{10,20} {
+   i = 99
+   t.Run("child", func(t *testing.T){ assert.Equal(t, 1, i) })
+ }
+}`
+	tests := lowerSource(t, map[string]string{"value_test.go": src})
+	if len(tests) != 3 {
+		t.Fatalf("got %d tests", len(tests))
+	}
+	for _, g := range tests[1:] {
+		if g.RowKind != graph.UnidentifiedRows || len(g.Checks) != 1 || g.Checks[0].Operands[0].Raw != "99" {
+			t.Errorf("%s: position replaced the value written before registration", g.Name)
 		}
 	}
 }

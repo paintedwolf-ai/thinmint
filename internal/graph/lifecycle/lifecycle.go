@@ -112,7 +112,14 @@ type Row struct {
 // Cell gives one parameter or loop variable its value.
 type Cell struct {
 	Target, Value syntax.Node
+	Index         *LoopIndex
 	Name          string // resolved key of a named binding, empty for ordered inputs
+}
+
+// LoopIndex binds the position of an input in a dense sequence.
+type LoopIndex struct {
+	Loop, Target syntax.Node
+	Position     int
 }
 
 // Result says how the framework judges what the body returns.
