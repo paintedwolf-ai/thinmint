@@ -348,7 +348,7 @@ func (q *kinship) among(steps []step, name string, r role, at syntax.Node, objec
 	}
 	id := unknown(fromBase)
 	for _, d := range ds {
-		id.Candidates = append(id.Candidates, d.node)
+		id.Candidates = append(id.Candidates, d.node())
 	}
 	return id
 }
@@ -360,14 +360,14 @@ func (q *kinship) among(steps []step, name string, r role, at syntax.Node, objec
 func (q *kinship) replacedBy(steps []step, ds []*decl, name string, object bool) (kept []*decl, writes []syntax.Node) {
 	var body []*decl
 	for _, d := range ds {
-		if !d.said.Valid() || d.said.Kind() != syntax.Member {
+		if !d.said().Valid() || d.said().Kind() != syntax.Member {
 			body = append(body, d)
 		}
 	}
 	if len(body) == 0 || slices.ContainsFunc(body, func(d *decl) bool { return d.holdsValue() || d.kind == field }) {
 		return ds, nil
 	}
-	if !q.fileOf(body[0].node).swaps() {
+	if !q.fileOf(body[0].node()).swaps() {
 		return body, nil
 	}
 	var set []*decl
@@ -377,8 +377,8 @@ func (q *kinship) replacedBy(steps []step, ds []*decl, name string, object bool)
 		}
 	}
 	if object && slices.ContainsFunc(set, func(d *decl) bool { return !d.conditional(syntax.Node{}) }) &&
-		all(set, func(d *decl) bool { return q.constructs(steps, d.said) }) &&
-		all(body, func(d *decl) bool { return len(d.node.All(syntax.PartAnnotations)) == 0 }) {
+		all(set, func(d *decl) bool { return q.constructs(steps, d.said()) }) &&
+		all(body, func(d *decl) bool { return len(d.node().All(syntax.PartAnnotations)) == 0 }) {
 		return set, nil
 	}
 	return body, saidBy(set)
@@ -394,14 +394,14 @@ func (q *kinship) constructs(steps []step, n syntax.Node) bool {
 		return false
 	}
 	ds, open := q.search(steps, by, functionSpace, n)
-	return len(open) == 0 && len(ds) == 1 && ds[0].node == n
+	return len(open) == 0 && len(ds) == 1 && ds[0].node() == n
 }
 
 // assignedTo lists the assignments to a member of the object of a class.
 func (q *kinship) assignedTo(p part, name string) []*decl {
 	var out []*decl
 	for _, d := range p.file.members[name] {
-		if d.said.Kind() == syntax.Member && q.selfClass(p.file, d.said.One(syntax.PartObject)) == p.node {
+		if d.said().Kind() == syntax.Member && q.selfClass(p.file, d.said().One(syntax.PartObject)) == p.node {
 			out = append(out, d.at(p.node))
 		}
 	}
@@ -432,8 +432,8 @@ func (q *kinship) own(parts []part, name string, r role, at syntax.Node) (out []
 	var uncertain bool
 	for _, a := range q.added(parts, name) {
 		if a.kind == class {
-			ds := a.file.named(a.node, name, r)
-			if base := a.node.One(syntax.PartBases); base.Valid() {
+			ds := a.file.named(a.node(), name, r)
+			if base := a.node().One(syntax.PartBases); base.Valid() {
 				// Each implementation overrides only its own base's default.
 				if len(ds) == 0 {
 					if id := q.identity(base); id.Outcome == Definite && id.Decl.Valid() && id.Decl.Kind() == syntax.Class {
@@ -462,13 +462,13 @@ func (q *kinship) own(parts []part, name string, r role, at syntax.Node) (out []
 		}
 	}
 	to := q.fileOf(at)
-	return slices.DeleteFunc(out, func(d *decl) bool { return !q.fileOf(d.node).shows(d, to) }), open || uncertain
+	return slices.DeleteFunc(out, func(d *decl) bool { return !q.fileOf(d.node()).shows(d, to) }), open || uncertain
 }
 
 // Resolving the owner does not prove the implementation's type arguments
 // or bounds. A specialization can also hide behind a non-generic alias.
 func (a *added) applies(parts []part) bool {
-	return !a.typ.One(syntax.PartArguments).Valid() && !slices.ContainsFunc(parts, func(p part) bool {
+	return !a.typ().One(syntax.PartArguments).Valid() && !slices.ContainsFunc(parts, func(p part) bool {
 		return p.node.One(syntax.PartTypeParameters).Valid()
 	})
 }
@@ -496,8 +496,8 @@ func directWins(direct, supplied []*decl, at syntax.Node, open bool) bool {
 		}
 		return receiver.Attr(syntax.AttrBy)
 	}
-	by := step(d.node)
-	return !open && by != "" && all(supplied, func(other *decl) bool { return step(other.node) == by })
+	by := step(d.node())
+	return !open && by != "" && all(supplied, func(other *decl) bool { return step(other.node()) == by })
 }
 
 // added lists declarations elsewhere that extend a class. A named lookup
@@ -515,7 +515,7 @@ func (q *kinship) added(parts []part, member string) []*added {
 		if member != "" && a.kind != class && a.name != member {
 			continue
 		}
-		if id := q.identity(a.typ); slices.ContainsFunc(parts, func(p part) bool { return p.node == id.Decl }) {
+		if id := q.identity(a.typ()); slices.ContainsFunc(parts, func(p part) bool { return p.node == id.Decl }) {
 			out = append(out, a)
 		}
 	}
@@ -572,10 +572,10 @@ func (q *kinship) unbound(f *file, fn syntax.Node) bool {
 // static reports whether a declaration in a class belongs to the class itself
 // and not to its objects.
 func (f *file) static(d *decl) bool {
-	if d.said.Valid() && d.said.Kind() == syntax.Member {
-		return f.staticAt(d.said)
+	if d.said().Valid() && d.said().Kind() == syntax.Member {
+		return f.staticAt(d.said())
 	}
-	return d.from.Has(syntax.IsStatic) || d.node.Has(syntax.IsStatic)
+	return d.from.Has(syntax.IsStatic) || d.node().Has(syntax.IsStatic)
 }
 
 // staticAt reports whether the current object at a node is the class itself.

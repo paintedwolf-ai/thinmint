@@ -266,7 +266,7 @@ func TestUnpairedAfterBaseFailure(t *testing.T) {
 
 			r := newReport(plan.Digest)
 			r.Run.Base = "base"
-			if err := r.analyzeFiles(plan, Options{Base: "base", Workers: 1}, current, old); err != nil {
+			if err := r.analyzeFiles(plan, Options{Base: "base", Workers: 1}, current, old, matchFiles(old, current)); err != nil {
 				t.Fatal(err)
 			}
 			r.Run.recordErrors(current, old)
@@ -389,7 +389,7 @@ func TestFileDefectPreservesIndependentFindings(t *testing.T) {
 		return tests, nil
 	}
 	r := newReport(plan.Digest)
-	if err := r.analyzeFiles(plan, Options{Workers: 2}, current, nil); err != nil {
+	if err := r.analyzeFiles(plan, Options{Workers: 2}, current, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.Run.Errors) != 1 || r.Run.Errors[0].Path != broken || r.Run.Tests != 3 {

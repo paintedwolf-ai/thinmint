@@ -14,7 +14,9 @@ func joined(names []string) string { return strings.Join(names, " ") }
 // assemble gives a found test everything that its scopes hold for it.
 func (e *engine) assemble(f *found) *Test {
 	scopes := append(f.scope.chain(), e.within(f)...)
-	t := &Test{
+	t := f.test
+	*t = Test{
+		Parent:      f.owner(),
 		Name:        joined(e.names(f.role, f.decl)),
 		Framework:   f.framework(),
 		Declaration: f.decl,

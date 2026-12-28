@@ -107,7 +107,7 @@ func checkSurfaceBranches(r *invariants.Run) {
 			files++
 			comparisons(p, p.Syntax()[i], func(constant ast.Expr, value string, _ ast.Expr) {
 				if surfaces[value] {
-					r.ReportAt(constant.Pos(), path.Dir(f.Rel), "code compares a value with the surface name %q", value)
+					r.ReportAt(constant.Pos(), invariants.ID{Call: "surface_branches", Finding: "surface_comparison", Key: path.Dir(f.Rel)}, "code compares a value with the surface name %q", value)
 				}
 			})
 		}
@@ -155,7 +155,7 @@ func checkJoinNames(r *invariants.Run) {
 			files++
 			report := func(pos token.Pos, value string) {
 				if value != "" {
-					r.ReportAt(pos, path.Dir(f.Rel), "code interprets the table role %q", value)
+					r.ReportAt(pos, invariants.ID{Call: "table_links", Finding: "interpreted_role", Key: path.Dir(f.Rel)}, "code interprets the table role %q", value)
 				}
 			}
 			comparisons(p, p.Syntax()[i], func(constant ast.Expr, value string, other ast.Expr) {
@@ -199,11 +199,11 @@ func checkAssumptions(r *invariants.Run) {
 				reasons++
 				switch {
 				case !slices.Contains(assuming, home):
-					r.ReportAt(made.Pos(), home, "a package that may not assume makes a reason for it")
+					r.ReportAt(made.Pos(), invariants.ID{Call: "assumptions", Finding: "disallowed_package", Key: home}, "a package that may not assume makes a reason for it")
 				case block == nil || made.Pos() >= block.End():
-					r.ReportAt(made.Pos(), home, "a reason to assume is not in the list of its package")
+					r.ReportAt(made.Pos(), invariants.ID{Call: "assumptions", Finding: "unlisted_reason", Key: home}, "a reason to assume is not in the list of its package")
 				case !blocks[block] && len(blocks) > 0:
-					r.ReportAt(made.Pos(), home, "a second list of reasons to assume")
+					r.ReportAt(made.Pos(), invariants.ID{Call: "assumptions", Finding: "duplicate_list", Key: home}, "a second list of reasons to assume")
 				default:
 					blocks[block] = true
 				}

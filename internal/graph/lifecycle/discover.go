@@ -119,14 +119,11 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 	top := e.file(t)
 	e.walk(t.Root(), place{scope: top, mark: top.mark.and(top.flag)})
 	out := make([]*Test, len(e.found))
-	made := map[*found]*Test{}
 	for i, one := range e.found {
 		out[i] = e.assemble(one)
-		out[i].Parent = made[one.parent]
-		made[one] = out[i]
 	}
 	f.tests, f.open, f.prepares = out, e.unclassified, e.prepares(t)
-	e.classifyPath(t, f)
+	e.classifyPath(t.Path(), t.Surface().Name, f)
 }
 
 // reader says what the rows make of a place in the source. It knows no tests.
@@ -156,6 +153,7 @@ type excludedCalls map[syntax.Node][][]syntax.Node
 
 // found is a registered test before its surroundings are known in full.
 type found struct {
+	test *Test
 	role
 	place
 	decl   syntax.Node

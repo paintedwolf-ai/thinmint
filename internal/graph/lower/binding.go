@@ -134,7 +134,7 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 			// A user operator can change objects retained by its receiver.
 			effects.given(before, after)
 		} else {
-			effects.renew(before, after, nothing)
+			effects.mutation().renew(before, after, nothing)
 		}
 	}
 	switch target.Kind() {
@@ -438,7 +438,7 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 		}
 	}
 	by := cmp.Or(v, object)
-	spread{&b.state}.loseInside(b.someOf[object], by, map[*graph.Value]bool{})
+	spread{&b.state}.mutation().loseInside(b.someOf[object], by)
 	if b.sharedByValue(object) {
 		old := b.now.env.get(b.memberSlot(object, name))
 		if old == nil {
@@ -459,7 +459,7 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 			v = stored
 		}
 	}
-	current := spread{&b.state}.renew(object, by, entries)
+	current := spread{&b.state}.mutation().renew(object, by, entries)
 	b.set(b.memberSlot(current, name), v)
 	if current != object && b.namedRecord(current) {
 		for _, s := range b.byObject[current] {
@@ -494,9 +494,9 @@ func (w *state) sharedByValue(object *graph.Value) bool {
 	if first == nil || len(w.containers[object]) == 0 {
 		return false
 	}
-	seen := map[*graph.Value]bool{object: true}
+	m := spread{w}.mutation()
 	return slices.ContainsFunc(w.containers[object], func(outer *graph.Value) bool {
-		return w.isHeld(outer, seen)
+		return m.reachableHolder(outer).slot != nil
 	})
 }
 

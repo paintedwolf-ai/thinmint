@@ -150,8 +150,17 @@ func (m *ways) hold(h holder, v *graph.Value, depth int) {
 	}
 }
 
-func (m *memory) held(e *env, v *graph.Value) bool {
-	return slices.ContainsFunc(m.holders[v], func(h holder) bool { return !h.slot.over() && e.kept(h.slot) == h.root })
+func (h holder) live(e *env) bool {
+	return h.slot != nil && !h.slot.over() && e.kept(h.slot) == h.root
+}
+
+func (m *memory) directHolder(e *env, v *graph.Value) holder {
+	for _, h := range m.holders[v] {
+		if h.live(e) {
+			return h
+		}
+	}
+	return holder{}
 }
 
 // over says that nothing reads a slot any more.
