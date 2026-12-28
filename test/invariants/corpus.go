@@ -15,13 +15,16 @@ import (
 )
 
 // Layout describes thinmint's repository layout (module at repository root)
-// and the supported build contexts evaluated across production packages.
+// and the supported build contexts evaluated across production packages
+// (all four release targets plus Windows cross-context control).
 var Layout = snib.Layout{
 	GoRoots:          []string{"."},
 	SourceRoots:      []string{"."},
 	ExcludeTypeCheck: []string{"test"},
 	Contexts: []snib.BuildContext{
 		{GOOS: "linux", GOARCH: "amd64"},
+		{GOOS: "linux", GOARCH: "arm64"},
+		{GOOS: "darwin", GOARCH: "amd64"},
 		{GOOS: "darwin", GOARCH: "arm64"},
 		{GOOS: "windows", GOARCH: "amd64"},
 	},
