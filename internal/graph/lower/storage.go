@@ -50,6 +50,10 @@ func (w *knowledge) referenceCollection(v *graph.Value) verdict {
 func (w *state) layout(n syntax.Node, a *about) {
 	form := n.Attr(syntax.AttrForm)
 	a.storage = collectionStorage
+	if form == "list" && !n.One(syntax.PartType).Valid() {
+		a.storage = sequenceStorage
+		return
+	}
 	if form == "record" {
 		a.storage = recordStorage
 		return
@@ -127,7 +131,7 @@ func (w *state) shareView(n syntax.Node, object, v *graph.Value) {
 	switch n.Attr(syntax.AttrView) {
 	case "range":
 	case "list":
-		if group == nil && (object.Kind != collectionKind || object.Name != "list") {
+		if group == nil && !w.about[object].storage.indexed() {
 			return
 		}
 	default:
