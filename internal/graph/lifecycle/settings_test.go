@@ -222,6 +222,10 @@ func TestToxCommandMarkSelectionAndMetadataScope(t *testing.T) {
 			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -k python -m slow\n"},
 			want:  "test_a unknown",
 		},
+		"pytest -k python -m slow with unclosed quote stays uncertain": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    pytest -k python -m slow \"unclosed\n"},
+			want:  "test_a unknown",
+		},
 		"nested pytest.metadata addopts in tox.ini ignored": {
 			files: map[string]string{"tox.ini": "[pytest.metadata]\naddopts = -m slow\n"},
 			want:  "test_a runs",
