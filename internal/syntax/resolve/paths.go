@@ -122,6 +122,10 @@ func (ps *paths) find(by language.Choice, rule language.ImportPath, from, text s
 // at finds the file that a path names, where a suffix can be missing or stand
 // for another.
 func (ps *paths) at(rule language.ImportPath, base string) found {
+	return ps.atVisited(rule, base, nil)
+}
+
+func (ps *paths) atVisited(rule language.ImportPath, base string, seen map[string]bool) found {
 	for _, suffix := range slices.Sorted(maps.Keys(rule.Replaces)) {
 		stem, ok := strings.CutSuffix(base, suffix)
 		if !ok {
@@ -144,10 +148,20 @@ func (ps *paths) at(rule language.ImportPath, base string) found {
 	if ps.files[base] {
 		return found{file: base}
 	}
+	triedMain := false
 	for _, suffix := range rule.Suffixes {
-		if main := ps.mains[base]; main != "" && strings.HasPrefix(suffix, "/") {
-			if got := ps.at(rule, main); got.reason == "" {
-				return got
+		if !triedMain && strings.HasPrefix(suffix, "/") {
+			triedMain = true
+			if main := ps.mains[base]; main != "" {
+				if seen == nil {
+					seen = map[string]bool{base: true}
+				}
+				if !seen[main] {
+					seen[main] = true
+					if got := ps.atVisited(rule, main, seen); got.reason == "" {
+						return got
+					}
+				}
 			}
 		}
 		if name := path.Clean(base + suffix); suffix != "" && ps.files[name] {

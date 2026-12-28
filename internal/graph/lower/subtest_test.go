@@ -194,3 +194,56 @@ func TestFamilySourceOrder(t *testing.T) {
 		t.Fatalf("repeated walk used stale state: %v", got)
 	}
 }
+
+// A failing parent discards earlier child runs. Only non-provisional
+// children then get a separate reading, after the next top-level test.
+func TestDeclarationBlocks(t *testing.T) {
+	for _, name := range []string{"good", "bad"} {
+		t.Run(name, func(t *testing.T) {
+			begin := func(item string) draft { return st.Call(st.Name("begin"), lambda(on("check", item))) }
+			tree := st.File(t, st.Surface(t, "py"), "suite", st.Func("parent", begin("one"), begin("two"), on("check", name)), st.Func("next", on("check", "other")))
+			root := func(n syntax.Node) *lifecycle.Test {
+				return &lifecycle.Test{Name: n.Name(), Declaration: n, Body: n.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}}
+			}
+			fns := tree.Root().All(syntax.PartItems)
+			parent, next := root(fns[0]), root(fns[1])
+			parent.Rows = []lifecycle.Row{{At: fns[0]}, {At: fns[0]}}
+			child := func(i int, label string) *lifecycle.Test {
+				at := parent.Body.All(syntax.PartItems)[i]
+				body := at.All(syntax.PartArguments)[0].One(syntax.PartValue).One(syntax.PartBody)
+				return &lifecycle.Test{Name: label, Declaration: at, Body: body, Parent: parent, Runs: lifecycle.Verdict{Runs: true}}
+			}
+			one, two := child(0, "one"), child(1, "two")
+			two.Provisional = true
+			found := []*lifecycle.Test{parent, one, two, next}
+			l := with(broken{written{tree.Root()}})
+			var blocks [][]int
+			err := l.blocks(found, tree.Path(), graph.FileLimit, func(block []declarationRows) {
+				var slots []int
+				for _, rows := range block {
+					slots = append(slots, rows.index)
+				}
+				blocks = append(blocks, slots)
+			})
+			failed := name == "bad"
+			want := [][]int{{0, 1, 2}, {3}}
+			names := []string{"parent[0]", "parent[1]", "parent[0]/one", "parent[1]/one", "parent[0]/two", "parent[1]/two", "next"}
+			if failed {
+				want = [][]int{{0}, {3}, {1}}
+				names = []string{"parent", "parent/one", "next"}
+			}
+			if (err != nil) != failed || !slices.EqualFunc(blocks, want, slices.Equal[[]int]) {
+				t.Fatalf("blocks %v want %v, error %v", blocks, want, err)
+			}
+			tests, err := l.tests(found, tree.Path(), graph.FileLimit)
+			if (err != nil) != failed || len(tests) != len(names) {
+				t.Fatalf("%d tests and %v", len(tests), err)
+			}
+			for i, test := range tests {
+				if test.Name != names[i] || test.Failed() != (i == 0 && failed) || (!test.Failed() && len(test.Checks) != 1) {
+					t.Errorf("slot %d: %q (want %q), failed %t, checks %d", i, test.Name, names[i], test.Failed(), len(test.Checks))
+				}
+			}
+		})
+	}
+}

@@ -214,7 +214,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) (*env, bool) {
 		w.now.paths = []path{w.sharedBy(start.paths)}
 	}
 	w.leftOpen(s.Test)
-	w.bindRow(s.row, nil)
+	specs := w.bindRow(s.row, nil)
 	base := w.now.env
 	depth := 1
 	if outer.frame != nil {
@@ -256,6 +256,13 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) (*env, bool) {
 	}
 	for _, reason := range slices.Sorted(maps.Keys(reached)) {
 		w.limit(reason)
+	}
+	// Do not leak child-only row specialization back into the parent loop
+	// environment unless the child body itself overwrote the loop variable.
+	for _, sp := range specs {
+		if sp.slot != nil && after.env.kept(sp.slot) == sp.bound {
+			after.env.set(sp.slot, sp.prior, sp.at)
+		}
 	}
 	return after.env, returns
 }
