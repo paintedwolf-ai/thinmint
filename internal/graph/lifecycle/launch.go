@@ -66,7 +66,7 @@ func (e *engine) follow(n syntax.Node, p place) {
 // method.
 func (e *engine) ofClass(method syntax.Node, s *scope) bool {
 	return slices.ContainsFunc(s.chain(), func(s *scope) bool {
-		return s.kind == inClass && slices.ContainsFunc(s.family(), func(c *scope) bool { return slices.Contains(e.members(c.node), method) })
+		return s.kind == inClass && slices.ContainsFunc(s.family(), func(c *scope) bool { return slices.Contains(e.members(c), method) })
 	})
 }
 
