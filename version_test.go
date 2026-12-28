@@ -627,18 +627,27 @@ func TestReleaseVerifyWorkflowScript(t *testing.T) {
 	})
 }
 
-func checkReleaseTestPrereqs(lookPath func(string) (string, error), checkYAML func() error) (string, string) {
+type releasePrereq uint8
+
+const (
+	prereqNone releasePrereq = iota
+	prereqBash
+	prereqSHA256Sum
+	prereqPyYAML
+)
+
+func checkReleaseTestPrereqs(lookPath func(string) (string, error), checkYAML func() error) (string, releasePrereq) {
 	if _, err := lookPath("bash"); err != nil {
-		return "", "bash not available"
+		return "", prereqBash
 	}
 	realSHA, err := lookPath("sha256sum")
 	if err != nil {
-		return "", "sha256sum not available"
+		return "", prereqSHA256Sum
 	}
 	if err := checkYAML(); err != nil {
-		return "", "python3 PyYAML not available"
+		return "", prereqPyYAML
 	}
-	return realSHA, ""
+	return realSHA, prereqNone
 }
 
 func requireReleaseTestPrereqs(t *testing.T) string {
@@ -646,11 +655,16 @@ func requireReleaseTestPrereqs(t *testing.T) string {
 	realSHA, missing := checkReleaseTestPrereqs(exec.LookPath, func() error {
 		return exec.Command("python3", "-c", "import yaml").Run()
 	})
-	if missing != "" {
+	if missing != prereqNone {
+		msg := map[releasePrereq]string{
+			prereqBash:      "bash not available",
+			prereqSHA256Sum: "sha256sum not available",
+			prereqPyYAML:    "python3 PyYAML not available",
+		}[missing]
 		if os.Getenv("THINMINT_REQUIRE_RELEASE_TESTS") == "1" {
-			t.Fatalf("mandatory release workflow test prerequisite missing: %s", missing)
+			t.Fatalf("mandatory release workflow test prerequisite missing: %s", msg)
 		}
-		t.Skip(missing)
+		t.Skip(msg)
 	}
 	return realSHA
 }
@@ -721,18 +735,26 @@ func TestReleaseWorkflowPrereqCheckDetectsMissingTools(t *testing.T) {
 	t.Parallel()
 	okLook := func(name string) (string, error) { return "/usr/bin/" + name, nil }
 	okYAML := func() error { return nil }
-	if sha, missing := checkReleaseTestPrereqs(okLook, okYAML); sha != "/usr/bin/sha256sum" || missing != "" {
-		t.Fatalf("all present: got (%q, %q), want (/usr/bin/sha256sum, \"\")", sha, missing)
+	if sha, missing := checkReleaseTestPrereqs(okLook, okYAML); sha != "/usr/bin/sha256sum" || missing != prereqNone {
+		t.Fatalf("all present: got (%q, %v), want (/usr/bin/sha256sum, prereqNone)", sha, missing)
 	}
-	if _, missing := checkReleaseTestPrereqs(func(name string) (string, error) {
+	if sha, missing := checkReleaseTestPrereqs(func(name string) (string, error) {
+		if name == "bash" {
+			return "", os.ErrNotExist
+		}
+		return "/usr/bin/" + name, nil
+	}, okYAML); sha != "" || missing != prereqBash {
+		t.Fatalf("missing bash: got (%q, %v), want (\"\", prereqBash)", sha, missing)
+	}
+	if sha, missing := checkReleaseTestPrereqs(func(name string) (string, error) {
 		if name == "sha256sum" {
 			return "", os.ErrNotExist
 		}
 		return "/usr/bin/" + name, nil
-	}, okYAML); !strings.Contains(missing, "sha256sum") {
-		t.Fatalf("missing sha256sum: got %q", missing)
+	}, okYAML); sha != "" || missing != prereqSHA256Sum {
+		t.Fatalf("missing sha256sum: got (%q, %v), want (\"\", prereqSHA256Sum)", sha, missing)
 	}
-	if _, missing := checkReleaseTestPrereqs(okLook, func() error { return os.ErrNotExist }); !strings.Contains(missing, "PyYAML") {
-		t.Fatalf("missing PyYAML: got %q", missing)
+	if sha, missing := checkReleaseTestPrereqs(okLook, func() error { return os.ErrNotExist }); sha != "" || missing != prereqPyYAML {
+		t.Fatalf("missing PyYAML: got (%q, %v), want (\"\", prereqPyYAML)", sha, missing)
 	}
 }
