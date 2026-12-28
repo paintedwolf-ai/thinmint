@@ -65,7 +65,7 @@ func (q *naming) textualShadow(a asking, id Identity) bool {
 					continue
 				}
 				target := q.module(n).Decl
-				if !target.Valid() {
+				if !target.Valid() { // the missing module could supply any name
 					return true
 				}
 				todo = append(todo, site{target, true})

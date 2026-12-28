@@ -312,3 +312,33 @@ Child()  #1
 		})
 	}
 }
+
+// A call near the limit may not have room to check every earlier module.
+// Neither a remembered answer nor a subsequent root can borrow that budget.
+func TestTextualMacroFanout(t *testing.T) {
+	const many = 256
+	var modules strings.Builder
+	for i := range many {
+		fmt.Fprintf(&modules, "#[macro_use] mod scope%d {}\n", i)
+	}
+	modules.WriteString("fn first() { assert_eq!(1, 1); } //1\nfn other() { assert_eq!(2, 2); } //2\n")
+	for _, warm := range []bool{false, true} {
+		p := project(t, nil, map[string]string{"src/lib.rs": modules.String()})
+		first := at(t, p, "src/lib.rs", "//1", "assert_eq")
+		other := at(t, p, "src/lib.rs", "//2", "assert_eq")
+		q := p.query()
+		if warm && q.identity(first).FullName() != "std::assert_eq" {
+			t.Fatal("the independent call should resolve")
+		}
+		id := solve(q.solver, ask{first.Tree().Root(), false}, unknown(itsOwn), func() Identity {
+			q.count(longest - many)
+			return q.identity(first)
+		})
+		if id.Outcome != Unknown || id.Reason != tooMuch {
+			t.Errorf("warm %v: expected work limit, got %+v", warm, id)
+		}
+		if got := q.identity(other); got.FullName() != "std::assert_eq" {
+			t.Errorf("warm %v: next root lost the standard assertion: %+v", warm, got)
+		}
+	}
+}
