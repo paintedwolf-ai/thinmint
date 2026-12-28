@@ -326,54 +326,112 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 		t.Error(msg)
 	}
 	dir := t.TempDir()
-	for _, args := range [][]string{
-		{"rules", "reference", "--format", "json"},
-		{"rules", "--format", "json", "reference"},
-		{"rules", "reference", "--rule", "NO_SUCH_RULE"},
-		{"rules", "--rule", "NO_SUCH_RULE", "reference"},
-		{"rules", "test", "--rule", "NO_SUCH_RULE"},
-		{"rules", "--rule", "NO_SUCH_RULE", "test"},
+	for _, tc := range []struct {
+		args     []string
+		wantCode int
+	}{
+		{[]string{"rules", "reference", "--format", "json"}, 2},
+		{[]string{"rules", "--format", "json", "reference"}, 2},
+		{[]string{"rules", "reference", "--rule", "NO_SUCH_RULE"}, 2},
+		{[]string{"rules", "--rule", "NO_SUCH_RULE", "reference"}, 2},
+		{[]string{"rules", "test", "--rule", "NO_SUCH_RULE"}, 2},
+		{[]string{"rules", "--rule", "NO_SUCH_RULE", "test"}, 2},
 	} {
-		if code, out, stderr := runBinary(t, bin, dir, args...); code == 0 || out != "" || stderr == "" {
-			t.Errorf("%v: exit %d, stdout=%q stderr=%q", args, code, out, stderr)
+		if code, out, stderr := runBinary(t, bin, dir, tc.args...); code != tc.wantCode || out != "" || stderr == "" {
+			t.Errorf("%v: exit %d (want %d), stdout=%q stderr=%q", tc.args, code, tc.wantCode, out, stderr)
 		}
 	}
-	// Verify --rule selects actual rule-specific facts with nonempty registered surface IDs in both placements.
+	// Verify --rule selects actual rule-specific facts with exact, non-duplicate registered surface IDs and group identity.
 	knownSurfaces := map[string]bool{}
 	for _, s := range language.Surfaces() {
 		knownSurfaces[s.Name] = true
 	}
-	shownFacts := func(args ...string) (string, map[string][]string) {
-		t.Helper()
-		code, out, stderr := runBinary(t, bin, dir, args...)
-		if code != 0 || stderr != "" || out == "" {
-			t.Fatalf("%v: exit %d, stderr=%q", args, code, stderr)
-		}
-		got := map[string][]string{}
-		for _, line := range strings.Split(out, "\n") {
+	type shownFactKey struct {
+		Group string
+		Fact  string
+	}
+	parseShownFacts := func(doc string) (map[shownFactKey][]string, error) {
+		got := map[shownFactKey][]string{}
+		var currentGroup string
+		for _, line := range strings.Split(doc, "\n") {
+			if heading, ok := strings.CutPrefix(line, "## "); ok {
+				currentGroup = strings.TrimSpace(heading)
+				continue
+			}
 			rest, ok := strings.CutPrefix(line, "- `")
 			if !ok || !strings.HasSuffix(line, "]") {
 				continue
 			}
 			paren := strings.IndexByte(rest, '(')
+			if paren <= 0 {
+				return nil, fmt.Errorf("malformed fact line %q", line)
+			}
 			open := strings.LastIndexByte(line, '[')
-			if paren <= 0 || open < 0 {
-				continue
+			if open < 0 {
+				return nil, fmt.Errorf("missing surface bracket in %q", line)
 			}
 			_, rawList, ok := strings.Cut(line[open+1:len(line)-1], ":")
 			if !ok {
-				continue
+				return nil, fmt.Errorf("missing surface delimiter in %q", line)
 			}
 			var surfaces []string
+			seenSurface := map[string]bool{}
 			for _, tok := range strings.Split(rawList, ",") {
 				id := strings.TrimSpace(tok)
-				if id != "" && knownSurfaces[id] {
-					surfaces = append(surfaces, id)
+				if id == "" {
+					return nil, fmt.Errorf("empty surface token in %q", line)
 				}
+				if !knownSurfaces[id] {
+					return nil, fmt.Errorf("unknown surface %q in %q", id, line)
+				}
+				if seenSurface[id] {
+					return nil, fmt.Errorf("duplicate surface %q in %q", id, line)
+				}
+				seenSurface[id] = true
+				surfaces = append(surfaces, id)
 			}
-			if len(surfaces) > 0 {
-				got[rest[:paren]] = surfaces
+			if len(surfaces) == 0 {
+				return nil, fmt.Errorf("no surfaces in %q", line)
 			}
+			key := shownFactKey{Group: currentGroup, Fact: rest[:paren]}
+			if _, dup := got[key]; dup {
+				return nil, fmt.Errorf("duplicate fact entry %+v", key)
+			}
+			got[key] = surfaces
+		}
+		return got, nil
+	}
+	for _, bad := range []struct {
+		name string
+		doc  string
+	}{
+		{"invalid_surface", "## G\n- `f(x)` [s: py, bogus_surface]\n"},
+		{"dropped_surface", "## G\n- `f(x)` [s: py, , js]\n"},
+		{"empty_surface_list", "## G\n- `f(x)` [s: ]\n"},
+		{"duplicate_surface", "## G\n- `f(x)` [s: py, py]\n"},
+		{"duplicate_fact_in_group", "## G\n- `f(x)` [s: py]\n- `f(x)` [s: js]\n"},
+	} {
+		if _, err := parseShownFacts(bad.doc); err == nil {
+			t.Errorf("parseShownFacts(%s) unexpectedly succeeded", bad.name)
+		}
+	}
+	groupOf := func(doc, fact string) string {
+		for _, g := range parseReferenceGroups(doc) {
+			if slices.Contains(g.Entries, fact) {
+				return g.Key
+			}
+		}
+		return ""
+	}
+	shownFacts := func(args ...string) (string, map[shownFactKey][]string) {
+		t.Helper()
+		code, out, stderr := runBinary(t, bin, dir, args...)
+		if code != 0 || stderr != "" || out == "" {
+			t.Fatalf("%v: exit %d, stderr=%q", args, code, stderr)
+		}
+		got, err := parseShownFacts(out)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
 		}
 		return out, got
 	}
@@ -382,16 +440,30 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 	if refA1 != refA2 {
 		t.Error("prefix and suffix --rule T405 outputs differ for rules reference")
 	}
-	if len(setA["empty_value"]) == 0 || len(setA["true_literal"]) == 0 || len(setA["accepts"]) != 0 {
-		t.Errorf("rules reference --rule T405 shown surfaces mismatch: empty_value=%v true_literal=%v accepts=%v", setA["empty_value"], setA["true_literal"], setA["accepts"])
+	emptyGroup, trueGroup, acceptsGroup := groupOf(refA1, "empty_value"), groupOf(refA1, "true_literal"), groupOf(refA1, "accepts")
+	if emptyGroup == "" || trueGroup == "" || acceptsGroup == "" || emptyGroup != trueGroup || acceptsGroup == emptyGroup {
+		t.Fatalf("unexpected reference groups: empty_value=%q true_literal=%q accepts=%q", emptyGroup, trueGroup, acceptsGroup)
+	}
+	if len(setA[shownFactKey{emptyGroup, "empty_value"}]) == 0 ||
+		len(setA[shownFactKey{trueGroup, "true_literal"}]) == 0 ||
+		len(setA[shownFactKey{acceptsGroup, "accepts"}]) != 0 {
+		t.Errorf("rules reference --rule T405 shown surfaces mismatch: empty_value=%v true_literal=%v accepts=%v",
+			setA[shownFactKey{emptyGroup, "empty_value"}],
+			setA[shownFactKey{trueGroup, "true_literal"}],
+			setA[shownFactKey{acceptsGroup, "accepts"}])
 	}
 	refB1, setB := shownFacts("rules", "reference", "--rule", "T306")
 	refB2, _ := shownFacts("rules", "--rule", "T306", "reference")
 	if refB1 != refB2 {
 		t.Error("prefix and suffix --rule T306 outputs differ for rules reference")
 	}
-	if len(setB["accepts"]) == 0 || len(setB["empty_value"]) != 0 || len(setB["true_literal"]) != 0 {
-		t.Errorf("rules reference --rule T306 shown surfaces mismatch: accepts=%v empty_value=%v true_literal=%v", setB["accepts"], setB["empty_value"], setB["true_literal"])
+	if len(setB[shownFactKey{acceptsGroup, "accepts"}]) == 0 ||
+		len(setB[shownFactKey{emptyGroup, "empty_value"}]) != 0 ||
+		len(setB[shownFactKey{trueGroup, "true_literal"}]) != 0 {
+		t.Errorf("rules reference --rule T306 shown surfaces mismatch: accepts=%v empty_value=%v true_literal=%v",
+			setB[shownFactKey{acceptsGroup, "accepts"}],
+			setB[shownFactKey{emptyGroup, "empty_value"}],
+			setB[shownFactKey{trueGroup, "true_literal"}])
 	}
 }
 
