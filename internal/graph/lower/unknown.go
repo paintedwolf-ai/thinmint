@@ -11,10 +11,15 @@ import (
 // Reading a module needs its declarations, not every function body.
 // Check the selected binding separately, after resolving the receiver.
 func recordBindingLoss(w *state, v *graph.Value, id resolve.Identity) {
-	if id.Outcome != resolve.Definite || !id.Decl.Valid() || !id.Decl.Tree().HasLoss() {
+	if id.Outcome == resolve.Definite {
+		recordDeclarationLoss(w, v, id.Decl)
+	}
+}
+
+func recordDeclarationLoss(w *state, v *graph.Value, root syntax.Node) {
+	if !root.Valid() || !root.Tree().HasLoss() {
 		return
 	}
-	root := id.Decl
 	if p := root.Parent(); p.Valid() && p.Kind() == syntax.Binding {
 		root = p
 	}
