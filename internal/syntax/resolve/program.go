@@ -39,6 +39,8 @@ type linkedState struct {
 	touches sync.Map // syntax.Node to Touch
 	words   func() words
 	heirs   func() heirs
+
+	writeBindings sync.Map // Binding to Write
 }
 
 type added struct {

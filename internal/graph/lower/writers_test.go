@@ -178,14 +178,14 @@ func TestAMemberLeadsToItsWriters(t *testing.T) {
 // summarizer.addWrite deduplicates bindings in first-seen order without losing
 // distinct bindings that share a name in different scopes/modules.
 func TestSummarizerAddWriteDeduplicates(t *testing.T) {
-	b := &summarizer{Lowerer: with(nil), out: &summary{}}
+	b := &summarizer{Lowerer: with(newWritten(syntax.Node{})), out: &summary{}}
 	w1 := resolve.Binding{Module: "m1", Name: "x"}
 	w2 := resolve.Binding{Module: "m2", Name: "x"}
 	w3 := resolve.Binding{Module: "m1", Name: "y"}
 	for _, w := range []resolve.Binding{w1, w2, w1, w3, w2, w1} {
-		b.addWrite(b.summaries.binding(w))
+		b.addWrite(b.WriteBinding(w))
 	}
-	if len(b.out.writes) != 3 || *b.out.writes[0] != w1 || *b.out.writes[1] != w2 || *b.out.writes[2] != w3 {
+	if len(b.out.writes) != 3 || b.out.writes[0].Binding() != w1 || b.out.writes[1].Binding() != w2 || b.out.writes[2].Binding() != w3 {
 		t.Fatalf("writes = %+v, want [%+v %+v %+v]", b.out.writes, w1, w2, w3)
 	}
 }
@@ -196,7 +196,11 @@ type writingChildren struct {
 }
 
 func (c writingChildren) Touches(n syntax.Node) resolve.Touch {
-	return resolve.Touch{Writes: c.direct[n], Complete: true}
+	out := resolve.Touch{Complete: true}
+	for _, name := range c.direct[n] {
+		out.Writes = append(out.Writes, c.WriteBinding(name))
+	}
+	return out
 }
 
 // Both callers inherit the same child writes in different orders. Each
@@ -211,7 +215,7 @@ func TestSharedChildWrites(t *testing.T) {
 			fn := tree.Root().All(syntax.PartItems)
 			x, y := resolve.Binding{Scope: fn[0], Name: "v"}, resolve.Binding{Scope: fn[1], Name: "v"}
 			a, b := resolve.Binding{Module: "alpha", Name: "v"}, resolve.Binding{Module: "beta", Name: "v"}
-			source := writingChildren{written{tree.Root()}, map[syntax.Node][]resolve.Binding{fn[2]: {x, y, a}, fn[3]: {b, a, y}}}
+			source := writingChildren{newWritten(tree.Root()), map[syntax.Node][]resolve.Binding{fn[2]: {x, y, a}, fn[3]: {b, a, y}}}
 			l := with(source)
 			read := func(view *Lowerer, i int) *summary {
 				s := &summarizer{Lowerer: view, rules: &surface.Rules, partial: map[syntax.Node]*summary{}}
@@ -225,14 +229,15 @@ func TestSharedChildWrites(t *testing.T) {
 			wg.Wait()
 			for i, s := range got {
 				want := [][]resolve.Binding{{y, a, b}, {b, a, x}}[i%2]
-				if !slices.EqualFunc(s.writes, want, func(p *resolve.Binding, b resolve.Binding) bool { return *p == b }) {
+				if !slices.EqualFunc(s.writes, want, func(w resolve.Write, b resolve.Binding) bool { return w.Binding() == b }) {
 					t.Fatalf("caller %d lost scope or order: %v, want %v", i, s.writes, want)
 				}
 				if s.writes[1] != got[0].writes[1] {
 					t.Fatal("one scan retained multiple copies of the same binding")
 				}
 			}
-			if read(with(source), 0).writes[1] == got[0].writes[1] {
+			other := writingChildren{newWritten(tree.Root()), source.direct}
+			if read(with(other), 0).writes[1] == got[0].writes[1] {
 				t.Fatal("independent scans shared binding storage")
 			}
 			checkActiveWriter(t, read(l, 2), x, y)

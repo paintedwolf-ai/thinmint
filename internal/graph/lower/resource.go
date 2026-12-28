@@ -1,8 +1,6 @@
 package lower
 
 import (
-	"slices"
-
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
@@ -116,7 +114,7 @@ func (m managed) entered() *graph.Value {
 	v := m.runs(m.enter)
 	last, ok := straight(m.enter, true)
 	if p := m.enter.All(syntax.PartParameters); ok && last.Kind() == syntax.Name && len(p) > 0 {
-		if id := m.Identity(last); id.Decl == p[0] && !slices.Contains(m.Touches(m.enter).Writes, id.Binding) {
+		if id := m.Identity(last); id.Decl == p[0] && !m.Touches(m.enter).WritesTo(id.Binding) {
 			return nil
 		}
 	}

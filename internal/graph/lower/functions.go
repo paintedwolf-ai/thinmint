@@ -77,7 +77,8 @@ func (w functions) class(n syntax.Node) *graph.Value {
 	if u.mayCheck {
 		w.unknown(u)
 	}
-	for _, b := range touch.Writes {
+	for _, write := range touch.Writes {
+		b := write.Binding()
 		if !within(b.Scope, n) {
 			if s := w.liveSlotOf(b); s != nil {
 				spread{&w.state}.lose(s, v)

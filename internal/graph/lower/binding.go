@@ -171,7 +171,7 @@ func (w binder) orderMatters(target, source syntax.Node) bool {
 	}
 	id := w.Identity(target).Binding
 	touch := w.Touches(source)
-	return id == (resolve.Binding{}) || !touch.Complete || slices.Contains(touch.Writes, id)
+	return id == (resolve.Binding{}) || !touch.Complete || touch.WritesTo(id)
 }
 
 func stableLocation(n syntax.Node) bool {

@@ -188,7 +188,8 @@ func (s *sample) valued(p *Program, n syntax.Node) (got, state string) {
 	}
 	touch := p.Touches(n)
 	var names []string
-	for _, b := range touch.Writes {
+	for _, write := range touch.Writes {
+		b := write.Binding()
 		names = append(names, b.Name)
 	}
 	got = strings.Join(names, " ")

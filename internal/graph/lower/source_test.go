@@ -17,7 +17,16 @@ import (
 type draft = *syntax.Draft
 
 // written resolves the names of one hand-built file by the scopes in it.
-type written struct{ file syntax.Node }
+type written struct {
+	file   syntax.Node
+	writes *resolve.Program
+}
+
+func newWritten(file syntax.Node) written {
+	return written{file: file, writes: resolve.New(nil, nil, nil, nil)}
+}
+
+func (w written) WriteBinding(b resolve.Binding) resolve.Write { return w.writes.WriteBinding(b) }
 
 // scopeOf lists the nodes that a scope declares, by name.
 func (w written) scopeOf(scope syntax.Node) map[string]syntax.Node {
@@ -131,7 +140,9 @@ func (w written) Touches(n syntax.Node) resolve.Touch {
 			if b := w.Identity(c).Binding; b.Scope.Valid() && (b.Scope == n || !within(b.Scope, n)) {
 				switch p := c.Parent(); {
 				case p.Kind() == syntax.Binding && slices.Contains(p.All(syntax.PartTargets), c):
-					out.Writes = append(out.Writes, b)
+					if !out.WritesTo(b) {
+						out.Writes = append(out.Writes, w.WriteBinding(b))
+					}
 				case inner:
 					out.Captures = append(out.Captures, b)
 				default:
@@ -278,7 +289,7 @@ func lowered(t *testing.T, surface string, items ...draft) *walker {
 	t.Helper()
 	tree := st.File(t, st.Surface(t, surface), "test", items...)
 	fn := tree.Root().All(syntax.PartItems)[0]
-	l := with(written{tree.Root()})
+	l := with(newWritten(tree.Root()))
 	test := &lifecycle.Test{Name: fn.Name(), Declaration: fn, Body: fn.One(syntax.PartBody), Runs: lifecycle.Verdict{Runs: true}}
 	for _, p := range fn.All(syntax.PartParameters) {
 		test.Inputs = append(test.Inputs, lifecycle.Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: "test"})

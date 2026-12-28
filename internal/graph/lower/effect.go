@@ -285,7 +285,8 @@ func (w spread) runsLater(fn *closure, by *graph.Value) []*graph.Value {
 			out = append(out, w.now.env.get(s))
 		}
 	}
-	for _, b := range touch.Writes {
+	for _, write := range touch.Writes {
+		b := write.Binding()
 		if functionAround(b.Scope) != fn.node {
 			if s := w.slotFrom(fn.up, b); s != nil {
 				w.lose(s, by)

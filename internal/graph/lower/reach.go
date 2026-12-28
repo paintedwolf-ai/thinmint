@@ -104,10 +104,10 @@ func (b *summarizer) handed(s *summary, fn, callee syntax.Node, arguments []synt
 					b.roots(arguments[i], c.inside)
 				}
 			case c.of == aVariable:
-				if b.external(c.name.Scope) {
+				if b.external(c.name.Binding().Scope) {
 					b.mark(c)
 				} else {
-					b.local(*c.name, c.inside)
+					b.local(c.name.Binding(), c.inside)
 				}
 			case makes: // the object is new
 			case receiver.Valid():
@@ -174,7 +174,7 @@ func (b *summarizer) follow(n syntax.Node, inside bool) {
 			return
 		}
 		if b.external(name.Scope) {
-			b.mark(changing{name: b.summaries.binding(name), inside: inside})
+			b.mark(changing{name: b.WriteBinding(name), inside: inside})
 		} else {
 			b.local(name, inside)
 		}

@@ -39,6 +39,7 @@ type meanings interface {
 	Kept(field syntax.Node) (calls []syntax.Node, kept bool, assumed []resolve.Assumption)
 	Path(at syntax.Node, text string) resolve.Identity
 	Touches(syntax.Node) resolve.Touch
+	WriteBinding(resolve.Binding) resolve.Write
 	Member(of resolve.Identity, member syntax.Node) resolve.Identity
 	Named(of resolve.Identity, name string) resolve.Identity
 	Rewritten(resolve.Binding) bool
@@ -58,7 +59,6 @@ type meanings interface {
 
 type summaryTable struct {
 	sync.Map           // summarized to *summary
-	bindings  sync.Map // resolve.Binding to its unique address in these summaries
 	functions sync.Map // syntax.Node to a shared syntax digest
 }
 
@@ -69,16 +69,6 @@ func (t *summaryTable) functionName(n syntax.Node) string {
 		name, _ = t.functions.LoadOrStore(n, sync.OnceValue(func() string { return lifecycle.SyntaxHash(n) }))
 	}
 	return name.(func() string)()
-}
-
-// binding preserves value equality when merging writes and changes from child summaries.
-func (t *summaryTable) binding(w resolve.Binding) *resolve.Binding {
-	if p, ok := t.bindings.Load(w); ok {
-		return p.(*resolve.Binding)
-	}
-	value := w
-	p, _ := t.bindings.LoadOrStore(w, &value)
-	return p.(*resolve.Binding)
 }
 
 // Lowerer lowers the tests of one scan. It is safe for concurrent use.

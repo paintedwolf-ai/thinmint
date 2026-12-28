@@ -312,7 +312,11 @@ func touched(t *testing.T, p *Program, file, function string) string {
 		slices.Sort(out)
 		return strings.Join(slices.Compact(out), ",")
 	}
-	out := "r:" + names(got.Reads) + " w:" + names(got.Writes)
+	var writes []Binding
+	for _, w := range got.Writes {
+		writes = append(writes, w.Binding())
+	}
+	out := "r:" + names(got.Reads) + " w:" + names(writes)
 	if !got.Complete {
 		out += " incomplete"
 	}

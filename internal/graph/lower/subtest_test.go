@@ -83,11 +83,11 @@ func TestWhatFindingATestLeftOpen(t *testing.T) {
 					t.Errorf("%s, %s, %s: %s has no facts", name, surface, way, open)
 				}
 			}
-			familyWalk := fileWalk{Lowerer: with(written{tree.Root()}), started: started}
+			familyWalk := fileWalk{Lowerer: with(newWritten(tree.Root())), started: started}
 			see("inside", familyWalk.walk(outer, nil, 0, maxWork), "outer/one")
 			alone := *one
 			alone.Parent = nil
-			isolated := fileWalk{Lowerer: with(written{tree.Root()})}
+			isolated := fileWalk{Lowerer: with(newWritten(tree.Root()))}
 			see("alone", isolated.walk(&alone, nil, 0, maxWork), "one")
 		}
 	}
@@ -112,12 +112,12 @@ func TestSubtestRegistrationAmbiguity(t *testing.T) {
 	started := registrations{}
 	first := &lifecycle.Test{Name: "first", Declaration: at, Body: body, Parent: outer, Runs: lifecycle.Verdict{Runs: true}}
 	started.add(first)
-	l := fileWalk{Lowerer: with(written{tree.Root()}), started: started}
+	l := fileWalk{Lowerer: with(newWritten(tree.Root())), started: started}
 	w := l.walk(outer, nil, 0, maxWork)
 	if len(w.ran[first]) != 1 || len(w.ran[first][0].Checks) != 1 {
 		t.Fatal("a unique registration lost its check")
 	}
-	unresolved := fileWalk{Lowerer: with(unresolvedRegistration{written{tree.Root()}}), started: started}
+	unresolved := fileWalk{Lowerer: with(unresolvedRegistration{newWritten(tree.Root())}), started: started}
 	open := unresolved.walk(outer, nil, 0, maxWork)
 	if len(open.ran) != 0 || !open.test.Incomplete() {
 		t.Fatal("an unresolved call selected the registration")
@@ -234,7 +234,7 @@ func TestDeclarationBlocks(t *testing.T) {
 			one, two := child(0, "one"), child(1, "two")
 			two.Provisional = true
 			found := []*lifecycle.Test{parent, one, two, next}
-			l := with(broken{written{tree.Root()}})
+			l := with(broken{newWritten(tree.Root())})
 			var blocks [][]int
 			_, err := l.blocks(found, tree.Path(), graph.FileLimit, func(block []DeclarationRows, _ *Retention) error {
 				var slots []int

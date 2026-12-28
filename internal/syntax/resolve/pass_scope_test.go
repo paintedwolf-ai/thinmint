@@ -98,7 +98,7 @@ func TestDeclarationTransfers(t *testing.T) {
 				t.Errorf("%s: unexpected assumptions %v", tc.name, relied)
 			}
 			touched := p.Touches(closure)
-			if !slices.Contains(touched.Writes, before) || slices.Contains(touched.Writes, after) {
+			if !touched.WritesTo(before) || touched.WritesTo(after) {
 				t.Errorf("closure wrote %v, want the original items only", touched.Writes)
 			}
 		})
@@ -189,11 +189,11 @@ func TestDeclarationForwardAliasTransfer(t *testing.T) {
 		closure = closure.Parent()
 	}
 	touched := p.Touches(closure)
-	if !slices.Contains(touched.Writes, orig) || !slices.Contains(touched.Writes, aliasBinding) {
+	if !touched.WritesTo(orig) || !touched.WritesTo(aliasBinding) {
 		t.Fatalf("closure writes %v must include original %v and forward alias %v", touched.Writes, orig, aliasBinding)
 	}
 	for _, excluded := range []Binding{shadow, otherOrig, otherAlias} {
-		if slices.Contains(touched.Writes, excluded) {
+		if touched.WritesTo(excluded) {
 			t.Errorf("closure writes %v must exclude %v", touched.Writes, excluded)
 		}
 	}
@@ -208,7 +208,7 @@ func TestDeclarationForwardAliasTransfer(t *testing.T) {
 		ctrlClosure = ctrlClosure.Parent()
 	}
 	ctrlTouched := ctrl.Touches(ctrlClosure)
-	if !slices.Contains(ctrlTouched.Writes, ctrlOrig) || slices.Contains(ctrlTouched.Writes, ctrlAlias) {
+	if !ctrlTouched.WritesTo(ctrlOrig) || ctrlTouched.WritesTo(ctrlAlias) {
 		t.Fatalf("no-alias control writes %v, want %v without %v", ctrlTouched.Writes, ctrlOrig, ctrlAlias)
 	}
 }
