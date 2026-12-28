@@ -82,6 +82,7 @@ func (e *engine) assemble(f *found) *Test {
 		t.Inputs = append(t.Inputs, Input{Target: p, Name: parameterName(p), Through: "parameter"})
 	}
 	t.Inputs = append(t.Inputs, in.callback(f, supplied)...)
+	in.rowGaps(f)
 	t.Before = slices.Concat(hooks.before[:]...)
 	t.After = slices.Concat(hooks.after[forTest], hooks.after[forScope])
 	for one := f; one != nil; one = one.parent { // a subtest runs only if its parent does
@@ -98,6 +99,60 @@ func (e *engine) assemble(f *found) *Test {
 		}
 	}
 	return t
+}
+
+// rowGaps records unsupplied-parameter gaps on individual rows that omit a
+// positional callback parameter supplied by another row in the same table.
+func (in *inputs) rowGaps(f *found) {
+	if len(in.test.Rows) < 2 {
+		return
+	}
+	// Fast path: homogeneous unkeyed rows with identical width and matching
+	// targets cannot omit a parameter supplied by a sibling row.
+	first := in.test.Rows[0].Cells
+	mixed := slices.ContainsFunc(first, func(c Cell) bool { return c.Key != nil })
+	for i := 1; i < len(in.test.Rows) && !mixed; i++ {
+		cells := in.test.Rows[i].Cells
+		if len(cells) != len(first) {
+			mixed = true
+			break
+		}
+		for j, c := range cells {
+			if c.Key != nil || c.Target != first[j].Target {
+				mixed = true
+				break
+			}
+		}
+	}
+	if !mixed {
+		return
+	}
+	union, _ := rowTargets(in.test.Rows)
+	if len(union) == 0 {
+		return
+	}
+	covered := make([]syntax.Node, 0, len(f.made)+len(in.test.Inputs))
+	for _, p := range f.body.parameters() {
+		if !slices.Contains(union, p) {
+			covered = append(covered, p)
+		}
+	}
+	covered = append(covered, f.made...)
+	for _, item := range in.test.Inputs {
+		if item.Target.Valid() {
+			covered = append(covered, item.Target)
+		}
+	}
+	for i := range in.test.Rows {
+		row := &in.test.Rows[i]
+		present, _ := rowTargets(in.test.Rows[i : i+1])
+		if len(present) == len(union) {
+			continue
+		}
+		perRow := *in
+		perRow.gaps = &row.Gaps
+		perRow.of(f.body, role{}, append(slices.Clip(covered), present...))
+	}
 }
 
 // result says how what the body returns is judged, by the registration or by a

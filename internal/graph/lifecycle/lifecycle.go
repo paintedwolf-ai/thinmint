@@ -117,6 +117,7 @@ type Row struct {
 	At          syntax.Node
 	Name        string
 	Cells       []Cell
+	Gaps        []Gap
 	LiteralHash *[32]byte
 	MaySkip     bool // an unread wrapper may mark just this row
 }
