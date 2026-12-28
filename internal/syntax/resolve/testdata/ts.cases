@@ -283,7 +283,6 @@ function run(i: Item) {
 
 === interface beside a class
 is: a.ts:2 function
-today: unknown
 --- a.ts
 class Item {
   price() {}

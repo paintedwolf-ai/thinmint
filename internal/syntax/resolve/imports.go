@@ -49,7 +49,7 @@ func (q *importing) imports(f *file, imp syntax.Node) Identity {
 func (q *importing) inImport(f *file, imp, entry, n syntax.Node) Identity {
 	if entry.Valid() {
 		if d := f.said[entry.One(syntax.PartValue)]; d != nil {
-			return q.naming.declared(f, d)
+			return q.naming.declared(f, d, anySpace)
 		}
 		return unknown("a name of an import that binds nothing")
 	}
@@ -60,17 +60,17 @@ func (q *importing) inImport(f *file, imp, entry, n syntax.Node) Identity {
 }
 
 // imported is what a name that an import binds refers to.
-func (q *importing) imported(f *file, d *decl) Identity {
+func (q *importing) imported(f *file, d *decl, r role) Identity {
 	// Only an entry binds a specific name, always through its value.
 	entry := d.said().Parent()
-	id := q.targetOfImport(f, d, entry)
+	id := q.targetOfImport(f, d, entry, r)
 	if d.from.Attr(syntax.AttrSpace) == "type" || entry.Valid() && entry.Attr(syntax.AttrSpace) == "type" {
 		id.flags |= flagTypeOnly
 	}
 	return id
 }
 
-func (q *importing) targetOfImport(f *file, d *decl, entry syntax.Node) Identity {
+func (q *importing) targetOfImport(f *file, d *decl, entry syntax.Node, r role) Identity {
 	imp := d.from
 	if !entry.Valid() {
 		if f.rules.ImportBinds == language.First {
@@ -91,7 +91,7 @@ func (q *importing) targetOfImport(f *file, d *decl, entry syntax.Node) Identity
 		return q.whole(f, imp)
 	}
 	if !imp.One(syntax.PartPath).Valid() {
-		return q.local(f, d)
+		return q.local(f, d, r)
 	}
 	of := q.imports(f, imp)
 	name := d.name
@@ -100,7 +100,11 @@ func (q *importing) targetOfImport(f *file, d *decl, entry syntax.Node) Identity
 	} else if self := f.rules.ImportAnchors.Self; self != "" && textOf(entry.One(syntax.PartValue)) == self {
 		return of
 	}
-	return q.memberOf(of, name, anySpace, entry)
+	// A relative export can supply distinct types and values to its users.
+	if f.rules.ImportPath.By != language.Relative {
+		r = anySpace
+	}
+	return q.memberOf(of, name, r, entry)
 }
 
 func textOf(n syntax.Node) string {

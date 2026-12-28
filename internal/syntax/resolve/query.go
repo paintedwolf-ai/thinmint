@@ -42,7 +42,7 @@ func (q *query) resolve(n syntax.Node) Identity {
 			if id, ok := q.compared(f, d); ok {
 				return id
 			}
-			return q.declared(f, d)
+			return q.declared(f, d, anySpace)
 		}
 	case syntax.Member:
 		return q.memberNode(f, n).usedAt(n)
@@ -155,7 +155,7 @@ func (q *query) bare(f *file, n syntax.Node) Identity {
 		return unknown("a word of the language")
 	}
 	if d := f.said[n]; d != nil {
-		return q.declared(f, d)
+		return q.declared(f, d, anySpace)
 	}
 	if imp, key := f.importAround(n); imp.Valid() {
 		return q.inImport(f, imp, key, n)
@@ -244,6 +244,9 @@ func (f *file) role(n syntax.Node) role {
 			break
 		}
 		if parent.Attr(syntax.AttrForm) == "construct" {
+			if slices.Contains(f.rules.Construct.By, language.Keyword) {
+				return valueSpace
+			}
 			return typeSpace
 		}
 		return functionSpace
