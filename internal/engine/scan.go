@@ -122,9 +122,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	if prior != nil {
 		defer open.ShareAnswers(prior)()
 	}
-	if e = current.finish(open, fileLimit, old != nil); e != nil {
-		return nil, e
-	}
+	current.discover(open, fileLimit, old != nil)
 	r.Run.Files = len(current.files)
 	r.Run.Support = current.support
 	r.Run.Source = current.digest
@@ -132,9 +130,6 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	var moves fileMoves
 	if old != nil && !current.sameInputs(old) {
 		moves = matchFiles(old, current)
-	}
-	if e = current.recordSelection(&r.Run, o, old, moves); e != nil {
-		return nil, e
 	}
 	if base == "" {
 		if head, err := commitRevision("HEAD"); err == nil && head != "" {
@@ -152,6 +147,9 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	}
 	if err := r.analyzeFiles(p, o, current, old, moves); err != nil {
 		return nil, err
+	}
+	if e = current.recordSelection(&r.Run, o, old, moves); e != nil {
+		return nil, e
 	}
 	r.Run.recordErrors(current, old)
 	r.Run.finishCuts()
@@ -211,10 +209,14 @@ func (s *snapshot) sameInputs(old *snapshot) bool {
 // Combine reports in path order so scheduling never affects output.
 func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, moves fileMoves) error {
 	if current.sameInputs(old) {
-		return nil
+		return current.coverIdentical()
 	}
 	paths := slices.Sorted(maps.Keys(current.selected))
 	reports := make([]*Report, len(paths))
+	var loss []parseCoverage
+	if current.parsing != nil {
+		loss = make([]parseCoverage, len(paths))
+	}
 	workers := o.Workers
 	if workers == 0 {
 		workers = min(6, runtime.GOMAXPROCS(0))
@@ -250,6 +252,12 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 					return
 				}
 			}
+			if loss != nil && allLost(tests) {
+				loss[i] = newLoss
+				if current.sameCoverage(old, path, path) && moves.at(path).from == path && allLost(prior.tests) {
+					loss[i] = existingLoss
+				}
+			}
 			part.analyze(p, o, current, old, path, tests, prior)
 		}) {
 			reports[i] = part
@@ -264,7 +272,10 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 	if err != nil {
 		return err
 	}
-	for _, part := range reports {
+	for i, part := range reports {
+		if loss != nil && loss[i] != readable {
+			current.parsing[paths[i]] = loss[i]
+		}
 		if part == nil {
 			continue
 		}
