@@ -493,13 +493,13 @@ kinds:
   enum_assignment: {transparent: true}
   internal_module:
     is: class
-    set: {form: namespace, name: {from: {field: name}}}
+    set: {form: namespace, space: members, name: {from: {field: name}}}
     parts: {members: {in: [{field: body}, {child: [statement]}]}}
   module:
     cases:
       - {when: [{of: {field: name}, kind: [string]}], opaque: declarations of another module}
       - is: class
-        set: {form: namespace, name: {from: {field: name}}}
+        set: {form: namespace, space: members, name: {from: {field: name}}}
         parts: {members: {in: [{field: body}, {child: [statement]}]}}
   ambient_declaration:
     cases:

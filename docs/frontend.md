@@ -155,7 +155,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `module` | items* | `name`, where the source states one |
 | `import` | path?, names* (`entry`: key exported name, value local name or another `import`) | `form`: named, whole, loaded, wildcard; `space`: type; `reexport` |
 | `function` | annotations*, receiver?, type_parameters*, parameters*, result?, body? | `name`, `modifiers`, `space`: macro; `own_self` |
-| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, alias, namespace, extension; `space`: value; `modifiers`, `external` |
+| `class` | annotations*, type_parameters*, bases* (`type` or `call`), underlying?, extends?, parameters*, members* | `name`, `form`: class, interface, enum, alias, namespace, extension; `space`: value, members; `modifiers`, `external` |
 | `field` | annotations*, type?, value?, getter?, setter? | `name`, `modifiers` |
 | `parameter` | annotations*, target, type?, default? | `member`, `variadic`: list, map; `by`: value, reference, mutable_reference, position, name |
 | `annotation` | value (`name` or `call`) | `target`: declaration, enclosing |
@@ -673,7 +673,7 @@ states a value for every rule. The resolver and the lowering read them through
 | `scope.defaults` | around, inside | Where are the default and the type of a parameter read? `around`: where the function is declared, so a default does not see the other parameters. |
 | `scope.table` | function names under file, around and runs | Through which functions can a file get names that no source states? `file` lists those that give its names as a table, as Python's `globals()` does, `around` those that give the names of the module or class around the call, as `locals()` does, and `runs` those that run a text there, as `exec(text)` does. A call that is given another table concerns that one. A file or class that does more than read such a table may have any name, so one that it does not declare is unknown. One that it does declare is taken to keep its meaning. |
 | `scope.files` | file, package | Which other files share top-level names? |
-| `scope.spaces` | set of method, type, macro | Which kinds of name are separate from values? With `method`, a call on a receiver looks for a method, as in Rust. With `type`, a class declaration marked `space: value` also binds its name in expressions, as TypeScript classes do. |
+| `scope.spaces` | set of method, type, macro | Which kinds of name are separate from values? With `method`, a call on a receiver looks for a method, as in Rust. With `type`, a class declaration marked `space: value` also binds its name in expressions, as TypeScript classes do. With `space: members`, the name may bind a value. This requires a function body, a declared class value or an initialized binding in the namespace or a nested namespace. Without that evidence the value is unknown. The resolver does not combine members of separate declarations. |
 | `import.path` | relative, package, directory, module | How does an import path name a file? See [paths](#paths). |
 | `import.binds` | last, first, none | What local name does a whole import create? |
 | `import.conflict` | error, last | What happens when two wildcards supply one name? |

@@ -33,7 +33,7 @@ var shapes = parseShapes(map[Kind][2]string{
 	Module:     {"items*", "name=text"},
 	Import:     {"path names*:entry", "reexport space=type form=named|whole|loaded|wildcard"},
 	Function:   {"annotations*:annotation receiver:parameter type_parameters*:parameter parameters*:parameter result body", "name=text space=macro own_self" + modifiers},
-	Class:      {"annotations*:annotation type_parameters*:parameter bases* underlying extends:type parameters*:parameter members*", "name=text space=value form=class|interface|enum|alias|namespace|extension external" + modifiers},
+	Class:      {"annotations*:annotation type_parameters*:parameter bases* underlying extends:type parameters*:parameter members*", "name=text space=value|members form=class|interface|enum|alias|namespace|extension external" + modifiers},
 	Field:      {"annotations*:annotation type value getter setter", "name=text" + modifiers},
 	Parameter:  {"annotations*:annotation target type default", "member variadic=list|map by=value|reference|mutable_reference|name|position"},
 	Annotation: {"value!", "target=declaration|enclosing"},
