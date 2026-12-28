@@ -137,6 +137,9 @@ func pathLocation(x any, decl graph.Span, caughtExit *graph.Exit) graph.Span {
 			if s.Path == decl.Path && s.Start >= decl.Start && s.End <= decl.End {
 				return s
 			}
+			if decl.Path != "" {
+				return decl
+			}
 		}
 		for _, s := range p.Steps {
 			if s.Path == decl.Path && s.Start >= decl.Start && s.End <= decl.End {

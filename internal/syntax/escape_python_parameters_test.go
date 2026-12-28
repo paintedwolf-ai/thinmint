@@ -51,13 +51,47 @@ func TestPythonParameterSeparators(t *testing.T) {
 				{name: "y"},
 			},
 		},
+		"lambda positional and keyword separators": {
+			source: "f = lambda a, /, b, *, c=1: a\n",
+			want: []paramWant{
+				{name: "a", by: "position"},
+				{name: "b"},
+				{name: "c", by: "name"},
+			},
+		},
+		"lambda varargs starts keyword-only": {
+			source: "g = lambda *args, d, **kw: d\n",
+			want: []paramWant{
+				{name: "args", variadic: "list"},
+				{name: "d", by: "name"},
+				{name: "kw", variadic: "map"},
+			},
+		},
+		"lambda positional-only with kwargs": {
+			source: "p = lambda x, /, **kw: x\n",
+			want: []paramWant{
+				{name: "x", by: "position"},
+				{name: "kw", variadic: "map"},
+			},
+		},
+		"lambda ordinary parameters unchanged": {
+			source: "h = lambda x, y=1: x\n",
+			want: []paramWant{
+				{name: "x"},
+				{name: "y"},
+			},
+		},
+		"lambda without parameters": {
+			source: "z = lambda: 1\n",
+			want:   nil,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			root := readWith(t, "py.yaml", leastWork, tc.source)
 			var fn *Draft
 			each(root, func(d *Draft) {
-				if d.Kind == Function && fn == nil {
+				if (d.Kind == Function || d.Kind == Lambda) && fn == nil {
 					fn = d
 				}
 			})

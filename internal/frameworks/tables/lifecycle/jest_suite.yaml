@@ -6,5 +6,5 @@ bind:
 names:
   only: {modifies: [focus]}
   skip: {modifies: [skip]}
-  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: position}}
+  each: {registers: rows, by: call, rows: {source: values, at: {argument: 0}, reach: arrays}}
   (): {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}}
