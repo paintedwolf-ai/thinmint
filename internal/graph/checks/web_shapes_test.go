@@ -393,7 +393,7 @@ func TestWebImports(t *testing.T) {
 
 func TestNodeAssertStrictFailOperandsMatchLegacy(t *testing.T) {
 	t.Parallel()
-	tree, err := syntax.Parse("x.ts", st.Surface(t, "ts"), []byte(`fail(a, b, "msg")`))
+	tree, err := syntax.Parse("x.ts", st.Surface(t, "ts"), []byte(`fail(a, b, "msg", "!=")`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +424,7 @@ func TestNodeAssertStrictFailOperandsMatchLegacy(t *testing.T) {
 		for _, op := range step.Operands {
 			roles = append(roles, op.Role)
 		}
-		want := []frameworks.Role{frameworks.AsArguments, frameworks.AsExpected, frameworks.AsMessage}
+		want := []frameworks.Role{frameworks.AsArguments, frameworks.AsExpected, frameworks.AsMessage, frameworks.AsOperator}
 		if !slices.Equal(roles, want) {
 			t.Fatalf("%s fail: operand roles = %v, want %v", module, roles, want)
 		}
