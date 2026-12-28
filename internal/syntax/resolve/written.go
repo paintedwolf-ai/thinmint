@@ -38,7 +38,7 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 	}
 	for _, class := range object {
 		if class != b.Scope {
-			out = append(out, q.kinship.own(q.partsOf(class), b.Name, valueSpace, f)...)
+			out = append(out, q.kinship.own(q.partsOf(class), b.Name, valueSpace, b.Scope)...)
 		}
 		if of.flags&flagItself != 0 {
 			continue
