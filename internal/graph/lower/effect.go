@@ -11,7 +11,7 @@ type spread struct{ *state }
 
 // A write marks its target. A possible writer from a call only changes
 // what can be read from that point on.
-func (w *state) markWrite(object *graph.Value) {
+func (w *ways) markWrite(object *graph.Value) {
 	object.Mutated = true
 	w.test.HasWrites = true
 	if base := w.viewBase(object); base != nil {
