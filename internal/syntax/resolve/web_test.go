@@ -135,8 +135,8 @@ func TestTSXGenericArrowKnownBody(t *testing.T) {
 		if !complete || len(fns) != 1 {
 			t.Fatalf("Functions(same) = (%d fns, complete=%t), want (1, complete=true)", len(fns), complete)
 		}
-		if fns[0].Kind() != syntax.Lambda || fns[0].Line() != 1 {
-			t.Errorf("resolved body = (%s at line %d), want (lambda at line 1)", fns[0].Kind(), fns[0].Line())
+		if fns[0].Kind() != syntax.Lambda || fns[0].Span().Line != 1 {
+			t.Errorf("resolved body = (%s at line %d), want (lambda at line 1)", fns[0].Kind(), fns[0].Span().Line)
 		}
 	})
 
