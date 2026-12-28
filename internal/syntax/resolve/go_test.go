@@ -385,8 +385,16 @@ func use(c Cart, w Wrapped, m Mixed) {
 		t.Errorf("got %s with %d candidates, want both promoted methods", said(mixed), len(mixed.Candidates))
 	}
 	cart := p.Type(at(t, p, "use.go", "//1", "c")).Decl
-	if methods := p.query().added(p.partsOf(cart), "Save"); len(methods) != 1 || methods[0].node != save {
+	if methods := p.query().added(p.partsOf(cart), "Save"); len(methods) != 1 || methods[0].node() != save {
 		t.Errorf("got %d candidates, want only Cart.Save", len(methods))
+	}
+	applied, open := p.query().own(p.partsOf(cart), "Save", functionSpace, at(t, p, "use.go", "//1", "c.Save"))
+	if open || len(applied) != 1 {
+		t.Fatalf("got %d applied methods, open=%t", len(applied), open)
+	}
+	d := applied[0]
+	if d.home != cart || d.node() != save || d.typ() != save.One(syntax.PartReceiver).One(syntax.PartType) || d.value().Valid() || d.said().Valid() {
+		t.Error("applying Save to Cart changed its source or receiver")
 	}
 	methods := p.Declares(cart)
 	if !slices.Contains(methods, save) || !slices.Contains(methods, undo) {
