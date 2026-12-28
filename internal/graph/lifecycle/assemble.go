@@ -53,8 +53,12 @@ func (e *engine) assemble(f *found) *Test {
 	t.rely(e.gather(func() { e.addRows(t, f) }))
 	in := &inputs{engine: e, scopes: scopes, test: t, taken: map[syntax.Node][]Input{}, gaps: &t.Gaps}
 	supplied := append(rowTargets(t.Rows), f.made...)
-	for _, p := range supplied {
-		in.rows = append(in.rows, parameterName(p))
+	if t.RowsUnknown {
+		t.rely(e.gather(func() { supplied = in.reserve(f) }))
+	} else {
+		for _, p := range supplied {
+			in.rows = append(in.rows, parameterName(p))
+		}
 	}
 	// Providers are made in this order, and the first that takes one decides what it is made of.
 	hooks := e.unasked(t, f, reaching(scopes), in)
@@ -78,9 +82,7 @@ func (e *engine) assemble(f *found) *Test {
 	for _, p := range f.made {
 		t.Inputs = append(t.Inputs, Input{Target: p, Name: parameterName(p), Through: "parameter"})
 	}
-	in.noRows = t.RowsUnknown
 	t.Inputs = append(t.Inputs, in.callback(f, supplied)...)
-	in.noRows = false
 	t.Before = slices.Concat(hooks.before[:]...)
 	t.After = slices.Concat(hooks.after[forTest], hooks.after[forScope])
 	for one := f; one != nil; one = one.parent { // a subtest runs only if its parent does

@@ -351,6 +351,29 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	if r.row.Rows.Reach != "names" {
 		return params, false
 	}
+	names, whole := columnNames(e, r)
+	available := make(map[string]syntax.Node, len(params))
+	for _, p := range params {
+		name := parameterName(p)
+		if _, repeated := available[name]; repeated {
+			p = syntax.Node{}
+		}
+		available[name] = p
+	}
+	var out []syntax.Node
+	for _, name := range names {
+		p := available[name]
+		delete(available, name)
+		if !p.Valid() || variadic(p) {
+			return nil, false
+		}
+		out = append(out, p)
+	}
+	return out, whole
+}
+
+// A table can declare its columns even when its values cannot be read.
+func columnNames(e *reader, r role) ([]string, bool) {
 	at, _ := e.first(r.at, r.row.Takes, r.row.Rows.Names)
 	if !at.Valid() {
 		return nil, false
@@ -381,24 +404,7 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 			names = append(names, item.Literal.Value)
 		}
 	}
-	available := make(map[string]syntax.Node, len(params))
-	for _, p := range params {
-		name := parameterName(p)
-		if _, repeated := available[name]; repeated {
-			p = syntax.Node{}
-		}
-		available[name] = p
-	}
-	var out []syntax.Node
-	for _, name := range names {
-		p := available[name]
-		delete(available, name)
-		if !p.Valid() || variadic(p) {
-			return nil, false
-		}
-		out = append(out, p)
-	}
-	return out, text && len(out) == 1
+	return names, text && len(names) == 1
 }
 
 func cells(at syntax.Node, values, targets []syntax.Node, named bool) (Row, bool) {
