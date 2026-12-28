@@ -404,6 +404,15 @@ func (b *observer) walk(c *graph.Check, actual, want *graph.Value, subject bool,
 						break
 					}
 				}
+			} else if s.direct && v.PossibleWriter == nil && !v.IndexAccess {
+				// The check reads a field of this exact result. The value of
+				// the field and what the check establishes remain unknown.
+				if base := graph.ProjectionBase(v); base != nil && !base.Unknown && !base.Killed {
+					if op := base.Origin; b.index[op] != nil && slices.Contains(op.Results, base) {
+						info := b.index[op]
+						info.observations = append(info.observations, &constraintObservation{operation: op, result: base, expected: want, check: c, kind: "projection", uncertain: true, independent: query.Unknown})
+					}
+				}
 			}
 			continue
 		}
