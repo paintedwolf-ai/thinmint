@@ -307,7 +307,8 @@ func (s *linkedState) Rebindings(owner syntax.Node) map[syntax.Node]bool {
 	scope := f.scopes[owner]
 	known := !f.tree.HasLoss() && !f.dynamic(owner) && len(scope.wilds) == 0
 	var out map[syntax.Node]bool
-	for _, ds := range scope.groups {
+	var aliases map[string]syntax.Node
+	for name, ds := range scope.groups {
 		if len(ds) < 2 || !slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function || d.kind == class }) {
 			continue
 		}
@@ -315,8 +316,12 @@ func (s *linkedState) Rebindings(owner syntax.Node) map[syntax.Node]bool {
 		if len(ds) < 2 {
 			continue
 		}
+		if aliases == nil {
+			aliases = scope.firstReferences()
+		}
+		saved := aliases[name]
 		end := f.reaching(ds, syntax.Node{}, owner, true)
-		replaced := known && end.spent
+		replaced := known && end.spent && !saved.Valid()
 		var kept syntax.Node
 		if known && !end.maybe && len(end.ds) == 1 {
 			last := end.ds[0]
@@ -330,6 +335,9 @@ func (s *linkedState) Rebindings(owner syntax.Node) map[syntax.Node]bool {
 				v := last.value()
 				replaced = last.via == nil && v.Valid() && v.Kind() == syntax.Literal
 			}
+			if saved.Valid() && !last.ranBefore(saved, owner) {
+				replaced = false
+			}
 		}
 		for _, d := range ds {
 			if d.kind != function && d.kind != class || d.node() == kept {
@@ -341,31 +349,23 @@ func (s *linkedState) Rebindings(owner syntax.Node) map[syntax.Node]bool {
 			out[d.node()] = replaced
 		}
 	}
-	if len(out) > 0 {
-		f.retainedBy(owner, out)
-	}
 	return out
 }
 
-// A second binding or a subclass can keep an earlier declaration visible.
-// Look at the value at the time it was saved, before the later replacement.
-func (f *file) retainedBy(owner syntax.Node, replaced map[syntax.Node]bool) {
-	scope := f.scopes[owner]
+// A second binding or subclass can keep an earlier definition visible.
+// Only reads before the final replacement can do that. Check the earliest
+// once per contested name instead of resolving every alias against the group.
+func (s *scope) firstReferences() map[string]syntax.Node {
+	first := map[string]syntax.Node{}
 	retain := func(v syntax.Node) {
-		if !v.Valid() || v.Kind() != syntax.Name {
+		if !v.Valid() || v.Kind() != syntax.Name || len(s.named(v.Name())) < 2 {
 			return
 		}
-		ds := scope.named(v.Name())
-		if len(ds) < 2 {
-			return
-		}
-		for _, d := range f.reaching(runtimeBindings(ds), v, owner, false).ds {
-			if replaced[d.node()] {
-				replaced[d.node()] = false
-			}
+		if prev := first[v.Name()]; !prev.Valid() || prev.Span().Start > v.Span().Start {
+			first[v.Name()] = v
 		}
 	}
-	for _, ds := range scope.groups {
+	for _, ds := range s.groups {
 		for _, d := range ds {
 			switch d.kind {
 			case variable, field:
@@ -379,4 +379,5 @@ func (f *file) retainedBy(owner syntax.Node, replaced map[syntax.Node]bool) {
 			}
 		}
 	}
+	return first
 }

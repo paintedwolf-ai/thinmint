@@ -295,13 +295,10 @@ class TestBeta:
 	// 2. True same-container duplicate: inserting a new same-named test at the top
 	//    must NEVER transfer an existing acknowledgement to the inserted test, and
 	//    must remain explicitly AmbiguousBase under --changed.
-	const header = `import { it, expect } from "vitest";
-`
-	const tail = `it("test_dup", () => { expect(true).toBe(true); });
-it("test_dup", () => { expect(1).toBe(1); });
-`
-	dupBase := header + tail
-	dupDir := initIdentityRepo(t, map[string]string{"duplicate.test.js": dupBase})
+	const original = "def test_dup():\n    assert True\n"
+	const other = "def test_dup():\n    assert 1 == 1\n"
+	dupBase := conditionalDefinitions(original, other)
+	dupDir := initIdentityRepo(t, map[string]string{"test_dup.py": dupBase})
 	dupBaseSHA := strings.TrimSpace(runGit(t, dupDir, "rev-parse", "HEAD"))
 	if err := os.Chdir(dupDir); err != nil {
 		t.Fatal(err)
@@ -315,9 +312,8 @@ it("test_dup", () => { expect(1).toBe(1); });
 	}
 	ackID := dupBefore.Groups[0].Findings[0].ID
 
-	dupInserted := header + `it("test_dup", () => { expect("new_unacked").toBe("new_unacked"); });
-` + tail
-	if err := os.WriteFile(filepath.Join(dupDir, "duplicate.test.js"), []byte(dupInserted), 0o644); err != nil {
+	dupInserted := conditionalDefinitions("def test_dup():\n    assert \"new_unacked\"\n", original, other)
+	if err := os.WriteFile(filepath.Join(dupDir, "test_dup.py"), []byte(dupInserted), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	dupAfter, err := engine.Scan(plan, engine.Options{
@@ -357,13 +353,8 @@ it("test_dup", () => { expect(1).toBe(1); });
 
 	// 3. Formatting-only edit inside a duplicate declaration must preserve its ID
 	//    (no churn from blank lines/comments), while still refusing ack transfer.
-	dupFormatted := header + `it("test_dup", () => {
-    // formatting-only comment
-    expect( true ).toBe(true);
-});
-it("test_dup", () => { expect(1).toBe(1); });
-`
-	if err := os.WriteFile(filepath.Join(dupDir, "duplicate.test.js"), []byte(dupFormatted), 0o644); err != nil {
+	dupFormatted := conditionalDefinitions("def test_dup():\n    # formatting-only comment\n\n    assert True\n", other)
+	if err := os.WriteFile(filepath.Join(dupDir, "test_dup.py"), []byte(dupFormatted), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	dupReformatted, err := engine.Scan(plan, engine.Options{Severity: "low"})

@@ -144,11 +144,17 @@ func TestAcknowledgementStaysWithItsDuplicate(t *testing.T) {
 }
 
 func TestEditingOneDuplicateKeepsItsSiblings(t *testing.T) {
-	repo := newIdentityRepo(t, map[string]string{"test_d.py": conditionalDefinitions("def test_d():\n    assert True\n", "def test_d():\n    assert 1 == 1\n")})
+	files := func(extra string) map[string]string {
+		return map[string]string{"duplicate.test.js": `import { it, expect } from "vitest";
+it("price", () => { ` + extra + `expect(true).toBe(true); });
+it("price", () => { expect(1).toBe(1); });
+`}
+	}
+	repo := newIdentityRepo(t, files(""))
 	before := findingIDs(repo.scan(engine.Options{}), "GCONST")
-	repo.replace(map[string]string{"test_d.py": conditionalDefinitions("def test_d():\n    print(3)\n    assert True\n", "def test_d():\n    assert 1 == 1\n")})
+	repo.replace(files("console.log(3); "))
 	after := findingIDs(repo.scan(engine.Options{}), "GCONST")
-	if len(before) != 2 || len(after) != 2 || before[0] == after[0] || before[1] != after[1] {
+	if len(before) != 2 || len(after) != 2 || before[0] == before[1] || before[0] == after[0] || before[1] != after[1] {
 		t.Fatalf("only the edited duplicate may change identity: %v then %v", before, after)
 	}
 }
