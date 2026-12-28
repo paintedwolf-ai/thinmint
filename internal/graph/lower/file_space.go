@@ -8,7 +8,7 @@ import (
 
 // A file keeps earlier families while reading the next. Charge records
 // before sharing, then the additional references and facts sharing creates.
-// This omits spare capacity, maps, string payloads and the active walk itself.
+// Except for iterator sources, this omits spare capacity, maps, string payloads and the active walk itself.
 type fileSpace uint64
 
 func (left *fileSpace) take(count int, size uintptr) bool {
@@ -40,6 +40,9 @@ func (left *fileSpace) retain(t *graph.Test) bool {
 		return false
 	}
 	for _, v := range t.Values {
+		if inputs := v.Cardinality; inputs != nil && (!left.take(1, unsafe.Sizeof(*inputs)) || !left.links(cap(inputs.Sources))) {
+			return false
+		}
 		if !left.links(len(v.Args)) || !left.links(len(v.Deps)) {
 			return false
 		}

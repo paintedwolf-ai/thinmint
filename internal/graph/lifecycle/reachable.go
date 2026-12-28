@@ -214,6 +214,13 @@ func (c *carriers) handed(declaration syntax.Node, seen map[any]bool) bool {
 				}
 				continue
 			}
+			if up := use.Parent(); up.Kind() == syntax.Binding && slices.Contains(up.All(syntax.PartValues), use) {
+				for _, target := range up.All(syntax.PartTargets) {
+					if target.Kind() == syntax.Name && target.Name() != "" && c.handed(target, seen) {
+						return true
+					}
+				}
+			}
 			if c.reached(use, seen) { // who gets the function calls it
 				return true
 			}
@@ -244,6 +251,16 @@ func (c *carriers) index() *carrierIndex {
 				}
 			}
 			return
+		}
+		if n.Kind() == syntax.Binding {
+			targets, values := n.All(syntax.PartTargets), n.All(syntax.PartValues)
+			if len(targets) == 1 && len(values) == 1 && targets[0].Kind() == syntax.Name {
+				if id := c.Identity(values[0]); id.Outcome == resolve.Definite && id.Decl.Valid() {
+					if local := targets[0].Name(); local != "" && local != id.Decl.Name() && !slices.Contains(idx.aliases[id.Decl], local) {
+						idx.aliases[id.Decl] = append(idx.aliases[id.Decl], local)
+					}
+				}
+			}
 		}
 		if n.Kind() == syntax.Name {
 			if name := n.Name(); name != "" {
