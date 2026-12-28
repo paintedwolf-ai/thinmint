@@ -115,7 +115,8 @@ func TestSubtestRegistrationAmbiguity(t *testing.T) {
 	if len(w.ran[first]) != 1 || len(w.ran[first][0].Checks) != 1 {
 		t.Fatal("a unique registration lost its check")
 	}
-	open := with(unresolvedRegistration{written{tree.Root()}}).walk(outer, nil, 0, started, maxWork)
+	unresolved := fileWalk{Lowerer: with(unresolvedRegistration{written{tree.Root()}}), started: started}
+	open := unresolved.walk(outer, nil, 0, maxWork)
 	if len(open.ran) != 0 || !open.test.Incomplete() {
 		t.Fatal("an unresolved call selected the registration")
 	}
