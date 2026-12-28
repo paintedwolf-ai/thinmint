@@ -259,6 +259,27 @@ func TestEvidenceCutGate(t *testing.T) {
 	large, small, hit := list(4096, "1"), list(4095, "1"), list(4096, "bump(1)")
 	many := strings.Replace(large, "    xs=", strings.Repeat("    assert bump(1) == 2\n", 70)+"    xs=", 1)
 	const policy = "schema: thinmint.rules/v1\nrules:\n- {id: CHECK, title: Examine call, scope: test, severity: high, claim: cannot_fail, gate: true, risk: r, advice: a, witness: source_span, select: {from: test.checks, as: c, where: %s}}\n"
+	for _, reversed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("mixed subjects reversed=%t", reversed), func(t *testing.T) {
+			before, after := large, list(4, "1")+"    assert xs == []\n"
+			if reversed {
+				before, after = after, before
+			}
+			repo := identityRepoWithPolicy(t, map[string]string{"test_x.py": before, "lib.py": "def bump(x): return x+1\n"}, fmt.Sprintf(policy, absent))
+			repo.replace(map[string]string{"test_x.py": after, "lib.py": "def bump(x): return x+1\n"})
+			r := repo.scan(engine.Options{Base: "HEAD"})
+			if reversed {
+				if len(r.Resolved) != 1 || r.Resolved[0].Span.Line != 5 {
+					t.Fatalf("resolved %+v", r.Resolved)
+				}
+				return
+			}
+			gates := r.GateFindings(true)
+			if len(gates) != 1 || gates[0].Span.Line != 5 || len(r.Run.GateCuts) != 1 || r.Run.GateCuts[0].Line != 4 {
+				t.Fatalf("gates %+v cuts %+v", gates, r.Run.GateCuts)
+			}
+		})
+	}
 	for _, tc := range []struct {
 		name, prior, source, expr string
 		exit, cutLine             int
