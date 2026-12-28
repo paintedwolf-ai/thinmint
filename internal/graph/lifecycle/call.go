@@ -64,7 +64,7 @@ func (e *reader) callRoles(n syntax.Node) (roles []role, open syntax.Node) {
 
 // made continues a held chain with its registration links intact. The
 // initializer explains the wrapper, while the later call supplies the body.
-func (e *reader) made(surface string, id resolve.Identity, depth int) (prefix []role, m frameworks.Match, ok, lost bool) {
+func (e *reader) made(surface string, id resolve.Identity, depth int, member bool) (prefix []role, m frameworks.Match, ok, lost bool) {
 	if id.Outcome != resolve.Definite || depth > maxRoleAliases {
 		return nil, m, false, false
 	}
@@ -86,7 +86,7 @@ func (e *reader) made(surface string, id resolve.Identity, depth int) (prefix []
 	if !ok || lost {
 		return nil, m, ok, lost
 	}
-	held, assumed := e.program.HoldsCall(id, value)
+	held, assumed := e.program.HoldsCall(id, value, member)
 	roles[0] = roles[0].assuming(assumed...)
 	return roles, m, ok, !held
 }
@@ -108,7 +108,7 @@ func (e *reader) chainRoles(n syntax.Node, chain []step, depth int) (roles []rol
 		}
 		if !ok {
 			var lost bool
-			if roles, m, ok, lost = e.made(surface(n), id, depth); lost {
+			if roles, m, ok, lost = e.made(surface(n), id, depth, chain[i].node.Kind() != syntax.Call); lost {
 				missing := resolve.Identity{
 					Binding: id.Binding, Candidates: []syntax.Node{id.Decl}, Assumed: id.Assumed,
 					Outcome: resolve.Unknown, Reason: "the held registration cannot be established",
