@@ -114,22 +114,134 @@ func TestTablesThatAreChanged(t *testing.T) {
 		"of another file, changed there": {imported, kept + "cases.push([make(3)])\n", 0},
 		"of another file, changed here":  {"rows.push([make(3)])\n" + imported, kept, 0},
 	} {
-		trees := map[string]*syntax.Tree{}
-		for path, source := range map[string]string{"a.test.ts": c.source, "cases.ts": c.other} {
-			tree, err := syntax.Parse(path, st.Surface(t, "ts"), []byte(source))
-			if err != nil {
-				t.Fatal(err)
+		source := "import * as v from 'vitest'\n"
+		if c.other != "" {
+			source += "import {cases as rows} from './cases'\n"
+		}
+		files := map[string]string{"a.test.ts": source + c.source}
+		if c.other != "" {
+			files["cases.ts"] = "export " + c.other
+		}
+		checkTable(t, name, files, "a.test.ts", c.rows)
+	}
+}
+
+func checkTable(t *testing.T, name string, files map[string]string, path string, want int) {
+	t.Helper()
+	tests, _, err := discoverIn(t, frameworks.Builtin(), path, files)
+	if err != nil || len(tests) == 0 {
+		t.Fatalf("%s: no test found, err=%v", name, err)
+	}
+	x := tests[0]
+	if len(x.Rows) != want || x.RowsUnknown != (want == 0) || slices.ContainsFunc(x.Gaps, func(g Gap) bool { return g.Rows }) != (want == 0) {
+		t.Errorf("%s: %s has %d rows, unknown %t, gaps %q", name, x.Name, len(x.Rows), x.RowsUnknown, gaps(x))
+	}
+}
+
+func TestTableConsumersAcrossFiles(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, table := range []string{"[[1],[2]]", "[[make(1)],[make(2)]]", "[{run:()=>1},{run:()=>2}]"} {
+			for use, rows := range map[string]int{
+				"const local = cases[0]":                2,
+				"test.each(cases)('also', x => {})":     2,
+				"cases[0] = [3]":                        0,
+				"cases.push([3])":                       0,
+				"const ref = cases; ref[1] = [4]":       0,
+				"change(cases)":                         0,
+				"test.skipIf(cases)('other', () => {})": 0,
+			} {
+				checkConsumers(t, ext, "each", table, use, rows)
 			}
-			trees[path] = tree
 		}
-		d := &double{imports: map[string]string{"v": "vitest"}, alias: map[string]string{"rows": "cases"}, trees: trees}
-		tests, _ := discover(d, frameworks.Builtin(), nil, trees["a.test.ts"])
-		if len(tests) == 0 {
-			t.Fatalf("%s: no test was found", name)
+		checkConsumers(t, ext, "each", "[[1],[2]]", "change(cases[0][0])", 2)
+		for _, value := range []string{"make(1)", "()=>1"} {
+			for _, row := range []struct{ entry, read string }{{value, "cases[0]"}, {"[" + value + "]", "cases[0][0]"}} {
+				for use, count := range map[string]int{
+					"const x = " + row.read:            1,
+					"change(" + row.read + ")":         0,
+					"const x = " + row.read + ";x.y=1": 0,
+					row.read + ".y.push(1)":            0,
+					"change(" + row.read + "[key])":    0,
+				} {
+					checkConsumers(t, ext, "for", "["+row.entry+"]", use, count)
+				}
+			}
 		}
-		x := tests[0]
-		if unknown := strings.Contains(gaps(x), "the rows of the test are not known"); len(x.Rows) != c.rows || unknown != (c.rows == 0) {
-			t.Errorf("%s: %s has %d rows, gaps %q", name, x.Name, len(x.Rows), gaps(x))
+		for _, table := range []string{"[[1],[2]]", "[[make(1)],[make(2)]]"} {
+			for _, use := range []string{"cases[0][0] = compute(1)", "cases[0].push(2)", "const row = cases[0]; row[0] = 3", "change(cases[0])"} {
+				checkConsumers(t, ext, "each", table, use, 0)
+			}
+		}
+	}
+}
+
+func checkConsumers(t *testing.T, ext, method, table, use string, rows int) {
+	t.Helper()
+	path := "suite.test." + ext
+	const runner = "import {test} from 'vitest';"
+	checkTable(t, ext+" "+table+" "+use, map[string]string{
+		path:          runner + "import './edit'; import {cases as saved} from './data'; test." + method + "(saved)('checks', x => {})",
+		"data." + ext: "export const cases=" + table,
+		"edit." + ext: runner + "import {cases} from './data';" + use,
+	}, path, rows)
+}
+
+func TestTableArguments(t *testing.T) {
+	t.Parallel()
+	const data = "import pytest\nnames=['x']\nrows=[1,2]\n"
+	const test = "@pytest.mark.parametrize(names, rows, ids=['a','b'])\ndef test_first(x): pass\n"
+	for next, count := range map[string]int{
+		"@pytest.mark.parametrize(names,rows, ids=['c','d'])\ndef test_other(x): pass": 2,
+		"@pytest.mark.parametrize('y',[1], ids=names)\ndef test_other(y): pass":        2,
+		"@pytest.mark.parametrize('y',[3,4], ids=rows)\ndef test_other(y): pass":       2,
+		"@pytest.mark.parametrize('y',rows,ids=rows)\ndef test_other(y): pass":         2,
+		"@pytest.mark.parametrize('x',rows,indirect=names)\ndef test_other(x): pass":   0,
+		"@pytest.fixture(params=rows,ids=rows)\ndef resource(request): pass":           2,
+		"@pytest.mark.parametrize('x',rows,False,rows)\ndef test_other(x): pass":       2,
+		"@pytest.mark.parametrize('x',rows,detail=rows)\ndef test_other(x): pass":      0,
+		"@pytest.fixture(rows,params=rows)\ndef resource(request): pass":               0,
+		"names.append('z')": 0,
+		"rows.append(3)":    0,
+	} {
+		checkTable(t, next, map[string]string{"test_rows.py": data + test + next + "\n"}, "test_rows.py", count)
+	}
+}
+
+func TestTableLabels(t *testing.T) {
+	t.Parallel()
+	set := lifecycleTables(t, `framework: one
+surfaces: [py]
+bind: [{import: plugin}]
+names:
+  case:
+    by: call
+    registers: test
+    title: {argument: 0}
+    body: {argument: 1}
+    rows: {source: values, at: {argument: 2}, labels: {argument: ids}}
+`)
+	tests, _, err := discoverIn(t, set, "", map[string]string{"a.py": `import plugin
+choices = ["first", "second"]
+plugin.case("rows", lambda a: a, choices, ids=choices)
+`})
+	if err != nil || len(tests) != 1 {
+		t.Fatalf("%v, %v", tests, err)
+	}
+	x := tests[0]
+	var selection []string
+	for _, a := range x.Assumed {
+		if a.Reason == NothingSelects {
+			selection = append(selection, a.Name)
+		}
+	}
+	if x.RowsUnknown || len(x.Rows) != 2 || !slices.Equal(selection, []string{"ids"}) {
+		t.Fatalf("rows %d open %t, assumptions %v", len(x.Rows), x.RowsUnknown, x.Assumed)
+	}
+	for _, bad := range []values{{"labels": values{"position": 2}}, {"label": argument(2)}} {
+		bad["source"], bad["at"] = "values", argument(3)
+		if _, err := wordFacts(t, values{"registers": "test", "by": "call", "body": argument(1), "rows": bad}); err == nil {
+			t.Errorf("accepted %v", bad)
 		}
 	}
 }
