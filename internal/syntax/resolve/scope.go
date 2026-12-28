@@ -112,6 +112,15 @@ func (s *scope) named(name string) []*decl {
 	return nil
 }
 
+// selectDecl adds declarations in index order. Until the first omission,
+// borrow the prefix with no spare capacity so append cannot write into it.
+func selectDecl(out, group []*decl, i int) []*decl {
+	if len(out) == i {
+		return slices.Clip(group[:i+1])
+	}
+	return append(out, group[i])
+}
+
 // Each group is borrowed in declaration order.
 func (s *scope) groups(yield func(string, []*decl) bool) {
 	for name, ds := range s.names {

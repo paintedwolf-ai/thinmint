@@ -75,7 +75,7 @@ func TestPackageBoundaries(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/graph/leak.go", 3, "internal/graph:internal/engine")
+		snibtest.ExpectSite(t, res.Violations, "internal/graph/leak.go", 3, 8, invariants.ID{Call: "package_boundaries", Finding: "forbidden_import", Key: "internal/graph:internal/engine"})
 	})
 
 	t.Run("the tree importing a later stage fails", func(t *testing.T) {
@@ -97,7 +97,7 @@ func TestPackageBoundaries(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/index/leak.go", 3, "internal/index:internal/query")
+		snibtest.ExpectSite(t, res.Violations, "internal/index/leak.go", 3, 8, invariants.ID{Call: "package_boundaries", Finding: "forbidden_import", Key: "internal/index:internal/query"})
 	})
 
 	t.Run("query importing graph fails", func(t *testing.T) {
@@ -109,7 +109,7 @@ func TestPackageBoundaries(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/query/leak.go", 3, "internal/query:internal/graph")
+		snibtest.ExpectSite(t, res.Violations, "internal/query/leak.go", 3, 8, invariants.ID{Call: "package_boundaries", Finding: "forbidden_import", Key: "internal/query:internal/graph"})
 	})
 }
 
@@ -133,7 +133,7 @@ func TestNoDetectorIDsInGo(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/special.go", 3, "internal/engine/special.go:special:T900")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/special.go", 3, 45, invariants.ID{Call: "detector_ids", Finding: "rule_id_literal", Key: "internal/engine/special.go:special:T900"})
 	})
 
 	t.Run("concatenated rule ID literal fails", func(t *testing.T) {
@@ -178,9 +178,9 @@ func TestNoDetectorIDsInGo(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 3)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/named_concat.go", 5, "internal/engine/named_concat.go:specialConcat:T900")
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/named_prefix.go", 7, "internal/engine/named_prefix.go:specialPrefix:T90")
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/dot_prefix.go", 5, "internal/engine/dot_prefix.go:dotPrefix:T90")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/named_concat.go", 5, 51, invariants.ID{Call: "detector_ids", Finding: "rule_id_concat", Key: "internal/engine/named_concat.go:specialConcat:T900"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/named_prefix.go", 7, 45, invariants.ID{Call: "detector_ids", Finding: "rule_id_prefix", Key: "internal/engine/named_prefix.go:specialPrefix:T90"})
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/dot_prefix.go", 5, 41, invariants.ID{Call: "detector_ids", Finding: "rule_id_prefix", Key: "internal/engine/dot_prefix.go:dotPrefix:T90"})
 	})
 }
 
@@ -204,7 +204,7 @@ func TestAdaptersEmitNoFindingsOrSeverity(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/graph/bad.go", 3, "internal/graph/bad.go:field:Severity")
+		snibtest.ExpectSite(t, res.Violations, "internal/graph/bad.go", 3, 21, invariants.ID{Call: "adapter_types", Finding: "forbidden_field", Key: "internal/graph/bad.go:field:Severity"})
 	})
 
 	t.Run("adapter declaring Finding type fails while benign type passes", func(t *testing.T) {
@@ -216,7 +216,7 @@ func TestAdaptersEmitNoFindingsOrSeverity(t *testing.T) {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/graph/badtype.go", 3, "internal/graph/badtype.go:type:Finding")
+		snibtest.ExpectSite(t, res.Violations, "internal/graph/badtype.go", 3, 6, invariants.ID{Call: "adapter_types", Finding: "forbidden_type", Key: "internal/graph/badtype.go:type:Finding"})
 	})
 }
 
@@ -239,11 +239,11 @@ type BindingMatch uint8
 
 	for _, tc := range []struct {
 		key, field, addition string
-		line                 int
+		line, col            int
 	}{
-		{"Check.Weak", "Fatal bool", "Weak bool", 2},
-		{"Test.verdicts", "Name string", "verdicts map[*Check]bool", 3},
-		{"Path.Unverified", "Unknown bool", "Unverified bool", 4},
+		{"Check.Weak", "Fatal bool", "Weak bool", 2, 32},
+		{"Test.verdicts", "Name string", "verdicts map[*Check]bool", 3, 32},
+		{"Path.Unverified", "Unknown bool", "Unverified bool", 4, 33},
 	} {
 		t.Run(tc.key, func(t *testing.T) {
 			modified := strings.Replace(source, tc.field, tc.field+"; "+tc.addition, 1)
@@ -252,7 +252,7 @@ type BindingMatch uint8
 			defer c.Close()
 			res := invariants.Evaluate(c, rule)
 			snibtest.Expect(t, res, snibtest.Violates, 1)
-			snibtest.ExpectSite(t, res.Violations, model, tc.line, tc.key)
+			snibtest.ExpectSite(t, res.Violations, model, tc.line, tc.col, invariants.ID{Call: "model_fields", Finding: "non_model_field", Key: tc.key})
 		})
 	}
 	t.Run("a type of another package below the model passes", func(t *testing.T) {
@@ -325,7 +325,7 @@ func main() { _ = buildAlt() }
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "main.go", 5, "main.go:buildAlt:query.Registry")
+		snibtest.ExpectSite(t, res.Violations, "main.go", 5, 43, invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: "main.go:buildAlt:query.Registry"})
 	})
 
 	t.Run("aliased unauthorized query.Registry constructor and new fail", func(t *testing.T) {
@@ -358,7 +358,7 @@ func alternate() query.Registry { return query.Registry{} }
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/alt.go", 3, "internal/engine/alt.go:alternate:query.Registry")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/alt.go", 3, 42, invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: "internal/engine/alt.go:alternate:query.Registry"})
 	})
 	t.Run("unauthorized query.Registry construction inside internal/query fails", func(t *testing.T) {
 		t.Parallel()
@@ -389,7 +389,7 @@ func main() { bad(); good() }
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "main.go", 8, "main.go:bad:query.Registry")
+		snibtest.ExpectSite(t, res.Violations, "main.go", 8, 19, invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: "main.go:bad:query.Registry"})
 	})
 
 	t.Run("named-result field initialization fails while forwarding, alias, and struct storage pass", func(t *testing.T) {
@@ -445,8 +445,8 @@ func main() {
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 2)
-		snibtest.ExpectSite(t, res.Violations, "main.go", 12, "main.go:buildNamed:query.Registry")
-		snibtest.ExpectSite(t, res.Violations, "main.go", 17, "main.go:buildNamedAlias:query.Registry")
+		snibtest.ExpectSite(t, res.Violations, "main.go", 12, 2, invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: "main.go:buildNamed:query.Registry"})
+		snibtest.ExpectSite(t, res.Violations, "main.go", 17, 2, invariants.ID{Call: "registry_construction", Finding: "unauthorized_construction", Key: "main.go:buildNamedAlias:query.Registry"})
 	})
 }
 
@@ -496,8 +496,8 @@ import (
 		defer c.Close()
 		allowed := rule
 		allowed.Exempt = []invariants.Exemption{
-			{Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: Shared document decoder."},
-			{Key: "internal/graph/custom_parse.go:treesitter:github.com/odvcencio/gotreesitter", Reason: "permanent: Synthetic exempt parser fixture."},
+			{Call: "import_ownership", Finding: "competing_yaml", Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4", Reason: "permanent: Shared document decoder."},
+			{Call: "import_ownership", Finding: "unexpected_parser", Key: "internal/graph/custom_parse.go:treesitter:github.com/odvcencio/gotreesitter", Reason: "permanent: Synthetic exempt parser fixture."},
 		}
 		snibtest.Expect(t, invariants.Evaluate(c, allowed), snibtest.Passes, 0)
 	})
@@ -511,7 +511,7 @@ import (
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 2)
-		snibtest.ExpectSite(t, res.Violations, "internal/query/alt.go", 2, "internal/query/alt.go:yaml:go.yaml.in/yaml/v4")
+		snibtest.ExpectSite(t, res.Violations, "internal/query/alt.go", 2, 8, invariants.ID{Call: "import_ownership", Finding: "competing_yaml", Key: "internal/query/alt.go:yaml:go.yaml.in/yaml/v4"})
 	})
 	t.Run("competing YAML decoder in engine fails", func(t *testing.T) {
 		t.Parallel()
@@ -522,7 +522,7 @@ import (
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/engine/alt_yaml.go", 3, "internal/engine/alt_yaml.go:yaml:go.yaml.in/yaml/v4")
+		snibtest.ExpectSite(t, res.Violations, "internal/engine/alt_yaml.go", 3, 8, invariants.ID{Call: "import_ownership", Finding: "competing_yaml", Key: "internal/engine/alt_yaml.go:yaml:go.yaml.in/yaml/v4"})
 	})
 
 	t.Run("competing tree-sitter parser import in engine fails", func(t *testing.T) {

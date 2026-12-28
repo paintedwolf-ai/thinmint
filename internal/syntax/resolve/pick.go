@@ -167,18 +167,22 @@ func (q *naming) declared(f *file, d *decl) Identity {
 		if f.rules.ScopeRedeclares == language.New {
 			return q.variable(f, []*decl{d}, syntax.Node{})
 		}
-		return q.variable(f, f.sameVariable(d), syntax.Node{})
+		return q.variable(f, f.sameVariable(d, false), syntax.Node{})
 	}
 	return own
 }
 
 // sameVariable lists the declarations of one variable.
-func (f *file) sameVariable(d *decl) []*decl {
+func (f *file) sameVariable(d *decl, firstOnly bool) []*decl {
 	var out []*decl
 	if s := f.scopes[d.home]; s != nil {
-		for _, other := range s.named(d.name) {
+		group := s.named(d.name)
+		for i, other := range group {
 			if other.holdsValue() {
-				out = append(out, other)
+				out = selectDecl(out, group, i)
+				if firstOnly {
+					break
+				}
 			}
 		}
 	}
@@ -202,7 +206,7 @@ func (q *naming) writes(f *file, ds []*decl) []*decl {
 func (q *naming) variable(f *file, ds []*decl, at syntax.Node) Identity {
 	first := ds[0]
 	if at.Valid() && f.ordered() {
-		first = f.sameVariable(first)[0]
+		first = f.sameVariable(first, true)[0]
 	}
 	own := Identity{Outcome: Definite, Decl: first.node(), Binding: first.binding(f.rules)}
 	writes := q.writes(f, ds)

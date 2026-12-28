@@ -2,12 +2,12 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"reflect"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func TestDeclarationChanges(t *testing.T) {
@@ -20,9 +20,7 @@ func TestDeclarationChanges(t *testing.T) {
 	if err := os.Rename("test_origin.py", "test_destination.py"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := exec.Command("git", "-c", "core.hooksPath=/dev/null", "add", "-A").CombinedOutput(); err != nil {
-		t.Fatal(err)
-	}
+	testgit.Run(t, ".", "add", "-A")
 	opts := engine.Options{Base: "HEAD", Diagnostics: true, Workers: 1}
 	all := scanCurrent(t, opts)
 	expected := map[string]string{"test_local": "modified", "test_extra": "added", "test_consumer": "dependency", "test_move": "moved"}

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 const scopeRules = `schema: thinmint.rules/v1
@@ -50,11 +52,7 @@ func TestParityOnScannerReports(t *testing.T) {
 	write(filepath.Join(repo, "test_a.py"), "def test_a():\n    assert True\n")
 	write(filepath.Join(repo, "sub", "test_b.py"), "def test_b():\n    assert True\n")
 	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "base"}} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = repo
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
+		testgit.Run(t, repo, args...)
 	}
 	rules := write(filepath.Join(dir, "rules.yaml"), strings.Replace(scopeRules, "%s", "Never fails.", 1))
 	edited := write(filepath.Join(dir, "edited.yaml"), strings.Replace(scopeRules, "%s", "Cannot fail.", 1))
@@ -69,6 +67,7 @@ func TestParityOnScannerReports(t *testing.T) {
 		t.Helper()
 		cmd := exec.Command(bin, append([]string{"scan", "--format", "json"}, args...)...)
 		cmd.Dir = repo
+		cmd.Env = testgit.StripEnv(os.Environ())
 		out, err := cmd.Output()
 		if err != nil {
 			t.Fatalf("scan %v: %v", args, err)
