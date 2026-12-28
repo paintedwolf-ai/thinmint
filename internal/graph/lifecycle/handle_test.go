@@ -132,3 +132,98 @@ func TestArrayTableTwoPositionalValuesAndDeclarationGaps(t *testing.T) {
 		}
 	}
 }
+
+func TestMixedWidthRowLocalGapsAndForIdentity(t *testing.T) {
+	t.Parallel()
+	gapParams := func(gaps []Gap) []string {
+		out := make([]string, len(gaps))
+		for i, g := range gaps {
+			out[i] = parameterName(g.At)
+		}
+		return out
+	}
+
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		file := "rows.test." + ext
+		readOne := func(body string) *Test {
+			t.Helper()
+			tests := read(t, map[string]string{file: "import { test, expect } from 'vitest';\n" + body + "\n"})
+			if len(tests) != 1 {
+				t.Fatalf("%s: got %d tests, want 1", ext, len(tests))
+			}
+			return tests[0]
+		}
+
+		for _, tc := range []struct {
+			name     string
+			body     string
+			wantRows [][]string
+		}{
+			{
+				name:     "short_then_full",
+				body:     "test.each([[1], [2, false]])('runs', (item, ctx) => { expect(item).toEqual(1) })",
+				wantRows: [][]string{{"ctx"}, {}},
+			},
+			{
+				name:     "reversed_full_then_short",
+				body:     "test.each([[2, false], [1]])('runs', (item, ctx) => { expect(item).toEqual(1) })",
+				wantRows: [][]string{{}, {"ctx"}},
+			},
+			{
+				name:     "multiple_short_rows",
+				body:     "test.each([[1], [2, false], [3]])('runs', (item, ctx) => { expect(item).toEqual(1) })",
+				wantRows: [][]string{{"ctx"}, {}, {"ctx"}},
+			},
+			{
+				name:     "multiple_omitted_params",
+				body:     "test.each([[1], [2, false, true]])('runs', (item, a, b) => { expect(item).toEqual(1) })",
+				wantRows: [][]string{{"a", "b"}, {}},
+			},
+			{
+				name:     "defaulted_second_param",
+				body:     "test.each([[1], [2, true]])('runs', (item, ctx = false) => { expect(item).toEqual(1) })",
+				wantRows: [][]string{{}, {}},
+			},
+		} {
+			lt := readOne(tc.body)
+			if len(lt.Gaps) != 0 || len(lt.Inputs) != 0 || len(lt.Rows) != len(tc.wantRows) {
+				t.Fatalf("%s/%s: gaps=%d inputs=%d rows=%d", ext, tc.name, len(lt.Gaps), len(lt.Inputs), len(lt.Rows))
+			}
+			for i, want := range tc.wantRows {
+				got := gapParams(lt.Rows[i].Gaps)
+				if !slices.Equal(got, want) {
+					t.Errorf("%s/%s row[%d]: gap params = %v, want %v", ext, tc.name, i, got, want)
+				}
+				for _, g := range lt.Rows[i].Gaps {
+					if g.At.Span().Line != 2 || g.Rows || g.Values {
+						t.Errorf("%s/%s row[%d]: gap site/flags = (line=%d rows=%t values=%t)", ext, tc.name, i, g.At.Span().Line, g.Rows, g.Values)
+					}
+				}
+			}
+		}
+
+		variadicMixed := readOne("test.each([[1], [2, false]])('runs', (item, ...rest) => { expect(item).toEqual(1) })")
+		if !variadicMixed.RowsUnknown || len(variadicMixed.Rows) != 0 || !slices.ContainsFunc(variadicMixed.Gaps, func(g Gap) bool { return g.Rows }) {
+			t.Errorf("%s/variadic: expected RowsUnknown with declaration row gap, got unknown=%t rows=%d gaps=%d",
+				ext, variadicMixed.RowsUnknown, len(variadicMixed.Rows), len(variadicMixed.Gaps))
+		}
+	}
+
+	for _, ext := range []string{"ts", "tsx"} {
+		src := "import { test, expect, type TestContext } from 'vitest';\ntest.for([false])('runs', (item: TestContext, ctx) => { if (ctx) expect(item).toEqual(ctx) })\n"
+		tests := read(t, map[string]string{"for_id.test." + ext: src})
+		if len(tests) != 1 {
+			t.Fatalf("%s: got %d tests, want 1", ext, len(tests))
+		}
+		lt := tests[0]
+		if len(lt.Gaps) != 0 || len(lt.Rows) != 1 || len(lt.Rows[0].Cells) != 1 || len(lt.Rows[0].Gaps) != 0 {
+			t.Fatalf("%s: unexpected rows/gaps: gaps=%d rows=%+v", ext, len(lt.Gaps), lt.Rows)
+		}
+		if got := parameterName(lt.Rows[0].Cells[0].Target); got != "item" {
+			t.Errorf("%s: row cell target = %q, want item", ext, got)
+		}
+		if len(lt.Inputs) != 1 || parameterName(lt.Inputs[0].Target) != "ctx" || lt.Inputs[0].Provided != "vitest.TestContext" {
+			t.Errorf("%s: inputs = %+v, want single ctx vitest.TestContext", ext, lt.Inputs)
+		}
+	}
+}

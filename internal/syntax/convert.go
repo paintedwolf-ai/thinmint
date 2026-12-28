@@ -899,8 +899,12 @@ func join(d *Draft) {
 // reports whether d does. An escape states it for the nodes it makes.
 func (size *treeSize) settle(d *Draft) bool {
 	all := d.Kind != Loss && len(d.Parts[PartUnread]) == 0 && (d.Kind != Opaque || d.whole != "") && (d.Kind != Literal || slices.Contains(d.Flags, IsComplete))
-	for _, children := range d.Parts {
-		for _, x := range children {
+	// Count origins in the same preorder as the builder, before settling flags.
+	if size.cursor.next(d.Span) {
+		size.runs++
+	}
+	for _, p := range shapes[d.Kind].parts {
+		for _, x := range d.Parts[p.name] {
 			all = size.settle(x) && all
 		}
 	}

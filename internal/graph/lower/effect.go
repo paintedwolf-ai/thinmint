@@ -4,15 +4,25 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // spread carries what other code may do to a value to all that it can reach.
 type spread struct{ *state }
 
-// mutated says that code may have changed any member of an object.
-func (w spread) mutated(object *graph.Value) {
+// A write marks its target. A possible writer from a call only changes
+// what can be read from that point on.
+func (w *ways) markWrite(object *graph.Value) {
 	object.Mutated = true
 	w.test.HasWrites = true
+	if base := w.viewBase(object); base != nil {
+		base.Mutated = true
+	}
+}
+
+// mutated says that code may have changed any member of an object.
+func (w spread) mutated(object *graph.Value) {
+	w.markWrite(object)
 	w.mutation().loseMembers(object, object)
 }
 
@@ -26,7 +36,7 @@ func (w spread) lose(s *slot, by *graph.Value) {
 		case s.wrote != nil:
 			w.loseSame(s.wrote, by)
 		default:
-			w.loseAll(s.object, by)
+			w.mutation().loseAll(s.object, by)
 		}
 		return
 	}
@@ -56,19 +66,20 @@ func (s *slot) title() string {
 
 // given says that a call may have changed what it was given. A structure that
 // is copied only leads to what its fields hold.
-func (w spread) given(v, by *graph.Value) {
+func (w *mutation) given(v, by *graph.Value) {
 	if v != nil && v.Kind == collectionKind && w.referenceCollection(v) == no {
-		w.mutation().loseInside(v, by)
+		w.loseInside(v, by)
 		return
 	}
-	w.mutation().loseMembers(v, by)
+	w.loseMembers(v, by)
 }
 
 // A mutation walks into the values exposed to one write and back out
 // through the literals that contain them. Neither walk spans a flow join.
 type mutation struct {
 	spread
-	seen    map[*graph.Value]bool
+	seen    map[*graph.Value]bool // present after visiting contents, true for the whole object
+	backing map[*viewGroup]bool
 	reached map[*graph.Value]holder
 	absent  map[*graph.Value]bool
 	root    *cells
@@ -99,16 +110,18 @@ func (w *mutation) doubtDouble(d *double, by *graph.Value) {
 // loseMembers makes the members of an object unknown, and those of the objects
 // it holds or leads to.
 func (w *mutation) loseMembers(object, by *graph.Value) {
-	if object == nil || w.seen[object] {
+	if !w.loseHeld(object, by, true) {
 		return
 	}
-	w.loseInside(object, by)
 	w.loseAll(object, by)
 	if s := w.about[object].address; s != nil && s.object != object {
 		w.lose(s, by)
 	}
 	w.renew(object, by, nothing)
-	w.loseInside(w.someOf[object], by)
+	if w.about[object].address == nil {
+		// A field address already followed the copy-aware backing in loseViews.
+		w.loseHeld(w.someOf[object], by, false)
+	}
 	// An opaque call on a direct double or saved selection can configure,
 	// restore, or clear it.
 	w.doubtDouble(w.about[object].double, by)
@@ -118,16 +131,30 @@ func (w *mutation) loseMembers(object, by *graph.Value) {
 	}
 }
 
-// loseInside does so for the objects that an object holds or leads to, but not
-// for the object itself.
+// A change inside an object need not replace any member. Views still
+// share the contents of elements, even before an element is read.
 func (w *mutation) loseInside(object, by *graph.Value) {
-	if object == nil || w.seen[object] {
+	if _, visited := w.seen[object]; object == nil || visited {
 		return
 	}
-	w.seen[object] = true
-	for _, x := range w.heldBy(object) {
-		w.loseMembers(x, by)
+	// Check the live backing before an element write can renew it.
+	w.nestedWrite(object, by, syntax.Node{})
+	w.loseHeld(object, by, false)
+	w.loseGroup(object, by)
+}
+
+func (w *mutation) loseHeld(object, by *graph.Value, whole bool) bool {
+	full, visited := w.seen[object]
+	if object == nil || full || visited && !whole {
+		return false
 	}
+	w.seen[object] = whole
+	if !visited {
+		for _, x := range w.heldBy(object) {
+			w.loseMembers(x, by)
+		}
+	}
+	return true
 }
 
 // heldBy lists what can be reached from a value in one step.
@@ -276,7 +303,7 @@ func (w spread) done(all []changing, by *graph.Value, at func(changing) []*graph
 			case c.inside:
 				w.mutation().loseInside(v, by)
 			case c.of == anArgument:
-				w.given(v, by)
+				w.mutation().given(v, by)
 			default:
 				w.mutation().loseMembers(v, by)
 			}

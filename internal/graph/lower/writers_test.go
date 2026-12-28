@@ -368,3 +368,33 @@ func TestMutationReachesThroughCycle(t *testing.T) {
 		t.Fatalf("lost mutation of aliased member: %v", got)
 	}
 }
+
+func TestMutationCanAlsoReachTheWholeObject(t *testing.T) {
+	for _, wholeFirst := range []bool{false, true} {
+		w, field := newWalk()
+		w.rules = &language.Rules{}
+		w.knowledge.maker = w.maker
+		before := w.keep(&graph.Value{Raw: "before"})
+		w.put(w.now.env, field, before)
+		written := &graph.Value{Origin: &graph.Operation{}}
+		m := spread{w}.mutation()
+		if wholeFirst {
+			m.loseMembers(field.object, written)
+		}
+		m.loseInside(field.object, written)
+		if !wholeFirst && w.now.env.get(field) != before {
+			t.Fatal("the contents alone replaced the field")
+		}
+		alias := &graph.Value{}
+		w.storedBy[alias] = []*graph.Value{field.object, field.object}
+		m.loseMembers(alias, written)
+		got := w.now.env.get(field)
+		if !got.Unknown || got.Was != before || got.PossibleWriter != written.Origin {
+			t.Fatalf("the other alias did not reach the field: %v", got)
+		}
+		m.loseMembers(field.object, written)
+		if w.now.env.get(field) != got {
+			t.Fatal("the same mutation replaced the field twice")
+		}
+	}
+}

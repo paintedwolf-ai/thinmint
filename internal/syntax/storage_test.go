@@ -11,12 +11,12 @@ import (
 )
 
 func arrayBytes[T width](a arrays[T]) uintptr {
-	return uintptr(cap(a.nodes))*unsafe.Sizeof(record[T]{}) + uintptr(cap(a.names)) +
+	return uintptr(cap(a.origins))*unsafe.Sizeof(spanOrigin[T]{}) + uintptr(cap(a.nodes))*unsafe.Sizeof(record[T]{}) + uintptr(cap(a.names)) +
 		(uintptr(cap(a.ids))+uintptr(cap(a.ends)))*unsafe.Sizeof(T(0))
 }
 
 func retainedArrays(tree *Tree) uintptr {
-	return arrayBytes(tree.small) + arrayBytes(tree.large) + uintptr(cap(tree.high))
+	return uintptr(cap(tree.blocks))*unsafe.Sizeof(spanBlock{}) + arrayBytes(tree.small) + arrayBytes(tree.large) + uintptr(cap(tree.high))
 }
 
 func TestFinalStorageAcrossFiles(t *testing.T) {
@@ -187,4 +187,88 @@ func TestSharedTextBoundaries(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Each block is independently addressable, even when a run crosses its
+// boundary or when the same line appears with a different column origin.
+func TestSpanOrigins(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		nodes, line, start int
+		dense, indexed     bool
+	}{
+		{3, 0, 0, false, false}, // saving two narrow pairs would only pay for the mask and base
+		{4, 0, 0, false, true},
+		{67, 1, 0, true, false},
+		{67, 65536, 0, true, false},
+		{67, 3, 65530, false, true},
+		{67, 65536, 0x100000, false, true},
+	} {
+		root := &Draft{Kind: Module, Parts: map[Part][]*Draft{}}
+		want := make([]Span, tc.nodes)
+		for i := 1; i < tc.nodes; i++ {
+			col := i % 17
+			start := tc.start + col
+			s := Span{Line: tc.line, Column: col, Start: start, End: start + 2}
+			if tc.dense {
+				s.Line += i
+			} else {
+				switch i {
+				case 31, 33:
+					s.Column = 65535
+				case 45:
+					s.Line++
+				case 63:
+					s = Span{}
+				case 64:
+					s = Span{Column: 7}
+				}
+			}
+			want[i] = s
+			root.Parts[PartItems] = append(root.Parts[PartItems], &Draft{Kind: Name, Span: s})
+		}
+		tr := sizedTree(t, root, tc.line < 65536)
+		if (tr.blocks != nil) != tc.indexed || len(tr.small.origins) != cap(tr.small.origins) || len(tr.large.origins) != cap(tr.large.origins) {
+			t.Fatalf("unexpected coordinate storage for %+v", tc)
+		}
+		manual, err := Build("manual", nil, "", root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tree := range []*Tree{tr, manual} {
+			for i := len(want) - 1; i >= 0; i-- {
+				if got := tree.At(Position{int32(i + 1)}).Span(); got != want[i] {
+					t.Fatalf("%+v node %d: got %+v want %+v", tc, i, got, want[i])
+				}
+			}
+		}
+	}
+}
+
+func TestCallCoordinatesAcrossBlocks(t *testing.T) {
+	t.Parallel()
+	eachSurface(t, func(t *testing.T, parse func(string) *Tree) {
+		args := strings.Repeat("f(\"λ\"), ", 25)
+		tree := parse("target(" + args + "last())")
+		if tree.HasLoss() || len(tree.blocks) < 2 {
+			t.Fatal("expected complete calls across multiple blocks")
+		}
+		count := 0
+		for _, n := range tree.Preorder() {
+			if n.Kind() != Call {
+				continue
+			}
+			span := n.Span()
+			prefix := tree.source[:span.Start]
+			if span.Column != len(prefix)-strings.LastIndexByte(prefix, '\n') || span.Line != strings.Count(prefix, "\n")+1 {
+				t.Fatal("call position", span)
+			}
+			if tree.Source(span) == "f(\"λ\")" {
+				count++
+			}
+		}
+		if count != 25 {
+			t.Fatal("calls with exact source spans", count)
+		}
+	})
 }

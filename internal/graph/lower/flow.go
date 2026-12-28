@@ -747,9 +747,11 @@ func (w *merging) join(base *env, flows ...flow) flow {
 			w.put(out.env, s, v)
 			continue
 		}
-		v := w.joined(values)
-		w.put(out.env, s, v)
-		if !apart {
+		v, shared := w.joinStorage(base, out.env, envs, values)
+		if g := w.views[v]; g == nil || s != &g.base {
+			w.put(out.env, s, v)
+		}
+		if shared || !apart {
 			continue
 		}
 		for i, is := range values {
