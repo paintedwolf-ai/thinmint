@@ -161,6 +161,12 @@ there while retaining their separate judgments.
 
 ### Finding identity
 
+Under `--changed`, “new” is relative to the sources thinmint includes in
+the comparison. Base files outside the requested paths can supply a match.
+Files in [excluded directories](#paths) cannot. A test copied or moved
+from `vendor/` into the analyzed tree can therefore count as added even
+when its bytes are unchanged.
+
 A finding ID combines the rule, the owning declaration and the claim's subject. It contains no line numbers.
 
 - A value includes its modeled inputs. Changing a call argument or receiver can change the ID even when a local variable still has the same name.
