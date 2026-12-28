@@ -233,6 +233,9 @@ func TestWritesThroughStoredRow(t *testing.T) {
 		{"tail[0][0]=false; grid[1][0]=true", "tail[0][0]", maybe},
 		{"tail[0][0]=false; row:=grid[1]; row[0]=true", "tail[0][0]", maybe},
 		{"row:=grid[1]; tail[0][0]=false; row[0]=true", "tail[0][0]", maybe},
+		{"row:=grid[1]; tail[0][0]=false; row=[]bool{false}; row[0]=true", "tail[0][0]", always},
+		{"row:=grid[1]; tail[0][0]=false; row[0]=true; tail[0][0]=false; row[0]=true", "tail[0][0]", maybe},
+		{"row:=grid[1]; tail[0][0]=false; other:=[][]bool{{false}}; other[0][0]=true; _=row", "tail[0][0]", always},
 		{"tail[0][0]=true", "tail[0][0]", never},
 		{"other:=[][]bool{{false}}; other[0][0]=true; _=tail", "grid[1][0]", always},
 		{"row:=tail[0]; row=[]bool{false}; row[0]=true", "grid[1][0]", always},
@@ -315,6 +318,7 @@ func TestUnresolvedRangeWrite(t *testing.T) {
 		{"_=tail[0].Price", false},
 		{"data[1].Price=5", false},
 		{"Reprice(tail)", false},
+		{"Reprice(data)", false},
 		{"if false {tail[0]=q}; Reprice(tail)", false},
 		{"tail=[]*Item{q}; tail[0].Price=5", false},
 	} {
