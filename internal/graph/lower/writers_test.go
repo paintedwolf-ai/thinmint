@@ -318,3 +318,53 @@ func TestMutationBeforeFieldRead(t *testing.T) {
 		})
 	}
 }
+
+func TestContainerHoldersDuringWrite(t *testing.T) {
+	w, field := newWalk()
+	leaf, left, right := &graph.Value{}, &graph.Value{}, &graph.Value{}
+	w.containers[leaf] = []*graph.Value{left, left, right}
+	local := w.slot(slot{frame: &frame{}})
+	m := spread{w}.mutation()
+	check := func(want *slot) {
+		t.Helper()
+		if got := m.reachableHolder(leaf); got.slot != want || want != nil && got.root != w.now.env.kept(want) {
+			t.Fatalf("got holder %v, want live slot %v", got, want)
+		}
+	}
+	check(nil)
+	w.discover(local, left)
+	check(local)
+	joined := &graph.Value{Kind: graph.JoinKind, Deps: []*graph.Value{right, &graph.Value{}}}
+	w.put(w.now.env, field, joined)
+	local.frame.over = true
+	check(field)
+	w.put(w.now.env, field, &graph.Value{})
+	check(nil)
+	w.put(w.now.env, field, right)
+	check(field)
+	w.loseAt(field.losses, &graph.Value{})
+	check(nil)
+
+	// Reading a pending loss on another path does not fill the current slot.
+	pending := w.now.env.push().get(field)
+	if m.reachableHolder(pending).slot != nil {
+		t.Fatal("a pending value was already stored")
+	}
+	if w.now.env.get(field) != pending || m.reachableHolder(pending).slot != field {
+		t.Fatal("lost the slot when its pending value was read")
+	}
+}
+
+func TestMutationReachesThroughCycle(t *testing.T) {
+	w, field := newWalk()
+	a, b := &graph.Value{Kind: collectionKind}, &graph.Value{Kind: collectionKind}
+	w.storedBy[a] = []*graph.Value{b, b}
+	w.storedBy[b] = []*graph.Value{a}
+	w.put(w.now.env, field, b)
+	write := &graph.Value{Origin: &graph.Operation{}}
+	spread{w}.mutation().loseMembers(a, write)
+	got := w.now.env.kept(field)
+	if got == nil || !got.Unknown || got.PossibleWriter != write.Origin || !slices.Contains(got.Deps, b) {
+		t.Fatalf("lost mutation of aliased member: %v", got)
+	}
+}

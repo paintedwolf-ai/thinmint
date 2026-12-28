@@ -112,7 +112,7 @@ func (q *query) isValue(n syntax.Node) bool {
 // homeOf is the node that owns the name of a function, class or field.
 func (f *file) homeOf(n syntax.Node) syntax.Node {
 	for s := n.Parent(); s.Valid(); s = s.Parent() {
-		if own := f.scopes[s]; own != nil && slices.ContainsFunc(own.named(n.Name()), func(d *decl) bool { return d.node == n }) {
+		if own := f.scopes[s]; own != nil && slices.ContainsFunc(own.named(n.Name()), func(d *decl) bool { return d.node() == n }) {
 			return s
 		}
 	}
@@ -258,7 +258,7 @@ func (f *file) holds(d *decl, r role) bool {
 		return isType || !apart(language.Type)
 	case isType && apart(language.Type):
 		// A call of a type can make an instance.
-		return r == functionSpace && slices.Contains(f.rules.Construct.By, language.Call) && d.node.Attr(syntax.AttrForm) != "namespace"
+		return r == functionSpace && slices.Contains(f.rules.Construct.By, language.Call) && d.node().Attr(syntax.AttrForm) != "namespace"
 	}
 	return true
 }

@@ -639,6 +639,11 @@ or bound is unresolved, or the rows exceed the expansion limit, the
 callback remains visible with unknown inputs. A numeric map key does not
 imply any other entries.
 
+A registration in the body of a loop over a proven empty typed sequence
+cannot run. This also holds through a stable saved sequence or a helper
+called from that body. The loop header and any else clause remain outside
+the row scope. Framework table arguments have separate runner semantics.
+
 **A part without a value is an unknown in its place,** such as the result of a
 call that returns nothing as an element or an operand. It is never left out.
 
@@ -1885,7 +1890,13 @@ the declaration once and records that its rows are unknown. A table becoming
 readable can change the count without adding any declarations.
 
 Row values reach parameters by `position`, by a list of `names`, or as one
-value. For `generated` rows, `at` lists what the values are made from. By
+value. With `names`, comma-separated text trims whitespace and omits empty
+names. A single name in that text takes each ordinary row whole. A list
+or tuple of names keeps each name as written and unpacks a list or tuple
+of values, even for one name. A row helper with explicit positional
+arguments supplies those values directly.
+
+For `generated` rows, `at` lists what the values are made from. By
 `position` there must be one argument per parameter. By `names` the argument
 labels identify the parameters. Generated values stay unknown without adding
 extra cases. They can accompany readable rows for other parameters. If the

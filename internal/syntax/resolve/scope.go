@@ -25,21 +25,28 @@ const (
 // decl is one place that gives a name a meaning. A variable has one for each
 // assignment, if assigning declares.
 type decl struct {
-	name  string
-	node  syntax.Node // what an identity reports
-	said  syntax.Node // the node that states the name
-	from  syntax.Node // the construct that declares it
-	home  syntax.Node // the node that owns the name
-	value syntax.Node // what the whole name is given; not Valid if it is only a part or not known
-	typ   syntax.Node // the type it states
-	via   *projection
-	kind  declKind
-	macro bool
+	name     string
+	via      *projection
+	from     syntax.Node     // the construct that declares it
+	home     syntax.Node     // may belong to a different tree for an applied method
+	nodePos  syntax.Position // what an identity reports
+	saidPos  syntax.Position // the node that states the name
+	valuePos syntax.Position // what the whole name is given, when known
+	typPos   syntax.Position // the type it states
+	kind     declKind
+	macro    bool
 	// compares says that a pattern may compare with a constant of this name.
 	compares bool
 	// header says that the name is seen in the whole declaration and is no member.
 	header bool
 }
+
+// Local positions remain relative to the declaring construct even when
+// a copy of the declaration acquires another owner.
+func (d *decl) node() syntax.Node  { return d.from.Tree().At(d.nodePos) }
+func (d *decl) said() syntax.Node  { return d.from.Tree().At(d.saidPos) }
+func (d *decl) value() syntax.Node { return d.from.Tree().At(d.valuePos) }
+func (d *decl) typ() syntax.Node   { return d.from.Tree().At(d.typPos) }
 
 // A projection describes a name supplied indirectly by a value.
 type projection struct {
@@ -103,6 +110,15 @@ func (s *scope) named(name string) []*decl {
 		}
 	}
 	return nil
+}
+
+// selectDecl adds declarations in index order. Until the first omission,
+// borrow the prefix with no spare capacity so append cannot write into it.
+func selectDecl(out, group []*decl, i int) []*decl {
+	if len(out) == i {
+		return slices.Clip(group[:i+1])
+	}
+	return append(out, group[i])
 }
 
 // Each group is borrowed in declaration order.
@@ -219,8 +235,8 @@ func (f *file) add(d *decl) {
 	if d.name == "" {
 		return
 	}
-	if d.said.Valid() {
-		f.said[d.said] = d
+	if n := d.said(); n.Valid() {
+		f.said[n] = d
 	}
 	if d.kind == function && d.home.Kind() == syntax.Block && len(f.rules.ScopeHoists.Owns) > 0 {
 		f.blocked[d.name] = append(f.blocked[d.name], d)
@@ -241,7 +257,7 @@ func (w walker) visit(n syntax.Node, at place) {
 	case syntax.Lambda:
 		inner := place{n, n, at.class}
 		if own := n.One(syntax.PartName); own.Valid() {
-			w.add(&decl{kind: function, name: own.Name(), node: n, from: n, home: n, header: true})
+			w.add(&decl{kind: function, name: own.Name(), nodePos: w.tree.Position(n), from: n, home: n, header: true})
 		}
 		w.parameters(n, inner)
 		w.children(n, inner)
@@ -249,7 +265,7 @@ func (w walker) visit(n syntax.Node, at place) {
 		w.class(n, at)
 	case syntax.Field:
 		if at.class.Valid() && (at.block == at.class || w.ordered() && at.function == at.class) {
-			w.add(&decl{kind: field, name: n.Name(), node: n, from: n, home: at.class, value: n.One(syntax.PartValue), typ: n.One(syntax.PartType)})
+			w.add(&decl{kind: field, name: n.Name(), nodePos: w.tree.Position(n), from: n, home: at.class, valuePos: w.tree.Position(n.One(syntax.PartValue)), typPos: w.tree.Position(n.One(syntax.PartType))})
 		}
 		w.children(n, at)
 	case syntax.Import:
@@ -275,7 +291,7 @@ func (w walker) visit(n syntax.Node, at place) {
 		w.branch(n, at)
 	case syntax.Handler:
 		inner := w.nested(n, at)
-		w.targets(n.One(syntax.PartTarget), &decl{from: n, home: w.home("", inner), typ: only(n.All(syntax.PartTypes))})
+		w.targets(n.One(syntax.PartTarget), &decl{from: n, home: w.home("", inner), typPos: w.tree.Position(only(n.All(syntax.PartTypes)))})
 		w.children(n, inner)
 	case syntax.Conversion:
 		from := n
@@ -348,12 +364,12 @@ func (w walker) home(scope string, at place) syntax.Node {
 }
 
 func (w walker) function(n syntax.Node, at place) {
-	d := &decl{kind: function, name: n.Name(), node: n, from: n, home: w.home("", at), macro: n.Attr(syntax.AttrSpace) == "macro"}
+	d := &decl{kind: function, name: n.Name(), nodePos: w.tree.Position(n), from: n, home: w.home("", at), macro: n.Attr(syntax.AttrSpace) == "macro"}
 	receiver := n.One(syntax.PartReceiver)
 	extends := receiver.Valid() && receiver.One(syntax.PartType).Valid() &&
 		!w.isSelf(receiver.One(syntax.PartTarget))
 	if extends {
-		d.typ = receiver.One(syntax.PartType)
+		d.typPos = w.tree.Position(receiver.One(syntax.PartType))
 		w.added = append(w.added, d)
 	}
 	if (!extends || at.class.Valid()) && !n.IsTypeSignature() {
@@ -361,7 +377,7 @@ func (w walker) function(n syntax.Node, at place) {
 	}
 	inner := place{n, n, at.class}
 	if receiver.Valid() {
-		w.targets(receiver.One(syntax.PartTarget), &decl{kind: parameter, node: receiver, from: receiver, home: n, typ: receiver.One(syntax.PartType)})
+		w.targets(receiver.One(syntax.PartTarget), &decl{kind: parameter, nodePos: w.tree.Position(receiver), from: receiver, home: n, typPos: w.tree.Position(receiver.One(syntax.PartType))})
 		if w.rules.ScopeReceiver == language.Declares {
 			w.receiver(receiver.One(syntax.PartType), n)
 		}
@@ -380,7 +396,7 @@ func (w walker) receiver(t, fn syntax.Node) {
 	}
 	for _, a := range t.All(syntax.PartArguments) {
 		if name := a.One(syntax.PartName); name.Valid() && name.Kind() == syntax.Name {
-			w.add(&decl{kind: typeParameter, name: name.Name(), node: name, said: name, from: name, home: fn, header: true})
+			w.add(&decl{kind: typeParameter, name: name.Name(), nodePos: w.tree.Position(name), saidPos: w.tree.Position(name), from: name, home: fn, header: true})
 		}
 	}
 }
@@ -400,14 +416,14 @@ func (f *file) isSelf(n syntax.Node) bool {
 func (w walker) parameters(n syntax.Node, at place) {
 	for _, p := range n.All(syntax.PartTypeParameters) {
 		if p.Kind() == syntax.Parameter {
-			w.targets(p.One(syntax.PartTarget), &decl{kind: typeParameter, node: p, from: p, home: n, typ: p.One(syntax.PartType), header: true})
+			w.targets(p.One(syntax.PartTarget), &decl{kind: typeParameter, nodePos: w.tree.Position(p), from: p, home: n, typPos: w.tree.Position(p.One(syntax.PartType)), header: true})
 		}
 	}
 	for _, p := range n.All(syntax.PartParameters) {
 		if p.Kind() != syntax.Parameter {
 			continue
 		}
-		d := &decl{kind: parameter, node: p, from: p, home: n, typ: p.One(syntax.PartType), header: true}
+		d := &decl{kind: parameter, nodePos: w.tree.Position(p), from: p, home: n, typPos: w.tree.Position(p.One(syntax.PartType)), header: true}
 		if n.Kind() == syntax.Class && p.Has(syntax.IsMember) {
 			d.kind, d.header = field, false
 		}
@@ -416,9 +432,9 @@ func (w walker) parameters(n syntax.Node, at place) {
 }
 
 func (w walker) class(n syntax.Node, at place) {
-	d := &decl{kind: class, name: n.Name(), node: n, from: n, home: w.home("", at)}
+	d := &decl{kind: class, name: n.Name(), nodePos: w.tree.Position(n), from: n, home: w.home("", at)}
 	if n.Attr(syntax.AttrForm) == "extension" {
-		d.typ = n.One(syntax.PartExtends)
+		d.typPos = w.tree.Position(n.One(syntax.PartExtends))
 		w.added = append(w.added, d)
 	} else {
 		w.add(d)
@@ -509,5 +525,5 @@ func (p *Program) InstanceField(b Binding) bool {
 		return false
 	}
 	ds := scope.named(b.Name)
-	return len(ds) > 0 && all(ds, func(d *decl) bool { return d.kind == field && d.node.Kind() == syntax.Field && !f.static(d) })
+	return len(ds) > 0 && all(ds, func(d *decl) bool { return d.kind == field && d.node().Kind() == syntax.Field && !f.static(d) })
 }

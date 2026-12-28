@@ -66,7 +66,7 @@ func (k kinds) of(n syntax.Node) []string {
 		if id := k.identity(n); !id.names() && id.Binding.Name != "" {
 			known := k.declarations(id.Binding)
 			for _, w := range id.Writes {
-				if !slices.ContainsFunc(known, func(d *decl) bool { return d.said == w }) {
+				if !slices.ContainsFunc(known, func(d *decl) bool { return d.said() == w }) {
 					return nil
 				}
 			}
@@ -114,7 +114,7 @@ func kindsOfLiteral(l syntax.LiteralValue) []string {
 func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 	var out []string
 	ds := k.declarations(b)
-	if slices.ContainsFunc(ds, func(d *decl) bool { return !d.typ.Valid() && !d.keeps() }) {
+	if slices.ContainsFunc(ds, func(d *decl) bool { return !d.typ().Valid() && !d.keeps() }) {
 		others, known := k.replacements(n, b)
 		set, assumed := k.setByName(b, false)
 		if !known || len(set) > 0 {
@@ -131,13 +131,13 @@ func (k kinds) ofBinding(n syntax.Node, b Binding) []string {
 		}
 		k.relied.Add(assumed...)
 		switch {
-		case d.typ.Valid():
-			one = k.ofType(d.typ)
+		case d.typ().Valid():
+			one = k.ofType(d.typ())
 			if rest := d.from.One(syntax.PartDefault); len(one) > 0 && d.kind == parameter && rest.Valid() {
 				one = append(slices.Clone(one), k.of(rest)...)
 			}
-		case d.value.Valid():
-			one = k.of(d.value)
+		case d.value().Valid():
+			one = k.of(d.value())
 		case d.via != nil && d.via.nth > 0 && d.via.whole.Valid() && d.via.whole.Kind() == syntax.Call:
 			if id := k.identity(d.via.whole); id.runs() {
 				one = k.ofType(resultOf(id.Decl, d.via.nth))

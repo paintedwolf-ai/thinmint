@@ -14,7 +14,7 @@ func (w walker) binding(n syntax.Node, at place) {
 	if n.Has(syntax.IsRemoves) {
 		for _, t := range n.All(syntax.PartTargets) {
 			if t.Kind() == syntax.Name && w.rules.ScopeAssignment == language.Declares {
-				w.add(&decl{kind: removal, name: t.Name(), node: t, from: n, home: w.home("", at)})
+				w.add(&decl{kind: removal, name: t.Name(), nodePos: w.tree.Position(t), from: n, home: w.home("", at)})
 			}
 		}
 		return
@@ -36,9 +36,9 @@ func (w walker) binding(n syntax.Node, at place) {
 		targets = []syntax.Node{targets[0].One(syntax.PartKey), targets[0].One(syntax.PartValue)}
 	}
 	for i, t := range targets {
-		d := &decl{from: n, typ: n.One(syntax.PartType)}
+		d := &decl{from: n, typPos: w.tree.Position(n.One(syntax.PartType))}
 		if len(values) == len(targets) && n.Attr(syntax.AttrOp) == "" {
-			d.value = values[i]
+			d.valuePos = w.tree.Position(values[i])
 		} else if len(values) == 1 && len(targets) > 1 {
 			d.via = &projection{whole: values[0], nth: i + 1}
 		}
@@ -46,7 +46,7 @@ func (w walker) binding(n syntax.Node, at place) {
 			d.kind = constant
 		}
 		if n.Parent().Kind() == syntax.Resource && w.rules.MemberEnter != "" && len(values) == 1 {
-			d.value = syntax.Node{}
+			d.valuePos = syntax.Position{}
 			p := d.project()
 			p.entered, p.whole = values[0], syntax.Node{}
 		}
@@ -85,9 +85,9 @@ func (w walker) each(n syntax.Node, d *decl, found func(*decl)) {
 			return
 		}
 		own := *d
-		own.name, own.said = name, n
-		if !own.node.Valid() {
-			own.node = n
+		own.name, own.saidPos = name, w.tree.Position(n)
+		if !own.node().Valid() {
+			own.nodePos = w.tree.Position(n)
 		}
 		found(&own)
 	}
@@ -96,18 +96,18 @@ func (w walker) each(n syntax.Node, d *decl, found func(*decl)) {
 		return
 	}
 	part := *d
-	if part.value.Valid() {
-		part.project().whole = part.value
+	if part.value().Valid() {
+		part.project().whole = part.value()
 	}
-	part.value, part.typ = syntax.Node{}, syntax.Node{}
+	part.valuePos, part.typPos = syntax.Position{}, syntax.Position{}
 	if part.kind == parameter {
-		part.node = syntax.Node{}
+		part.nodePos = syntax.Position{}
 	}
 	switch n.Kind() {
 	case syntax.Pattern:
 		if name := n.Name(); name != "" {
 			own := part
-			own.typ = n.One(syntax.PartType)
+			own.typPos = w.tree.Position(n.One(syntax.PartType))
 			own.compares = d.compares && n.Attr(syntax.AttrForm) == "bind" && len(n.All(syntax.PartParts)) == 0
 			d = &own
 			give(name)
@@ -115,11 +115,11 @@ func (w walker) each(n syntax.Node, d *decl, found func(*decl)) {
 		if n.Attr(syntax.AttrForm) != "record" && part.via != nil {
 			part.project().whole = syntax.Node{}
 		}
-		given := oneByOne(n, d.value)
+		given := oneByOne(n, d.value())
 		for i, c := range n.All(syntax.PartParts) {
 			one := part
 			if given != nil {
-				one.value = given[i]
+				one.valuePos = w.tree.Position(given[i])
 			}
 			w.each(c, &one, found)
 		}
@@ -148,7 +148,7 @@ func (w walker) each(n syntax.Node, d *decl, found func(*decl)) {
 		w.each(n.One(syntax.PartTarget), &part, found)
 	case syntax.Member:
 		own := *d
-		own.name, own.node, own.said = n.One(syntax.PartName).Name(), n, n
+		own.name, own.nodePos, own.saidPos = n.One(syntax.PartName).Name(), w.tree.Position(n), w.tree.Position(n)
 		w.members[own.name] = append(w.members[own.name], &own)
 	}
 }
@@ -226,7 +226,7 @@ func (w walker) imported(n syntax.Node, at place) {
 	if w.rules.ScopeLocals == language.Function {
 		home = at.function
 	}
-	one := &decl{kind: imported, node: n, from: n, home: home}
+	one := &decl{kind: imported, nodePos: w.tree.Position(n), from: n, home: home}
 	form := n.Attr(syntax.AttrForm)
 	entries := n.All(syntax.PartNames)
 	w.imports = append(w.imports, one)
@@ -261,7 +261,7 @@ func (w walker) entries(n syntax.Node, entries []syntax.Node, home syntax.Node) 
 		if name == w.rules.ImportAnchors.Self && name != "" {
 			name = w.lastOf(n.One(syntax.PartPath))
 		}
-		d := &decl{kind: imported, name: name, node: value, said: value, from: n, home: home}
+		d := &decl{kind: imported, name: name, nodePos: w.tree.Position(value), saidPos: w.tree.Position(value), from: n, home: home}
 		if w.passesOn(n) {
 			if key := e.One(syntax.PartKey); key.Valid() && !n.One(syntax.PartPath).Valid() {
 				d.name = textOf(key) // the name that the file itself has for it

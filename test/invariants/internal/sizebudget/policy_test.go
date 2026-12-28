@@ -70,10 +70,64 @@ func TestEvaluateHoldsTouchedArtifactsToAnAbsoluteStandard(t *testing.T) {
 
 func TestEvaluateCarriesTheExceptionReason(t *testing.T) {
 	t.Parallel()
-	for _, f := range Evaluate(testPolicy(), Measurements{"files": {"special": 45, "outgrown": 31}}, touchedOnly("special")) {
-		if f.Reason == "" || (f.ID == "special" && f.Bound != 50) {
-			t.Errorf("finding %+v lacks its exception's reason or cap", f)
+	policy := Policy{
+		Limits: map[string]Limit{"files": {Warn: 10, Limit: 20}},
+		Exceptions: map[string]map[string]Exception{"files": {
+			"special":  {Cap: 50, Owner: "core", Reason: "one table per wire type"},
+			"outgrown": {Cap: 30, Owner: "core", Reason: "generated dispatch table"},
+			"fits":     {Cap: 35, Owner: "core", Reason: "legacy parser"},
+			"gone":     {Cap: 40, Owner: "core", Reason: "removed adapter"},
+		}},
+	}
+	measured := Measurements{"files": {"special": 45, "outgrown": 31, "fits": 20}}
+	findings := Evaluate(policy, measured, touchedOnly("special"))
+
+	want := map[string]Finding{
+		"special": {
+			Category: "files",
+			ID:       "special",
+			Kind:     Excepted,
+			Measured: 45,
+			Bound:    50,
+			Reason:   "one table per wire type",
+		},
+		"outgrown": {
+			Category: "files",
+			ID:       "outgrown",
+			Kind:     OverCap,
+			Measured: 31,
+			Bound:    30,
+			Reason:   "generated dispatch table",
+		},
+		"fits": {
+			Category: "files",
+			ID:       "fits",
+			Kind:     Unneeded,
+			Measured: 20,
+			Bound:    20,
+			Reason:   "legacy parser",
+		},
+		"gone": {
+			Category: "files",
+			ID:       "gone",
+			Kind:     Vanished,
+			Measured: 0,
+			Bound:    40,
+			Reason:   "removed adapter",
+		},
+	}
+	if len(findings) != len(want) {
+		t.Fatalf("exception finding count = %d (%#v), want %d", len(findings), findings, len(want))
+	}
+	got := map[string]Finding{}
+	for _, f := range findings {
+		if prev, dup := got[f.ID]; dup {
+			t.Fatalf("duplicate finding for %q: first=%#v second=%#v", f.ID, prev, f)
 		}
+		got[f.ID] = f
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("exception findings = %#v\nwant %#v", got, want)
 	}
 }
 
@@ -155,7 +209,15 @@ func TestCategoryWithoutHardLimitOnlyWarns(t *testing.T) {
 	if capVal, excepted := policy.Cap("tests", "long"); capVal != 0 || excepted {
 		t.Fatalf("cap = %d, %v; want none", capVal, excepted)
 	}
-	policy.Exceptions = map[string]map[string]Exception{"tests": {"long": {Cap: 6000, Reason: "r"}}}
+	exc := map[string]map[string]Exception{"tests": {"long": {Cap: 6000, Owner: "core", Reason: "r"}}}
+	withHardLimit := Policy{
+		Limits:     map[string]Limit{"tests": {Warn: 10, Limit: 100}},
+		Exceptions: exc,
+	}
+	if err := withHardLimit.Validate([]string{"tests"}); err != nil {
+		t.Fatalf("valid exception with hard limit rejected: %v", err)
+	}
+	policy.Exceptions = exc
 	if err := policy.Validate([]string{"tests"}); err == nil {
 		t.Fatal("accepted an exception for a category without a hard limit")
 	}

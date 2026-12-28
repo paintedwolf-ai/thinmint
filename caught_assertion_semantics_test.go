@@ -633,9 +633,24 @@ def test_swallowed_with_loops():
 	})
 
 	t.Run("zero_iteration_path_with_unrelated_caught_exception_keeps_loop_span_and_evidence", func(t *testing.T) {
-		rep := scanBundledForCaught(t, map[string]string{
-			"prod.py": "import sys\ndef fetch():\n    return sys.argv[1:]\n",
-			"test_unrelated_catch.py": `from prod import fetch
+		hasSite := func(sites []graph.Span, path string, line int) bool {
+			return slices.ContainsFunc(sites, func(s graph.Span) bool {
+				return s.Path == path && s.Line == line
+			})
+		}
+		const prod = "import sys\ndef fetch():\n    return sys.argv[1:]\n"
+		for _, tc := range []struct {
+			name        string
+			files       map[string]string
+			wantPath    string
+			wantLine    int
+			wantRelated []graph.Span
+		}{
+			{
+				name: "try_except_prefix",
+				files: map[string]string{
+					"prod.py": prod,
+					"test_unrelated_catch.py": `from prod import fetch
 
 def test_loop_after_ordinary_catch():
     try:
@@ -646,26 +661,228 @@ def test_loop_after_ordinary_catch():
     for row in rows:
         assert row
 `,
+				},
+				wantPath:    "test_unrelated_catch.py",
+				wantLine:    9,
+				wantRelated: []graph.Span{{Path: "test_unrelated_catch.py", Line: 4}},
+			},
+			{
+				name: "no_prefix_control",
+				files: map[string]string{
+					"prod.py": prod,
+					"test_no_prefix.py": `from prod import fetch
+
+def test_loop_only():
+    rows = fetch()
+    for row in rows:
+        assert row
+`,
+				},
+				wantPath: "test_no_prefix.py",
+				wantLine: 5,
+			},
+			{
+				name: "dynamic_if_prefix",
+				files: map[string]string{
+					"prod.py": prod,
+					"test_if_prefix.py": `import sys
+from prod import fetch
+
+def test_loop_after_dynamic_if():
+    if len(sys.argv) > 10:
+        pass
+    rows = fetch()
+    for row in rows:
+        assert row
+`,
+				},
+				wantPath:    "test_if_prefix.py",
+				wantLine:    8,
+				wantRelated: []graph.Span{{Path: "test_if_prefix.py", Line: 5}},
+			},
+			{
+				name: "constant_if_prefix",
+				files: map[string]string{
+					"prod.py": prod,
+					"test_if_const.py": `from prod import fetch
+
+def test_loop_after_const_if():
+    flag = True
+    if flag:
+        pass
+    rows = fetch()
+    for row in rows:
+        assert row
+`,
+				},
+				wantPath:    "test_if_const.py",
+				wantLine:    8,
+				wantRelated: []graph.Span{{Path: "test_if_const.py", Line: 5}},
+			},
+			{
+				name: "try_finally_prefix",
+				files: map[string]string{
+					"prod.py": prod,
+					"test_try_finally.py": `from prod import fetch
+
+def test_loop_after_try_finally():
+    try:
+        x = 1
+    finally:
+        x = 2
+    rows = fetch()
+    for row in rows:
+        assert row
+`,
+				},
+				wantPath:    "test_try_finally.py",
+				wantLine:    9,
+				wantRelated: []graph.Span{{Path: "test_try_finally.py", Line: 4}},
+			},
+			{
+				name: "unchecked_for_prefix",
+				files: map[string]string{
+					"prod.py": prod,
+					"test_two_zero.py": `from prod import fetch
+
+def test_loop_after_unchecked_loop():
+    for a in fetch():
+        pass
+    for b in fetch():
+        assert b
+`,
+				},
+				wantPath:    "test_two_zero.py",
+				wantLine:    6,
+				wantRelated: []graph.Span{{Path: "test_two_zero.py", Line: 4}},
+			},
+			{
+				name: "multi_visit_setup_loop_keeps_decl",
+				files: map[string]string{
+					"prod.py": prod,
+					"test_multi_visit.py": `from prod import fetch
+
+def test_setup_then_dynamic():
+    for k in [1, 2]:
+        pass
+    rows = fetch()
+    for row in rows:
+        assert row
+`,
+				},
+				wantPath: "test_multi_visit.py",
+				wantLine: 3,
+				wantRelated: []graph.Span{
+					{Path: "test_multi_visit.py", Line: 4},
+					{Path: "test_multi_visit.py", Line: 7},
+				},
+			},
+			{
+				name: "multi_visit_fixture_loop_keeps_decl",
+				files: map[string]string{
+					"conftest.py": `import pytest
+
+@pytest.fixture(autouse=True)
+def _clean():
+    for k in ["a", "b"]:
+        pass
+`,
+					"prod.py": prod,
+					"test_fixture_loop.py": `from prod import fetch
+
+def test_with_fixture_loop():
+    rows = fetch()
+    for row in rows:
+        assert row
+`,
+				},
+				wantPath: "test_fixture_loop.py",
+				wantLine: 3,
+				wantRelated: []graph.Span{
+					{Path: "conftest.py", Line: 5},
+					{Path: "test_fixture_loop.py", Line: 5},
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rep := scanBundledForCaught(t, tc.files)
+				var t621 []engine.Finding
+				for _, g := range rep.Groups {
+					for _, f := range g.Findings {
+						if f.Rule.ID == "T624" {
+							t.Errorf("unexpected T624 finding: %+v", f)
+						}
+						if f.Rule.ID == "T621" {
+							t621 = append(t621, f)
+						}
+					}
+				}
+				if len(t621) == 0 {
+					t.Fatalf("expected T621 finding, groups=%+v", rep.Groups)
+				}
+				for _, f := range t621 {
+					if f.Span.Path != tc.wantPath || f.Span.Line != tc.wantLine {
+						t.Errorf("T621 primary span = %s:%d, want %s:%d (related=%+v)", f.Span.Path, f.Span.Line, tc.wantPath, tc.wantLine, f.Related)
+					}
+					for _, rel := range tc.wantRelated {
+						if !hasSite(f.Related, rel.Path, rel.Line) {
+							t.Errorf("T621 related = %+v, want site %s:%d", f.Related, rel.Path, rel.Line)
+						}
+					}
+				}
+			})
+		}
+
+		t.Run("caught_priority_and_loop_span_after_unrelated_try", func(t *testing.T) {
+			rep := scanBundledForCaught(t, map[string]string{
+				"prod.py": prod,
+				"test_caught_and_loop.py": `from prod import fetch
+
+def test_caught_inside_loop_after_try():
+    try:
+        raise ValueError("ignored")
+    except ValueError:
+        pass
+    rows = fetch()
+    for row in rows:
+        try:
+            assert row
+        except AssertionError:
+            pass
+`,
+			})
+			var t621, t624 []engine.Finding
+			for _, g := range rep.Groups {
+				for _, f := range g.Findings {
+					switch f.Rule.ID {
+					case "T621":
+						t621 = append(t621, f)
+					case "T624":
+						t624 = append(t624, f)
+					}
+				}
+			}
+			if len(t624) == 0 {
+				t.Fatalf("expected T624 finding, groups=%+v", rep.Groups)
+			}
+			for _, f := range t624 {
+				if f.Span.Path != "test_caught_and_loop.py" || f.Span.Line != 11 {
+					t.Errorf("T624 primary span = %s:%d, want test_caught_and_loop.py:11", f.Span.Path, f.Span.Line)
+				}
+				requireCaughtWitness(t, f, 10, 12)
+			}
+			if len(t621) == 0 {
+				t.Fatalf("expected T621 finding, groups=%+v", rep.Groups)
+			}
+			for _, f := range t621 {
+				if f.Span.Path != "test_caught_and_loop.py" || f.Span.Line != 9 {
+					t.Errorf("T621 primary span = %s:%d, want test_caught_and_loop.py:9 (related=%+v)", f.Span.Path, f.Span.Line, f.Related)
+				}
+				if !hasSite(f.Related, "test_caught_and_loop.py", 4) {
+					t.Errorf("T621 related = %+v, want unrelated try site test_caught_and_loop.py:4", f.Related)
+				}
+			}
 		})
-		var t621 []engine.Finding
-		for _, g := range rep.Groups {
-			for _, f := range g.Findings {
-				if f.Rule.ID == "T624" {
-					t.Errorf("ordinary ValueError catch must not fire T624: %+v", f)
-				}
-				if f.Rule.ID == "T621" {
-					t621 = append(t621, f)
-				}
-			}
-		}
-		if len(t621) == 0 {
-			t.Fatalf("expected T621 on dynamic loop after unrelated ValueError catch, groups=%+v", rep.Groups)
-		}
-		for _, f := range t621 {
-			if f.Evidence == "caught assertion failure" {
-				t.Errorf("T621 on path with unrelated caught ValueError must not claim caught assertion failure: %+v", f)
-			}
-		}
 	})
 }
 

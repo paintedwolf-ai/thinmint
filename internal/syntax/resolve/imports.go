@@ -62,7 +62,7 @@ func (q *importing) inImport(f *file, imp, entry, n syntax.Node) Identity {
 // imported is what a name that an import binds refers to.
 func (q *importing) imported(f *file, d *decl) Identity {
 	// Only an entry binds a specific name, always through its value.
-	entry := d.said.Parent()
+	entry := d.said().Parent()
 	id := q.targetOfImport(f, d, entry)
 	if d.from.Attr(syntax.AttrSpace) == "type" || entry.Valid() && entry.Attr(syntax.AttrSpace) == "type" {
 		id.flags |= flagTypeOnly

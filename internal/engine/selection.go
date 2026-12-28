@@ -46,7 +46,7 @@ func sortedSet(items []string) []string {
 
 // recordSelection says what was asked for and which of it was not analyzed. A
 // changed file that may hold tests counts as named, since the scan is about it.
-func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
+func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fileMoves) error {
 	run.Request = &Request{Paths: sortedSet(o.Paths), Severity: o.Severity, Rules: sortedSet(o.Rules), Explain: o.Explain, Direct: o.Direct}
 	run.UnanalyzedPaths = append([]Unanalyzed{}, s.named.unanalyzed...)
 	run.SelectionNotices.WithoutTests = s.named.empty
@@ -55,7 +55,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 		seen[u.Path] = true
 	}
 	for _, path := range slices.Sorted(maps.Keys(s.unparsed)) {
-		if !seen[path] && !s.unchanged(old, path) {
+		if !seen[path] && !s.sameCoverage(old, path, path) {
 			seen[path] = true
 			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: s.unparsed[path]})
 		}
@@ -72,7 +72,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 	if old != nil {
 		var excluded []string
 		for path := range s.selected {
-			before, after := old.code[path], s.code[path]
+			before, after := old.code[moves.at(path).from], s.code[path]
 			if before.LostFileMatch(after) {
 				excluded = append(excluded, path)
 			}
@@ -87,7 +87,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot) error {
 			run.Warnings = append(run.Warnings, run.SelectionNotices.Exclusion)
 		}
 	}
-	possible, err := s.mayHoldTests(old, seen)
+	possible, err := s.mayHoldTests(old, seen, moves)
 	if err != nil {
 		return err
 	}

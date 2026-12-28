@@ -53,8 +53,8 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 		}
 	}
 	for _, w := range q.members[b.Name] {
-		on := w.said.One(syntax.PartObject)
-		if !q.fileOf(w.said).sees(f) || q.kinship.selfClass(q.fileOf(w.said), on).Valid() {
+		on := w.said().One(syntax.PartObject)
+		if !q.fileOf(w.said()).sees(f) || q.kinship.selfClass(q.fileOf(w.said()), on).Valid() {
 			continue
 		}
 		switch to := q.holder(on); {
@@ -78,9 +78,9 @@ func (q *naming) replacements(n syntax.Node, b Binding) (out []*decl, known bool
 func (q *naming) setOnUnknown(b Binding) []syntax.Node {
 	var out []syntax.Node
 	for _, w := range q.members[b.Name] {
-		on := w.said.One(syntax.PartObject)
-		if on.Valid() && q.fileOf(w.said).sees(q.fileOf(b.Scope)) && q.holder(on).Outcome == Unknown {
-			out = append(out, w.said)
+		on := w.said().One(syntax.PartObject)
+		if on.Valid() && q.fileOf(w.said()).sees(q.fileOf(b.Scope)) && q.holder(on).Outcome == Unknown {
+			out = append(out, w.said())
 		}
 	}
 	return out
