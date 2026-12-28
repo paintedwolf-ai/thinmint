@@ -81,6 +81,7 @@ func (e *engine) assemble(f *found) *Test {
 	in.noRows = t.RowsUnknown
 	t.Inputs = append(t.Inputs, in.callback(f, supplied)...)
 	in.noRows = false
+	in.rowGaps(f)
 	t.Before = slices.Concat(hooks.before[:]...)
 	t.After = slices.Concat(hooks.after[forTest], hooks.after[forScope])
 	for one := f; one != nil; one = one.parent { // a subtest runs only if its parent does
@@ -97,6 +98,41 @@ func (e *engine) assemble(f *found) *Test {
 		}
 	}
 	return t
+}
+
+// rowGaps records unsupplied-parameter gaps on individual rows that omit a
+// positional callback parameter supplied by another row in the same table.
+func (in *inputs) rowGaps(f *found) {
+	if len(in.test.Rows) < 2 {
+		return
+	}
+	union := rowTargets(in.test.Rows)
+	if len(union) == 0 {
+		return
+	}
+	covered := make([]syntax.Node, 0, len(f.made)+len(in.test.Inputs))
+	for _, p := range f.body.parameters() {
+		if !slices.Contains(union, p) {
+			covered = append(covered, p)
+		}
+	}
+	covered = append(covered, f.made...)
+	for _, item := range in.test.Inputs {
+		if item.Target.Valid() {
+			covered = append(covered, item.Target)
+		}
+	}
+	for i := range in.test.Rows {
+		row := &in.test.Rows[i]
+		present := rowTargets(in.test.Rows[i : i+1])
+		if !slices.ContainsFunc(union, func(p syntax.Node) bool { return !slices.Contains(present, p) }) {
+			continue
+		}
+		perRow := *in
+		perRow.gaps = &row.Gaps
+		perRow.noRows = false
+		perRow.of(f.body, role{}, append(slices.Clip(covered), present...))
+	}
 }
 
 // result says how what the body returns is judged, by the registration or by a
