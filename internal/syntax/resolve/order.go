@@ -282,6 +282,21 @@ func (q *importing) overtaken(f *file, id Identity, wilds []*decl, name string, 
 	return id
 }
 
+func bareBinding(d *decl) bool {
+	return d.kind == variable && d.from.Kind() == syntax.Binding && len(d.from.All(syntax.PartValues)) == 0
+}
+
+// An annotation alone writes neither a module name nor a class member.
+func runtimeBindings(ds []*decl) []*decl {
+	var out []*decl
+	for i, d := range ds {
+		if !bareBinding(d) && !(d.kind == field && !d.value().Valid()) {
+			out = selectDecl(out, ds, i)
+		}
+	}
+	return out
+}
+
 // Rebindings lists functions and classes with competing definitions in an
 // ordered namespace. True means definitely replaced, false means uncertain.
 func (s *linkedState) Rebindings(owner syntax.Node) map[syntax.Node]bool {
@@ -296,7 +311,11 @@ func (s *linkedState) Rebindings(owner syntax.Node) map[syntax.Node]bool {
 		if len(ds) < 2 || !slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function || d.kind == class }) {
 			continue
 		}
-		end := f.reaching(withValue(ds), syntax.Node{}, owner, true)
+		ds = runtimeBindings(ds)
+		if len(ds) < 2 {
+			continue
+		}
+		end := f.reaching(ds, syntax.Node{}, owner, true)
 		replaced := known && end.spent
 		var kept syntax.Node
 		if known && !end.maybe && len(end.ds) == 1 {
@@ -307,7 +326,7 @@ func (s *linkedState) Rebindings(owner syntax.Node) map[syntax.Node]bool {
 				if len(last.node().All(syntax.PartAnnotations)) == 0 {
 					kept, replaced = last.node(), true
 				}
-			case variable:
+			case variable, field:
 				v := last.value()
 				replaced = last.via == nil && v.Valid() && v.Kind() == syntax.Literal
 			}
@@ -322,5 +341,42 @@ func (s *linkedState) Rebindings(owner syntax.Node) map[syntax.Node]bool {
 			out[d.node()] = replaced
 		}
 	}
+	if len(out) > 0 {
+		f.retainedBy(owner, out)
+	}
 	return out
+}
+
+// A second binding or a subclass can keep an earlier declaration visible.
+// Look at the value at the time it was saved, before the later replacement.
+func (f *file) retainedBy(owner syntax.Node, replaced map[syntax.Node]bool) {
+	scope := f.scopes[owner]
+	retain := func(v syntax.Node) {
+		if !v.Valid() || v.Kind() != syntax.Name {
+			return
+		}
+		ds := scope.named(v.Name())
+		if len(ds) < 2 {
+			return
+		}
+		for _, d := range f.reaching(runtimeBindings(ds), v, owner, false).ds {
+			if replaced[d.node()] {
+				replaced[d.node()] = false
+			}
+		}
+	}
+	for _, ds := range scope.groups {
+		for _, d := range ds {
+			switch d.kind {
+			case variable, field:
+				retain(d.value())
+			case class:
+				for _, base := range d.node().All(syntax.PartBases) {
+					if base.Kind() == syntax.Type {
+						retain(base.One(syntax.PartName))
+					}
+				}
+			}
+		}
+	}
 }

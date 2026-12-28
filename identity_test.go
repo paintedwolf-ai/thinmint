@@ -297,8 +297,8 @@ class TestBeta:
 	//    must remain explicitly AmbiguousBase under --changed.
 	const header = `import { it, expect } from "vitest";
 `
-	const tail = `it("test_dup", () => expect(true).toBe(true));
-it("test_dup", () => expect(1).toBe(1));
+	const tail = `it("test_dup", () => { expect(true).toBe(true); });
+it("test_dup", () => { expect(1).toBe(1); });
 `
 	dupBase := header + tail
 	dupDir := initIdentityRepo(t, map[string]string{"duplicate.test.js": dupBase})
@@ -315,7 +315,7 @@ it("test_dup", () => expect(1).toBe(1));
 	}
 	ackID := dupBefore.Groups[0].Findings[0].ID
 
-	dupInserted := header + `it("test_dup", () => expect("new_unacked").toBe("new_unacked"));
+	dupInserted := header + `it("test_dup", () => { expect("new_unacked").toBe("new_unacked"); });
 ` + tail
 	if err := os.WriteFile(filepath.Join(dupDir, "duplicate.test.js"), []byte(dupInserted), 0o644); err != nil {
 		t.Fatal(err)
@@ -357,10 +357,11 @@ it("test_dup", () => expect(1).toBe(1));
 
 	// 3. Formatting-only edit inside a duplicate declaration must preserve its ID
 	//    (no churn from blank lines/comments), while still refusing ack transfer.
-	dupFormatted := header + `it("test_dup", () =>
+	dupFormatted := header + `it("test_dup", () => {
     // formatting-only comment
-    expect( true ).toBe(true));
-it("test_dup", () => expect(1).toBe(1));
+    expect( true ).toBe(true);
+});
+it("test_dup", () => { expect(1).toBe(1); });
 `
 	if err := os.WriteFile(filepath.Join(dupDir, "duplicate.test.js"), []byte(dupFormatted), 0o644); err != nil {
 		t.Fatal(err)
