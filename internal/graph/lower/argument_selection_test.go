@@ -150,17 +150,25 @@ func TestPythonArgumentBindingAndDependencies(t *testing.T) {
 		}
 	})
 
-	t.Run("keyword-only rejects positional arg and accepts labeled arg", func(t *testing.T) {
+	t.Run("keyword-only binds default when omitted or behind varargs and accepts labeled arg", func(t *testing.T) {
 		for name, tc := range map[string]struct {
 			src  string
 			want string
 		}{
-			"def rejects positional uses default": {
-				src:  "def test_case():\n    def f(*, x=1):\n        return x\n    assert f(2) == 1\n",
+			"def varargs absorbs positional and keyword-only uses default": {
+				src:  "def test_case():\n    def f(*args, x=1):\n        return x\n    assert f(2) == 1\n",
 				want: "1",
 			},
-			"lambda rejects positional uses default": {
-				src:  "def test_case():\n    f = lambda *, x=1: x\n    assert f(2) == 1\n",
+			"lambda varargs absorbs positional and keyword-only uses default": {
+				src:  "def test_case():\n    f = lambda *args, x=1: x\n    assert f(2) == 1\n",
+				want: "1",
+			},
+			"def omitted keyword-only uses default": {
+				src:  "def test_case():\n    def f(*, x=1):\n        return x\n    assert f() == 1\n",
+				want: "1",
+			},
+			"lambda omitted keyword-only uses default": {
+				src:  "def test_case():\n    f = lambda *, x=1: x\n    assert f() == 1\n",
 				want: "1",
 			},
 			"def accepts labeled": {
