@@ -63,7 +63,7 @@ func (q *importing) local(f *file, d *decl) Identity {
 	if len(ds) == 0 {
 		return unknown(undeclared)
 	}
-	return q.naming.pick(ds, asking{file: f, name: d.name, at: d.said.Parent()})
+	return q.naming.pick(ds, asking{file: f, name: d.name, at: d.said().Parent()})
 }
 
 // stands reports whether a node is the object that a file puts its exports on,
@@ -101,18 +101,18 @@ func (f *file) assigns() {
 	for name, ds := range f.members {
 		for _, d := range ds {
 			switch {
-			case f.stands(d.said):
+			case f.stands(d.said()):
 				f.whole = append(f.whole, add(d, rule.Whole))
-			case f.stands(d.said.One(syntax.PartObject)):
+			case f.stands(d.said().One(syntax.PartObject)):
 				add(d, rule.Object+"."+name)
 			}
 		}
 	}
 	for _, d := range f.assigned[rule.Object] {
-		if len(inSight(f, rule.Object, d.said)) > 0 {
+		if len(inSight(f, rule.Object, d.said())) > 0 {
 			continue
 		}
-		if up := d.from.Parent(); f.stands(d.value) || f.replaces(d.value) || f.replaces(up) {
+		if up := d.from.Parent(); f.stands(d.value()) || f.replaces(d.value()) || f.replaces(up) {
 			f.joined = true
 		} else {
 			f.apart = true
@@ -128,7 +128,7 @@ func (f *file) replaces(n syntax.Node) bool {
 // gives reports whether an assignment is a part of what a file exports, and
 // does not replace it from outside.
 func (f *file) gives(d *decl) bool {
-	return f.rules.ImportPath.By == language.Relative && d.said.Tree() == f.tree
+	return f.rules.ImportPath.By == language.Relative && d.said().Tree() == f.tree
 }
 
 // last is the value that replaced the object with the exports, or nil. ok is
@@ -142,8 +142,8 @@ func (f *file) last() (d *decl, ok bool) {
 		return nil, false
 	}
 	one := *got.ds[0]
-	for one.value.Valid() && one.value.Kind() == syntax.Binding && len(one.value.All(syntax.PartValues)) == 1 {
-		one.value = one.value.One(syntax.PartValues)
+	for one.value().Valid() && one.value().Kind() == syntax.Binding && len(one.value().All(syntax.PartValues)) == 1 {
+		one.valuePos = one.from.Tree().Position(one.value().One(syntax.PartValues))
 	}
 	return &one, true
 }
@@ -167,7 +167,7 @@ func (q *importing) handed(id Identity) Identity {
 	switch {
 	case !ok:
 		return unknown(several)
-	case d == nil, d.value.Valid() && d.value.Kind() == syntax.Collection:
+	case d == nil, d.value().Valid() && d.value().Kind() == syntax.Collection:
 		return id
 	}
 	id = solve(q.solver, visit{file: f}, unknown(itsOwn), func() Identity { return q.naming.variable(f, []*decl{d}, syntax.Node{}) })
@@ -189,7 +189,7 @@ func (q *importing) put(f *file, name string, r role, at syntax.Node) Identity {
 	}
 	var ds []*decl
 	for _, d := range f.top(object + name) {
-		short := d.said.One(syntax.PartObject).Kind() == syntax.Name
+		short := d.said().One(syntax.PartObject).Kind() == syntax.Name
 		switch {
 		case short && f.apart:
 			return unknown(reworked)
@@ -202,7 +202,7 @@ func (q *importing) put(f *file, name string, r role, at syntax.Node) Identity {
 		if whole == nil {
 			return unknown(absent)
 		}
-		return q.entryOf(whole.value, name, r, at)
+		return q.entryOf(whole.value(), name, r, at)
 	}
 	if len(ds) == 0 {
 		return rest()
@@ -216,8 +216,8 @@ func (q *importing) put(f *file, name string, r role, at syntax.Node) Identity {
 		id = id.assuming([]Assumption{{Reason: CodeRan, Name: name, At: got.ds[0].from}})
 	}
 	for _, w := range q.members[name] {
-		if of := q.identity(w.said.One(syntax.PartObject)); !f.gives(w) && of.Outcome == Definite && of.Decl == f.root {
-			id = id.rewritten([]syntax.Node{w.said})
+		if of := q.identity(w.said().One(syntax.PartObject)); !f.gives(w) && of.Outcome == Definite && of.Decl == f.root {
+			id = id.rewritten([]syntax.Node{w.said()})
 		}
 	}
 	return id

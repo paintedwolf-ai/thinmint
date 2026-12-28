@@ -15,6 +15,7 @@ type Test struct {
 	Body            syntax.Node   // the block that runs, not Valid when it is outside the tree
 	Scopes          []Scope       // the classes and suites around it, outermost first
 	Parent          *Test         // for a subtest, the same for all its siblings
+	Excluded        excludedCalls // child registration sites and the helper paths on which they cannot run
 	RowsUnknown     bool          // a table was found but its cases could not be listed
 	Provisional     bool          // requires a registration reached while lowering the parent
 	Via             []syntax.Node // the calls from the parent's body to the function that registers it, outermost first
@@ -139,6 +140,8 @@ type Gap struct {
 // resolves neither to a row nor into the tree.
 type Unclassified struct {
 	Declaration, At syntax.Node
+	Parent          *Test
+	Via             []syntax.Node // as for a registered test
 	Missing         resolve.Identity
 	Named           bool // it has the name that a runner looks for
 }

@@ -134,7 +134,7 @@ func (q typing) typeOfBinding(b Binding) Identity {
 	return solve(q.solver, b, unknown(itsOwn), func() Identity {
 		var ids []Identity
 		for _, d := range q.typed(b) {
-			if v := d.value; v.Valid() && !d.typ.Valid() && v.Kind() == syntax.Literal && v.Attr(syntax.AttrForm) == "null" {
+			if v := d.value(); v.Valid() && !d.typ().Valid() && v.Kind() == syntax.Literal && v.Attr(syntax.AttrForm) == "null" {
 				continue // its members can only be reached once it has another value
 			}
 			id := q.typeOfMember(b, d)
@@ -162,11 +162,11 @@ func (q typing) typed(b Binding) []*decl {
 	if !b.Scope.Valid() || q.fileOf(b.Scope).rules.ScopeTypes != language.Decl || len(ds) == 0 {
 		return ds
 	}
-	stating := slices.DeleteFunc(slices.Clone(ds), func(d *decl) bool { return !d.typ.Valid() })
+	stating := slices.DeleteFunc(slices.Clone(ds), func(d *decl) bool { return !d.typ().Valid() })
 	switch first := ds[0]; {
 	case len(stating) > 0:
 		return stating // two if the build chooses one of them
-	case b.Scope.Kind() != syntax.Class && (first.value.Valid() || first.via != nil && first.via.whole.Valid() || first.from.Kind() == syntax.Loop):
+	case b.Scope.Kind() != syntax.Class && (first.value().Valid() || first.via != nil && first.via.whole.Valid() || first.from.Kind() == syntax.Loop):
 		return ds[:1]
 	}
 	return ds
@@ -208,7 +208,7 @@ func (q typing) typeOfMember(b Binding, d *decl) Identity {
 		return unknown(notAsNamed)
 	}
 	id := q.typeOfDecl(d)
-	if d.value.Valid() && inBody(b, d) {
+	if d.value().Valid() && inBody(b, d) {
 		more, ok := q.asItself(id)
 		if !ok {
 			return unknown(notAsNamed)
@@ -220,12 +220,12 @@ func (q typing) typeOfMember(b Binding, d *decl) Identity {
 
 func (q typing) typeOfDecl(d *decl) Identity {
 	switch {
-	case d.typ.Valid():
-		return q.within(d.typ).as(stated)
+	case d.typ().Valid():
+		return q.within(d.typ()).as(stated)
 	case d.via != nil && d.via.entered.Valid():
 		return q.entered(d)
-	case d.value.Valid():
-		return q.typ(d.value)
+	case d.value().Valid():
+		return q.typ(d.value())
 	case d.via != nil && d.via.nth > 0 && d.via.whole.Valid() && len(d.via.keys) == 0:
 		if d.via.whole.Kind() == syntax.Call {
 			return q.typeOfCall(q.fileOf(d.via.whole), d.via.whole, d.via.nth)
@@ -233,8 +233,8 @@ func (q typing) typeOfDecl(d *decl) Identity {
 		if d.via.nth == 1 && d.via.whole.Kind() == syntax.Conversion {
 			return q.typ(d.via.whole)
 		}
-	case d.kind == parameter && d.said.Valid():
-		if class := q.selfClass(q.fileOf(d.said), d.said); class.Valid() {
+	case d.kind == parameter && d.said().Valid():
+		if class := q.selfClass(q.fileOf(d.said()), d.said()); class.Valid() {
 			return Identity{Outcome: Definite, Decl: class, from: current}
 		}
 	case d.from.Kind() == syntax.Loop:
@@ -284,8 +284,8 @@ func (q typing) entered(d *decl) Identity {
 // element is the type of what a loop takes from a list whose type says it.
 func (q typing) element(d *decl) Identity {
 	over := d.from.One(syntax.PartOver)
-	up := d.said.Parent()
-	item := up == d.from && q.fileOf(up).rules.LoopSingle == language.Item || up.Kind() == syntax.Entry && up.One(syntax.PartValue) == d.said
+	up := d.said().Parent()
+	item := up == d.from && q.fileOf(up).rules.LoopSingle == language.Item || up.Kind() == syntax.Entry && up.One(syntax.PartValue) == d.said()
 	if !over.Valid() || !item {
 		return unknown(untyped)
 	}
@@ -296,10 +296,10 @@ func (q typing) element(d *decl) Identity {
 		of := q.identity(over)
 		assumed = of.Assumed
 		for _, w := range q.typed(of.Binding) {
-			if w.typ.Valid() {
-				lists = append(lists, w.typ)
+			if w.typ().Valid() {
+				lists = append(lists, w.typ())
 			} else {
-				lists = append(lists, w.value)
+				lists = append(lists, w.value())
 			}
 		}
 	}

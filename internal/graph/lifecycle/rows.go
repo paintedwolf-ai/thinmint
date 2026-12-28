@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 const maxRows = 256
@@ -18,10 +19,11 @@ func (e *reader) addRows(t *Test, f *found) {
 	seenGenerated := false
 	var sequence syntax.Node
 	for _, loop := range f.loops {
-		rows, table, ok := e.loopRows(loop)
-		sequence = table
-		if !ok || len(rows) == 0 {
-			t.unreadRows(loop, true)
+		e.relied = append(e.relied, loop.assumed...)
+		rows := loop.rows()
+		sequence = loop.table
+		if len(rows) == 0 {
+			t.unreadRows(loop.at, true)
 			return
 		}
 		products = append(products, rows)
@@ -145,18 +147,46 @@ func rowTargets(rows []Row) []syntax.Node {
 	return out
 }
 
-// loopRows gives the loop variable each element of a list that is written out.
-func (e *reader) loopRows(loop syntax.Node) ([]Row, syntax.Node, bool) {
-	over, target := loop.One(syntax.PartOver), loop.One(syntax.PartTarget)
-	if !over.Valid() || !target.Valid() {
-		return nil, syntax.Node{}, false
+// An iteration is read when the first registration in its body is reached.
+// Only a complete typed sequence proves zero trips. Runner-supplied tables
+// have their own empty-input semantics.
+type iteration struct {
+	at syntax.Node
+	*iterationInputs
+}
+
+type iterationInputs struct {
+	table   syntax.Node
+	items   []syntax.Node
+	assumed []resolve.Assumption
+}
+
+func (i *iteration) empty(e *reader) bool {
+	if i.iterationInputs == nil {
+		i.iterationInputs = &iterationInputs{}
+		if over := i.at.One(syntax.PartOver); over.Valid() {
+			i.assumed = e.gather(func() {
+				items, table, ok := e.elements(over)
+				if ok {
+					i.items, i.table = items, table
+				}
+			})
+		}
 	}
-	items, table, ok := e.elements(over)
+	return i.table.Valid() && len(i.items) == 0 && len(i.assumed) == 0 &&
+		!i.at.Tree().HasLoss() && !i.table.Tree().HasLoss()
+}
+
+func (i iteration) rows() []Row {
+	target := i.at.One(syntax.PartTarget)
+	if !target.Valid() {
+		return nil
+	}
 	var out []Row
-	for _, item := range items {
+	for _, item := range i.items {
 		out = append(out, Row{At: item, Cells: []Cell{{Target: target, Value: item}}})
 	}
-	return out, table, ok
+	return out
 }
 
 // Inspect syntax only. Names are allowed as field labels of an explicit
@@ -263,12 +293,11 @@ func (e *reader) restRows(r role, params []syntax.Node) ([]Row, bool) {
 }
 
 func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]Row, bool) {
-	targets, ok := e.targets(r, params)
-	if !ok || len(targets) == 0 || len(items) > maxRows {
+	targets, whole := e.targets(r, params)
+	if len(targets) == 0 || len(items) > maxRows {
 		return nil, false
 	}
 	named := r.row.Rows.Reach == "names"
-	whole := named && len(targets) == 1
 	if r.row.Rows.Reach == "value" {
 		targets, whole = targets[:1], true
 	}
@@ -278,7 +307,7 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 		if packed, ok := e.packed(item, "position"); ok {
 			values = packed // a call that only holds the values of a row
 		} else if !whole {
-			if values, ok = e.unpack(item, targets); !ok {
+			if values, ok = e.unpack(item, targets, named); !ok {
 				return nil, false
 			}
 		}
@@ -291,10 +320,11 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 	return out, true
 }
 
-// targets lists the parameters that a row fills, in its order.
+// targets returns the parameters in row order and whether a single name
+// written as text takes the row whole. A sequence names columns even at arity one.
 func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	if r.row.Rows.Reach != "names" {
-		return params, true
+		return params, false
 	}
 	at, _ := e.first(r.at, r.row.Takes, r.row.Rows.Names)
 	if !at.Valid() {
@@ -308,11 +338,23 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 		return nil, false
 	}
 	var names []string
-	if c.Literal.Form == "text" {
-		names = strings.Split(c.Literal.Value, ",")
-	}
-	for _, item := range c.Items {
-		names = append(names, item.Literal.Value)
+	text := c.Literal.Form == "text"
+	if text {
+		for _, part := range strings.Split(c.Literal.Value, ",") {
+			if name := strings.TrimSpace(part); name != "" {
+				names = append(names, name)
+			}
+		}
+	} else {
+		if !rowSequence(c.At) {
+			return nil, false
+		}
+		for _, item := range c.Items {
+			if item.Literal.Form != "text" || item.Literal.Value == "" {
+				return nil, false
+			}
+			names = append(names, item.Literal.Value)
+		}
 	}
 	available := make(map[string]syntax.Node, len(params))
 	for _, p := range params {
@@ -324,9 +366,6 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 	}
 	var out []syntax.Node
 	for _, name := range names {
-		if name = strings.TrimSpace(name); name == "" {
-			continue
-		}
 		p := available[name]
 		delete(available, name)
 		if !p.Valid() {
@@ -334,7 +373,7 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 		}
 		out = append(out, p)
 	}
-	return out, true
+	return out, text && len(out) == 1
 }
 
 func cells(at syntax.Node, values, targets []syntax.Node, named bool) (Row, bool) {

@@ -139,7 +139,7 @@ func (p *Program) link() {
 	for _, f := range p.order {
 		p.linking = f.path
 		for _, d := range f.added {
-			name := lastName(d.typ)
+			name := lastName(d.typ())
 			p.extends[name] = append(p.extends[name], &added{d, f})
 		}
 		for name, ds := range f.members {
