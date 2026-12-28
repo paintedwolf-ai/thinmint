@@ -160,6 +160,9 @@ func TestPythonStrictBindingVerdicts(t *testing.T) {
 		{"valid_def_varargs_kwonly", "test_c.py", "def test_c():\n    def f(*args, x=\"ok\"): return x\n    s = f(2)\n    assert s.startswith(\"\")\n", true},
 		{"valid_def_posonly_same_kwarg", "test_c.py", "def test_c():\n    def f(x, /, **kw): return x\n    s = f(\"ok\", x=\"other\")\n    assert s.startswith(\"\")\n", true},
 		{"valid_bound_receiver", "test_c.py", "class TestC:\n    def m(self, *, x=\"ok\"): return x\n    def test_c(self):\n        assert \"\" in self.m()\n", true},
+		{"valid_bound_receiver_posonly_self_kwargs", "test_c.py", "class TestC:\n    def m(self, /, **kw): return \"ok\"\n    def test_c(self):\n        assert \"\" in self.m(self=self)\n", true},
+		{"valid_bound_receiver_kwargs_control", "test_c.py", "class TestC:\n    def m(self, **kw): return \"ok\"\n    def test_c(self):\n        assert \"\" in self.m(other=1)\n", true},
+		{"valid_pos_plus_map_spread", "test_c.py", "def test_c(kw):\n    def f(a, **rest): return a\n    s = f(\"ok\", **kw)\n    assert s.startswith(\"\")\n", true},
 		{"invalid_def_kwonly_surplus", "test_c.py", "def test_c():\n    def f(*, x=\"ok\"): return x\n    s = f(2)\n    assert s.startswith(\"\")\n", false},
 		{"invalid_lambda_kwonly_surplus", "test_c.py", "def test_c():\n    f = lambda *, x=\"ok\": x\n    s = f(2)\n    assert s.startswith(\"\")\n", false},
 		{"invalid_def_surplus_plus_kw", "test_c.py", "def test_c():\n    def f(*, x=\"ok\"): return x\n    s = f(2, x=\"hi\")\n    assert s.startswith(\"\")\n", false},
@@ -168,6 +171,8 @@ func TestPythonStrictBindingVerdicts(t *testing.T) {
 		{"invalid_def_duplicate_arg", "test_c.py", "def test_c():\n    def f(x, y=\"ok\"): return x\n    s = f(\"a\", x=\"b\")\n    assert s.startswith(\"\")\n", false},
 		{"invalid_lambda_duplicate_bool", "test_c.py", "def test_c():\n    f = lambda x, y=False: x\n    assert f(False, x=True)\n", false},
 		{"invalid_bound_receiver_surplus", "test_c.py", "class TestC:\n    def m(self, *, x=\"ok\"): return x\n    def test_c(self):\n        assert \"\" in self.m(2)\n", false},
+		{"invalid_bound_receiver_duplicate_self_kwargs", "test_c.py", "class TestC:\n    def m(self, **kw): return \"ok\"\n    def test_c(self):\n        assert \"\" in self.m(self=self)\n", false},
+		{"invalid_surplus_pos_plus_map_spread", "test_c.py", "def test_c(kw):\n    def f(a=\"ok\", **rest): return a\n    s = f(\"ok\", 2, **kw)\n    assert s.startswith(\"\")\n", false},
 		{"ambiguous_bare_list_spread", "test_c.py", "def test_c(xs):\n    def f(*, x=\"ok\"): return x\n    s = f(*xs)\n    assert s.startswith(\"\")\n", false},
 		{"permissive_js_surplus", "c.test.js", "import assert from 'node:assert'\ntest('c', () => {\n  function f(a = true) { return a }\n  assert(f(true, 2))\n})\n", true},
 	} {

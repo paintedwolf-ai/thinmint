@@ -284,19 +284,24 @@ func TestPythonArgumentBindingAndDependencies(t *testing.T) {
 			wantUnknown bool
 			wantKind    string
 		}{
-			"def kwonly surplus positional":     {src: "def test_case():\n    def f(*, x=1): return x\n    assert f(2) == 1\n", wantUnknown: true},
-			"lambda kwonly surplus positional":  {src: "def test_case():\n    f = lambda *, x=1: x\n    assert f(2) == 1\n", wantUnknown: true},
-			"def kwonly surplus plus keyword":   {src: "def test_case():\n    def f(*, x=1): return x\n    assert f(2, x=3) == 3\n", wantUnknown: true},
-			"def ordinary surplus positional":   {src: "def test_case():\n    def f(a=1): return a\n    assert f(1, 2) == 1\n", wantUnknown: true},
-			"def unexpected keyword":            {src: "def test_case():\n    def f(a=1): return a\n    assert f(bogus=2) == 1\n", wantUnknown: true},
-			"def positional-only as keyword":    {src: "def test_case():\n    def f(a=1, /): return a\n    assert f(a=2) == 1\n", wantUnknown: true},
-			"def duplicate pos and keyword":     {src: "def test_case():\n    def f(x, y=2): return x\n    assert f(1, x=2) == 2\n", wantUnknown: true},
-			"lambda duplicate pos and keyword":  {src: "def test_case():\n    f = lambda x, y=2: x\n    assert f(1, x=2) == 2\n", wantUnknown: true},
-			"def missing required parameter":    {src: "def test_case():\n    def f(x): return x\n    assert f() == 1\n", wantUnknown: true},
-			"bound receiver valid default":      {src: "class TestC:\n    def m(self, *, x=1): return x\n    def test_case(self):\n        assert self.m() == 1\n", wantKind: "number"},
-			"bound receiver valid keyword":      {src: "class TestC:\n    def m(self, *, x=1): return x\n    def test_case(self):\n        assert self.m(x=\"two\") == \"two\"\n", wantKind: "text"},
-			"bound receiver surplus positional": {src: "class TestC:\n    def m(self, *, x=1): return x\n    def test_case(self):\n        assert self.m(2) == 1\n", wantUnknown: true},
-			"bound receiver duplicate self":     {src: "class TestC:\n    def m(self, *, x=1): return x\n    def test_case(self):\n        assert self.m(self=self) == 1\n", wantUnknown: true},
+			"def kwonly surplus positional":        {src: "def test_case():\n    def f(*, x=1): return x\n    assert f(2) == 1\n", wantUnknown: true},
+			"lambda kwonly surplus positional":     {src: "def test_case():\n    f = lambda *, x=1: x\n    assert f(2) == 1\n", wantUnknown: true},
+			"def kwonly surplus plus keyword":      {src: "def test_case():\n    def f(*, x=1): return x\n    assert f(2, x=3) == 3\n", wantUnknown: true},
+			"def ordinary surplus positional":      {src: "def test_case():\n    def f(a=1): return a\n    assert f(1, 2) == 1\n", wantUnknown: true},
+			"def unexpected keyword":               {src: "def test_case():\n    def f(a=1): return a\n    assert f(bogus=2) == 1\n", wantUnknown: true},
+			"def positional-only as keyword":       {src: "def test_case():\n    def f(a=1, /): return a\n    assert f(a=2) == 1\n", wantUnknown: true},
+			"def duplicate pos and keyword":        {src: "def test_case():\n    def f(x, y=2): return x\n    assert f(1, x=2) == 2\n", wantUnknown: true},
+			"lambda duplicate pos and keyword":     {src: "def test_case():\n    f = lambda x, y=2: x\n    assert f(1, x=2) == 2\n", wantUnknown: true},
+			"def missing required parameter":       {src: "def test_case():\n    def f(x): return x\n    assert f() == 1\n", wantUnknown: true},
+			"bound receiver valid default":         {src: "class TestC:\n    def m(self, *, x=1): return x\n    def test_case(self):\n        assert self.m() == 1\n", wantKind: "number"},
+			"bound receiver valid keyword":         {src: "class TestC:\n    def m(self, *, x=1): return x\n    def test_case(self):\n        assert self.m(x=\"two\") == \"two\"\n", wantKind: "text"},
+			"bound receiver surplus positional":    {src: "class TestC:\n    def m(self, *, x=1): return x\n    def test_case(self):\n        assert self.m(2) == 1\n", wantUnknown: true},
+			"bound receiver duplicate self":        {src: "class TestC:\n    def m(self, *, x=1): return x\n    def test_case(self):\n        assert self.m(self=self) == 1\n", wantUnknown: true},
+			"bound receiver duplicate self kwargs": {src: "class TestC:\n    def m(self, **kw): return \"ok\"\n    def test_case(self):\n        assert self.m(self=self) == \"ok\"\n", wantUnknown: true},
+			"bound receiver posonly self kwargs":   {src: "class TestC:\n    def m(self, /, **kw): return \"ok\"\n    def test_case(self):\n        assert self.m(self=self) == \"ok\"\n", wantKind: "text"},
+			"bound receiver valid kwargs control":  {src: "class TestC:\n    def m(self, **kw): return \"ok\"\n    def test_case(self):\n        assert self.m(other=1) == \"ok\"\n", wantKind: "text"},
+			"surplus positional with map spread":   {src: "def test_case(kw):\n    def f(a=\"ok\", **rest): return a\n    assert f(\"ok\", 2, **kw) == \"ok\"\n", wantUnknown: true},
+			"valid positional with map spread":     {src: "def test_case(kw):\n    def f(a, **rest): return a\n    assert f(\"ok\", **kw) == \"ok\"\n", wantKind: "text"},
 		} {
 			t.Run(name, func(t *testing.T) {
 				test := lowerPythonTest(t, tc.src)
