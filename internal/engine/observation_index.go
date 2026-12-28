@@ -291,6 +291,9 @@ func (b *observer) collect(t *graph.Test) {
 		n.Fields["observations"] = many(a, info.observations)
 		if info.complete() {
 			delete(n.Gaps, "observations")
+		} else if b.budget <= 0 {
+			n.Mark(query.ObservationBound, "observations")
+			n.MarkFact(query.ObservationBound, "observations_complete")
 		}
 	}
 }

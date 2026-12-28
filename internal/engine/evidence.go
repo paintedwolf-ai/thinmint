@@ -146,9 +146,7 @@ func checkOf(data any) *graph.Check {
 
 func (r *Report) collect(g *Group, a *arena, result query.Result) {
 	r.undecided(result.Unknown, result.Open...)
-	for _, c := range result.Cuts {
-		r.cut(g, c)
-	}
+	r.collectCuts(g, a, result.Cuts)
 	for _, m := range result.Matches {
 		r.collectMatch(g, a, m)
 	}

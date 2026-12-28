@@ -13,12 +13,36 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-// Bounds of what the engine reads for the facts, beside those of one rule.
-const (
-	observationLimit    query.Limit = "observation limit"
-	assertionSliceLimit query.Limit = "assertion slice limit"
-	revisionSliceLimit  query.Limit = "revision slice limit"
-)
+// Each projection hit its limit once, even when several rules needed
+// missing answers. Preserve anonymous warnings for unused projections.
+func (r *Report) collectCuts(g *Group, a *arena, cuts []query.Cut) {
+	var slice, observation bool
+	sliceName := query.SliceLimit
+	if a.comparison != nil {
+		sliceName = "revision slice limit"
+	}
+	for _, c := range cuts {
+		var counted bool
+		switch c.Limit {
+		case query.SliceLimit:
+			counted, slice = slice, true
+			c.Limit = sliceName
+		case query.ObservationLimit:
+			counted, observation = observation, true
+		}
+		if counted {
+			r.explainCut(g, c)
+		} else {
+			r.cut(g, c)
+		}
+	}
+	if a.observationLimit && !observation {
+		r.cut(g, query.Cut{Limit: query.ObservationLimit})
+	}
+	if a.sliceLimit && !slice {
+		r.cut(g, query.Cut{Limit: sliceName})
+	}
+}
 
 // cut names the tests that one limit was reached on, and the first of them.
 type cut struct {

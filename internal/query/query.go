@@ -75,6 +75,7 @@ func (n *Node) MarkFact(g Omission, name string) { n.Mark(g, "?"+name) }
 // A field name cannot be empty. Reserve this key for the node itself.
 const multiplicity = ""
 
+// Grouped items can witness existence without settling a count.
 func (n *Node) MarkGrouped() { n.Mark(Partial, multiplicity) }
 
 type Source struct {

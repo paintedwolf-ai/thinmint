@@ -245,3 +245,81 @@ func TestUnguardedUniversalsAreRejectedWithLocation(t *testing.T) {
 		})
 	}
 }
+
+// A broad slice in otherwise complete code only prevents answers that
+// depend on its missing members.
+func TestEvidenceCutGate(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	const same = "{fact: [same, c, c]}"
+	const absent = "{none: {from: c.slice.operations, as: op, where: {fact: [same, op, op]}}}"
+	const anyOp = "{exists: {from: test.operations, as: op, where: {fact: [same, op, op]}}}"
+	list := func(count int, first string) string {
+		return "from lib import bump\ndef test_case():\n    xs=[" + first + strings.Repeat(",1", count-1) + "]\n    assert xs == xs\n"
+	}
+	large, small, hit := list(4096, "1"), list(4095, "1"), list(4096, "bump(1)")
+	const policy = "schema: thinmint.rules/v1\nrules:\n- {id: CHECK, title: Examine call, scope: test, severity: high, claim: cannot_fail, gate: true, risk: r, advice: a, witness: source_span, select: {from: test.checks, as: c, where: %s}}\n"
+	for _, tc := range []struct {
+		name, prior, source, expr string
+		exit, cutLine             int
+	}{
+		{"within bound", "", small, absent, 1, 0},
+		{"limited", "", large, absent, 2, 2},
+		{"early refutation", "", hit, absent, 0, 0},
+		{"unrelated", "", large, same, 1, 0},
+		{"union", "", large, "{none: {from: test.checked_operations, as: op, where: {fact: [same, op, op]}}}", 2, 2},
+		{"limited prior", large, list(4, "1"), absent, 2, 4},
+		{"refuted prior", hit, list(4, "1"), absent, 1, 0},
+		{"unrelated prior", large, list(4, "bump(1)"), anyOp, 1, 0},
+		{"different subject", large, strings.Replace(list(4, "1"), "xs == xs", "xs == []", 1), absent, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := tc.prior
+			if base == "" {
+				base = tc.source
+			}
+			dir := initIdentityRepo(t, map[string]string{"test_x.py": base, "lib.py": "def bump(x): return x+1\n"})
+			path := filepath.Join(t.TempDir(), "policy.yaml")
+			if err := os.WriteFile(path, []byte(fmt.Sprintf(policy, tc.expr)), 0600); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"scan", "--rules-file", path, "--format", "json"}
+			if tc.prior != "" {
+				writeGateFiles(t, dir, map[string]string{"test_x.py": tc.source})
+				args = append(args, "--changed", "HEAD")
+			}
+			code, out, stderr := runBinary(t, bin, dir, append(args, "--gate")...)
+			r := decodeGateReport(t, out)
+			if code != tc.exit || r.Run.Checks != 1 || r.Run.Unresolved != 0 || len(r.Run.Errors) != 0 || len(r.Run.UnanalyzedPaths) != 0 {
+				t.Fatalf("exit %d, run %+v, stderr %s", code, r.Run, stderr)
+			}
+			cuts := r.Run.GateCuts
+			if tc.cutLine == 0 {
+				if len(cuts) != 0 || (tc.exit == 1) != (len(gateFindingPaths(r)) == 1) {
+					t.Fatalf("cuts %v groups %v", cuts, r.Groups)
+				}
+				return
+			}
+			if len(cuts) != 1 || cuts[0].Path != "test_x.py" || cuts[0].Line != tc.cutLine || cuts[0].Rule != "CHECK" || cuts[0].Reason == "" || r.Run.Truncated != 1 {
+				t.Fatalf("cuts %v truncated %d", cuts, r.Run.Truncated)
+			}
+			if tc.prior == "" {
+				if code, _, _ := runBinary(t, bin, dir, args...); code != 0 {
+					t.Fatalf("exit without gate %d", code)
+				}
+				return
+			}
+			if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 || !r.Groups[0].Findings[0].BaseUnknown {
+				t.Fatalf("missing open claim %+v", r.Groups)
+			}
+			ack := filepath.Join(t.TempDir(), "ack.yaml")
+			if err := os.WriteFile(ack, []byte("schema: thinmint.ack/v1\nacknowledged:\n  - id: "+r.Groups[0].Findings[0].ID+"\n    reason: reviewed\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			code, out, _ = runBinary(t, bin, dir, append(args, "--gate", "--acknowledged", ack)...)
+			r = decodeGateReport(t, out)
+			if code != 0 || len(r.Acknowledged) != 1 || len(r.Run.GateCuts) != 0 {
+				t.Fatalf("acknowledged exit %d run %+v", code, r.Run)
+			}
+		})
+	}
+}
