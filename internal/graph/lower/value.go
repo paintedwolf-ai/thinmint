@@ -432,8 +432,13 @@ func (w *state) replacedByAnnotation(n syntax.Node) bool {
 	})
 }
 
-// declared notes that a value is a function, class or module of the project.
+// declared records a known function or namespace on a fresh value.
 func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
+	if id.Outcome == resolve.External {
+		owner := id
+		w.about[v] = about{owner: &owner}
+		return
+	}
 	if id.Outcome != resolve.Definite || w.replacedByAnnotation(id.Decl) {
 		return
 	}
@@ -450,8 +455,16 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 	}
 }
 
+// A class evaluated inside a function can differ on every call.
+func (a about) namespace() *resolve.Identity {
+	if a.instance != nil || a.class().Valid() && functionAround(a.owner.Decl.Parent()).Valid() {
+		return nil
+	}
+	return a.owner
+}
+
 func (a about) class() syntax.Node {
-	if a.owner != nil && a.owner.Decl.Kind() == syntax.Class {
+	if a.owner != nil && a.owner.Outcome == resolve.Definite && a.owner.Decl.Kind() == syntax.Class {
 		return a.owner.Decl
 	}
 	return syntax.Node{}
@@ -697,7 +710,7 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	object = w.pointee(object)
 	s := w.memberSlot(object, name)
 	if n.Kind() == syntax.Member {
-		s, _ = stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
+		s, _ = stage{&w.state}.placeOf(object, name)
 	}
 	w.readFrom = s
 	if v := w.now.env.get(s); v != nil {
@@ -802,7 +815,7 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 	name, ok := w.keyName(keys)
 	if ok {
 		if w.rules.MemberKeys == language.Yes {
-			at, _ = stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
+			at, _ = stage{&w.state}.placeOf(object, name)
 			w.readFrom = at
 		} else {
 			at = w.memberSlot(object, name)
@@ -853,7 +866,7 @@ func (w *walker) selectedMembers(n syntax.Node, object *graph.Value, keys []*gra
 		if !ok {
 			return object
 		}
-		at, _ := stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
+		at, _ := stage{&w.state}.placeOf(object, name)
 		value := w.now.env.get(at)
 		if value == nil {
 			return object

@@ -109,6 +109,13 @@ test("quote",()=>{
 							replacement = op.Replacement
 						}
 					}
+					if create == "makeStore()" && tc.read == "right" {
+						// A local class is created on every call. Its method may remain unresolved.
+						if replacement == nil || len(replacement.Answered) != 0 {
+							t.Fatal("two calls shared a local class")
+						}
+						return
+					}
 					if replacement == nil || len(replacement.Possible) != 0 {
 						t.Fatalf("expected definite installation, got %+v", replacement)
 					}
@@ -146,6 +153,39 @@ test("quote",()=>{
 				op := g.Checks[1].Operands[0].Origin
 				if op == nil || !op.Production || op.Target == "" || op.Unknown || op.ConfiguredReturn != (setup != "") {
 					t.Fatalf("direct use after helper read: %+v", op)
+				}
+			})
+		}
+	}
+}
+
+func TestReplacementOwnsItsMembers(t *testing.T) {
+	for _, setup := range []string{"pass", "app.rates.price(2)"} {
+		for _, alias := range []string{"fake", "app.rates"} {
+			t.Run(setup+"/"+alias, func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"app.py":   "import rates\n",
+					"rates.py": "def price(n): return n*2\n",
+					"test_quote.py": `import app, rates
+from unittest.mock import patch
+def test_quote():
+    ` + setup + `
+    with patch("app.rates") as fake:
+        ` + alias + `.price.return_value=9
+        assert app.rates.price(2)==9
+    assert rates.price(2)==4
+`,
+				})
+				if g.Failed() || len(g.Checks) != 2 {
+					t.Fatal("expected both uses")
+				}
+				fake := g.Checks[0].Operands[0].Origin
+				actual := g.Checks[1].Operands[0].Origin
+				if fake == nil || fake.Production || !fake.ConfiguredReturn || fake.Target != "" {
+					t.Errorf("use of replacement %+v", fake)
+				}
+				if actual == nil || !actual.Production || actual.ConfiguredReturn || actual.Target == "" || actual.Unknown {
+					t.Errorf("use after scope %+v", actual)
 				}
 			})
 		}
