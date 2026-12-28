@@ -69,7 +69,7 @@ func (c call) pass(fn *closure) bool {
 		given[i] = passed{label: a.label, spread: a.spread, keyed: a.keyed}
 	}
 	if c.rules.CallStrictArguments && fn.node != c.at {
-		return c.passStrict(fn, receiver, parameters, given)
+		return passStrict(c, fn, receiver, parameters, given)
 	}
 	sel := newArgSelector(given)
 	for _, p := range parameters {
@@ -90,7 +90,7 @@ func (c call) pass(fn *closure) bool {
 	return true
 }
 
-func (c call) passStrict(fn *closure, receiver syntax.Node, parameters []syntax.Node, given []passed) bool {
+func passStrict(c call, fn *closure, receiver syntax.Node, parameters []syntax.Node, given []passed) bool {
 	seen := map[string]bool{}
 	if receiver.Valid() && receiver.Attr(syntax.AttrBy) != "position" {
 		if name := parameterName(receiver); name != "" {
