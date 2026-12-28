@@ -21,16 +21,20 @@ func (r *Report) guardedFile(path string, run func()) (done bool) {
 
 // guarded attributes a failed step to its test and marks its answers incomplete.
 func (r *Report) guarded(step string, run func(), t *graph.Test) {
-	defer func() {
-		at := recover()
-		if at == nil {
-			return
-		}
+	if !r.step(step, t.Name, t.Span, run) {
 		if r.failed == nil {
 			r.failed = map[*graph.Test]bool{}
 		}
 		r.failed[t] = true
-		r.Run.Errors = append(r.Run.Errors, Unanalyzed{Path: t.Path, Reason: fmt.Sprintf("%s (line %d): %s failed: %s", t.Name, t.Line, step, defect.Describe(at))})
+	}
+}
+
+func (r *Report) step(step, name string, at graph.Span, run func()) (ok bool) {
+	defer func() {
+		if cause := recover(); cause != nil {
+			r.Run.Errors = append(r.Run.Errors, Unanalyzed{Path: at.Path, Reason: fmt.Sprintf("%s (line %d): %s failed: %s", name, at.Line, step, defect.Describe(cause))})
+		}
 	}()
 	run()
+	return true
 }
