@@ -103,6 +103,51 @@ func TestDeclarationTransfers(t *testing.T) {
 			}
 		})
 	}
+
+	// Deterministic serial warm-order check complementary to concurrent runs,
+	// contrasting the same-spelling binding in other.rs and verifying whole vs
+	// holder transfer classification.
+	t.Run("serial_warm_order_and_whole_vs_holder", func(t *testing.T) {
+		otherEarly := at(t, p, "other.rs", "// before", "items")
+		otherBefore := p.Identity(otherEarly).Binding
+		otherFirst := at(t, p, "other.rs", "// before", "first")
+		for _, step := range []struct {
+			label  string
+			b      Binding
+			target syntax.Node
+		}{
+			{"before_cold", before, firstTarget},
+			{"after_shadow", after, secondTarget},
+			{"other_file", otherBefore, otherFirst},
+			{"before_warm", before, firstTarget},
+		} {
+			got, relied := checkTransfers(t, p, step.b, true)
+			requireTargets(t, step.label, got, step.target)
+			if len(relied) != 0 {
+				t.Errorf("%s: unexpected assumptions %v", step.label, relied)
+			}
+			if len(got) != 1 || len(got[0].whole) != 1 || !got[0].whole[0].whole || got[0].whole[0].node != step.target || len(got[0].parts) != 0 {
+				t.Errorf("%s: expected direct whole transfer to %v, got %+v", step.label, step.target, got)
+			}
+		}
+
+		const nestedCode = `fn hold() {
+    let mut items = [1];
+    let bag = [items]; // holder
+    let _ = bag;
+}`
+		np := project(t, nil, map[string]string{"hold.rs": nestedCode})
+		srcNode := at(t, np, "hold.rs", "// holder", "items")
+		bagNode := at(t, np, "hold.rs", "// holder", "bag")
+		got, relied := checkTransfers(t, np, np.Identity(srcNode).Binding, true)
+		requireTargets(t, "nested_holder", got, bagNode)
+		if len(relied) != 0 {
+			t.Errorf("nested_holder: unexpected assumptions %v", relied)
+		}
+		if len(got) != 1 || len(got[0].whole) != 1 || got[0].whole[0].whole || got[0].whole[0].node != bagNode {
+			t.Errorf("nested_holder: expected holder transfer (whole=false) to %v, got %+v", bagNode, got)
+		}
+	})
 }
 
 func TestDeclarationForwardAliasTransfer(t *testing.T) {

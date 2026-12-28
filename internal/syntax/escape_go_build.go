@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"bytes"
 	"go/build/constraint"
 	"path"
 	"slices"
@@ -36,6 +37,8 @@ func goBuildLine(c *converter, it item, rest *rule) []*Draft {
 // //go:build line the older form has no effect.
 func (c *converter) buildLines(it item) []*Draft {
 	var current, old []*Draft
+	var until int
+	var blank bool
 	blocks := false // a block comment came first, after which the older form has no effect
 	for _, k := range it.kids {
 		if k.node.IsNamed() && !k.node.IsExtra() {
@@ -43,8 +46,9 @@ func (c *converter) buildLines(it item) []*Draft {
 		}
 		span := spanOf(item{node: k.node})
 		line := strings.TrimSpace(c.text(item{node: k.node}))
-		start := strings.LastIndexByte(string(c.source[:span.Start]), '\n') + 1
-		if strings.TrimSpace(strings.TrimPrefix(string(c.source[start:span.Start]), "\ufeff")) != "" {
+		start := span.Start - (span.Column - 1)
+		prefix := bytes.TrimPrefix(c.source[start:span.Start], []byte("\ufeff"))
+		if len(bytes.TrimSpace(prefix)) != 0 {
 			continue // it does not start its line
 		}
 		x, err := constraint.Parse(line)
@@ -55,8 +59,13 @@ func (c *converter) buildLines(it item) []*Draft {
 			current = append(current, unreadCondition(span, "a build condition that does not parse"))
 		case constraint.IsGoBuild(line):
 			current = append(current, buildCondition(x, span))
-		case constraint.IsPlusBuild(line) && err == nil && !blocks && blankFollows(string(c.source[span.End:])):
-			old = append(old, buildCondition(x, span))
+		case constraint.IsPlusBuild(line) && err == nil && !blocks:
+			if span.End > until {
+				until, blank = commentRun(c.source, span.End)
+			}
+			if blank {
+				old = append(old, buildCondition(x, span))
+			}
 		}
 	}
 	switch {
@@ -72,18 +81,19 @@ func unreadCondition(span Span, reason string) *Draft {
 	return &Draft{Kind: Opaque, Span: span, Attrs: map[Attr]string{AttrReason: reason}}
 }
 
-// blankFollows reports whether an empty line comes after the current one, before
-// anything but line comments.
-func blankFollows(rest string) bool {
-	_, rest, _ = strings.Cut(rest, "\n")
-	for rest != "" {
-		var line string
-		line, rest, _ = strings.Cut(rest, "\n")
-		if line = strings.TrimSpace(line); !strings.HasPrefix(line, "//") {
-			return line == ""
+// Consecutive line comments share the same next non-comment line.
+// Return its start and whether it separates the directives from the package.
+func commentRun(source []byte, end int) (int, bool) {
+	_, rest, _ := bytes.Cut(source[end:], []byte("\n"))
+	for len(rest) > 0 {
+		line, next, _ := bytes.Cut(rest, []byte("\n"))
+		line = bytes.TrimSpace(line)
+		if !bytes.HasPrefix(line, []byte("//")) {
+			return len(source) - len(rest), len(line) == 0
 		}
+		rest = next
 	}
-	return false
+	return len(source), false
 }
 
 // The systems and processors that go/build knows in the name of a file.

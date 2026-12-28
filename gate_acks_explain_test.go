@@ -759,10 +759,17 @@ func TestExplainRuleWB04SharedContextAndWitnessEligibility(t *testing.T) {
 	bundledPlan := bundledPlanForTests(t)
 
 	repo := t.TempDir()
-	// test_pos matches T405 (emitted finding with exact ID).
-	// test_withheld has an untyped helper call with len(res) == 2 where T703 predicate is true
-	// but replay withholds the finding because the return type is unknown.
-	testPy := `def fetch():
+	// prod.py holds a resolved production helper returning a list so T703's
+	// predicate evaluates True on weak cardinality checks, while contradictory
+	// length checks in test_withheld force replay to withhold the admits finding.
+	// test_explain.py also keeps a test-local helper in test_unknown to contrast
+	// True-but-withheld against non-True bindings.
+	prodPy := `def fetch() -> list[int]:
+    return [1, 2]
+`
+	testPy := `from prod import fetch
+
+def local_fetch():
     return external()
 
 def test_pos():
@@ -771,12 +778,20 @@ def test_pos():
 def test_withheld():
     res = fetch()
     assert len(res) == 2
+    assert len(res) == 3
+
+def test_unknown():
+    res = local_fetch()
+    assert len(res) == 2
 `
+	if err := os.WriteFile(filepath.Join(repo, "prod.py"), []byte(prodPy), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(repo, "test_explain.py"), []byte(testPy), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	runGit(t, repo, "init", "-q")
-	runGit(t, repo, "add", "test_explain.py")
+	runGit(t, repo, "add", "prod.py", "test_explain.py")
 	runGit(t, repo, "commit", "-q", "-m", "init")
 
 	orig, err := os.Getwd()
@@ -802,10 +817,10 @@ def test_withheld():
 				}
 			}
 		}
-		if g.Test == "test_withheld" {
+		if g.Test == "test_withheld" || g.Test == "test_unknown" {
 			for _, f := range g.Findings {
 				if f.Rule.ID == "T703" {
-					t.Fatalf("expected scan to withhold T703 on untyped test_withheld, got %+v", f)
+					t.Fatalf("expected scan to withhold T703 on %s, got %+v", g.Test, f)
 				}
 			}
 		}
@@ -829,24 +844,54 @@ def test_withheld():
 		t.Fatalf("expected ExplainRule to emit exact scan FindingID %s, got %+v", posFindingID, posExplain.Bindings)
 	}
 
-	// 2. ExplainRule on test_withheld for T703: if any binding evaluated True, it MUST show Emitted=false with WithheldReason!
+	// 2. ExplainRule on test_withheld for T703 must produce an actual True
+	// binding that is withheld (Emitted=false, empty FindingID, non-empty WithheldReason).
 	withheldExplain, err := engine.ExplainRule(bundledPlan, engine.Options{}, "T703", "test_explain.py::test_withheld")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var textBuf bytes.Buffer
-	writeWhyNot(&textBuf, withheldExplain)
+	if err := writeWhyNot(&textBuf, withheldExplain); err != nil {
+		t.Fatalf("writeWhyNot: %v", err)
+	}
+	lines := strings.Split(textBuf.String(), "\n")
+	sawTrueWithheld := false
 	for _, b := range withheldExplain.Bindings {
 		if b.Truth == query.True {
-			if b.Emitted {
-				t.Fatalf("ExplainRule claimed Emitted=true on test_withheld where scan emitted no T703 finding: %+v", b)
+			if b.Emitted || b.FindingID != "" {
+				t.Fatalf("ExplainRule claimed emitted finding on test_withheld where scan emitted none: %+v", b)
 			}
 			if b.WithheldReason == "" {
 				t.Fatalf("ExplainRule must explain why a True predicate produced no finding: %+v", b)
 			}
-			if !strings.Contains(textBuf.String(), "no finding emitted:") {
-				t.Fatalf("writeWhyNot must render withheld reason, got:\n%s", textBuf.String())
+			prefix := "  " + b.SubjectID + " ("
+			reason := terminal(b.WithheldReason)
+			paired := false
+			for _, line := range lines {
+				if strings.HasPrefix(line, prefix) && strings.Contains(line, reason) {
+					paired = true
+					break
+				}
 			}
+			if !paired {
+				t.Fatalf("writeWhyNot must pair subject %q with its own withheld reason %q on the same binding line, got:\n%s", b.SubjectID, reason, textBuf.String())
+			}
+			sawTrueWithheld = true
+		}
+	}
+	if !sawTrueWithheld {
+		t.Fatalf("expected at least one True-but-withheld binding for test_withheld, got %+v", withheldExplain.Bindings)
+	}
+
+	// 3. Control: test-local helper in test_unknown is not a production call, so
+	// T703 must have no True binding (distinguishing unknown/false from true-but-withheld).
+	unknownExplain, err := engine.ExplainRule(bundledPlan, engine.Options{}, "T703", "test_explain.py::test_unknown")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range unknownExplain.Bindings {
+		if b.Truth == query.True {
+			t.Fatalf("expected no True binding for test-local helper in test_unknown, got %+v", b)
 		}
 	}
 }
@@ -960,17 +1005,17 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 	runGit(t, target, "commit", "-q", "-m", "init")
 
 	decoy := t.TempDir()
-	if err := os.WriteFile(filepath.Join(decoy, "test_target.py"), []byte("def test_decoy():\n    assert compute(1) == 2\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(decoy, "test_decoy_only.py"), []byte("def test_decoy():\n    assert True\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	runGit(t, decoy, "init", "-q")
-	runGit(t, decoy, "add", "test_target.py")
+	runGit(t, decoy, "add", "test_decoy_only.py")
 	runGit(t, decoy, "commit", "-q", "-m", "decoy")
 	decoyBefore := testgit.SnapshotRepo(t, decoy)
 
 	poisonHome := t.TempDir()
 	poisonCfg := filepath.Join(poisonHome, ".gitconfig")
-	if err := os.WriteFile(poisonCfg, []byte("[core]\n\tbare = true\n"), 0o600); err != nil {
+	if err := os.WriteFile(poisonCfg, []byte("[core\n\tbroken =\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -990,10 +1035,61 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 	}
 	wantID := ctrlRep.Groups[0].Findings[0].ID
 
-	// Inject decoy repository overrides and a hostile default ~/.gitconfig via HOME
-	// (which StripEnv alone would not suppress without GIT_CONFIG_GLOBAL=/dev/null).
+	// Config-only comparison: both unisolated and isolated binaries start from the
+	// exact same ambient process state (malformed synthetic HOME/.gitconfig, no
+	// GIT_CONFIG_GLOBAL suppression, no routing variables). Dropping global config
+	// suppression in runBinary would fail identically to the unisolated control.
+	t.Run("malformed_home_config_only", func(t *testing.T) {
+		for _, kv := range os.Environ() {
+			k, _, ok := strings.Cut(kv, "=")
+			if ok && strings.HasPrefix(k, "GIT_") {
+				t.Setenv(k, "")
+				_ = os.Unsetenv(k)
+			}
+		}
+		t.Setenv("HOME", poisonHome)
+		t.Setenv("XDG_CONFIG_HOME", filepath.Join(poisonHome, ".config"))
+
+		unisolatedCmd := exec.Command(bin, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+		unisolatedCmd.Dir = target
+		if out, err := unisolatedCmd.CombinedOutput(); err == nil {
+			t.Fatalf("unisolated binary unexpectedly succeeded under malformed synthetic HOME/.gitconfig: %s", out)
+		}
+
+		code, stdout, stderr := runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+		if code != 0 {
+			t.Fatalf("runBinary under malformed HOME exited %d: stderr=%s", code, stderr)
+		}
+		var cfgRep engine.Report
+		if err := json.Unmarshal([]byte(stdout), &cfgRep); err != nil {
+			t.Fatalf("parse runBinary JSON under malformed HOME: %v\n%s", err, stdout)
+		}
+		if len(cfgRep.Groups) != 1 || cfgRep.Groups[0].Test != "test_const" || len(cfgRep.Groups[0].Findings) == 0 || cfgRep.Groups[0].Findings[0].ID != wantID {
+			t.Fatalf("runBinary under malformed HOME got groups=%+v, want test_const finding %q", cfgRep.Groups, wantID)
+		}
+	})
+
+	// Index-only control (GIT_INDEX_FILE pointing at distinct decoy inventory, no GIT_DIR/GIT_WORK_TREE).
 	t.Setenv("HOME", poisonHome)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(poisonHome, ".config"))
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
+	code, stdout, stderr := runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+	if code != 0 {
+		t.Fatalf("runBinary under index-only override exited %d: stderr=%s", code, stderr)
+	}
+	var idxRep engine.Report
+	if err := json.Unmarshal([]byte(stdout), &idxRep); err != nil {
+		t.Fatalf("parse runBinary JSON under index-only override: %v\n%s", err, stdout)
+	}
+	if len(idxRep.Groups) != 1 || idxRep.Groups[0].Test != "test_const" || len(idxRep.Groups[0].Findings) == 0 || idxRep.Groups[0].Findings[0].ID != wantID {
+		t.Fatalf("runBinary under index-only override got groups=%+v, want test_const finding %q", idxRep.Groups, wantID)
+	}
+	idIdxRep := newIdentityRepo(t, map[string]string{"test_target.py": "def test_const():\n    assert True\n"}).scan(engine.Options{})
+	if len(idIdxRep.Groups) != 1 || idIdxRep.Groups[0].Test != "test_const" || len(idIdxRep.Groups[0].Findings) == 0 {
+		t.Fatalf("newIdentityRepo under index-only override got groups=%+v, want test_const finding", idIdxRep.Groups)
+	}
+
+	// Full decoy repository overrides plus malformed global config.
 	t.Setenv("GIT_DIR", filepath.Join(decoy, ".git"))
 	t.Setenv("GIT_WORK_TREE", decoy)
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
@@ -1001,7 +1097,7 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", poisonCfg)
 
 	// Subprocess binary uses testgit.Env() (per-command isolation without process mutation).
-	code, stdout, stderr := runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+	code, stdout, stderr = runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
 	if code != 0 {
 		t.Fatalf("runBinary under decoy env exited %d: stderr=%s", code, stderr)
 	}

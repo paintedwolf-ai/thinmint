@@ -2,6 +2,21 @@ package graph
 
 import "strings"
 
+// SetDecodedText stores the decoded bytes between one pair of delimiters.
+// Raw is the display form, not a string to unescape again.
+func (v *Value) SetDecodedText(text string) {
+	v.Raw = `"` + text + `"`
+	v.decodedText = true
+}
+
+// DecodedText requires the adapter's proof, including for an empty literal.
+func (v *Value) DecodedText() (string, bool) {
+	if v == nil || !v.decodedText || len(v.Raw) < 2 {
+		return "", false
+	}
+	return v.Raw[1 : len(v.Raw)-1], true
+}
+
 // ProjectionBase follows only the selected receiver. The index expression
 // may depend on a different operation and is not itself projected.
 func ProjectionBase(v *Value) *Value {
@@ -19,7 +34,7 @@ func SizeOf(v *Value) *Value {
 	if v == nil || v.Unknown || v.Origin != nil && v.Origin.Target != "" {
 		return nil
 	}
-	return v.SizeOf
+	return v.SizeInput()
 }
 
 // TextArgument admits simple line feeds without interpreting other escapes.

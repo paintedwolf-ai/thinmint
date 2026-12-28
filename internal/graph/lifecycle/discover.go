@@ -20,6 +20,7 @@ type program interface {
 	Tree(path string) (*syntax.Tree, bool)
 	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base, assumed []resolve.Assumption)
 	Declares(class syntax.Node) []syntax.Node
+	Rebindings(root syntax.Node) map[syntax.Node]bool
 	Type(n syntax.Node) resolve.Identity
 	Visible(surface string) []*syntax.Tree
 	TestWrites([]syntax.Node) (map[resolve.Binding]bool, bool)
@@ -117,6 +118,7 @@ func (s *Scan) read(f *file, t *syntax.Tree) {
 		e.noCalls = t
 	}
 	e.project = newProject(s, e.constantText)
+	e.rebound = e.Rebindings(t.Root())
 	top := e.file(t)
 	e.walk(t.Root(), place{scope: top, mark: top.mark.and(top.flag)})
 	out := make([]*Test, len(e.found))
@@ -145,6 +147,7 @@ type engine struct {
 	scan         *Scan
 	noCalls      *syntax.Tree           // only this tree is known to have no call registrations
 	scopes       map[syntax.Node]*scope // files and classes, also those of other files
+	rebound      map[syntax.Node]bool
 	found        []*found
 	unclassified []Unclassified
 	focused      []*focus
