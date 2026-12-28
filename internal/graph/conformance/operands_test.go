@@ -427,3 +427,60 @@ test("x", () => {
 		}
 	}
 }
+
+func TestCompositeExtent(t *testing.T) {
+	plan := *pairPlan(t)
+	for _, c := range []struct{ expr, want string }{
+		{"[2]bool{}", "match"},
+		{"cfg.Pair{}", "match"},
+		{"cfg.Named{}", "match"},
+		{"cfg.Alias{}", "match"},
+		{"[]cfg.Alias{{}}[0]", "match"},
+		{"[]cfg.Ptr{{}}[0]", "match"},
+		{"[]cfg.Double{{}}[0]", "match"},
+		{"[]cfg.Pair{{}}[0]", "match"},
+		{"[]*cfg.Pair{{}}[0]", "match"},
+		{"map[string]cfg.Pair{key:cfg.Pair{}}[key]", "match"},
+		{"map[string]cfg.Pair{key:{}}[key]", "match"},
+		{"map[string]cfg.Pair{key:[2]bool{}}[key]", "match"},
+		{"cfg.Empty{}", "clear"},
+		{"cfg.List{}", "clear"},
+		{"[]bool{}", "clear"},
+		{"cfg.Unknown{}", "unknown"},
+		{"remote.Rows{}", "unknown"},
+	} {
+		files := golang(`import ("testing"; "example.com/shop/cfg"; "example.org/remote")
+func TestCase(t *testing.T){
+ const key="skip"
+ _=remote.Version
+ rows:=` + c.expr + `
+ for range rows {return}
+ if cfg.Price(1)!=2 {t.Fatal()}
+}`)
+		files["cfg/types.go"] = `package cfg
+import "example.org/remote"
+type Pair [2]bool
+type Alias = [2]bool
+type Named = Pair
+type Ptr = *Pair
+type Double = Ptr
+type Empty [0]bool
+type List []bool
+type Unknown [remote.N]bool
+func Price(x int) int {return x*2}
+`
+		got, detail, r := answer(plan, pair{Surface: "go", Rule: "T409"}, &pairCase{Expect: c.want, files: files})
+		if got != c.want {
+			t.Errorf("%s: got %s, want %s (%s) %s", c.expr, got, c.want, detail, r.reasons())
+		}
+		x := r.all()[0]
+		if len(x.Loops) != 1 {
+			t.Errorf("%s: %d loops", c.expr, len(x.Loops))
+			continue
+		}
+		empty, known := graph.EmptyIteration(x.Loops[0].Guard)
+		if known != (c.want != "unknown") || empty != (c.want == "clear") {
+			t.Errorf("%s: empty=%v known=%v", c.expr, empty, known)
+		}
+	}
+}

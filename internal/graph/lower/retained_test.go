@@ -241,11 +241,24 @@ func TestWritesAfterCollectionAssignment(t *testing.T) {
 }
 
 func TestNestedCollectionCopies(t *testing.T) {
-	const rest = "type Config struct{ Port int }"
+	const rest = `type Config struct{ Port int }
+type Pair [2]int
+type List []int
+type Alias = [2]int
+type Ptr = *Pair
+type Double = Ptr
+type Slice = []int`
 	for _, tc := range []struct{ literal, field, copied string }{
 		{"[]Config{{Port:1}}", ".Port", maybe},
 		{"[]Config{Config{Port:1}}", ".Port", maybe},
 		{"[][1]int{{1}}", "[0]", maybe},
+		{"[]Pair{{1}}", "[0]", maybe},
+		{"[]Alias{{1}}", "[0]", maybe},
+		{"[]Ptr{{1}}", "[0]", always},
+		{"[]Double{{1}}", "[0]", always},
+		{"[]Slice{{1}}", "[0]", always},
+		{"[]*Pair{{1}}", "[0]", always},
+		{"[]List{{1}}", "[0]", always},
 		{"map[int]Config{0:{Port:1}}", ".Port", maybe},
 		{"[]external.Config{{Port:1}}", ".Port", maybe},
 		{"[]*Config{{Port:1}}", ".Port", always},
@@ -356,5 +369,27 @@ func TestImplicitIndexBounds(t *testing.T) {
 	parts, _ := w.parts(&graph.Value{Args: []*graph.Value{pair(math.MaxInt - 1), elem, elem, pair(math.MaxInt), elem, pair(2), elem}})
 	if !parts[1].known || parts[1].key != w.slotKey("number", strconv.Itoa(math.MaxInt)) || parts[2].known || parts[4].known || !parts[6].known || parts[6].key != w.slotKey("number", "3") {
 		t.Errorf("placement after explicit indices: %+v", parts)
+	}
+}
+
+func TestFreshSequenceLength(t *testing.T) {
+	const rest = `type Pair [2]int
+type Alias = Pair
+type Items []int
+type Table map[int]int`
+	for _, tc := range []struct{ expr, want string }{
+		{"[2]int{}", always},
+		{"Pair{1}", always},
+		{"Alias{1:7}", always},
+		{"[0x2]int{}", always},
+		{"Items{5, 6}", always},
+		{"Items{5}", never},
+		{"Items{2:7}", maybe},
+		{"Table{2:7}", maybe},
+		{"external.Items{5, 6}", maybe},
+	} {
+		if got := returned(testOf(t, "go", "xs := "+tc.expr+"\nif len(xs)==2 {return}", rest)); got != tc.want {
+			t.Errorf("%s: returns %s, want %s", tc.expr, got, tc.want)
+		}
 	}
 }

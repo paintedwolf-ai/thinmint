@@ -550,15 +550,16 @@ func (s *snapshot) unchanged(old *snapshot, path string) bool {
 	return s.files[path] != "" && old.files[path] == s.files[path] && old.bad[path] == s.bad[path]
 }
 
-// mayHoldTests lists the selected files of which it is not known whether they
-// belong to the tests, or whether all tests in them were resolved. With an
-// older revision it lists those whose bytes changed or whose discovery lost
-// resolved tests or gained unsettled declarations.
-func (s *snapshot) mayHoldTests(old *snapshot) ([]Unanalyzed, error) {
+// mayHoldTests lists remaining selected files whose test status or
+// completeness is uncertain. With an older revision it lists those
+// whose bytes changed or whose discovery lost resolved tests or gained
+// unsettled declarations.
+func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool) ([]Unanalyzed, error) {
 	var out []Unanalyzed
 	for _, path := range slices.Sorted(maps.Keys(s.code)) {
 		c := s.code[path]
-		if !c.Known && s.selected[path] {
+		// A named gap may already have required parsing its indexed source.
+		if !c.Known && s.selected[path] && !seen[path] {
 			if s.unread[path] != "" {
 				possible, err := s.named.mayHoldTestsInBlob(s.root, path, s.indexOIDs[path])
 				if err != nil {

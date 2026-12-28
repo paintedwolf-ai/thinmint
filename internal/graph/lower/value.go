@@ -467,7 +467,7 @@ func (w *state) method(v *graph.Value, n syntax.Node, object, given *graph.Value
 		switch {
 		case w.about[given].address != nil:
 			object = given
-		case w.about[given].storage == recordStorage && base.Kind() == syntax.Name:
+		case w.about[given].storage.recordLike() && base.Kind() == syntax.Name:
 			object = w.address(base, base, given)
 		}
 	}
@@ -502,7 +502,11 @@ func (w *walker) collection(n syntax.Node) *graph.Value {
 	}
 	v := w.derived(n, collectionKind, parts...)
 	v.Type, v.Name = collectionKind, form
-	w.about[v] = about{storage: w.storageOf(n), sized: w.lengthOf(n.One(syntax.PartType)), instance: w.madeOf(n), handed: writtenAsArgument(n) && !w.varies(parts, map[*graph.Value]bool{})}
+	var a about
+	w.layout(n, &a)
+	a.instance = w.madeOf(n)
+	a.handed = writtenAsArgument(n) && !w.varies(parts, map[*graph.Value]bool{})
+	w.about[v] = a
 	v.Iterates(w.size(v))
 	all, _ := w.parts(v)
 	for _, p := range all {
