@@ -84,13 +84,14 @@ func TestFactsAreTheSameOnEachRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		all := r.all()
-		if len(all) == 0 {
-			t.Fatal("expected non-empty lowered tests")
+		wantNames := []string{"test_total[0]", "test_total[1]", "test_total[2]"}
+		if len(all) != len(wantNames) {
+			t.Fatalf("expected %d lowered tests, got %d", len(wantNames), len(all))
 		}
 		var out []string
-		for _, x := range all {
-			if x.Name != "test_total" {
-				t.Fatalf("unexpected test name %q", x.Name)
+		for i, x := range all {
+			if x.Name != wantNames[i] {
+				t.Fatalf("test[%d] name = %q, want %q", i, x.Name, wantNames[i])
 			}
 			out = append(out, facts(x))
 		}
@@ -678,8 +679,8 @@ func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 						t.Errorf("%s: %s expected known number 8 or 9, got kind=%s raw=%q unknown=%v", name, x.Name, o.Kind, o.Raw, o.Unknown)
 					}
 				} else {
-					if o.Kind == "number" || !o.Unknown {
-						t.Errorf("%s: %s expected unknown non-number operand, got kind=%s raw=%q unknown=%v", name, x.Name, o.Kind, o.Raw, o.Unknown)
+					if o.Kind != "member" || o.Raw != "tc.most" || o.Unknown {
+						t.Errorf("%s: %s expected member tc.most operand, got kind=%s raw=%q unknown=%v", name, x.Name, o.Kind, o.Raw, o.Unknown)
 					}
 				}
 			}
