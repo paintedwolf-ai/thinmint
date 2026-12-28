@@ -4,14 +4,16 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func TestBlobDeliveryStopsOnRefusal(t *testing.T) {
-	t.Chdir(t.TempDir())
-	if _, err := git("init", "-q"); err != nil {
-		t.Fatal(err)
-	}
-	cmd := gitCommand("hash-object", "-w", "--stdin")
+	dir := t.TempDir()
+	t.Chdir(dir)
+	testgit.IsolateProcess(t)
+	testgit.Run(t, dir, "init", "-q")
+	cmd := testgit.FixtureCommand(dir, "hash-object", "-w", "--stdin")
 	cmd.Stdin = strings.NewReader("data")
 	out, err := cmd.Output()
 	if err != nil {
