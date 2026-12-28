@@ -56,7 +56,7 @@ func (in *inputs) fields() []Input {
 			continue
 		}
 		for _, c := range s.family() {
-			for _, m := range in.members(c.node) {
+			for _, m := range in.members(c) {
 				if value := valueOf(m); m.Kind() == syntax.Field && value.Valid() {
 					out = append(out, Input{Target: m, Name: m.Name(), Through: "field", Provider: value, Shared: m.Has(syntax.IsStatic)})
 				}
@@ -294,7 +294,7 @@ func (in *inputs) places(where string) []offering {
 // provider. The class then does not have the provider at all.
 func (e *engine) hidden(d declared, derived []*scope) bool {
 	return slices.ContainsFunc(derived, func(s *scope) bool {
-		return slices.ContainsFunc(e.members(s.node), func(m syntax.Node) bool { return declaredName(m) != "" && declaredName(m) == declaredName(d.decl) })
+		return slices.ContainsFunc(e.members(s), func(m syntax.Node) bool { return declaredName(m) != "" && declaredName(m) == declaredName(d.decl) })
 	})
 }
 
