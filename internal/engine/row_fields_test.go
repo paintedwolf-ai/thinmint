@@ -166,3 +166,60 @@ func TestRows(t *testing.T) {`
 		}
 	}
 }
+
+func TestSequenceAliasTargetChangeRefusesSameSequenceType(t *testing.T) {
+	findRender := func(g *graph.Test) *graph.Value {
+		for _, v := range g.Values {
+			if v.Kind == "call" && v.Name == "render" && len(v.Args) == 1 {
+				return v
+			}
+		}
+		return nil
+	}
+	for _, tc := range []struct {
+		name, defA, defB string
+	}{
+		{"array_alias", "type A [2]int", "type B [2]int"},
+		{"slice_alias", "type A []int", "type B []int"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			oldSrc := "package demo\nimport \"testing\"\n" + tc.defA + "\n" + tc.defB + `
+type Input = A
+func render(x any) string { return "ab" }
+func TestAliasChange(t *testing.T) {
+	arg := Input{1, 1}
+	s := render(arg)
+	if s != "ab" { t.Fatal() }
+}
+`
+			nowSrc := "package demo\nimport \"testing\"\n" + tc.defA + "\n" + tc.defB + `
+type Input = B
+func render(x any) string { return "ab" }
+func TestAliasChange(t *testing.T) {
+	arg := Input{1, 1}
+	s := render(arg)
+	if len(s) != 2 { t.Fatal() }
+}
+`
+			_, gOld := traceTest(t, "alias_test.go", oldSrc)
+			_, gNow := traceTest(t, "alias_test.go", nowSrc)
+			vOld, vNow := findRender(gOld), findRender(gNow)
+			if vOld == nil || vNow == nil {
+				t.Fatalf("render call not found (old=%t now=%t)", vOld != nil, vNow != nil)
+			}
+			aOld, aNow := vOld.Args[0], vNow.Args[0]
+			if _, ok := sequenceItems(aOld); !ok {
+				t.Fatalf("old sequenceItems not reached for %+v", aOld)
+			}
+			if _, ok := sequenceItems(aNow); !ok {
+				t.Fatalf("new sequenceItems not reached for %+v", aNow)
+			}
+			if sameSequenceType(aOld, aNow) {
+				t.Fatalf("sameSequenceType unexpectedly accepted distinct defined targets (%+v vs %+v)", aOld.Cardinality, aNow.Cardinality)
+			}
+			if identicalArguments(vOld, vNow) {
+				t.Fatalf("identicalArguments unexpectedly matched distinct defined targets")
+			}
+		})
+	}
+}
