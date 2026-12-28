@@ -42,6 +42,7 @@ func scanIdentityDir(t *testing.T, dir string) *engine.Report {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 	plan := bundledPlanForTests(t)
 	return mustScan(t, plan, engine.Options{Severity: "low"})
 }
@@ -228,6 +229,7 @@ describe("Beta", () => {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 
 	repBefore, err := engine.Scan(plan, engine.Options{Severity: "low"})
 	if err != nil {
@@ -572,6 +574,7 @@ func TestMovedFileKeepsFindingIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 
 	fullMove, err := engine.Scan(plan, engine.Options{Severity: "low"})
 	if err != nil {

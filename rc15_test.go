@@ -62,6 +62,7 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 
 	rulePath := filepath.Join(t.TempDir(), "rc15.yaml")
 	if err := os.WriteFile(rulePath, []byte(rc15RuleYAML), 0o644); err != nil {
