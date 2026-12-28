@@ -79,3 +79,39 @@ func TestExtendedRejects(t *testing.T) {
 		}
 	}
 }
+
+// TestExtendedNoPathIgnoresPlantedWorkingTreeFiles verifies that Extended("")
+// never auto-discovers framework tables from the current working directory,
+// while passing the same planted file explicitly loads it.
+func TestExtendedNoPathIgnoresPlantedWorkingTreeFiles(t *testing.T) {
+	dir := t.TempDir()
+	plantedHidden := filepath.Join(dir, ".thinmint", "frameworks.yaml")
+	plantedRoot := filepath.Join(dir, "frameworks.yaml")
+	if err := os.MkdirAll(filepath.Dir(plantedHidden), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{plantedHidden, plantedRoot} {
+		if err := os.WriteFile(p, []byte(soupChecks), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(dir)
+
+	soupID := resolve.Identity{Outcome: resolve.External, Module: "example.com/soup", Members: []string{"Same"}}
+
+	defaultSet, err := Extended("")
+	if err != nil {
+		t.Fatalf("Extended(\"\") failed: %v", err)
+	}
+	if _, ok := defaultSet.Row("go", soupID); ok {
+		t.Fatal("Extended(\"\") unexpectedly loaded planted framework table from working tree")
+	}
+
+	explicitSet, err := Extended(plantedHidden)
+	if err != nil {
+		t.Fatalf("Extended(explicit) failed: %v", err)
+	}
+	if _, ok := explicitSet.Row("go", soupID); !ok {
+		t.Fatal("Extended(explicit) did not load the explicitly selected framework table")
+	}
+}

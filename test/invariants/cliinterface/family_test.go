@@ -256,28 +256,100 @@ func TestSeededIndependentDocCLIParity(t *testing.T) {
 func TestClosedSet(t *testing.T) {
 	t.Parallel()
 	rule := snibtest.Bare(snibtest.Rule(t, cliinterface.Family, "cli-is-closed-set"))
-	for _, want := range []snibtest.Outcome{snibtest.Passes, snibtest.Violates} {
-		c := snibtest.Fixture(t, invariants.Layout, "", map[string]string{
-			"internal/cli/spec.go": "package cli\n\nvar Commands int\n",
-			"main.go": `package main
+	baseMain := `package main
 import "flag"
 func main(){flag.String("format","","output")}
-`,
-			"README.md": "`thinmint explain` `thinmint scan --format json` `thinmint frameworks` `thinmint languages` `thinmint predicates` `thinmint facts` `thinmint rules` `thinmint version`",
-		})
-		defer c.Close()
-		invariants.Part(c, "command table", func() ([]cli.CommandSpec, error) {
-			formats := []string{"text", "json", "sarif", "markdown"}
-			scan := cli.CommandSpec{Name: "scan", Formats: formats, Flags: []cli.FlagSpec{{Name: "format", Usage: "output"}}}
-			if want == snibtest.Violates {
-				scan.Formats = formats[:2]
-			}
-			return []cli.CommandSpec{scan, {Name: "explain", Formats: formats}, {Name: "facts"}, {Name: "frameworks"}, {Name: "languages"}, {Name: "predicates"}, {Name: "rules"}, {Name: "version"}}, nil
-		})
-		result := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, result, want, 1)
-		if want == snibtest.Violates {
-			snibtest.ExpectSite(t, result.Violations, "internal/cli/spec.go", 3, 5, invariants.ID{Call: "cli_surface", Finding: "format_mismatch", Key: "scan:formats"})
+`
+	baseReadme := "`thinmint explain` `thinmint scan --format json` `thinmint frameworks` `thinmint languages` `thinmint predicates` `thinmint facts` `thinmint rules` `thinmint version`"
+	baseCmds := func() []cli.CommandSpec {
+		formats := []string{"text", "json", "sarif", "markdown"}
+		return []cli.CommandSpec{
+			{Name: "scan", Formats: formats, Flags: []cli.FlagSpec{{Name: "format", Usage: "output"}}},
+			{Name: "explain", Formats: formats},
+			{Name: "facts"},
+			{Name: "frameworks"},
+			{Name: "languages"},
+			{Name: "predicates"},
+			{Name: "rules"},
+			{Name: "version"},
 		}
+	}
+
+	for name, tc := range map[string]struct {
+		mainSrc string
+		readme  string
+		mutate  func([]cli.CommandSpec) []cli.CommandSpec
+		want    snibtest.Outcome
+		finding string
+		key     string
+	}{
+		"clean": {
+			mainSrc: baseMain,
+			readme:  baseReadme,
+			want:    snibtest.Passes,
+		},
+		"scan formats drift": {
+			mainSrc: baseMain,
+			readme:  baseReadme,
+			mutate: func(cmds []cli.CommandSpec) []cli.CommandSpec {
+				cmds[0].Formats = cmds[0].Formats[:2]
+				return cmds
+			},
+			want:    snibtest.Violates,
+			finding: "format_mismatch",
+			key:     "scan:formats",
+		},
+		"extra command": {
+			mainSrc: baseMain,
+			readme:  baseReadme + " `thinmint bench`",
+			mutate: func(cmds []cli.CommandSpec) []cli.CommandSpec {
+				return append(cmds, cli.CommandSpec{Name: "bench"})
+			},
+			want:    snibtest.Violates,
+			finding: "command_mismatch",
+			key:     "commands",
+		},
+		"extra flag in main": {
+			mainSrc: `package main
+import "flag"
+func main(){flag.String("format","","output"); flag.Bool("secret",false,"hidden")}
+`,
+			readme:  baseReadme,
+			want:    snibtest.Violates,
+			finding: "flag_mismatch",
+			key:     "flags",
+		},
+		"undocumented flag in readme": {
+			mainSrc: baseMain,
+			readme:  baseReadme + " `--bogus-flag`",
+			want:    snibtest.Violates,
+			finding: "doc_mismatch",
+			key:     "documentation",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := snibtest.Fixture(t, invariants.Layout, "", map[string]string{
+				"internal/cli/spec.go": "package cli\n\nvar Commands int\n",
+				"main.go":              tc.mainSrc,
+				"README.md":            tc.readme,
+				"docs/guide.md":        "# Guide\n",
+			})
+			defer c.Close()
+			invariants.Part(c, "command table", func() ([]cli.CommandSpec, error) {
+				cmds := baseCmds()
+				if tc.mutate != nil {
+					cmds = tc.mutate(cmds)
+				}
+				return cmds, nil
+			})
+			result := invariants.Evaluate(c, rule)
+			if tc.want == snibtest.Passes {
+				snibtest.Expect(t, result, snibtest.Passes, 0)
+				return
+			}
+			snibtest.Expect(t, result, snibtest.Violates, 1)
+			snibtest.ExpectSite(t, result.Violations, "internal/cli/spec.go", 3, 5, invariants.ID{Call: "cli_surface", Finding: tc.finding, Key: tc.key})
+		})
 	}
 }
