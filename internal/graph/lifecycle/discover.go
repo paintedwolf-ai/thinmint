@@ -152,6 +152,8 @@ type engine struct {
 	focused      []*focus
 }
 
+type excludedCalls map[syntax.Node][][]syntax.Node
+
 // found is a registered test before its surroundings are known in full.
 type found struct {
 	role
@@ -161,16 +163,17 @@ type found struct {
 	others []role // the other roles on the same declaration or chain
 	gaps   []Gap
 
-	made    []syntax.Node // the parameters that hold values the framework makes
-	helpers int           // the calls that it and its subtests were followed into
-	cut     bool          // some more were not
+	excluded excludedCalls
+	made     []syntax.Node // the parameters that hold values the framework makes
+	helpers  int           // the calls that it and its subtests were followed into
+	cut      bool          // some more were not
 }
 
 // place is where the walk is.
 type place struct {
 	scope       *scope
-	mark        mark          // what decides whether this place is reached
-	loops       []syntax.Node // the loops around it since the last suite or test
+	mark        mark        // what decides whether this place is reached
+	loops       []iteration // the loops around it since the last suite or test
 	parent      *found
 	calls       []syntax.Node // the functions of the tree that the test called to get here
 	via         []syntax.Node // the calls of them
