@@ -159,6 +159,7 @@ func TestRustHolderGateEvidence(t *testing.T) {
 	const holderPath = "tests/holder.rs"
 	for _, c := range []struct {
 		typ         string
+		imports     string
 		init        string
 		gates       int
 		wantAssumed []wantHolder
@@ -169,9 +170,10 @@ func TestRustHolderGateEvidence(t *testing.T) {
 			gates: 1,
 		},
 		{
-			typ:   "Box<Arc<Box<A>>>",
-			init:  "static HELD: LazyLock<Box<Arc<Box<A>>>> = LazyLock::new(|| Box::new(Arc::new(Box::new(A { n: 1 }))));",
-			gates: 0,
+			typ:     "Box<Arc<Box<A>>>",
+			imports: "use std::sync::{Arc, LazyLock};\n",
+			init:    "static HELD: LazyLock<Box<Arc<Box<A>>>> = LazyLock::new(|| Box::new(Arc::new(Box::new(A { n: 1 }))));",
+			gates:   0,
 			wantAssumed: []wantHolder{
 				{name: "std::boxed::Box", text: "Box<Arc<Box<A>>>"},
 				{name: "std::sync::Arc", text: "Arc<Box<A>>"},
@@ -180,7 +182,7 @@ func TestRustHolderGateEvidence(t *testing.T) {
 		},
 	} {
 		t.Run(c.typ, func(t *testing.T) {
-			src := "use std::sync::{Arc, LazyLock};\nstruct A { n: i32 }\n" +
+			src := c.imports + "struct A { n: i32 }\n" +
 				"fn read_n(a: &" + c.typ + ") -> i32 { a.n }\n" +
 				c.init + "\n" +
 				"#[test] fn case() { let _n = read_n(&HELD); assert_eq!(1, 1); }\n"
