@@ -28,13 +28,9 @@ func (w operators) operator(n syntax.Node, target *writeLocation) *graph.Value {
 	switch ops[0] {
 	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
 		for i, right := range operands[1:] {
-			previous := left
-			left = w.shortCircuit(ops[min(i, len(ops)-1)], n, left, func() *graph.Value { return w.value(right) })
+			left = w.shortCircuit(ops[min(i, len(ops)-1)], n, left, func() *graph.Value { return w.value(right) }, operands[:i+2]...)
 			if left == nil {
 				return nil
-			}
-			if left != previous && composed(left) {
-				w.recordSides(left, operands[:i+2])
 			}
 		}
 		return left
