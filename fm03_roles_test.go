@@ -1132,24 +1132,6 @@ def caught_locally(x):
         raise ValueError("caught")
     except ValueError:
         return x
-
-def lookup_key(x):
-    if not x:
-        raise KeyError("missing")
-    return x
-
-def raise_user_warning(x):
-    if not x:
-        raise UserWarning("not a warning emission")
-    return x
-
-class CustomErr(Exception):
-    pass
-
-def raise_custom(x):
-    if not x:
-        raise CustomErr("local")
-    return x
 `
 	cases := []struct {
 		name      string
@@ -1184,6 +1166,45 @@ def test_case():
 			wantT626:  true,
 			wantTruth: query.True,
 			wantLabel: "parse_cfg; work",
+		},
+		{
+			name: "dead raise after return does not manufacture a rival throw",
+			src: `import pytest
+from helpers import dead_after_return, work
+
+def test_case():
+    with pytest.raises(Exception):
+        cfg = dead_after_return("x")
+        work(cfg)
+`,
+			wantT626:  false,
+			wantTruth: query.False,
+		},
+		{
+			name: "dead raise under False does not manufacture a rival throw",
+			src: `import pytest
+from helpers import dead_under_false, work
+
+def test_case():
+    with pytest.raises(Exception):
+        cfg = dead_under_false("x")
+        work(cfg)
+`,
+			wantT626:  false,
+			wantTruth: query.False,
+		},
+		{
+			name: "locally caught raise does not manufacture a rival throw",
+			src: `import pytest
+from helpers import caught_locally, work
+
+def test_case():
+    with pytest.raises(Exception):
+        cfg = caught_locally("x")
+        work(cfg)
+`,
+			wantT626:  false,
+			wantTruth: query.False,
 		},
 	}
 

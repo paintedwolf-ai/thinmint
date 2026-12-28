@@ -280,9 +280,13 @@ func run(args []string) error {
 			return err
 		}
 		if *format == "json" {
-			_ = json.NewEncoder(os.Stdout).Encode(rep)
+			if err := json.NewEncoder(os.Stdout).Encode(rep); err != nil {
+				return err
+			}
 		} else {
-			fmt.Printf("%d/%d rule examples passed\n", rep.Passed, rep.Total)
+			if _, err := fmt.Printf("%d/%d rule examples passed\n", rep.Passed, rep.Total); err != nil {
+				return err
+			}
 			for _, f := range rep.Failures {
 				fmt.Fprintf(os.Stderr, "FAIL %s/%s (%s): expect %s, got %s %s\n", f.RuleID, f.Example, f.Surface, f.Expect, f.Got, f.Detail)
 			}
@@ -339,8 +343,7 @@ func run(args []string) error {
 			if *format == "json" {
 				return json.NewEncoder(os.Stdout).Encode(rep)
 			}
-			writeWhyNot(os.Stdout, rep)
-			return nil
+			return writeWhyNot(os.Stdout, rep)
 		}
 		o.Explain = rest[0]
 		rest = rest[1:]
@@ -431,7 +434,7 @@ func run(args []string) error {
 	case "markdown":
 		err = writeMarkdown(os.Stdout, r, gated, gatedList, *gate)
 	default:
-		writeText(os.Stdout, r, o.Explain != "", gated)
+		err = writeText(os.Stdout, r, o.Explain != "", gated)
 	}
 	if err != nil {
 		return err
@@ -512,7 +515,9 @@ func findingTag(explain, gated bool, claim string) string {
 	return ""
 }
 
-func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]bool) {
+func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]bool) error {
+	ew := &errWriter{w: w}
+	w = ew
 	ordered := slices.Clone(r.Groups)
 	slices.SortStableFunc(ordered, func(a, b *engine.Group) int {
 		return engine.GroupClaimRank(a) - engine.GroupClaimRank(b)
@@ -627,6 +632,7 @@ func writeText(w io.Writer, r *engine.Report, explain bool, gated map[string]boo
 	if r.Run.Base == "" && r.Run.UncommittedTestChanges {
 		fmt.Fprintln(w, "Tip: uncommitted test changes detected; run with --changed HEAD to scope the scan.")
 	}
+	return ew.err
 }
 
 func topUnknownCauses(causes map[string]int, limit int) string {
@@ -744,7 +750,9 @@ func writeFactDiff(w io.Writer, d *engine.FactDiff) {
 	}
 }
 
-func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
+func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) error {
+	ew := &errWriter{w: w}
+	w = ew
 	fmt.Fprintf(w, "%s on %s::%s", rep.RuleID, display.Path(rep.Path), terminal(rep.Test))
 	if rep.Skipped {
 		fmt.Fprint(w, " (skipped test)")
@@ -805,4 +813,5 @@ func writeWhyNot(w io.Writer, rep *engine.WhyNotReport) {
 			fmt.Fprintf(w, "    %s:%d [%s]%s %s\n", display.Path(u.Span.Path), u.Span.Line, u.Extent, callOf(u), terminal(u.Reason))
 		}
 	}
+	return ew.err
 }

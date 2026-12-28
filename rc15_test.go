@@ -419,8 +419,35 @@ fn control_integration_test_helper() {
 }
 `,
 	})
-	if len(res.discovered) != 14 {
-		t.Fatalf("expected 14 tests for Rust, got %v", res.discovered)
+	wantRust := []string{
+		"prod_loop_vacuous",
+		"control_prod_len_checked",
+		"control_prod_fixed_nonempty",
+		"control_test_only_helper",
+		"control_cfg_test_impl",
+		"control_cfg_test_method_only",
+		"control_cfg_test_trait_impl",
+		"control_vec_macro_nonempty",
+		"control_custom_zip_nonempty",
+		"prod_under_tests_path_still_production",
+		"prod_cfg_comment_comma_still_production",
+		"prod_cfg_quoted_comma_still_production",
+		"prod_cfg_nested_any_still_production",
+		"control_integration_test_helper",
+	}
+	for _, name := range wantRust {
+		if !res.discovered[name] {
+			t.Errorf("missing expected Rust test %q in discovered=%v", name, res.discovered)
+		}
+	}
+	if len(res.discovered) != len(wantRust) {
+		t.Fatalf("expected %d Rust tests, got %d (%v)", len(wantRust), len(res.discovered), res.discovered)
+	}
+	if res.witnesses["control_prod_len_checked"] != nil {
+		t.Errorf("length-checked Rust control unexpectedly produced EmptyIteration witness: %+v", res.witnesses["control_prod_len_checked"])
+	}
+	if res.witnesses["control_prod_fixed_nonempty"] != nil {
+		t.Errorf("fixed-nonempty Rust control unexpectedly produced EmptyIteration witness: %+v", res.witnesses["control_prod_fixed_nonempty"])
 	}
 }
 
@@ -493,6 +520,20 @@ test("control_union_return_foreach", () => {
   });
 });
 
+test("forof_vacuous", () => {
+  for (const x of normalize(["a"])) {
+    expect(x).toBe("a");
+  }
+});
+
+test("control_forof_len_checked", () => {
+  const out = normalize(["a"]);
+  expect(out).toHaveLength(1);
+  for (const x of out) {
+    expect(x).toBe("a");
+  }
+});
+
 test("control_shadowed_array_foreach", () => {
   makeShadowed().forEach((x) => {
     expect(x).toBe("a");
@@ -500,7 +541,37 @@ test("control_shadowed_array_foreach", () => {
 });
 `,
 	})
-	if len(jsRes.discovered) != 8 {
-		t.Fatalf("expected 8 tests for TypeScript, got %v", jsRes.discovered)
+	wantTS := []string{
+		"foreach_vacuous",
+		"every_vacuous",
+		"control_foreach_len_checked",
+		"control_some_quantifier",
+		"control_user_defined_foreach",
+		"control_async_foreach",
+		"control_union_return_foreach",
+		"control_shadowed_array_foreach",
+		"forof_vacuous",
+		"control_forof_len_checked",
+	}
+	for _, name := range wantTS {
+		if !jsRes.discovered[name] {
+			t.Errorf("missing expected TS test %q in discovered=%v", name, jsRes.discovered)
+		}
+	}
+	if len(jsRes.discovered) != len(wantTS) {
+		t.Fatalf("expected %d TypeScript tests, got %d (%v)", len(wantTS), len(jsRes.discovered), jsRes.discovered)
+	}
+	for _, noClaim := range []string{
+		"control_forof_len_checked",
+		"control_foreach_len_checked",
+		"control_some_quantifier",
+		"control_user_defined_foreach",
+		"control_async_foreach",
+		"control_union_return_foreach",
+		"control_shadowed_array_foreach",
+	} {
+		if jsRes.witnesses[noClaim] != nil {
+			t.Errorf("TS control %q unexpectedly produced EmptyIteration witness: %+v", noClaim, jsRes.witnesses[noClaim])
+		}
 	}
 }
