@@ -150,3 +150,127 @@ func main(){flag.String("format","","output")}
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Fails, 0)
 	})
 }
+
+func TestDocInvocationEffectiveOptionsAndTypedArity(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, cliinterface.Family, "cli-is-closed-set"))
+	baseMain := `package main
+import "flag"
+type unrelated struct{}
+func (unrelated) Bool(string, bool, string) *bool { return nil }
+func main() {
+	var fs flag.FlagSet
+	fs.String("rules-file", "", "")
+	fs.String("frameworks-file", "", "")
+	fs.String("acknowledged", "", "")
+	fs.Bool("gate", false, "")
+	fs.String("format", "", "")
+	fs.String("entity", "", "")
+	fs.String("fact", "", "")
+	fs.Bool("diff", false, "")
+	fs.String("by", "", "")
+	fs.Int("workers", 0, "")
+	fs.Int("limit", 0, "")
+	fs.Bool("direct", false, "")
+	fs.String("changed", "", "")
+	fs.String("severity", "", "")
+	fs.String("rule", "", "")
+	// Unrelated same-named Bool methods must not confer boolean semantics on value flags.
+	unrelated{}.Bool("changed", false, "")
+	unrelated{}.Bool("rule", false, "")
+}
+`
+	baseReadme := "`thinmint scan --rules-file r --frameworks-file f --acknowledged a --gate --format json --workers 2 --limit 1 --direct --changed HEAD --severity high --rule T1` " +
+		"`thinmint explain --limit 1 FINDING_1` " +
+		"`thinmint facts --entity e --fact f --diff a.py::t1` " +
+		"`thinmint rules --by question reference` " +
+		"`thinmint rules --format json test` " +
+		"`thinmint predicates` `thinmint frameworks` `thinmint languages` `thinmint version`"
+
+	attachRealTable := func(c *snib.Corpus) {
+		invariants.Part(c, "command table", func() ([]cli.CommandSpec, error) {
+			return cli.Commands, nil
+		})
+	}
+
+	for name, tc := range map[string]struct {
+		guide string
+		want  snibtest.Outcome
+		n     int
+	}{
+		"rules default valid rules-file": {
+			guide: "Run `thinmint rules --rules-file bundle.yaml`.\n",
+			want:  snibtest.Passes,
+			n:     0,
+		},
+		"rules default rejects format": {
+			guide: "Run `thinmint rules --format json`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"rules default rejects equals format": {
+			guide: "Run `thinmint rules --format=json`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"rules test near-valid control accepts format": {
+			guide: "Run `thinmint rules --format json test` and `thinmint rules test --format=json`.\n",
+			want:  snibtest.Passes,
+			n:     0,
+		},
+		"explain declaration rejects limit": {
+			guide: "Run `thinmint explain --limit 1 --rule T123 file.py::test_a`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"explain declaration rejects equals limit": {
+			guide: "Run `thinmint explain --limit=1 --rule=T123 file.py::test_a`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"explain declaration rejects bool direct": {
+			guide: "Run `thinmint explain --direct --rule T123 file.py::test_a`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"explain declaration near-valid control without limit": {
+			guide: "Run `thinmint explain --rule T-123 a-b/file.py::test_a` and `thinmint explain --rule=T-123 a-b/file.py::test_a`.\n",
+			want:  snibtest.Passes,
+			n:     0,
+		},
+		"explain finding ID rejects rule": {
+			guide: "Run `thinmint explain --rule T123 F1234`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+		"explain finding ID near-valid control with bool direct and dashed values": {
+			guide: "Run `thinmint explain --changed origin/main-v1 --direct F-123` and `thinmint explain --limit 1 F-123`.\n",
+			want:  snibtest.Passes,
+			n:     0,
+		},
+		"unrelated Bool method does not make value flag boolean": {
+			guide: "Run `thinmint explain --changed file.py::test_a --limit 1 FINDING_1`.\n",
+			want:  snibtest.Passes,
+			n:     0,
+		},
+		"unrelated Bool method cannot hide invalid rule flag on finding ID": {
+			guide: "Run `thinmint explain --rule file.py::test_a FINDING_1`.\n",
+			want:  snibtest.Violates,
+			n:     1,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{
+				"internal/cli/spec.go": "package cli\n\nvar Commands int\n",
+				"main.go":              baseMain,
+				"README.md":            baseReadme,
+				"docs/guide.md":        tc.guide,
+			}
+			c := snibtest.Fixture(t, invariants.Layout, "", files)
+			defer c.Close()
+			attachRealTable(c)
+			snibtest.Expect(t, invariants.Evaluate(c, rule), tc.want, tc.n)
+		})
+	}
+}
