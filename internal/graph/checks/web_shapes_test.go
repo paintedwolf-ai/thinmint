@@ -397,14 +397,19 @@ func TestNodeAssertStrictFailOperandsMatchLegacy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var call syntax.Node
-	tree.Root().Walk(func(n syntax.Node) bool {
+	var findCall func(syntax.Node) syntax.Node
+	findCall = func(n syntax.Node) syntax.Node {
 		if n.Kind() == syntax.Call {
-			call = n
-			return false
+			return n
 		}
-		return true
-	})
+		for _, c := range n.Children() {
+			if got := findCall(c); got.Valid() {
+				return got
+			}
+		}
+		return syntax.Node{}
+	}
+	call := findCall(tree.Root())
 	for _, module := range []string{"node:assert", "node:assert/strict"} {
 		in := Context{Program: supplied{names: map[string][]string{"fail": {module, "fail"}}}, Set: frameworks.Builtin()}
 		m, ok := Read(in, call)
