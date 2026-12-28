@@ -312,12 +312,39 @@ func (q *importing) along(f *file, parts []string, at syntax.Node) Identity {
 	id, ok := q.anchored(f, moduleAround(at), parts[0])
 	if !ok {
 		id, ok = q.naming.lookup(asking{file: f, name: parts[0], at: at, role: typeSpace})
+		if ok && id.Outcome == Definite && at.Kind() == syntax.Import {
+			id = q.checkRoot(f, parts[0], at, id)
+		}
 	}
 	if !ok {
 		return q.crate(f, parts, at)
 	}
 	for _, name := range parts[1:] {
 		id = q.memberOf(id, name, anySpace, at)
+	}
+	return id
+}
+
+// A nested import may start at the crate root rather than the local
+// module or extern prelude. The library does not establish the caller's
+// edition. Require any binding at the root to agree.
+func (q *importing) checkRoot(f *file, name string, at syntax.Node, id Identity) Identity {
+	here := moduleAround(at)
+	if here == f.root && len(q.modules.above[f]) == 0 {
+		return id
+	}
+	roots := q.rootsOf(f.root, map[syntax.Node]bool{})
+	if len(roots) == 0 {
+		return unknown(noModule)
+	}
+	for _, root := range roots {
+		if root == here {
+			continue
+		}
+		other := q.inModule(root, name, typeSpace, at)
+		if other.Reason != absent && !other.same(id) {
+			return unknown("the crate root may supply a different binding")
+		}
 	}
 	return id
 }
@@ -336,7 +363,10 @@ func (q *importing) crate(f *file, parts []string, at syntax.Node) Identity {
 	if name == "" || lib == nil {
 		return unknown(noLibrary)
 	}
-	id := Identity{Outcome: Definite, Decl: lib.root}
+	id := q.checkRoot(f, parts[0], at, Identity{Outcome: Definite, Decl: lib.root})
+	if id.Outcome == Unknown {
+		return id
+	}
 	if !inside(f.path, dirs[0]) {
 		id.Assumed = []Assumption{{Reason: LibraryNamed, Name: parts[0], At: at}}
 	}

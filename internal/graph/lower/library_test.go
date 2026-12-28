@@ -211,3 +211,42 @@ func TestConventionalLibraryCall(t *testing.T) {
 		})
 	}
 }
+
+func TestNestedLibraryImport(t *testing.T) {
+	const pkg = "[package]\nname='shop'\nversion='0.1.0'\n"
+	const local = "mod shop {pub fn total(x:i32)->i32{x+2}}\n"
+	const body = "use shop::total; #[test] fn price(){assert_eq!(total(2),4);}"
+	for _, c := range []struct {
+		name, edition, root, nested string
+		known                       bool
+	}{
+		{"root module", "", local, "", false},
+		{"inherited", "edition.workspace=true", local, "", false},
+		{"competing modules", "edition='2015'", local, local, false},
+		{"same library", "edition='2015'", "extern crate shop;", "", true},
+		{"extern prelude", "edition='2021'", "", "", true},
+	} {
+		for _, separate := range []bool{false, true} {
+			files := []rustFile{
+				{"tests/price.rs", c.root + "mod nested {" + c.nested + body + "}"},
+				{"src/lib.rs", "pub fn total(x:i32)->i32{x*2}"},
+			}
+			if separate {
+				files[0] = rustFile{"tests/price/nested.rs", c.nested + body}
+				files = append(files, rustFile{"tests/price/main.rs", c.root + "mod nested;"})
+			}
+			g := rustTargetTest(t, pkg+c.edition, files)
+			if len(g.Operations) != 1 {
+				t.Fatalf("%s in %s: expected one call, got %v", c.name, files[0].path, g.Operations)
+			}
+			op := g.Operations[0]
+			if c.known {
+				if !op.Production || op.Summary == nil || op.Summary.Path != "src/lib.rs" {
+					t.Errorf("%s in %s: missing library call: %+v", c.name, files[0].path, op)
+				}
+			} else if op.Production || op.Summary != nil || !op.Unknown {
+				t.Errorf("%s in %s: disputed package call: %+v", c.name, files[0].path, op)
+			}
+		}
+	}
+}
