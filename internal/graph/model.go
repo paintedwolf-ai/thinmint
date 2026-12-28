@@ -104,6 +104,10 @@ type Region struct {
 	Checks     []*Check
 	Operations []*Operation
 	Exits      []*Exit
+	// Helpers also produce values and loops, including loops with no visits.
+	// The ranges in the test include nested helpers and exclude the end.
+	ValuesFrom, ValuesTo int
+	LoopsFrom, LoopsTo   int
 }
 
 // Exit is a control transfer leaving a region.

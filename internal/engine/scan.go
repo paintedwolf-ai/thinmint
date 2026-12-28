@@ -586,7 +586,7 @@ func (r *Report) include(g *Group, hash [32]byte) {
 	for i := range g.Findings {
 		f := &g.Findings[i]
 		f.BaseUnknown = r.BaseUnknown(g, f.ID)
-
+		f.subject = nil
 	}
 
 	var before string
