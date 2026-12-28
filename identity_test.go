@@ -129,12 +129,43 @@ func TestWeak(t *testing.T) {
 		}
 	}
 
-	// Changing the checked expression changes the finding set/identity.
+	// Changing the checked expression removes the prior finding when fixed.
 	changedIDs := scanIDs(changedExprFile)
 	for ruleID, id := range changedIDs {
 		if baseIDs[ruleID] == id {
 			t.Fatalf("rule %s kept identical ID %s after checked expression changed", ruleID, id)
 		}
+	}
+
+	// When a finding survives under the same rule with a changed checked
+	// expression, its identity must change (while formatting-only edits keep it).
+	scanPyID := func(src string) string {
+		dir := initIdentityRepo(t, map[string]string{"test_const.py": src})
+		rep := scanIdentityDir(t, dir)
+		var ids []string
+		for _, g := range rep.Groups {
+			if g.Test != "test_const" {
+				continue
+			}
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T405" {
+					ids = append(ids, f.ID)
+				}
+			}
+		}
+		if len(ids) != 1 {
+			t.Fatalf("expected exactly 1 T405 finding for test_const, got %v", ids)
+		}
+		return ids[0]
+	}
+	constBaseID := scanPyID("def test_const():\n    assert 1 == 1\n")
+	constFmtID := scanPyID("\ndef test_const():\n\n    assert 1 == 1\n")
+	constChangedID := scanPyID("def test_const():\n    assert 2 == 2\n")
+	if constFmtID != constBaseID {
+		t.Fatalf("formatting-only edit changed T405 ID: %s -> %s", constBaseID, constFmtID)
+	}
+	if constChangedID == constBaseID {
+		t.Fatalf("changing checked expression kept identical surviving T405 ID %s", constBaseID)
 	}
 
 	// Duplicate bindings in one declaration must produce unique IDs in source order.
