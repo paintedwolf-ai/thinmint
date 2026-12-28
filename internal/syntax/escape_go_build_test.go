@@ -206,7 +206,10 @@ func TestGoBuildSuffixOracle(t *testing.T) {
 	if !built(t, hostCond, []string{build.Default.GOOS, build.Default.GOARCH}) {
 		t.Fatalf("%s: expected build.Default %s/%s to satisfy condition", hostPath, build.Default.GOOS, build.Default.GOARCH)
 	}
-	tree := Parse(t, hostPath, src)
+	tree, err := syntax.Parse(hostPath, Surface(t, "go"), []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
 	hasFunc := false
 	var findFunc func(syntax.Node)
 	findFunc = func(n syntax.Node) {
