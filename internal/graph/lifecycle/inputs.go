@@ -65,6 +65,33 @@ func (in *inputs) fields() []Input {
 	return out
 }
 
+// callback reserves the arguments of a row wrapper before matching runner
+// inputs. A whole row takes one position even when its value is unknown.
+func (in *inputs) callback(f *found, supplied []syntax.Node) []Input {
+	var wrapper *role
+	for i := range f.others {
+		r := &f.others[i]
+		if !r.registers("rows") {
+			continue
+		}
+		if wrapper != nil || r.row.RowArgumentsOnly || r.unknownField("row_arguments_only") {
+			return in.of(f.body, role{}, supplied)
+		}
+		wrapper = r
+	}
+	if wrapper != nil && in.noRows {
+		params := f.body.parameters()
+		rows := wrapper.row.Rows
+		if rows == nil || wrapper.unknownField("rows") || rows.Reach != "value" ||
+			len(params) == 0 || slices.ContainsFunc(params, variadic) {
+			return in.of(f.body, role{}, supplied)
+		}
+		supplied = append(supplied, params[0])
+		in.noRows = false
+	}
+	return in.of(f.body, f.role, supplied)
+}
+
 // of lists the inputs of the parameters of a function that the framework calls.
 // supplied holds those that a row of values fills. They come before a value that
 // the framework provides by position.
@@ -77,12 +104,12 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 	provided := false
 	open := slices.ContainsFunc([]string{"through", "matched", "provides"}, r.unknownField)
 	for _, p := range c.parameters() {
+		if slices.Contains(supplied, p) {
+			continue
+		}
 		if t := parameterType(p); matched == "position" && !provided && r.row.Provides != "" && t.Valid() && is(in.Identity(t), r.row.Provides) {
 			provided = true // its type says which one it is
 			out = append(out, Input{Target: p, Name: parameterName(p), Through: "parameter", Provided: r.row.Provides})
-			continue
-		}
-		if slices.Contains(supplied, p) {
 			continue
 		}
 		switch {

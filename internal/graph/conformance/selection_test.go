@@ -306,6 +306,22 @@ test('price',()=>{
 					}
 				})
 			}
+			t.Run(ext+"/"+fw[0]+"/once-only-before-restore", func(t *testing.T) {
+				g := lowered(t, map[string]string{"rates." + ext: "export function load(){return 1}", "rates.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
+import * as rates from './rates'
+test('price',()=>{
+ const spy=` + fw[0] + `.spyOn(rates,'load').mockReturnValueOnce(8)
+ const saved=rates.load
+ expect(saved()).toBe(8)
+})`})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatalf("checks=%d", len(g.Checks))
+				}
+				v := g.Checks[0].Operands[0]
+				if v.Origin == nil || v.Origin.Unknown || v.Origin.Production || !v.Origin.ConfiguredReturn || len(v.Deps) != 1 || v.Deps[0].Raw != "8" {
+					t.Fatalf("once-only before restore origin=%+v deps=%v, want configured 8", v.Origin, v.Deps)
+				}
+			})
 			t.Run(ext+"/"+fw[0]+"/once-only-direct-restore", func(t *testing.T) {
 				g := lowered(t, map[string]string{"rates." + ext: "export function load(){return 1}", "rates.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
 import * as rates from './rates'
@@ -319,8 +335,70 @@ test('price',()=>{
 					t.Fatalf("checks=%d", len(g.Checks))
 				}
 				v := g.Checks[0].Operands[0]
-				if v.Origin == nil || !v.Origin.Unknown || v.Origin.ConfiguredReturn || len(v.Deps) != 0 {
-					t.Fatalf("once-only direct restore origin=%+v deps=%v, want conservative unknown with no deps", v.Origin, v.Deps)
+				if v.Origin == nil || !v.Origin.Unknown || v.Origin.Production || v.Origin.ConfiguredReturn || len(v.Deps) != 0 {
+					t.Fatalf("once-only direct restore origin=%+v deps=%v, want conservative unknown nonproduction with no deps", v.Origin, v.Deps)
+				}
+			})
+			t.Run(ext+"/"+fw[0]+"/bulk-two-slots-and-alias-fallback", func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"rates." + ext: "export function load(){return 1}\nexport function quote(){return 2}",
+					"rates.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
+import * as rates from './rates'
+test('price',()=>{
+ const loadSpy=` + fw[0] + `.spyOn(rates,'load').mockReturnValue(7).mockReturnValueOnce(8)
+ const quoteSpy=` + fw[0] + `.spyOn(rates,'quote').mockReturnValue(11)
+ const saved=rates.load
+ const {load:alias}=rates
+ ` + fw[0] + `.restoreAllMocks()
+ expect(rates.load()).toBe(1)
+ expect(rates.quote()).toBe(2)
+ expect(saved()).toBe(8)
+ expect(alias()).toBe(7)
+})`})
+				if g.Failed() || len(g.Checks) != 4 {
+					t.Fatalf("checks=%d", len(g.Checks))
+				}
+				loadLive, quoteLive := g.Checks[0].Operands[0], g.Checks[1].Operands[0]
+				savedFirst, aliasSecond := g.Checks[2].Operands[0], g.Checks[3].Operands[0]
+				if loadLive.Origin == nil || loadLive.Origin.Unknown || !loadLive.Origin.Production || loadLive.Origin.ConfiguredReturn || loadLive.Origin.Target == "" || len(loadLive.Deps) != 1 || loadLive.Deps[0].Raw != "1" {
+					t.Fatalf("restored load origin=%+v deps=%v, want production target with 1", loadLive.Origin, loadLive.Deps)
+				}
+				if quoteLive.Origin == nil || quoteLive.Origin.Unknown || !quoteLive.Origin.Production || quoteLive.Origin.ConfiguredReturn || quoteLive.Origin.Target == "" || quoteLive.Origin.Target == loadLive.Origin.Target || len(quoteLive.Deps) != 1 || quoteLive.Deps[0].Raw != "2" {
+					t.Fatalf("restored quote origin=%+v deps=%v, want distinct production target with 2", quoteLive.Origin, quoteLive.Deps)
+				}
+				if savedFirst.Origin == nil || savedFirst.Origin.Unknown || savedFirst.Origin.Production || !savedFirst.Origin.ConfiguredReturn || len(savedFirst.Deps) != 1 || savedFirst.Deps[0].Raw != "8" {
+					t.Fatalf("first saved alias call origin=%+v deps=%v, want queued configured 8", savedFirst.Origin, savedFirst.Deps)
+				}
+				if aliasSecond.Origin == nil || aliasSecond.Origin.Unknown || aliasSecond.Origin.Production || !aliasSecond.Origin.ConfiguredReturn || len(aliasSecond.Deps) != 1 || aliasSecond.Deps[0].Raw != "7" {
+					t.Fatalf("second saved alias call origin=%+v deps=%v, want fallback configured 7", aliasSecond.Origin, aliasSecond.Deps)
+				}
+			})
+			t.Run(ext+"/"+fw[0]+"/alias-restore-preserves-sibling-and-restores-binding", func(t *testing.T) {
+				g := lowered(t, map[string]string{
+					"rates." + ext: "export function load(){return 1}\nexport function quote(){return 2}",
+					"rates.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
+import * as rates from './rates'
+test('price',()=>{
+ ` + fw[0] + `.spyOn(rates,'load').mockReturnValue(7)
+ ` + fw[0] + `.spyOn(rates,'quote').mockReturnValue(11)
+ const saved=rates.load
+ saved.mockRestore()
+ expect(saved()).not.toBe(7)
+ expect(rates.load()).toBe(1)
+ expect(rates.quote()).toBe(11)
+})`})
+				if g.Failed() || len(g.Checks) != 3 {
+					t.Fatalf("checks=%d", len(g.Checks))
+				}
+				savedUse, loadLive, quoteLive := g.Checks[0].Operands[0], g.Checks[1].Operands[0], g.Checks[2].Operands[0]
+				if savedUse.Origin == nil || !savedUse.Origin.Unknown || savedUse.Origin.Production || savedUse.Origin.ConfiguredReturn || len(savedUse.Deps) != 0 {
+					t.Fatalf("saved handle after alias restore origin=%+v deps=%v, want unknown nonproduction with no deps", savedUse.Origin, savedUse.Deps)
+				}
+				if loadLive.Origin == nil || loadLive.Origin.Unknown || !loadLive.Origin.Production || loadLive.Origin.ConfiguredReturn || loadLive.Origin.Target == "" || len(loadLive.Deps) != 1 || loadLive.Deps[0].Raw != "1" {
+					t.Fatalf("restored load binding origin=%+v deps=%v, want production target with 1", loadLive.Origin, loadLive.Deps)
+				}
+				if quoteLive.Origin == nil || quoteLive.Origin.Unknown || !quoteLive.Origin.Production || !quoteLive.Origin.ConfiguredReturn || len(quoteLive.Deps) != 1 || quoteLive.Deps[0].Raw != "11" {
+					t.Fatalf("untouched sibling spy origin=%+v deps=%v, want active spied production member with configured 11", quoteLive.Origin, quoteLive.Deps)
 				}
 			})
 		}
