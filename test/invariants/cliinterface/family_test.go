@@ -277,7 +277,7 @@ func main(){flag.String("format","","output")}
 		result := invariants.Evaluate(c, rule)
 		snibtest.Expect(t, result, want, 1)
 		if want == snibtest.Violates {
-			snibtest.ExpectSite(t, result.Violations, "internal/cli/spec.go", 3, "scan:formats")
+			snibtest.ExpectSite(t, result.Violations, "internal/cli/spec.go", 3, 5, invariants.ID{Call: "cli_surface", Finding: "format_mismatch", Key: "scan:formats"})
 		}
 	}
 }

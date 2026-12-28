@@ -26,6 +26,7 @@ type (
 	Family    = snib.Family
 	Invariant = snib.Invariant
 	Anchor    = snib.Anchor
+	ID        = snib.ID
 	Exemption = snib.Exemption
 	Run       = snib.Run
 	Corpus    = snib.Corpus
