@@ -13,13 +13,13 @@ import (
 type revisionFile struct {
 	snapshot *snapshot
 	tests    []*graph.Test
-	groups   map[*graph.Test]*Group
+	inputs   inputIndex
 	report   *Report // of this revision
 	calls    map[string]*callSyntax
 }
 
-func fileAt(r *Report, s *snapshot, tests []*graph.Test, groups map[*graph.Test]*Group) *revisionFile {
-	return &revisionFile{report: r, snapshot: s, tests: tests, groups: groups}
+func fileAt(r *Report, s *snapshot, tests []*graph.Test) *revisionFile {
+	return &revisionFile{report: r, snapshot: s, tests: tests}
 }
 
 func (f *revisionFile) arena() *arena {
@@ -30,7 +30,7 @@ func (f *revisionFile) arena() *arena {
 
 // absence checks whether an unmatched claim about t could have been missed.
 // The same callback decides whether an unknown candidate is that claim.
-func (f *revisionFile) absence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any) bool) baseState {
+func (f *revisionFile) absence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any, *calleeTransfers) bool) baseState {
 	if f.report.failed[t] {
 		return undecided
 	}
@@ -39,27 +39,17 @@ func (f *revisionFile) absence(p *query.Plan, rule query.Rule, t *graph.Test, sa
 	return state
 }
 
-func (f *revisionFile) checkAbsence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any) bool) baseState {
+func (f *revisionFile) checkAbsence(p *query.Plan, rule query.Rule, t *graph.Test, same func(any, *calleeTransfers) bool) baseState {
 	a := f.arena()
 	roots := fields{"test": a.wrap(t)}
-	result, err := p.EvalRule(rule.ID, rule.Scope, roots, a.fact)
+	result, err := p.EvalRule(rule.ID, rule.Scope, roots, a.fact, func(n *node) bool {
+		return n.Data == nil || same(n.Data, f.report.transfers)
+	})
 	if slices.ContainsFunc(result.Cuts, func(c query.Cut) bool { return c.Limit.OmitsAnswers() }) {
 		return capped
 	}
-	if err != nil || a.observationLimit || a.sliceLimit {
+	if err != nil || result.Unknown != 0 {
 		return undecided
-	}
-	if result.Unknown == 0 {
-		return absent
-	}
-	trace, err := p.TraceRule(rule.ID, rule.Scope, roots, a.fact)
-	if err != nil || trace.Incomplete || trace.BudgetExhausted || trace.BindingsTruncated {
-		return undecided
-	}
-	for _, b := range trace.Bindings {
-		if b.Truth == query.Unknown && same(b.Subject.Data) {
-			return undecided
-		}
 	}
 	return absent
 }
@@ -71,9 +61,17 @@ type comparison struct {
 	prior    map[*graph.Test]*graph.Test
 }
 
-func sameClaim(f Finding, owner, path string) func(any) bool {
-	return func(data any) bool {
-		return f.key == digest(f.Rule.ID, owner, bindingKey(data, Finding{Rule: f.Rule, Evidence: evidence(data)}, path))
+func (c *comparison) sameClaim(f Finding, owner, path string) func(any, *calleeTransfers) bool {
+	return func(data any, prior *calleeTransfers) bool {
+		candidate := Finding{Rule: f.Rule}
+		subject := digest(f.Rule.ID, owner, bindingKey(data, candidate, path))
+		if f.key.subject == subject {
+			return true
+		}
+		if prior != nil {
+			return prior.alias(data, f.Rule.ID, owner, path) == f.key.subject
+		}
+		return c.was.report.transfers.aliases[f.key.subject] == subject
 	}
 }
 
@@ -84,21 +82,6 @@ const (
 	undecided
 	capped
 )
-
-// An unpaired finding cannot establish a change if the opposite
-// revision has the same binding but either input lacks a stable identity.
-func uncertainInputs(f Finding, other *Group) bool {
-	if other == nil {
-		return false
-	}
-	for i := range other.Findings {
-		candidate := &other.Findings[i]
-		if f.key == candidate.key && (f.unkeyed || candidate.unkeyed) {
-			return true
-		}
-	}
-	return false
-}
 
 // before decides whether a finding missing from the base identities is new.
 func (c *comparison) before(t *graph.Test, g *Group, f Finding, hidden map[any]bool) baseState {
@@ -112,11 +95,8 @@ func (c *comparison) before(t *graph.Test, g *Group, f Finding, hidden map[any]b
 	if c.unreadable(prev, t) {
 		return undecided
 	}
-	state := c.was.absence(c.plan, f.Rule, prev, sameClaim(f, g.ID, prev.Path))
-	if state == absent && hidden[f.subject] {
-		return undecided
-	}
-	if state == absent && uncertainInputs(f, c.was.groups[prev]) {
+	state := c.was.absence(c.plan, f.Rule, prev, c.sameClaim(f, g.ID, prev.Path))
+	if state == absent && (hidden[f.subject] || c.was.inputs.uncertain(f.key.subject, f.unkeyed)) {
 		return undecided
 	}
 	return state
@@ -129,53 +109,42 @@ func (c *comparison) unreadable(prev, t *graph.Test) bool {
 // gone reports whether a base finding was removed rather than hidden by an
 // unresolved, ambiguous or partially evaluated current declaration.
 func (c *comparison) gone(t *graph.Test, g *Group, f Finding) bool {
-	if t.Incomplete() || uncertainInputs(f, g) {
+	other := c.was.report.transfers.aliases[f.key.subject]
+	if t.Incomplete() || c.now.inputs.uncertain(f.key.subject, f.unkeyed) || c.now.inputs.uncertain(other, f.unkeyed) {
 		return false
 	}
-	return t.Skipped || c.now.absence(c.plan, f.Rule, t, sameClaim(f, g.ID, t.Path)) == absent
+	return t.Skipped || c.now.absence(c.plan, f.Rule, t, c.sameClaim(f, g.ID, t.Path)) == absent
 }
 
 // compareBase evaluates the base declarations behind the selected tests and
 // separates new, existing and undecided findings.
-func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *snapshot, previous []*graph.Test, paired map[*graph.Test]*graph.Test, selected []selectedTest) {
-	scratch := &Report{Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
+func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *snapshot, prior priorEvidence, selected []selectedTest) {
+	scratch := &Report{transfers: &calleeTransfers{files: prior.sites.before.moves}, Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}}}
 	defer func() {
 		for _, e := range scratch.Run.Errors {
 			r.Run.Errors = append(r.Run.Errors, Unanalyzed{Path: e.Path, Reason: inBase + e.Reason})
 		}
 	}()
-	was := fileAt(scratch, old, previous, map[*graph.Test]*Group{})
-	c := &comparison{plan: p, now: now, was: was, prior: paired}
-	var evaluated []selectedTest
+	was := fileAt(scratch, old, prior.tests)
+	c := &comparison{plan: p, now: now, was: was, prior: prior.paired}
 	for _, item := range selected {
 		t, prev, g := item.test, item.prev, item.group
-		if prev == nil || prev.Skipped || c.unreadable(prev, t) {
-			continue
+		scratch.transfers.aliases = nil
+		group := &Group{ID: g.ID, Test: g.Test}
+		if prev != nil && !prev.Skipped && !c.unreadable(prev, t) {
+			group.Language, group.Declaration = prev.Lang, prev.Span
+			scratch.guarded("evaluating the test", func() {
+				a := was.arena()
+				scratch.collect(group, a, p.Eval("test", fields{"test": a.wrap(prev)}, a.fact))
+			}, prev)
+			assignFindingOrdinals(prev.DeclarationHash, group.Findings)
 		}
-		group := &Group{ID: g.ID, Test: g.Test, Language: prev.Lang, Declaration: prev.Span}
-		scratch.guarded("evaluating the test", func() {
-			a := was.arena()
-			scratch.collect(group, a, p.Eval("test", fields{"test": a.wrap(prev)}, a.fact))
-		}, prev)
-		was.groups[prev] = group
-		evaluated = append(evaluated, item)
-	}
-	unmatched := map[string]bool{}
-	for t, g := range was.groups {
-		assignFindingOrdinals(t.DeclarationHash, g.Findings)
-		for _, f := range g.Findings {
-			unmatched[f.occurrence] = true
-
-		}
-	}
-
-	for _, item := range selected {
-		numbered := slices.Clone(item.group.Findings)
-		assignFindingOrdinals(item.test.DeclarationHash, numbered)
+		numbered := slices.Clone(g.Findings)
+		assignFindingOrdinals(t.DeclarationHash, numbered)
+		c.pairClaims(group.Findings, numbered)
 		var hidden map[any]bool
 		for _, f := range numbered {
-			if unmatched[f.occurrence] {
-				delete(unmatched, f.occurrence)
+			if f.key.subject == "" {
 				r.baseFindingIDs[f.ID] = true
 				continue
 			}
@@ -193,10 +162,8 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 			}
 		}
 
-	}
-	for _, item := range evaluated {
-		for _, f := range was.groups[item.prev].Findings {
-			if !unmatched[f.occurrence] || len(o.Rules) != 0 && !slices.Contains(o.Rules, f.Rule.ID) || levels[f.Rule.Severity] < levels[o.Severity] {
+		for _, f := range group.Findings {
+			if f.key.subject == "" || len(o.Rules) != 0 && !slices.Contains(o.Rules, f.Rule.ID) || levels[f.Rule.Severity] < levels[o.Severity] {
 				continue
 			}
 			if c.gone(item.test, item.group, f) {

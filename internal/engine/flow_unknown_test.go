@@ -675,11 +675,11 @@ rules:
 				}
 				for _, p := range test.Paths {
 					if len(p.Checks) == 0 {
-						if _, known := test.ChecksNothingOn(p); known == a.wrap(p).Incomplete["checks"] {
+						if _, known := test.ChecksNothingOn(p); known == a.wrap(p).Incomplete("checks") {
 							t.Errorf("path emptiness and check membership disagree at %v", p.Steps)
 						}
 					}
-					if a.wrap(p).Incomplete["exits"] {
+					if a.wrap(p).Incomplete("exits") {
 						t.Error("possible call failure hid explicit exits")
 					}
 				}

@@ -231,7 +231,7 @@ rules:
 		if !exhausted(evalRes.Cuts) || evalRes.Unknown == 0 || len(evalRes.Matches) != 0 {
 			t.Fatalf("Eval: expected a cut by the tuple budget, Unknown>0, 0 matches; got %+v", evalRes)
 		}
-		ruleRes, err := plan.EvalRule("RBoundedAny", "test", map[string]any{"test": root}, factFn)
+		ruleRes, err := plan.EvalRule("RBoundedAny", "test", map[string]any{"test": root}, factFn, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -263,7 +263,7 @@ rules:
 		if len(evalRes.Cuts) != 0 || evalRes.Unknown != 0 || len(evalRes.Matches) != 5 {
 			t.Fatalf("Eval finite: expected no cut, Unknown=0, 5 matches; got %+v", evalRes)
 		}
-		ruleRes, err := plan.EvalRule("RBoundedAny", "test", map[string]any{"test": root}, factFn)
+		ruleRes, err := plan.EvalRule("RBoundedAny", "test", map[string]any{"test": root}, factFn, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -337,3 +337,93 @@ func TestUnresolvedRangeWrite(t *testing.T) {
 		}
 	}
 }
+
+func TestIndexedAddress(t *testing.T) {
+	const setup = "data:=[]bool{false,false}; "
+	for _, c := range []struct{ action, read, want string }{
+		{"p:=&data[1]; *p=true", "data[1]", maybe},
+		{"tail:=data[1:]; p:=&tail[0]; *p=true", "data[1]", maybe},
+		{"p:=&data[1]; alias:=p; *alias=true", "data[1]", maybe},
+		{"p:=&data[1]; data[0]=true; *p=true", "data[1]", maybe},
+		{"p:=&data[1]; data[1]=true", "*p", maybe},
+		{"p:=&data[1]; *p=true", "*p", never},
+		{"p:=&data[1]; data=[]bool{false,false}; *p=true", "data[1]", always},
+		{"p:=&data[1]; _=p", "data[1]", always},
+		{"saved:=data[1]; p:=&saved; *p=true", "data[1]", always},
+		{"p:=&data[1]; *p=true; data[1]=false", "data[1]", always},
+		{"fill(&data[1])", "data[1]", maybe},
+		{"other:=[]bool{false}; fill(&other[0])", "data[1]", always},
+	} {
+		body := setup + c.action + "; if !" + c.read + " {return}"
+		if got := returned(testOf(t, "go", body, "func fill(*bool)")); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
+
+func TestIndexedFieldAddress(t *testing.T) {
+	const setup = "data:=[]Item{{Flag:false},{Flag:false}}; "
+	const rest = "type Item struct{ Flag bool }\nfunc fill(*bool)"
+	for _, c := range []struct{ action, want string }{
+		{"p:=&data[1].Flag; *p=true", maybe},
+		{"tail:=data[1:]; p:=&tail[0].Flag; *p=true", maybe},
+		{"fill(&data[1].Flag)", maybe},
+		{"_= &data[1].Flag", always},
+		{"other:=[]Item{{Flag:false}}; fill(&other[0].Flag)", always},
+	} {
+		body := setup + c.action + "; if !data[1].Flag {return}"
+		if got := returned(testOf(t, "go", body, rest)); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
+
+func TestAddressAcrossStoredPointer(t *testing.T) {
+	const rest = "type Item struct{ Flag bool }\ntype Row struct{ Ptr *Item }\nfunc fill(*bool)"
+	const setup = "item:=&Item{Flag:false}; other:=&Item{Flag:false}; items:=[]*Item{item}; rows:=[]Row{{Ptr:item}}; _,_,_=other,items,rows; "
+	for _, c := range []struct{ action, want string }{
+		{"p:=&items[0].Flag; *p=true", maybe},
+		{"fill(&rows[0].Ptr.Flag)", maybe},
+		{"p:=&items[0].Flag; items[0]=other; *p=true", maybe},
+		{"items[0]=other; fill(&items[0].Flag)", always},
+		{"copies:=[]Item{*item}; fill(&copies[0].Flag)", always},
+		{"copies:=[]Item{*item}; fill(&copies[:][0].Flag)", always},
+		{"copies:=[]Item{*item}; p:=&copies[:][0].Flag; *p=true", always},
+	} {
+		body := setup + c.action + "; if !item.Flag {return}"
+		if got := returned(testOf(t, "go", body, rest)); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
+
+func TestAddressThroughViewSelection(t *testing.T) {
+	const rest = "type Item struct{ Flag bool }\nfunc fill(*bool)"
+	const setup = "item:=&Item{Flag:false}; other:=&Item{Flag:false}; items:=[]*Item{item}; tail:=items[:]; _=other; "
+	for _, c := range []struct{ action, read, want string }{
+		{"p:=&tail[0].Flag; *p=true", "item.Flag", maybe},
+		{"fill(&tail[0].Flag)", "item.Flag", maybe},
+		{"p:=&tail[0].Flag; items=[]*Item{other}; *p=true", "item.Flag", maybe},
+		{"p:=&tail[0].Flag; items=[]*Item{other}; *p=true", "other.Flag", always},
+		{"p:=&tail[0].Flag; _=p", "item.Flag", always},
+		{"p:=&tail[0]; *p=other", "item.Flag", always},
+		{"tail=[]*Item{other}; p:=&tail[0].Flag; *p=true", "item.Flag", always},
+	} {
+		body := setup + c.action + "; if !" + c.read + " {return}"
+		if got := returned(testOf(t, "go", body, rest)); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+	for _, c := range []struct{ action, changed string }{
+		{"p:=&tail[0].Flag; items[0]=other; *p=true", "item"},
+		{"items[0]=other; p:=&tail[0].Flag; *p=true", "other"},
+		{"p:=&tail[0].Flag; items[0]=other; fill(p)", "item"},
+		{"items[0]=other; fill(&tail[0].Flag)", "other"},
+	} {
+		body := setup + c.action + "; if !" + c.changed + ".Flag {return}; if value()!=3 {t.Error()}"
+		g := testOf(t, "go", body, rest+"\nfunc value() int {return 3}")
+		if len(g.Checks) != 1 || g.IsIdle(g.Checks[0]) {
+			t.Errorf("%s: a live check was lost after element replacement", body)
+		}
+	}
+}

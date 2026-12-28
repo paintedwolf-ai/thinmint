@@ -254,6 +254,10 @@ func (b binder) bindThrough(t syntax.Node, p, v *graph.Value) {
 		return
 	}
 	if s := b.about[p].address; s != nil {
+		if b.views[p] != nil {
+			b.markWrite(p)
+			spread{&b.state}.mutation().loseViews(p, cmp.Or(v, p), t)
+		}
 		b.set(s, v)
 		return
 	}
@@ -464,10 +468,10 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 		}
 	}
 	current := m.renew(object, by, entries)
-	if current != object {
-		for _, stored := range b.storedBy[object] {
-			b.rememberStored(current, stored)
-		}
+	if current != object && len(b.storedBy[object]) > 0 {
+		// Link current to its prior revision in O(1) instead of replaying every
+		// storedBy entry across repeated renewals.
+		b.rememberStored(current, object)
 	}
 	b.set(b.memberSlot(current, name), v)
 	if current != object && b.namedRecord(current) {

@@ -38,8 +38,8 @@ func TestExitContext(t *testing.T) {
 				if got := a.fact("exit_caught_outside_expectation", []any{n}); got != outside {
 					t.Errorf("caught outside expectation = %v, want %v", got, outside)
 				}
-				if n.Incomplete["handler_checks"] != (want == query.Unknown) || (len(n.Fields["handler_checks"].([]*node)) > 0) != checked {
-					t.Errorf("handler checks = %v, incomplete = %v", n.Fields["handler_checks"], n.Incomplete)
+				if n.Incomplete("handler_checks") != (want == query.Unknown) || (len(n.Fields["handler_checks"].([]*node)) > 0) != checked {
+					t.Errorf("handler checks = %v, incomplete = %v", n.Fields["handler_checks"], n.Gaps)
 				}
 			}
 			var source, caught, escapes bool

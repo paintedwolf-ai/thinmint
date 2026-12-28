@@ -417,3 +417,38 @@ func TestWholeModuleLossInsideSkipsWalkWhenOverBudget(t *testing.T) {
 		t.Fatalf("expected work limit unknown to be recorded")
 	}
 }
+
+func TestRenewStoredByChainIsLinear(t *testing.T) {
+	t.Parallel()
+	w, _ := newWalk()
+	b := binder{walker: &walker{state: *w}}
+	target := &graph.Value{Kind: "id", Name: "target"}
+	obj := &graph.Value{Kind: collectionKind}
+	first := obj
+	b.rememberStored(obj, target)
+	const steps = 200
+	for i := 0; i < steps; i++ {
+		next := &graph.Value{Kind: collectionKind}
+		if len(b.storedBy[obj]) > 0 {
+			b.rememberStored(next, obj)
+		}
+		if len(b.storedBy[next]) > 1 {
+			t.Fatalf("step %d: renewed storedBy grew to %d entries, want O(1) parent link", i, len(b.storedBy[next]))
+		}
+		obj = next
+	}
+	if len(b.storedBy[first]) != 1 || b.storedBy[first][0] != target {
+		t.Fatalf("original alias storedBy mutated: %+v", b.storedBy[first])
+	}
+	reached := spread{w}.inside([]*graph.Value{obj})
+	found := false
+	for _, v := range reached {
+		if v == target {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("inside() did not reach target through %d renewed parent links", steps)
+	}
+}

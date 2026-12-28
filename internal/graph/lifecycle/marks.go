@@ -229,7 +229,7 @@ func argumentValue(n syntax.Node) syntax.Node {
 var (
 	markName     = regexp.MustCompile(`\w+`)
 	unreadable   = regexp.MustCompile(`[^\w\s().,=:-]`)
-	pythonModule = regexp.MustCompile(`(?m)\bpython[\d.]*[ \t]+-m[ \t]+\S+`)
+	pythonModule = regexp.MustCompile(`(?m)^[ \t]*(?:[A-Za-z0-9_.-]+[ \t]*=[ \t]*)?(?:\S*[/\\])?python[\d.]*[ \t]+-m[ \t]+\S+`)
 )
 
 // selectedIn reads mark selection options from a parsed settings file when
@@ -248,7 +248,7 @@ func (p *project) selectedIn(name string, sections []string, option string) mark
 	for key, v := range set.values {
 		isAddopts, ok := set.isRunnerOptionKey(key, sections)
 		if !ok {
-			if !set.toml && isToxCommandKey(key) {
+			if !set.toml && path.Base(name) == "tox.ini" && isToxCommandKey(key) {
 				out.add(selectedCommands(set, v.text, option))
 			}
 			continue

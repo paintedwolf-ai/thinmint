@@ -26,6 +26,7 @@ type role struct {
 	paramsOnly bool                // all candidate hooks supply inputs only by parameter
 	unfit      bool                // the row says only what its alternatives share
 	unproven   bool                // whether the runner takes the declaration is open
+	mayFocus   bool                // a lost held registration chain still ended in a focus modifier
 	unknown    []string            // fields the source does not settle
 	chosen     []frameworks.Source // places whose value the options of the row explain
 	changed    bool                // an option changes the row, or may
@@ -47,9 +48,6 @@ func (r role) open(passed ...string) []Gap {
 		if !slices.Contains(follows, key) && !slices.Contains(passed, key) {
 			keys = append(keys, key)
 		}
-	}
-	if r.row != nil && r.row.Runs == "one" {
-		keys = append(keys, "runs")
 	}
 	if keys == nil {
 		return nil
