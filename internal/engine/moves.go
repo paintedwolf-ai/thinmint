@@ -217,19 +217,31 @@ func sameBindings(a, b *graph.Test) bool {
 }
 
 // A positional row can grow without changing the formal inputs of the
-// callback. Named rows can instead change which parameters they supply.
+// callback, while regrouping loop and callback producers or switching key
+// roles changes them even at equal total width. Named rows can instead change
+// which parameters they supply.
 func changedBindings(a, b *graph.Test, sameFormals bool) bool {
 	if a.RowKind != b.RowKind {
+		return true
+	}
+	if a.RowKind == graph.SingleTest {
+		return false
+	}
+	named := func(p graph.Parameter) bool { return p.Name != "" }
+	if slices.ContainsFunc(a.Parameters, named) || slices.ContainsFunc(b.Parameters, named) {
+		if sameBindings(a, b) {
+			return false
+		}
+		return a.DeclarationHash != b.DeclarationHash
+	}
+	if !sameFormals {
 		return true
 	}
 	if sameBindings(a, b) {
 		return false
 	}
-	named := func(p graph.Parameter) bool { return p.Name != "" }
-	if slices.ContainsFunc(a.Parameters, named) || slices.ContainsFunc(b.Parameters, named) {
-		return a.DeclarationHash != b.DeclarationHash
-	}
-	return !sameFormals
+	keyed := func(p graph.Parameter) bool { return keyRole(p) != "" }
+	return slices.ContainsFunc(a.Parameters, keyed) || slices.ContainsFunc(b.Parameters, keyed)
 }
 
 type registration struct {
@@ -275,10 +287,21 @@ func (sites registrationSites) inventory() (map[registration]enrollment, map[str
 					} else if entry.sameFormals {
 						widths := entry.prior.RowArities()
 						entry.sameFormals = len(widths) != 0 && slices.Equal(widths, reg.RowArities())
+						if entry.sameFormals && f.enclosingFixed(reg) && externalRows(entry.prior, reg) {
+							entry.reason = "dependency"
+						}
 					}
 					settled[at] = entry
 				}
 				continue
+			}
+			if len(reg.Rows) > 0 {
+				if f.before {
+					entry.sameFormals = entry.prior == nil
+				} else if entry.sameFormals && entry.prior != nil {
+					widths := entry.prior.RowArities()
+					entry.sameFormals = len(widths) != 0 && slices.Equal(widths, reg.RowArities())
+				}
 			}
 			caller, open := f.caller(reg)
 			switch {
@@ -429,6 +452,21 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		}
 	}
 	return nil
+}
+
+// enclosingFixed reports whether reg sits inside a unique, unchanged top-level
+// statement aligned between base and current revisions (e.g., an enclosing
+// suite call shifted by a sibling edit elsewhere in the file).
+func (f registrationFile) enclosingFixed(reg *lifecycle.Test) bool {
+	n := reg.Declaration
+	if !n.Valid() {
+		return false
+	}
+	for p := n.Parent(); p.Valid() && p.Parent().Valid(); p = p.Parent() {
+		n = p
+	}
+	site := f.siteKey(n.Tree().Path(), n.Span())
+	return site.fixed && !site.repeated
 }
 
 // A helper file edit need not edit the registration. An unchanged
