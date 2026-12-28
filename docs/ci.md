@@ -20,13 +20,16 @@ whether requested paths were analyzed.
 | `1` | `--gate` was requested and a complete declaration has an unacknowledged `cannot_fail` finding without assumptions from a rule declaring `gate: true` (under `--changed BASE`, only findings [proven absent](analysis.md#finding-identity) at `BASE` fail the gate). |
 | `2` | Invalid arguments, unknown revision, unreadable rules or acknowledgements, or fatal I/O error. Also `--gate` with a named path that [was not analyzed](analysis.md#paths) (including an explicitly named unsupported file or a wholly unsupported directory/checkout), a selected source that may contain tests but could not be read or parsed (subject to the change filter below), or lost discovery under `--changed` (even if other paths were clean). |
 
-A readable sibling does not cover an unreadable source. Under `--changed`,
-an unreadable file in a directory with other readable tests does not by
-itself block the gate if it was also unreadable at the base and matching
-content digests establish that its bytes are unchanged. A source containing
-a literal NUL byte still has a digest. A file above 4 MiB has none. Naming
-an unreadable test file still requests analysis of that file, even when
-its bytes match the base.
+Under `--changed`, an unreadable file alongside readable tests does not
+by itself block the gate if it was unreadable at **the same path** in the
+base and the content digests match. A file containing a literal NUL byte
+has a digest. A file above 4 MiB has none. Naming an unreadable test file
+explicitly still requests analysis even if its bytes match the base.
+
+Moving a test file with a literal NUL byte, or one where syntax
+errors reach every test, leaves the gate incomplete even on an exact
+rename. The path can affect which tests the runner registers, and the
+bytes alone cannot establish that registration stayed the same.
 
 For a unique exact move within a language surface, thinmint compares
 discovery with the file at its old path. A rename can stop matching the

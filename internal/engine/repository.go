@@ -564,7 +564,7 @@ func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileM
 		if !c.Known && s.selected[path] && !seen[path] {
 			from := moves.at(path).from
 			if s.unread[path] != "" {
-				// The index can testify only about the requested path.
+				// A matching digest alone cannot establish registration at a new path.
 				from = path
 				possible, err := s.named.mayHoldTestsInBlob(s.root, path, s.indexOIDs[path])
 				if err != nil {
