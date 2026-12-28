@@ -174,3 +174,56 @@ def test_peer(z): assert z == 1
 		})
 	}
 }
+
+func TestUnreadRowInputs(t *testing.T) {
+	const head = `import pytest
+@pytest.fixture
+def db(request): return request.param
+@pytest.fixture
+def mode(): return "fast"
+@pytest.fixture
+def other(): return "real"
+@pytest.fixture(autouse=True)
+def setup(mode): assert mode
+`
+	for _, tc := range []struct {
+		mark        string
+		mode, other bool
+	}{
+		{"@pytest.mark.parametrize('db,mode', [('a','')], indirect=['db'])", false, true},
+		{"@pytest.mark.parametrize(argnames=('db','mode'), argvalues=load())", false, true},
+		{"@pytest.mark.parametrize('db', load())\n@pytest.mark.parametrize('mode', [''])", false, true},
+		{"@pytest.mark.parametrize('db', load())", true, true},
+		{"@pytest.mark.parametrize(columns, load())", false, false},
+	} {
+		t.Run(tc.mark, func(t *testing.T) {
+			g := lowered(t, python(head+tc.mark+"\ndef test_read(db,mode,other): assert other == 'real'\n"))
+			if g.RowKind != graph.UnidentifiedRows || len(g.Unknowns) == 0 || len(g.Checks) != 2 ||
+				len(g.Checks[0].Operands) != 1 || len(g.Checks[1].Operands) != 2 {
+				t.Fatal("expected the setup and body checks with unresolved rows")
+			}
+			mode, other := g.Checks[0].Operands[0], g.Checks[1].Operands[0]
+			if (mode.Raw == `"fast"`) != tc.mode || !tc.mode && mode.AlwaysTruthy() {
+				t.Errorf("wrong source for the setup argument: %s %s", mode.Kind, mode.Raw)
+			}
+			if (other.Raw == `"real"`) != tc.other {
+				t.Errorf("wrong source for the body argument: %s %s", other.Kind, other.Raw)
+			}
+		})
+	}
+}
+
+func TestRowsOutsideCallback(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		for _, body := range []string{
+			"for (const n of load()) { test('a', ctx => { if(ctx) expect(ctx).toBeTruthy() }) }",
+			"describe.each(load())('group', n => { test('a', ctx => { if(ctx) expect(ctx).toBeTruthy() }) })",
+		} {
+			g := lowered(t, map[string]string{"rate.test." + ext: "import {test,describe,expect} from 'vitest'; " + body})
+			if g.RowKind != graph.UnidentifiedRows || len(g.Unknowns) == 0 || len(g.Checks) != 1 ||
+				len(g.Checks[0].Operands) == 0 || !g.Checks[0].Operands[0].TruthByConstruction() {
+				t.Errorf("%s %s: outer rows displaced the test context", ext, body)
+			}
+		}
+	}
+}
