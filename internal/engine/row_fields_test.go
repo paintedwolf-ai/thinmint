@@ -45,8 +45,8 @@ func TestInvoice(t *testing.T) {
 				calls++
 				n := a.wrap(op)
 				links, _ := n.Fields["observations"].([]*node)
-				if len(links) != tc.links || n.Incomplete["observations"] != tc.open {
-					t.Fatalf("producer %d has %d links, open=%v", calls, len(links), n.Incomplete["observations"])
+				if len(links) != tc.links || n.Incomplete("observations") != tc.open {
+					t.Fatalf("producer %d has %d links, open=%v", calls, len(links), n.Incomplete("observations"))
 				}
 				for _, link := range links {
 					o := link.Data.(*constraintObservation)
@@ -117,8 +117,8 @@ def test_rows():
 		for _, op := range g.Operations {
 			n := a.wrap(op)
 			links, _ := n.Fields["observations"].([]*node)
-			if n.Incomplete["observations"] != tc.open || (len(links) == 0) != tc.open {
-				t.Errorf("%s: got %d links, open=%v", tc.loop, len(links), n.Incomplete["observations"])
+			if n.Incomplete("observations") != tc.open || (len(links) == 0) != tc.open {
+				t.Errorf("%s: got %d links, open=%v", tc.loop, len(links), n.Incomplete("observations"))
 			}
 		}
 	}

@@ -38,9 +38,10 @@ func callKey(body *expression, args []any) (key, bool) {
 var memoPool = sync.Pool{New: func() any { return make(map[key]memo) }}
 
 type memo struct {
-	truth Truth
-	cost  int
-	open  *expression // what the first unknown answer inside asked for
+	truth  Truth
+	cost   uint16 // bounded by maxVisits
+	limits Omission
+	open   *expression // what the first unknown answer inside asked for
 }
 
 type completeKey struct {
@@ -53,12 +54,13 @@ type evaluation struct {
 	roots     map[string]any
 	fact      func(string, []any) Truth
 	cache     map[key]memo
-	complete  map[completeKey]Truth
+	complete  map[completeKey]memo
 	proof     []Step
 	budget    int
 	remaining *Visits
 	tracing   bool
 	truncated bool
+	limits    Omission // surviving bounds, independent of diagnostic capacity
 	trace     *traceNode
 	scratch   *frame
 	open      []*expression // what left the answer unknown so far, see unknown
@@ -174,11 +176,13 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 	sel := p.rules[r.ID]
 	e.budget = maxVisits
 	var f frame
+	e.limits = 0
 	values, missing := e.ref(sel.args[0], &f)
 	set, ok := values.([]*Node)
 	if missing || !ok {
 		res.undecided(r, refName(sel.args[0]))
 	}
+	limits := e.limits
 	hits := 0
 	var seen map[*Node]bool
 	for _, v := range set {
@@ -189,13 +193,14 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 			res.undecided(r, refName(sel.args[0]))
 			continue
 		}
-		e.proof, e.open = e.proof[:0], e.open[:0]
+		e.proof, e.open, e.limits = e.proof[:0], e.open[:0], 0
 		f[sel.slot] = v
 		t := e.test(sel.args[1], &f)
 		if e.budget < 0 {
 			break
 		}
 		if t == Unknown {
+			limits |= e.limits
 			res.undecided(r, names(e.open)...)
 			continue
 		}
@@ -225,6 +230,12 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result) {
 			}
 			res.Matches = append(res.Matches, Match{*r, v, trace.proof})
 		}
+	}
+	if limits&SliceBound != 0 {
+		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: SliceLimit})
+	}
+	if limits&ObservationBound != 0 {
+		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: ObservationLimit})
 	}
 	if hits > 32 {
 		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: WitnessLimit, Omitted: hits - 32})
@@ -284,7 +295,9 @@ func (e *evaluation) ref(x *expression, f *frame) (any, bool) {
 		if !ok || n == nil {
 			return nil, true
 		}
-		incomplete = incomplete || n.Incomplete[field]
+		gap := n.Gaps[field]
+		e.limits |= gap
+		incomplete = incomplete || gap != 0
 		v = n.Fields[field]
 	}
 	if n, ok := v.(*Node); ok && n == nil {
@@ -331,11 +344,16 @@ func negate(v Truth) Truth {
 	return Unknown
 }
 func (e *evaluation) test(x *expression, f *frame) Truth {
-	before := len(e.open)
+	// Isolate this expression even when its parent already saw the same
+	// limit. Memoized calls must retain only their own dependencies.
+	before, outer := len(e.open), e.limits
+	e.limits = 0
 	t := e.decide(x, f)
 	if t != Unknown {
 		e.open = e.open[:before]
+		e.limits = 0
 	}
+	e.limits |= outer
 	return t
 }
 
@@ -465,7 +483,7 @@ func (e *evaluation) decide(x *expression, f *frame) Truth {
 				return e.unknown(x)
 			}
 			if m, ok := e.cache[k]; ok {
-				if !e.charge(m.cost) {
+				if !e.charge(int(m.cost)) {
 					if cur != nil {
 						cur.children = append(cur.children, &traceNode{op: "budget", span: x.span, truth: Unknown})
 						cur.truth = Unknown
@@ -477,6 +495,7 @@ func (e *evaluation) decide(x *expression, f *frame) Truth {
 					cur.truth = m.truth
 					e.trace = parent
 				}
+				e.limits |= m.limits
 				if m.truth == Unknown && m.open != nil {
 					return e.unknown(m.open)
 				}
@@ -488,7 +507,7 @@ func (e *evaluation) decide(x *expression, f *frame) Truth {
 				if e.cache == nil {
 					e.cache = memoPool.Get().(map[key]memo)
 				}
-				m := memo{truth: t, cost: b - e.budget}
+				m := memo{truth: t, cost: uint16(b - e.budget), limits: e.limits}
 				if t == Unknown && len(e.open) > 0 {
 					// What was open before may be all that there is room for.
 					m.open = e.open[min(before, len(e.open)-1)]
@@ -513,6 +532,11 @@ func (e *evaluation) decide(x *expression, f *frame) Truth {
 			t = Unknown
 		}
 		if t == Unknown {
+			if len(args) > 0 {
+				if n, ok := args[0].(*Node); ok && n != nil {
+					e.limits |= n.Gaps["?"+x.name]
+				}
+			}
 			e.unknown(x)
 		}
 		if cur != nil {
@@ -584,11 +608,12 @@ func (e *evaluation) completeness(x *expression, f *frame) Truth {
 		return e.unknown(x)
 	}
 	k := completeKey{x.name, target}
-	if t, ok := e.complete[k]; ok {
-		if t == Unknown {
+	if m, ok := e.complete[k]; ok {
+		e.limits |= m.limits
+		if m.truth == Unknown {
 			e.unknown(x)
 		}
-		return t
+		return m.truth
 	}
 	remaining, start, cut := e.budget, len(e.proof), e.truncated
 	e.budget = maxVisits
@@ -606,9 +631,9 @@ func (e *evaluation) completeness(x *expression, f *frame) Truth {
 	e.budget = remaining
 	if !e.tracing {
 		if e.complete == nil {
-			e.complete = map[completeKey]Truth{}
+			e.complete = map[completeKey]memo{}
 		}
-		e.complete[k] = t
+		e.complete[k] = memo{truth: t, limits: e.limits}
 	}
 	return t
 }
@@ -687,7 +712,7 @@ func (e *evaluation) quantify(x *expression, f *frame) (Truth, int) {
 			if cur != nil {
 				cur.children = cur.children[:childStart]
 			}
-			if t == True && item.Incomplete[multiplicity] {
+			if t == True && item.Incomplete(multiplicity) {
 				partial = true
 				e.unknown(x.args[0])
 			} else if t == True {

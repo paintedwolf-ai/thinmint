@@ -81,7 +81,7 @@ func TestObservationScope(t *testing.T) {
 			if op.Name == tc.target {
 				found = true
 				info := a.insights(g)[op]
-				if len(info.observations) != 1 || info.complete() != tc.closed || a.wrap(op).Incomplete["observations"] == tc.closed {
+				if len(info.observations) != 1 || info.complete() != tc.closed || a.wrap(op).Incomplete("observations") == tc.closed {
 					t.Errorf("%s: %+v %v", tc.src, info, g.Reasons)
 				}
 			}
@@ -222,7 +222,7 @@ func TestConstraintsCompletenessIgnoresUnrelatedKnownNonProductionCalls(t *testi
 			}
 			a := newArena()
 			n := a.wrap(test)
-			if got := n.Incomplete["constraints"]; got != tc.wantIncomplete {
+			if got := n.Incomplete("constraints"); got != tc.wantIncomplete {
 				t.Errorf("test.constraints incomplete = %v, want %v", got, tc.wantIncomplete)
 			}
 		})

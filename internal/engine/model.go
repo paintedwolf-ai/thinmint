@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // One arena per root. Pointer equality preserves aliases without equating
@@ -84,12 +85,7 @@ func asksForOne(c *graph.Check) bool {
 }
 
 func incomplete(n *node, names ...string) {
-	if n.Incomplete == nil {
-		n.Incomplete = map[string]bool{}
-	}
-	for _, k := range names {
-		n.Incomplete[k] = true
-	}
+	n.Mark(query.Partial, names...)
 }
 func (a *arena) wrap(x any) *node {
 	if n := a.nodes[x]; n != nil {
@@ -317,7 +313,7 @@ func populateCheckedOperations(a *arena, n *node, v *graph.Test) {
 				checkedIncomplete = true
 				continue
 			}
-			if sl.Incomplete["operations"] {
+			if sl.Incomplete("operations") {
 				checkedIncomplete = true
 			}
 			if ops, ok := sl.Fields["operations"].([]*node); ok {
@@ -390,7 +386,7 @@ func (a *arena) populatePaths(n *node, t *graph.Test) {
 	}
 	for _, path := range paths {
 		p := a.nodes[path]
-		partial = partial || p.Incomplete["exits"]
+		partial = partial || p.Incomplete("exits")
 		if path.Unknown {
 			continue
 		}
@@ -405,7 +401,7 @@ func (a *arena) populatePaths(n *node, t *graph.Test) {
 				}
 				handler := a.wrap(ex.Handler)
 				a.nodes[ex].Fields["handler_checks"] = handlers[handler]
-				if handler.Incomplete["checks"] {
+				if handler.Incomplete("checks") {
 					incomplete(a.nodes[ex], "handler_checks")
 				}
 			}
