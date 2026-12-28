@@ -35,6 +35,7 @@ type scope struct {
 	gives          []role // annotations that fill a parameter of each test
 	hooks          []declared
 	providers      []declared
+	members        []syntax.Node // read-only from class declaration onward
 	lineage        []*scope // a class and its bases, the outermost base first
 	bases          []resolve.Base
 	unread         resolve.Base         // the first base that nothing explains
@@ -147,7 +148,8 @@ func (e *engine) class(n syntax.Node, outer *scope) *scope {
 		s.mark.unsure = true
 		s.gaps = append(s.gaps, Gap{At: n, Reason: "nothing found in the tree runs this suite"})
 	}
-	e.declareAll(e.members(n), s, mark{})
+	s.members = e.members(s)
+	e.declareAll(s.members, s, mark{})
 	e.settle(s)
 	return s
 }
@@ -213,8 +215,15 @@ func (e *engine) readBase(s *scope, base resolve.Base) {
 }
 
 // members lists what a class declares in its body and elsewhere.
-func (e *reader) members(class syntax.Node) []syntax.Node {
+func (e *reader) members(s *scope) []syntax.Node {
+	if s.members != nil {
+		return s.members
+	}
+	class := s.node
 	out := class.All(syntax.PartMembers)
+	if out == nil {
+		out = []syntax.Node{} // distinguish an empty declaration from an early read
+	}
 	for _, m := range e.Declares(class) {
 		if !slices.Contains(out, m) {
 			out = append(out, m)

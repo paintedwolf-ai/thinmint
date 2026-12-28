@@ -311,7 +311,7 @@ func (e *engine) overridden(d declared, derived []*scope) bool {
 	}
 	takes := len(d.decl.All(syntax.PartParameters))
 	return slices.ContainsFunc(derived, func(s *scope) bool {
-		return slices.ContainsFunc(e.members(s.node), func(m syntax.Node) bool {
+		return slices.ContainsFunc(e.members(s), func(m syntax.Node) bool {
 			return m.Kind() == syntax.Function && m.Name() == d.decl.Name() && !m.Has(syntax.IsPrivate) && len(m.All(syntax.PartParameters)) == takes
 		})
 	})
@@ -396,7 +396,7 @@ func (e *engine) constructor(t *Test, f *found, s *scope, in *inputs, holds bool
 		return Hook{}, false
 	}
 	for _, c := range slices.Backward(s.family()) {
-		for _, m := range e.members(c.node) {
+		for _, m := range e.members(c) {
 			if m.Kind() != syntax.Function || m.Name() != name {
 				continue
 			}
