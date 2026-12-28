@@ -132,7 +132,7 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 		effects := spread{&w.state}
 		if w.about[before].instance != nil {
 			// A user operator can change objects retained by its receiver.
-			effects.given(before, after)
+			effects.mutation().given(before, after)
 		} else {
 			effects.mutation().renew(before, after, nothing)
 		}
@@ -445,7 +445,7 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 	}
 	by := cmp.Or(v, object)
 	m := spread{&b.state}.mutation()
-	m.loseInside(b.someOf[object], by)
+	m.loseHeld(b.someOf[object], by)
 	m.loseViews(object, by, true)
 	if b.sharedByValue(object) {
 		old := b.now.env.get(b.memberSlot(object, name))

@@ -245,6 +245,61 @@ func TestWritesThroughStoredRow(t *testing.T) {
 	}
 }
 
+func TestRangeContents(t *testing.T) {
+	const source = "package shop\ntype Item struct{ Price int }\n" +
+		"func Reprice(x []Item) {for i:=range x {x[i].Price=5}}\n" +
+		"func Batch(x ...Item) {for i:=range x {x[i].Price=5}}\n" +
+		"func Inspect(x []Item) {for i:=range x {_=x[i].Price}}"
+	const start = "package shop\nimport \"testing\"\nfunc TestShop(t *testing.T){data:=[]Item{{Price:1},{Price:2}};tail:=data[1:];_=tail;"
+	for _, c := range []struct{ action, read, want string }{
+		{"Reprice(data)", "data[1].Price", maybe},
+		{"Reprice(data[1:])", "data[1].Price", maybe},
+		{"_=tail[0].Price;Reprice(tail)", "data[1].Price", maybe},
+		{"Batch(tail...)", "data[1].Price", maybe},
+		{"tail[0].Price=2;Reprice(data)", "tail[0].Price", maybe},
+		{"Reprice(tail);tail[0].Price=2", "tail[0].Price", always},
+		{"saved:=data[1];Reprice(tail)", "saved.Price", always},
+		{"tail=[]Item{{Price:2}};Reprice(tail)", "data[1].Price", always},
+		{"Inspect(tail)", "data[1].Price", always},
+	} {
+		body := start + c.action + ";if " + c.read + "==2 {return}; t.Fatal()}"
+		g := lowerFiles(t, map[string]string{"shop.go": source, "shop_test.go": body}, "shop_test.go")
+		if got := returned(g); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
+
+func TestRangeNestedIndices(t *testing.T) {
+	const rest = "type Item struct{ Tags []Tag }\ntype Tag struct{ Code int }"
+	const setup = "data:=[]Item{{},{Tags:[]Tag{{Code:2}}}}; tail:=data[1:]; "
+	for _, c := range []struct{ action, want string }{
+		{"tail[0].Tags[0].Code=5", maybe},
+		{"tail[0].Tags[0]=Tag{Code:5}", maybe},
+		{"_=tail[0].Tags[0].Code", always},
+		{"tail=[]Item{{Tags:[]Tag{{Code:2}}}};tail[0].Tags[0].Code=5", always},
+	} {
+		body := setup + c.action + "; if data[1].Tags[0].Code==2 {return}"
+		if got := returned(testOf(t, "go", body, rest)); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
+
+func TestRangeElementReference(t *testing.T) {
+	const source = "package shop\ntype Item struct{ Price int }\nfunc Reprice(x []*Item) {for i:=range x {x[i].Price=5}}"
+	const start = "package shop\nimport \"testing\"\nfunc TestShop(t *testing.T){p:=&Item{Price:2}; data:=[]*Item{{Price:1},p}; other:=[]*Item{{Price:2}};_,_=data,other;"
+	for _, c := range []struct{ arg, want string }{
+		{"data", maybe}, {"data[1:]", maybe}, {"other[0:]", always},
+	} {
+		body := start + "Reprice(" + c.arg + "); if p.Price==2 {return}; t.Fatal()}"
+		g := lowerFiles(t, map[string]string{"shop.go": source, "shop_test.go": body}, "shop_test.go")
+		if got := returned(g); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}
+
 func TestIndexedAddress(t *testing.T) {
 	const setup = "data:=[]bool{false,false}; "
 	for _, c := range []struct{ action, read, want string }{
