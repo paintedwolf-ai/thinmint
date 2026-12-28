@@ -257,7 +257,7 @@ func (f *file) holds(d *decl, r role) bool {
 	case r == typeSpace:
 		return isType || !apart(language.Type)
 	case isType && apart(language.Type):
-		if d.kind == class && d.node().Attr(syntax.AttrSpace) == "value" {
+		if d.kind == class && d.node().Attr(syntax.AttrSpace) != "" {
 			return r == valueSpace || r == functionSpace
 		}
 		// A call of a type can make an instance.

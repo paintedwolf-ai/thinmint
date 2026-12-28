@@ -55,6 +55,26 @@ let stamp: Date //7
 	}
 }
 
+func TestNamespaceValueSpace(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"names.ts", "names.tsx"} {
+		for source, wantID := range map[string]string{
+			"namespace Array { export type Item = number }":                        "unknown",
+			"namespace Array { export namespace Child { export interface T {} } }": "unknown",
+			"namespace Array { export namespace Child { export const x = 1 } }":    file + ":1 class",
+			"namespace Array { export class Item {} }":                             file + ":1 class",
+			"class Array {}\nnamespace Array { export type Item = number }":        "unknown",
+			"namespace Array { export type Item = number }\nclass Array {}":        file + ":2 class",
+			"class Array {}\nnamespace Array { export function add() {} }":         file + ":2 class",
+		} {
+			p := project(t, nil, map[string]string{file: source + "\nuse(Array) //1\n"})
+			if got := said(p.Identity(at(t, p, file, "//1", "Array"))); got != wantID {
+				t.Errorf("%s: %s gives %s, want %s", file, source, got, wantID)
+			}
+		}
+	}
+}
+
 // A function is an object with items of its own here.
 func TestWebItemOfAFunction(t *testing.T) {
 	t.Parallel()
