@@ -262,3 +262,49 @@ func TestDeclarationModifiers(t *testing.T) {
 		}
 	}
 }
+
+// A submodule owns its own children, even beside a harness with a matching name.
+func TestNestedModuleOwnership(t *testing.T) {
+	for _, name := range []string{"a", "z"} {
+		dir := "src/" + name + "/"
+		for _, c := range []struct {
+			name, extra, middle, entry string
+			child, sibling             resolve.LibraryRole
+		}{
+			{"ordinary", "", "b.rs", "mod b;", resolve.DefiniteLibrary, resolve.NoLibraryPath},
+			{"guard", "", "b.rs", "mod b; #[cfg(test)] mod c;", resolve.DefiniteLibrary, resolve.NoLibraryPath},
+			{"directory", "", "b/mod.rs", "mod b;", resolve.DefiniteLibrary, resolve.NoLibraryPath},
+			{"redirect", "", "b.rs", "#[path=\"" + name + "/b.rs\"] mod alt;", resolve.NoLibraryPath, resolve.DefiniteLibrary},
+			{"shared", "#[path=\"" + name + "/b.rs\"] mod alt;", "b.rs", "mod b;", resolve.PossibleLibrary, resolve.PossibleLibrary},
+		} {
+			t.Run(name+"/"+c.name, func(t *testing.T) {
+				scan, trees := scanOf(t, frameworks.Builtin(), map[string]string{
+					"Cargo.toml":          "[package]\nname='shop'\nedition='2021'\n",
+					"src/lib.rs":          "mod " + name + ";" + c.extra,
+					"src/" + name + ".rs": c.entry,
+					dir + c.middle:        "mod c;",
+					dir + "b/c.rs":        "pub fn f() {}",
+					dir + "c.rs":          "pub fn f() {} #[test] fn checks() { f() }",
+				})
+				want := map[string]resolve.LibraryRole{dir + "b/c.rs": c.child, dir + "c.rs": c.sibling}
+				for _, tree := range trees {
+					role, ok := want[tree.Path()]
+					if !ok {
+						continue
+					}
+					fn := functionNamed(tree.Root(), "f")
+					if !fn.Valid() || scan.program.LibraryMember(fn) != role {
+						t.Fatalf("%s: want helper with library role %v", tree.Path(), role)
+					}
+					if test, known := scan.TestCode(fn); test || known != (role == resolve.DefiniteLibrary) {
+						t.Errorf("%s: test=%v known=%v for role %v", tree.Path(), test, known, role)
+					}
+					delete(want, tree.Path())
+				}
+				if len(want) != 0 {
+					t.Fatal("missing files", want)
+				}
+			})
+		}
+	}
+}
