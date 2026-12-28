@@ -729,3 +729,34 @@ func TestSubtestEmptyIteration(t *testing.T) {
 		})
 	}
 }
+
+func TestSubtestRegistrationAcrossHelpers(t *testing.T) {
+	const header = "package shop\nimport \"testing\"\n"
+	const child = `t.Run("rate",func(t *testing.T){if false {t.Fatal()}})`
+	const siblings = `t.Run("one",func(t *testing.T){call(t)}); t.Run("two",func(t *testing.T){call(t)})`
+	for _, through := range []string{child, "verify(t)"} {
+		for _, table := range []string{"[]int{}", "[]int{1}"} {
+			t.Run(through+table, func(t *testing.T) {
+				r := newIdentityRepo(t, map[string]string{
+					"go.mod":         "module shop\n\ngo 1.24\n",
+					"shop_test.go":   header + "func TestShop(t *testing.T){check(t)}\n",
+					"helper_test.go": header + "func verify(t *testing.T){" + child + "}\nfunc check(t *testing.T){call:=func(t *testing.T){for range " + table + "{" + through + "}};" + siblings + ";verify(t)}\n",
+				}).scan(engine.Options{})
+				// Direct verify always runs. A check inside the loop belongs to
+				// each sibling's own subtest, never to the sibling itself.
+				want := []string{"TestShop/rate"}
+				if table == "[]int{1}" {
+					want = []string{"TestShop/one/rate", "TestShop/rate", "TestShop/two/rate"}
+				}
+				var got []string
+				for _, g := range r.Groups {
+					got = append(got, g.Test)
+				}
+				slices.Sort(got)
+				if !slices.Equal(got, want) || r.Run.Tests != 3+len(want) || r.Run.Checks != len(want) || len(r.Run.Errors) > 0 {
+					t.Fatalf("tests=%d checks=%d groups=%v want %v errors=%v", r.Run.Tests, r.Run.Checks, got, want, r.Run.Errors)
+				}
+			})
+		}
+	}
+}
