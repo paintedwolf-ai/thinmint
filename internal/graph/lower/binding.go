@@ -256,7 +256,7 @@ func (b binder) bindThrough(t syntax.Node, p, v *graph.Value) {
 	if s := b.about[p].address; s != nil {
 		if b.views[p] != nil {
 			b.markWrite(p)
-			spread{&b.state}.mutation().loseViews(p, cmp.Or(v, p), t)
+			spread{&b.state}.mutation().loseProjections(p, cmp.Or(v, p), t)
 		}
 		b.set(s, v)
 		return
@@ -273,7 +273,7 @@ func (b binder) bindName(t syntax.Node, v *graph.Value) {
 	old := b.now.env.get(s)
 	if old != nil && old != v && b.about[old].storage == arrayStorage && b.views[old] != nil {
 		group := b.views[old]
-		spread{&b.state}.mutation().loseViews(old, cmp.Or(v, old), t)
+		spread{&b.state}.mutation().loseProjections(old, cmp.Or(v, old), t)
 		if v != nil {
 			if b.views[v] != nil || b.about[v].bound > 0 || b.about[v].storage != arrayStorage {
 				// Copy into a fresh value so overwriting data never displaces
@@ -479,8 +479,7 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 	}
 	by := cmp.Or(v, object)
 	m := spread{&b.state}.mutation()
-	m.loseHeld(b.someOf[object], by, false)
-	m.loseViews(object, by, target)
+	m.loseProjections(object, by, target)
 	if b.sharedByValue(object) {
 		old := b.now.env.get(b.memberSlot(object, name))
 		if old == nil {
@@ -501,7 +500,7 @@ func (b binder) write(target syntax.Node, object *graph.Value, name string, v *g
 			v = stored
 		}
 	}
-	current := m.renew(object, by, entries)
+	current := m.replaceSlot(object, by, name)
 	if current != object && (len(b.storedBy[object]) > 0 || b.storedPrev[object] != nil) {
 		// Link current to its prior revision in O(1) without mutating stored[v]
 		// or exposing unrelated historical byObject slots.

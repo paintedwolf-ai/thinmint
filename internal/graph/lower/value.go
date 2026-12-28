@@ -880,7 +880,7 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 	} else {
 		wholeModuleLoss(&w.state, object)
 		w.someOf[v] = w.selectedMembers(n, object, keys)
-		w.shareView(n, object, v)
+		e.project(n, object, v)
 	}
 	return v
 }
