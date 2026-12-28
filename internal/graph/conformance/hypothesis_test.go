@@ -176,26 +176,34 @@ func TestLoopCallbackAndFieldConstantControls(t *testing.T) {
 		if len(runOp.Arguments) != 1 || runOp.Arguments[0] == nil || runOp.Arguments[0].Raw != "hook" {
 			t.Fatalf("run(hook) arguments = %+v, want single hook argument", runOp.Arguments)
 		}
-		// Outer equality on line 6 must be on a modeled path and tied to run(hook).
+		// Outer equality on line 6 must be an actual equality check against
+		// literal 2 on a modeled path and tied to run(hook).
 		outerHookCheck := slices.ContainsFunc(withHook.Checks, func(c *graph.Check) bool {
 			on, known := withHook.OnModeledPath(c)
 			return c.Path == "test_cb.py" && c.Line == 6 && known && on &&
-				len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].Origin == runOp
+				c.Kind == "equal" && len(c.Operands) == 2 &&
+				c.Operands[0] != nil && c.Operands[0].Origin == runOp &&
+				c.Operands[1] != nil && !c.Operands[1].Unknown && c.Operands[1].Kind == "number" && c.Operands[1].Raw == "2"
 		})
 		if !outerHookCheck {
-			t.Errorf("missing modeled outer equality tied to run(hook) at test_cb.py:6: checks=%+v", withHook.Checks)
+			t.Errorf("missing modeled outer equality == 2 tied to run(hook) at test_cb.py:6: checks=%+v", withHook.Checks)
 		}
 		// Hook effect must either be inlined on a modeled path (not uninvoked aside)
-		// or recorded as a scoped CallExtent MayCheck/CallbackAt pointing at runOp and hook.
+		// or recorded as a scoped CallExtent callback unknown whose consumer
+		// HiddenCheck() path returns runOp with a non-empty Callback enum.
 		hookInlinedOnPath := slices.ContainsFunc(withHook.Checks, func(c *graph.Check) bool {
 			on, known := withHook.OnModeledPath(c)
 			return c.Path == "test_cb.py" && c.Line == 3 && known && on && !withHook.OnlyPerhapsRuns(c)
 		})
 		hookScopedUnknown := slices.ContainsFunc(withHook.Unknowns, func(u *graph.Unknown) bool {
-			return u.CallbackAt == runOp && u.Extent == graph.CallExtent && u.MayCheck && u.Site.Path == "test_cb.py" && u.Site.Line == 2
+			hiddenOp, hiddenOK := u.HiddenCheck()
+			return hiddenOK && hiddenOp == runOp &&
+				u.Callback != graph.NoCallback && u.CallbackAt == runOp &&
+				u.Extent == graph.CallExtent && u.MayCheck &&
+				u.Site.Path == "test_cb.py" && u.Site.Line == 2
 		})
 		if !hookInlinedOnPath && !hookScopedUnknown {
-			t.Errorf("hook callback effect neither inlined on modeled path nor recorded as scoped CallExtent CallbackAt unknown: checks=%+v unknowns=%+v", withHook.Checks, withHook.Unknowns)
+			t.Errorf("hook callback effect neither inlined on modeled path nor exposed via HiddenCheck() callback unknown: checks=%+v unknowns=%+v", withHook.Checks, withHook.Unknowns)
 		}
 
 		var extRunOp *graph.Operation
@@ -211,10 +219,12 @@ func TestLoopCallbackAndFieldConstantControls(t *testing.T) {
 		outerExtCheck := slices.ContainsFunc(withExt.Checks, func(c *graph.Check) bool {
 			on, known := withExt.OnModeledPath(c)
 			return c.Path == "test_cb.py" && c.Line == 7 && known && on &&
-				len(c.Operands) >= 1 && c.Operands[0] != nil && c.Operands[0].Origin == extRunOp
+				c.Kind == "equal" && len(c.Operands) == 2 &&
+				c.Operands[0] != nil && c.Operands[0].Origin == extRunOp &&
+				c.Operands[1] != nil && !c.Operands[1].Unknown && c.Operands[1].Kind == "number" && c.Operands[1].Raw == "2"
 		})
 		if !outerExtCheck {
-			t.Errorf("external contrast missing modeled outer equality tied to run(ext) at test_cb.py:7: checks=%+v", withExt.Checks)
+			t.Errorf("external contrast missing modeled outer equality == 2 tied to run(ext) at test_cb.py:7: checks=%+v", withExt.Checks)
 		}
 		if slices.ContainsFunc(withExt.Checks, func(c *graph.Check) bool {
 			return c.Path == "test_cb.py" && c.Line == 4
@@ -222,9 +232,11 @@ func TestLoopCallbackAndFieldConstantControls(t *testing.T) {
 			t.Errorf("external contrast unexpectedly included unused hook check")
 		}
 		if slices.ContainsFunc(withExt.Unknowns, func(u *graph.Unknown) bool {
-			return u.CallbackAt == extRunOp && u.Site.Path == "test_cb.py" && u.Site.Line == 3
+			hiddenOp, hiddenOK := u.HiddenCheck()
+			return u.Site.Path == "test_cb.py" && u.Site.Line == 3 &&
+				(u.Callback != graph.NoCallback || u.CallbackAt == extRunOp || (hiddenOK && hiddenOp == extRunOp))
 		}) {
-			t.Errorf("external contrast unexpectedly attributed unused hook callback to run(ext)")
+			t.Errorf("external contrast unexpectedly recorded unused hook callback unknown")
 		}
 	})
 }
