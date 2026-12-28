@@ -345,11 +345,10 @@ func (q *importing) checkRoot(f *file, name string, at syntax.Node, id Identity)
 		if caller.tree.ModuleLoss().Valid() {
 			return unknown(unsure)
 		}
-		own := caller.scopeOf(root)
-		ds := own.named(name)
 		if at.Kind() == syntax.Name || q.paths.modernImports(caller.path) {
 			// Ordinary expressions and modern imports see only names of
 			// external crates from the root, not its glob imports or modules.
+			ds := caller.scopeOf(root).named(name)
 			if !slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == imported && d.from.Has(syntax.IsExternal) }) {
 				continue
 			}
