@@ -27,8 +27,13 @@ type identityRepo struct {
 
 func newIdentityRepo(t *testing.T, files map[string]string) *identityRepo {
 	t.Helper()
+	return identityRepoWithPolicy(t, files, identityPolicy)
+}
+
+func identityRepoWithPolicy(t *testing.T, files map[string]string, rules string) *identityRepo {
+	t.Helper()
 	policy := filepath.Join(t.TempDir(), "policy.yaml")
-	if err := os.WriteFile(policy, []byte(identityPolicy), 0o644); err != nil {
+	if err := os.WriteFile(policy, []byte(rules), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	plan, err := compile(policy, false)
@@ -379,8 +384,24 @@ func TestCollectionAfterReplacement(t *testing.T) {
 			}
 			for _, direct := range []bool{false, true} {
 				r := repo.scan(engine.Options{Base: "HEAD", Direct: direct})
-				if !slices.Equal(gatedRules(r), []string{"GCONST"}) || !slices.Equal(findingIDs(r, "GCONST"), active) || r.Groups[0].Change != "modified" {
-					t.Fatalf("direct %t: expected activated finding to gate, got %+v", direct, r.Groups)
+				var gatedIDs []string
+				for _, f := range r.GateFindings(true) {
+					gatedIDs = append(gatedIDs, f.ID)
+				}
+				if !slices.Equal(gatedRules(r), []string{"GCONST"}) || !slices.Equal(gatedIDs, active) || len(r.Groups) != 1 || r.Groups[0].Declaration.Path != "test_rates.py" || r.Groups[0].Change != "modified" {
+					t.Fatalf("direct %t: expected activated finding %v to gate on test_rates.py, got gated=%v groups=%+v", direct, active, gatedIDs, r.Groups)
+				}
+			}
+			// Inverse transition: replacing an active test keeps it skipped and non-gating.
+			inv := newIdentityRepo(t, files(c.after))
+			if beforeActive := findingIDs(inv.scan(engine.Options{}), "GCONST"); !slices.Equal(beforeActive, active) {
+				t.Fatalf("inverse baseline findings = %v, want %v", beforeActive, active)
+			}
+			inv.replace(files(c.before))
+			for _, direct := range []bool{false, true} {
+				r := inv.scan(engine.Options{Base: "HEAD", Direct: direct})
+				if len(gatedRules(r)) != 0 || len(findingIDs(r, "GCONST")) != 0 || r.Run.Skipped != 1 {
+					t.Fatalf("inverse direct %t: replaced test must not gate, got skipped=%d groups=%+v", direct, r.Run.Skipped, r.Groups)
 				}
 			}
 		})

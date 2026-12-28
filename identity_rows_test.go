@@ -848,6 +848,7 @@ func TestRowBindingTransitions(t *testing.T) {
 		{"paired neighbor", single, single + row, "added"},
 		{"mixed loop and table flattened equal width", "for (const a of [1]) { test.each([[2]])('rate', n => { expect(true).toBe(true) }) }", "test.each([[3, 2]])('rate', (a, n) => { expect(true).toBe(true) })", "ambiguous"},
 		{"flat table split into loop and table", "test.each([[3, 2]])('rate', (a, n) => { expect(true).toBe(true) })", "for (const a of [1]) { test.each([[2]])('rate', n => { expect(true).toBe(true) }) }", "ambiguous"},
+		{"mixed loop and table flattened swapped order", "for (const a of [1]) { test.each([[2]])('rate', n => { expect(true).toBe(true) }) }", "test.each([[2, 1]])('rate', (n, a) => { expect(true).toBe(true) })", "ambiguous"},
 		{"mixed loop and table value change only", "for (const a of [1]) { test.each([[2]])('rate', n => { expect(true).toBe(true) }) }", "for (const a of [1]) { test.each([[3]])('rate', n => { expect(true).toBe(true) }) }", "added"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -912,6 +913,28 @@ func TestRowBindingTransitions(t *testing.T) {
 				if len(r.Groups) != 1 || r.Groups[0].AmbiguousBase || r.Groups[0].Change != "added" || !slices.Equal(gatedRules(r), []string{"GCONST"}) {
 					t.Errorf("direct=%t: same-file table edit got groups=%+v gated=%v, want added GCONST", direct, r.Groups, gatedRules(r))
 				}
+			}
+		})
+		t.Run("duplicate suite origins stay ambiguous", func(t *testing.T) {
+			const dup = "import {cases} from './table';\ndescribe.each(cases)('rates', (n,m) => { " + single + " });\ndescribe.each(cases)('rates', (n,m) => { " + single + " });"
+			before := files(dup)
+			before["table.js"] = "export const cases = [[1]]"
+			after := files("const other = 1;\n" + dup)
+			after["table.js"] = "export const cases = [[1,2]]"
+			repo := newIdentityRepo(t, before)
+			repo.replace(after)
+			ordinary := repo.scan(engine.Options{Base: "HEAD"})
+			if len(ordinary.Groups) != 2 || len(ordinary.GateFindings(true)) != 0 || !warned(ordinary, path) {
+				t.Fatalf("duplicate suite ordinary: got groups=%+v gated=%+v warnings=%v", ordinary.Groups, ordinary.GateFindings(true), ordinary.Run.Warnings)
+			}
+			for _, g := range ordinary.Groups {
+				if !g.AmbiguousBase || g.Change != "ambiguous" {
+					t.Errorf("duplicate suite group = %+v, want ambiguous", g)
+				}
+			}
+			direct := repo.scan(engine.Options{Base: "HEAD", Direct: true})
+			if len(direct.Groups) != 0 || len(direct.GateFindings(true)) != 0 {
+				t.Errorf("duplicate suite direct: got groups=%+v gated=%+v, want empty", direct.Groups, direct.GateFindings(true))
 			}
 		})
 	})

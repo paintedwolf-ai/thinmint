@@ -6,11 +6,18 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 type rc15ScanResult struct {
+	plan       *query.Plan
+	files      map[string]string
 	discovered map[string]bool
+	declPath   map[string]string
 	unresolved map[string]bool
 	witnesses  map[string]*engine.Witness
 }
@@ -35,6 +42,20 @@ rules:
   witness: typed_value
   risk: Every modeled check on this production result still holds when the result is empty, because checks run only inside an iteration or universal quantifier over it.
   advice: Assert the expected size or at least one expected element before iterating.
+- id: ProductionResult
+  title: Production result probe
+  scope: test
+  about: checks
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.results
+    as: res
+    where:
+      fact: [production, res.origin]
+  witness: source_span
+  risk: Probe rule for independent production attribution verification.
+  advice: Probe only.
 `
 
 func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
@@ -74,12 +95,16 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	}
 	rep := mustScan(t, plan, engine.Options{Severity: "low", Rules: []string{"EmptyIteration"}, Diagnostics: true})
 	res := rc15ScanResult{
+		plan:       plan,
+		files:      files,
 		discovered: map[string]bool{},
+		declPath:   map[string]string{},
 		unresolved: map[string]bool{},
 		witnesses:  map[string]*engine.Witness{},
 	}
 	for _, d := range rep.Diagnostics {
 		res.discovered[d.Test] = true
+		res.declPath[d.Test] = d.Declaration.Path
 		if d.Unresolved {
 			res.unresolved[d.Test] = true
 		}
@@ -444,10 +469,167 @@ fn control_integration_test_helper() {
 	if len(res.discovered) != len(wantRust) {
 		t.Fatalf("expected %d Rust tests, got %d (%v)", len(wantRust), len(res.discovered), res.discovered)
 	}
-	for _, noClaim := range []string{"control_prod_len_checked", "control_fixed_nonempty_generator", "control_prod_any_quantifier"} {
+	for _, noClaim := range []string{
+		"control_prod_len_checked",
+		"control_fixed_nonempty_generator",
+		"control_prod_any_quantifier",
+		"control_cfg_test_top_level_impl",
+		"control_cfg_test_impl_iter_all",
+		"control_vec_macro_input_abstains",
+		"control_unresolved_zip_method_abstains",
+		"control_integration_test_helper",
+	} {
 		if res.witnesses[noClaim] != nil {
 			t.Errorf("Rust control %q unexpectedly produced EmptyIteration witness: %+v", noClaim, res.witnesses[noClaim])
 		}
+	}
+	if res.unresolved["control_fixed_nonempty_generator"] {
+		t.Error("control_fixed_nonempty_generator should be cleanly rejected, not unresolved")
+	}
+	for _, openCtrl := range []string{
+		"control_cfg_test_top_level_impl",
+		"control_cfg_test_impl_iter_all",
+		"control_vec_macro_input_abstains",
+		"control_unresolved_zip_method_abstains",
+		"control_integration_test_helper",
+	} {
+		if !res.unresolved[openCtrl] {
+			t.Errorf("Rust control %q expected unresolved/open classification rather than silent drop", openCtrl)
+		}
+	}
+	// Inspect lowered Rust operations directly so production attribution
+	// (Production || MayBeProduction) is verified independently of replay.
+	tracked := make(map[string]bool, len(res.files))
+	for rel := range res.files {
+		tracked[rel] = true
+	}
+	idx := index.New(tracked, frameworks.Builtin())
+	for rel, body := range res.files {
+		if err := idx.Add(rel, []byte(body)); err != nil {
+			t.Fatalf("index.Add(%q): %v", rel, err)
+		}
+	}
+	openIdx := idx.Open()
+	loweredByTest := map[string]*graph.Test{}
+	for _, fpath := range []string{"src/weekday_set.rs", "tests/integration.rs"} {
+		tests, err := openIdx.Tests(fpath, graph.FileLimit)
+		if err != nil {
+			t.Fatalf("open.Tests(%q): %v", fpath, err)
+		}
+		for _, gt := range tests {
+			loweredByTest[gt.Name] = gt
+		}
+	}
+
+	// Distinguish the single known unsupported quantifier case separately.
+	if w := res.witnesses["prod_all_quantifier_vacuous"]; w != nil {
+		if w.Type != "collection" || w.Value != "[]" {
+			t.Errorf("Rust prod_all_quantifier_vacuous produced unexpected witness %+v", w)
+		}
+	} else if !res.unresolved["prod_all_quantifier_vacuous"] {
+		t.Error("Rust prod_all_quantifier_vacuous expected either valid empty-collection witness or unresolved classification")
+	}
+
+	// For the 5 Rust for-loop prod_* cases currently reaching replay, do not
+	// allow silent regression to unresolved or arbitrary unknown: require either
+	// a valid empty-collection witness OR both production attribution
+	// (Production || MayBeProduction on the lowered call + non-False
+	// ProductionResult) and accepts_empty_collection on the same binding SubjectID.
+	emptyOpts := engine.Options{Severity: "low", Rules: []string{"EmptyIteration"}}
+	prodOpts := engine.Options{Severity: "low", Rules: []string{"ProductionResult"}}
+	prodCalls := map[string]string{
+		"prod_loop_vacuous":                       "normalize",
+		"prod_under_tests_path_still_production":  "normalize_under_tests_path",
+		"prod_cfg_comment_comma_still_production": "prod_cfg_comment_comma",
+		"prod_cfg_quoted_comma_still_production":  "prod_cfg_quoted_comma",
+		"prod_cfg_nested_any_still_production":    "prod_cfg_nested_any",
+	}
+	for _, pos := range []string{
+		"prod_loop_vacuous",
+		"prod_under_tests_path_still_production",
+		"prod_cfg_comment_comma_still_production",
+		"prod_cfg_quoted_comma_still_production",
+		"prod_cfg_nested_any_still_production",
+	} {
+		gt := loweredByTest[pos]
+		if gt == nil {
+			t.Errorf("Rust prod %q missing from lowered tests", pos)
+			continue
+		}
+		callName := prodCalls[pos]
+		var callOp *graph.Operation
+		for _, op := range gt.Operations {
+			if op.Name == callName {
+				callOp = op
+				break
+			}
+		}
+		if callOp == nil || callOp.Target == "" || (!callOp.Production && !callOp.MayBeProduction) {
+			t.Errorf("Rust prod %q call %q missing production attribution: op=%+v", pos, callName, callOp)
+		}
+		if w := res.witnesses[pos]; w != nil {
+			if w.Type != "collection" || w.Value != "[]" {
+				t.Errorf("Rust prod %q produced unexpected witness %+v", pos, w)
+			}
+			continue
+		}
+		if res.unresolved[pos] {
+			t.Errorf("Rust prod %q regressed to unresolved instead of reaching replay on a production binding", pos)
+			continue
+		}
+		target := res.declPath[pos] + "::" + pos
+		prodExp, err := engine.ExplainRule(res.plan, prodOpts, "ProductionResult", target)
+		if err != nil {
+			t.Errorf("Rust prod %q: ExplainRule(ProductionResult, %q): %v", pos, target, err)
+			continue
+		}
+		prodSubjects := map[string]bool{}
+		for _, b := range prodExp.Bindings {
+			if b.Truth == query.True || b.Truth == query.Unknown {
+				prodSubjects[b.SubjectID] = true
+			}
+		}
+		emptyExp, err := engine.ExplainRule(res.plan, emptyOpts, "EmptyIteration", target)
+		if err != nil {
+			t.Errorf("Rust prod %q: ExplainRule(EmptyIteration, %q): %v", pos, target, err)
+			continue
+		}
+		matchedSameBinding := false
+		for _, b := range emptyExp.Bindings {
+			if !prodSubjects[b.SubjectID] {
+				continue
+			}
+			for _, s := range b.Steps {
+				if s.Op == "accepts_empty_collection" {
+					matchedSameBinding = true
+					break
+				}
+			}
+		}
+		if !matchedSameBinding {
+			t.Errorf("Rust prod %q missing same-binding production attribution + accepts_empty_collection proof (prodSubjects=%v emptyBindings=%+v)", pos, prodSubjects, emptyExp.Bindings)
+		}
+	}
+
+	// Negative control: dropping production classification on the same for-loop
+	// shape (control_integration_test_helper calls #[cfg(test)] integration_cases)
+	// must NOT carry Production or MayBeProduction on the lowered operation.
+	negTest := loweredByTest["control_integration_test_helper"]
+	if negTest == nil {
+		t.Fatal("missing lowered test for control_integration_test_helper")
+	}
+	var negOp *graph.Operation
+	for _, op := range negTest.Operations {
+		if op.Name == "integration_cases" {
+			negOp = op
+			break
+		}
+	}
+	if negOp == nil {
+		t.Fatalf("missing integration_cases operation in control_integration_test_helper: %+v", negTest.Operations)
+	}
+	if negOp.Production || negOp.MayBeProduction {
+		t.Errorf("non-production #[cfg(test)] helper integration_cases unexpectedly attributed as production: %+v", negOp)
 	}
 }
 
@@ -561,8 +743,27 @@ test("control_shadowed_array_foreach", () => {
 	if len(jsRes.discovered) != len(wantTS) {
 		t.Fatalf("expected %d TypeScript tests, got %d (%v)", len(wantTS), len(jsRes.discovered), jsRes.discovered)
 	}
+	// Positive witness on supported for-of vacuous iteration.
+	if w := jsRes.witnesses["forof_vacuous"]; w == nil || w.Type != "collection" || w.Value != "[]" || jsRes.unresolved["forof_vacuous"] {
+		t.Errorf("forof_vacuous: expected resolved empty-collection witness, got witness=%+v unresolved=%v", w, jsRes.unresolved["forof_vacuous"])
+	}
+	// Callback/quantifier positives must either emit a valid empty-collection
+	// witness or stay explicitly unresolved (unsupported), never silently clear.
+	for _, pos := range []string{"foreach_vacuous", "every_vacuous"} {
+		if w := jsRes.witnesses[pos]; w != nil {
+			if w.Type != "collection" || w.Value != "[]" {
+				t.Errorf("TS %q produced unexpected witness %+v", pos, w)
+			}
+		} else if !jsRes.unresolved[pos] {
+			t.Errorf("TS %q produced neither witness nor unresolved classification", pos)
+		}
+	}
+	// Cleanly rejected control vs unresolved unsupported controls.
+	if jsRes.witnesses["control_forof_len_checked"] != nil || jsRes.unresolved["control_forof_len_checked"] {
+		t.Errorf("control_forof_len_checked: expected cleanly rejected, got witness=%+v unresolved=%v",
+			jsRes.witnesses["control_forof_len_checked"], jsRes.unresolved["control_forof_len_checked"])
+	}
 	for _, noClaim := range []string{
-		"control_forof_len_checked",
 		"control_foreach_len_checked",
 		"control_some_quantifier",
 		"control_user_defined_foreach",
@@ -572,6 +773,9 @@ test("control_shadowed_array_foreach", () => {
 	} {
 		if jsRes.witnesses[noClaim] != nil {
 			t.Errorf("TS control %q unexpectedly produced EmptyIteration witness: %+v", noClaim, jsRes.witnesses[noClaim])
+		}
+		if !jsRes.unresolved[noClaim] {
+			t.Errorf("TS control %q expected unresolved classification for unsupported callback/quantifier", noClaim)
 		}
 	}
 }
