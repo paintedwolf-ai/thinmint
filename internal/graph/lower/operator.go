@@ -89,7 +89,9 @@ func (w operators) unary(n syntax.Node, op syntax.Operator, v *graph.Value) *gra
 	switch op {
 	case syntax.OpPos:
 		if failure := w.plusFailure(v); failure != "" {
-			w.leave(leaving{by: byThrow, failure: raised(failure)}, n)
+			if w.now.live() {
+				w.leave(leaving{by: byThrow, failure: raised(failure)}, n)
+			}
 			return nil
 		}
 	case syntax.OpVoid:
