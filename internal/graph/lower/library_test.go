@@ -259,3 +259,43 @@ func TestNestedLibraryImport(t *testing.T) {
 		}
 	}
 }
+
+func TestRustInherentAccess(t *testing.T) {
+	for _, c := range []struct {
+		name, visibility string
+		visible          bool
+	}{
+		{"private", "", false},
+		{"owner", "pub(self)", false},
+		{"parent", "pub(super)", false},
+		{"named scope", "pub(in crate::outer)", false},
+		{"crate", "pub(crate)", true},
+		{"public", "pub", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			src := `mod outer {
+    pub mod data {
+        pub struct A { pub n: i32 }
+        impl A { ` + c.visibility + ` fn verify(&self) { assert_eq!(1, 1); } }
+    }
+}
+trait Check { fn verify(&self); }
+impl<T> Check for T { fn verify(&self) { assert!(false); } }
+use outer::data::A;
+#[test] fn sample() {
+    let a = A { n: 1 };
+    a.verify();
+}`
+			g := branchTest(t, "rs", "tests/case.rs", src)
+			if c.visible {
+				if len(g.Checks) != 1 || g.Checks[0].Line != 4 {
+					t.Fatalf("expected the inherent check, got %v, gaps %v", g.Checks, g.Unknowns)
+				}
+			} else if len(g.Checks) != 0 || !slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
+				return u.Site.Line == 12 && u.MayCheck
+			}) {
+				t.Fatalf("expected open dispatch at the call, got %v, gaps %v", g.Checks, g.Unknowns)
+			}
+		})
+	}
+}

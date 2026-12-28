@@ -448,6 +448,11 @@ func (q *kinship) own(parts []part, name string, r role, at syntax.Node) (out []
 				}
 				supplied = append(supplied, ds...)
 			} else {
+				for _, d := range ds {
+					if d.kind == function && !q.accessible(d, at) {
+						uncertain = true
+					}
+				}
 				out = append(out, ds...)
 			}
 			if len(ds) != 0 && !a.applies(parts) {
@@ -476,8 +481,7 @@ func (a *added) applies(parts []part) bool {
 	})
 }
 
-// A direct method wins at the same receiver step. Different borrows
-// and visibility outside the declaring scope remain open.
+// An accessible direct method wins at the same receiver step.
 func directWins(direct, supplied []*decl, at syntax.Node, open bool) bool {
 	if len(direct) != 1 {
 		return false
@@ -486,7 +490,7 @@ func directWins(direct, supplied []*decl, at syntax.Node, open bool) bool {
 	if d.kind != function {
 		return true
 	}
-	if !d.home.One(syntax.PartExtends).Valid() || d.conditional(at) || !inScope(at, d.home.Parent()) {
+	if !d.home.One(syntax.PartExtends).Valid() || d.conditional(at) {
 		return false
 	}
 	if at.Kind() == syntax.Member && at.Has(syntax.IsStatic) {

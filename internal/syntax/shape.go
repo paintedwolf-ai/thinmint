@@ -32,7 +32,7 @@ const modifiers = " async generator static abstract private public const"
 var shapes = parseShapes(map[Kind][2]string{
 	Module:     {"items*", "name=text"},
 	Import:     {"path names*:entry", "external reexport space=type form=named|whole|loaded|wildcard"},
-	Function:   {"annotations*:annotation receiver:parameter type_parameters*:parameter parameters*:parameter result body", "name=text space=macro own_self" + modifiers},
+	Function:   {"annotations*:annotation receiver:parameter type_parameters*:parameter parameters*:parameter result body", "name=text space=macro access=crate|restricted own_self" + modifiers},
 	Class:      {"annotations*:annotation type_parameters*:parameter bases* underlying extends:type parameters*:parameter members*", "name=text space=value|members|type|open scope=self form=class|interface|enum|alias|namespace|extension external" + modifiers},
 	Field:      {"annotations*:annotation type value getter setter", "name=text" + modifiers},
 	Parameter:  {"annotations*:annotation target type default", "member variadic=list|map by=value|reference|mutable_reference|name|position"},

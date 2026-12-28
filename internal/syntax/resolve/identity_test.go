@@ -222,3 +222,44 @@ func TestRustHolderEvidence(t *testing.T) {
 		})
 	}
 }
+
+func TestRustInherentModuleAccess(t *testing.T) {
+	t.Parallel()
+	const root = "src/lib.rs"
+	for _, c := range []struct {
+		name, visibility, caller, importPath string
+		visible                              bool
+	}{
+		{"child", "", "src/data/child.rs", "super::A", true},
+		{"sibling", "", "src/client.rs", "super::data::A", false},
+		{"same crate", "pub(crate)", "src/client.rs", "super::data::A", true},
+		{"other crate", "pub(crate)", "tests/case.rs", "shop::data::A", false},
+		{"public", "pub", "tests/case.rs", "shop::data::A", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			files := map[string]string{
+				"Cargo.toml":  "[package]\nname='shop'\nversion='0.1.0'\nedition='2021'\n",
+				root:          "pub mod data;\n",
+				"src/data.rs": "pub struct A {}\nimpl A { " + c.visibility + " fn verify(&self) {} }\n",
+				c.caller:      "use " + c.importPath + " as Item;\ntrait Check { fn verify(&self); }\nimpl<T> Check for T { fn verify(&self) {} }\nfn run() { let a = Item {}; a.verify(); } //use\n",
+			}
+			switch c.caller {
+			case "src/data/child.rs":
+				files["src/data.rs"] += "mod child;\n"
+			case "src/client.rs":
+				files[root] += "mod client;\n"
+			}
+			p := project(t, nil, files)
+			call := at(t, p, c.caller, "//use", "a.verify")
+			id := p.Identity(call)
+			bodies, complete, _ := p.Functions(call)
+			if c.visible {
+				if said(id) != "data.rs:2 function" || !complete || len(bodies) != 1 || bodies[0] != id.Decl {
+					t.Fatalf("wanted the inherent method, got %s and %v (complete %v)", said(id), bodies, complete)
+				}
+			} else if id.Outcome != Unknown || complete {
+				t.Fatalf("wanted open dispatch, got %s and %v (complete %v)", said(id), bodies, complete)
+			}
+		})
+	}
+}
