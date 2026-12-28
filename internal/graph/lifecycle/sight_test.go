@@ -116,7 +116,7 @@ func TestLaunchesFewestAssumptionsOrderIndependent(t *testing.T) {
 				double:       &double{trees: trees, imports: map[string]string{"plugin": "plugin"}},
 				assumedFiles: map[string][]resolve.Assumption{c.assumedFile: assumed},
 			}
-			scan := newScan(prog, set, nil)
+			scan := testScan(prog, set, nil)
 			t1, _, err1 := scan.Discover(first)
 			if err1 != nil {
 				t.Fatalf("%s: first discover failed: %v", name, err1)
@@ -219,7 +219,7 @@ func TestMarkReaderIsolation(t *testing.T) {
 	}
 
 	runOrder := func(first, second string) (string, string, []resolve.Assumption, []resolve.Assumption) {
-		s := newScan(prog, frameworks.Builtin(), nil)
+		s := testScan(prog, frameworks.Builtin(), nil)
 		t1, _, err1 := s.Discover(trees[first])
 		t2, _, err2 := s.Discover(trees[second])
 		if err1 != nil || err2 != nil {
@@ -329,7 +329,7 @@ func TestSightOnceValueCachesPanic(t *testing.T) {
 			imports: map[string]string{"plugin": "plugin"},
 		},
 	}
-	scan := newScan(prog, set, nil)
+	scan := testScan(prog, set, nil)
 	if _, _, err := scan.Discover(suiteA); err == nil {
 		t.Fatal("first discover: expected error from cached panic")
 	}
