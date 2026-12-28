@@ -123,6 +123,19 @@ func (e *engine) walkFunction(n syntax.Node, p place) {
 		e.walk(body, p)
 		return
 	}
+	// A convention collects the final member through each enclosing class.
+	if roles[i].row.Convention != nil && len(e.rebound) > 0 {
+		// A decorator can publish its argument even if it returns it unchanged.
+		exposed := false
+		for s, item := p.scope, n; s != nil; item, s = s.node, s.outer {
+			exposed = exposed || item.Valid() && item.One(syntax.PartAnnotations).Valid()
+			if replaced, contested := e.rebound[item]; contested {
+				replaced = replaced && !exposed
+				p.mark.never = p.mark.never || replaced
+				p.mark.unsure = p.mark.unsure || !replaced
+			}
+		}
+	}
 	others := slices.Delete(slices.Clone(roles), i, i+1)
 	e.register(&found{role: roles[i], decl: n, body: callableOf(n), others: others, place: p})
 }
