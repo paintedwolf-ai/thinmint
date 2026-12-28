@@ -60,7 +60,6 @@ type Meaning struct {
 	Whole        bool         `doc:"whole"`                                        // for pattern: it matches all of the text
 	Syntax       string       `doc:"syntax" oneof:"regex wildcard"`                // for pattern
 	TypeMatch    string       `doc:"accepts_type" oneof:"exact subtype supertype"` // for type
-	Boxes        bool         `doc:"boxes"`                                        // for type: a primitive has the type of its wrapper
 	Zero         bool         `doc:"zero"`                                         // for empty: null, false, zero and a text that is false are empty too
 	Nulls        []string     `doc:"nulls" oneof:"null undefined"`
 	Combines     string       `doc:"combines" oneof:"max sum"` // two tolerances
@@ -175,7 +174,6 @@ func (r *CheckRow) kindFaults() []fault {
 		{r.Kind != Pattern && (r.Whole || r.Syntax != ""), "whole and syntax belong to kind: pattern"},
 		{r.Kind != Type && r.Use != "must_fail" && r.TypeMatch != "", "accepts_type belongs to kind: type or use: must_fail"},
 		{r.TypeMatch == "supertype" && r.Use == "must_fail", "a failure is of the class itself or of a subtype"},
-		{r.Kind != Type && r.Boxes, "boxes belongs to kind: type"},
 		{r.Kind != Contains && r.Negated == "each", "negated: each belongs to kind: contains"},
 		{r.Kind != Snapshot && r.Negated == "unsupported", "negated: unsupported belongs to kind: snapshot"},
 		{(r.Kind == Within || r.Kind == Outside) != (len(bounds) == 2) || open, "within and outside take two bounds, each with included, and nothing else does"},
