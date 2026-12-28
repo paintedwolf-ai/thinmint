@@ -26,7 +26,8 @@ var families = []invariants.Family{
 func TestMain(m *testing.M) {
 	code := m.Run()
 	if corpus, err := invariants.Shared(); err == nil {
-		if stats := corpus.Stats(); stats.GoParses > 1 || stats.TypeChecks > 1 {
+		maxTypeChecks := int64(max(1, len(invariants.Layout.Contexts)))
+		if stats := corpus.Stats(); stats.GoParses > 1 || stats.TypeChecks > maxTypeChecks {
 			println("invariants: Go corpus loaded more than once:", stats.GoParses, "parses,", stats.TypeChecks, "type-checks")
 			code = 1
 		}
