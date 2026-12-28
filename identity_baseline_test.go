@@ -460,10 +460,25 @@ func TestParsedCheckChain(t *testing.T) {
 	}
 	r := newIdentityRepo(t, files("ok = 1==1<2\n    assert ok"))
 	before := findingIDs(r.scan(engine.Options{}), "GCONST")
-	if len(before) != 2 {
-		t.Fatalf("expected two comparisons, got %v", before)
+	if len(before) != 1 {
+		t.Fatalf("expected one equal-constant term, got %v", before)
 	}
 	r.checkChange(files("ok = 1 == 1 < 2\n    assert ok\n    assert 2 == 2 == 2"), before, 2, 0)
+}
+
+func TestParsedCheckRepeatedChain(t *testing.T) {
+	files := func(body string) map[string]string {
+		return map[string]string{"test_prices.py": "def test_prices():\n    " + body + "\n"}
+	}
+	r := newIdentityRepo(t, files("assert 1==1==1"))
+	if before := findingIDs(r.scan(engine.Options{}), "GCONST"); len(before) != 2 {
+		t.Fatalf("expected two equal-constant terms, got %v", before)
+	}
+	r.replace(files("assert 1 == 1 == 1\n    assert 2 == 2 == 2"))
+	change := r.scan(engine.Options{Base: "HEAD"})
+	if len(change.GateFindings(true)) != 2 || len(change.Resolved) != 0 {
+		t.Fatalf("expected only the added chain to gate, got %d blockers and %d resolved", len(change.GateFindings(true)), len(change.Resolved))
+	}
 }
 
 func TestParsedCheckInputsThroughHelper(t *testing.T) {
