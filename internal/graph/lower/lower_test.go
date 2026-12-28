@@ -383,11 +383,12 @@ func TestRows(t *testing.T) {
 						t.Fatalf("parent limit %v, tests %+v", stop, tests)
 					}
 					child := tests[1]
-					if child.Incomplete() || len(child.Checks) != 1 {
+					if len(child.Checks) != 1 || child.Incomplete() != stop {
 						t.Fatalf("child: %+v", child)
 					}
-					if hit, known := child.OnModeledPath(child.Checks[0]); !known || hit != tc.reachable {
-						t.Errorf("reach (%t,%t), want (%t,true)", hit, known, tc.reachable)
+					local := slices.ContainsFunc(child.Paths, func(p *graph.Path) bool { return slices.Contains(p.Checks, child.Checks[0]) })
+					if hit, known := child.OnModeledPath(child.Checks[0]); local != tc.reachable || known == stop || hit != (!stop && tc.reachable) {
+						t.Errorf("local %t, reach (%t,%t), want local %t, stopped %t", local, hit, known, tc.reachable, stop)
 					}
 				})
 			}

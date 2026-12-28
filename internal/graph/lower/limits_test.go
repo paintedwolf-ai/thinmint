@@ -274,3 +274,54 @@ func TestStart(t *testing.T){
 		}
 	}
 }
+
+// Refusing a helper leaves its registrations unconfirmed, even if the
+// parent resumes and starts another test.
+func TestChildInRefusedHelper(t *testing.T) {
+	set := frameworks.Builtin()
+	surf := st.Surface(t, "go")
+	for _, tc := range []struct {
+		ticks, depth int
+		bound        string
+	}{
+		{1, 0, ""},
+		{maxFrames, 0, "helper call limit"},
+		{1, maxDepth, "helper depth limit"},
+	} {
+		call := "register(t)\n"
+		for range tc.depth {
+			call = "t.Run(\"level\",func(t *testing.T){\n" + call + "})\n"
+		}
+		src := `package demo
+import ("testing";"github.com/stretchr/testify/assert")
+func tick(n int) int { return n+1 }
+func register(t *testing.T) { t.Run("inside",func(t *testing.T){ assert.True(t,true) }) }
+func TestSites(t *testing.T) {
+` + strings.Repeat("tick(3)\n", tc.ticks) + call + `
+ t.Run("after",func(t *testing.T){ assert.True(t,true) })
+}
+`
+		tree, err := syntax.Parse("sites_test.go", surf, []byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+		got, _, err := l.File(tree, graph.FileLimit)
+		if err != nil || len(got) != tc.depth+3 {
+			t.Fatalf("%+v: %d tests, %v", tc, len(got), err)
+		}
+		owner := got[tc.depth]
+		if tc.bound != "" && !slices.Contains(owner.Cost.Limits, tc.bound) {
+			t.Fatalf("%+v: no refusal in %+v", tc, owner.Cost)
+		}
+		for _, g := range got[tc.depth+1:] {
+			if len(g.Checks) != 1 || len(g.Cost.Limits) != 0 {
+				t.Fatalf("%s: %d checks, %+v", g.Name, len(g.Checks), g.Cost)
+			}
+			want := tc.bound == "" || g.Name == "TestSites/after"
+			if on, known := g.OnModeledPath(g.Checks[0]); on != want || known != want || g.Incomplete() == want {
+				t.Errorf("%+v: %s on=%t known=%t reasons=%v", tc, g.Name, on, known, g.Reasons)
+			}
+		}
+	}
+}
