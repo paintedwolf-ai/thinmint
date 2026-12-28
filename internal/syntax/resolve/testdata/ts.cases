@@ -199,7 +199,6 @@ Shop.Tax.rate() //? Shop.Tax.rate
 
 === namespace beside a function
 is: a.ts:3 function
-today: unknown
 --- a.ts
 function shop() {}
 namespace shop {
