@@ -93,13 +93,15 @@ func TestLiteralRowRequiresUniqueAnchor(t *testing.T) {
 			t.Error("an unsupported input inherited a literal identity")
 		}
 	}
+	unchanged := &snapshot{files: map[string]string{"cases.go": "same"}}
+	fixed := sitesBetween(unchanged, unchanged, "cases.go", "cases.go")
 	for _, rows := range [][]*graph.Test{
 		{edited},
 		{row("other.go", false)},
 		{row("cases.go", true)},
 		{current, row("cases.go", false)},
 	} {
-		if len(pairTests([]*graph.Test{old}, rows, registrationSites{fixed: true})) != 0 {
+		if len(pairTests([]*graph.Test{old}, rows, fixed)) != 0 {
 			t.Error("paired without a unique local literal")
 		}
 	}

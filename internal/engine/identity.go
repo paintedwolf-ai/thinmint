@@ -146,59 +146,47 @@ func relocate(target, path string) string {
 // Identical source can change which of two same-named calls registers a
 // test. Preserve its declaration site as well as the values of a table row.
 type candidateKey struct {
-	name       string
-	start, end int
-	open       bool
+	name string
+	siteKey
+	open bool
 }
 
-func (sites registrationSites) declaration(name string, scope []string, site syntax.Span, source func() [32]byte) candidateKey {
-	family := familyKey(name, scope)
-	if distinct, ok := sites.switched[family]; ok {
-		if !distinct {
-			return candidateKey{open: true, name: family}
-		}
+func (sites registrationSites) declaration(name string, scope []string, at siteKey, source func() [32]byte, body bool) candidateKey {
+	k := candidateKey{siteKey: at, name: familyKey(name, scope)}
+	if body {
 		h := source()
-		return candidateKey{name: digest(family, string(h[:]))}
-	}
-	return atSite(family, site, sites.fixed)
-}
-
-func atSite(name string, site syntax.Span, fixed bool) candidateKey {
-	k := candidateKey{name: name}
-	if fixed {
-		k.start, k.end = site.Start, site.End
+		k.name = digest(name, string(h[:]))
+	} else if distinct, ok := sites.switched[k.name]; ok {
+		k.open = !distinct
+		h := source()
+		k.name = digest(k.name, string(h[:]))
 	}
 	return k
 }
 
-func byBody(name string, hash [32]byte, site syntax.Span, fixed bool) candidateKey {
-	// An unchanged registration can move between suites through a
-	// dependency. In identical source it must still be the same call.
-	return atSite(digest(name, string(hash[:])), site, fixed)
-}
-
-func (sites registrationSites) candidate(t *graph.Test) candidateKey {
-	k := sites.declaration(caseName(t), t.Container, registrationSite(t), func() [32]byte { return t.DeclarationHash })
+func (sites registrationSites) candidate(f registrationFile, t *graph.Test, body bool) candidateKey {
+	at := f.siteKey(t.Path, registrationSite(t))
+	k := sites.declaration(caseName(t), t.Container, at, func() [32]byte { return t.DeclarationHash }, body)
 	if t.RowKind != graph.SingleTest {
 		row, known := rowKey(t)
 		k.name = digest(k.name, row)
-		k.open = !known
+		k.open = k.open || !known
 	}
 	return k
 }
 
 // matchDeclarations pairs unique scoped names, then unchanged bodies across
 // edits, including moves between containers. Neither pass uses source order.
-func matchDeclarations[T any](before, after []*T, key func(*T, bool) candidateKey) map[*T]*T {
+func matchDeclarations[T any](before, after []*T, leftFile, rightFile registrationFile, key func(registrationFile, *T, bool) candidateKey) map[*T]*T {
 	out := map[*T]*T{}
 	paired := map[*T]bool{}
-	unique := func(tests []*T, body bool) map[candidateKey]*T {
+	unique := func(tests []*T, file registrationFile, body bool) map[candidateKey]*T {
 		m := map[candidateKey]*T{}
 		for _, t := range tests {
 			if paired[t] {
 				continue
 			}
-			k := key(t, body)
+			k := key(file, t, body)
 			if k.open {
 				continue
 			}
@@ -214,8 +202,8 @@ func matchDeclarations[T any](before, after []*T, key func(*T, bool) candidateKe
 		if len(out) == len(before) || len(out) == len(after) {
 			break
 		}
-		left := unique(before, body)
-		for k, t := range unique(after, body) {
+		left := unique(before, leftFile, body)
+		for k, t := range unique(after, rightFile, body) {
 			if prev := left[k]; t != nil && prev != nil {
 				out[t] = prev
 				paired[t], paired[prev] = true, true
@@ -226,14 +214,11 @@ func matchDeclarations[T any](before, after []*T, key func(*T, bool) candidateKe
 }
 
 func pairTests(before, after []*graph.Test, sites registrationSites) map[*graph.Test]*graph.Test {
-	return matchDeclarations(before, after, func(t *graph.Test, body bool) candidateKey {
+	return matchDeclarations(before, after, sites.before, sites.after, func(f registrationFile, t *graph.Test, body bool) candidateKey {
 		if t.Unread() || body && t.RowKind != graph.SingleTest {
 			return candidateKey{open: true}
 		}
-		if body {
-			return byBody(t.Name, t.DeclarationHash, registrationSite(t), sites.fixed)
-		}
-		k := sites.candidate(t)
+		k := sites.candidate(f, t, body)
 		// A literal entry identifies an existing row only if the whole
 		// registration matches too. Unmatched collections stay open.
 		if entry := literalRow(t); entry != nil {

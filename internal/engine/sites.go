@@ -5,24 +5,48 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// Identical source fixes every site. Across edits, two different calls
-// cannot stand for each other if both statements survive in both revisions.
+// A whole-file move translates only the owner. A helper is still
+// located in its own tree independently of the calling file.
+type registrationFile struct {
+	owner, peer   string
+	source, other *snapshot
+}
+
+func (f registrationFile) siteKey(path string, span syntax.Span) siteKey {
+	peer, relative := path, path
+	if path == f.owner {
+		peer, relative = f.peer, ""
+	}
+	loc := siteKey{path: relative}
+	if f.source != nil && f.source.files[path] != "" && f.source.files[path] == f.other.files[peer] {
+		loc.start, loc.end, loc.fixed = span.Start, span.End, true
+	}
+	return loc
+}
+
+type siteKey struct {
+	path       string
+	start, end int
+	fixed      bool
+}
+
 type registrationSites struct {
-	fixed    bool
-	switched map[string]bool
+	before, after registrationFile
+	switched      map[string]bool
 }
 
 func sitesBetween(old, current *snapshot, from, path string) registrationSites {
+	s := registrationSites{before: registrationFile{from, path, old, current}, after: registrationFile{path, from, current, old}}
 	if sum := old.files[from]; sum != "" && sum == current.files[path] {
-		return registrationSites{fixed: true}
+		return s
 	}
 	a, b := old.code[from], current.code[path]
 	if !a.Known || !b.Known || len(a.Registrations) == 0 || len(b.Registrations) == 0 || old.sourceLoss(from) || current.sourceLoss(path) {
-		return registrationSites{}
+		return s
 	}
 	before := uniqueCalls(a.Registrations)
 	after := uniqueCalls(b.Registrations)
-	var s registrationSites
+
 	var left, right statements
 	for name, x := range before {
 		y := after[name]
