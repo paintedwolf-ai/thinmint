@@ -14,13 +14,13 @@ import (
 // so it also works before they are parsed.
 type paths struct {
 	files     map[string]bool
-	folders   map[string]bool     // directories that hold a file at any depth
-	byBase    map[string][]string // files by their last element
-	byFolder  map[string][]string // directories by their last element
-	roots     []root              // module prefixes from manifests, the longest first
-	crates    map[string][]string // directories by the name that other code uses for them
-	libraries map[string]string   // repository path of the library named by a manifest directory
-	packaging map[string]bool     // directories with project packaging metadata
+	folders   map[string]bool         // directories that hold a file at any depth
+	byBase    map[string][]string     // files by their last element
+	byFolder  map[string][]string     // directories by their last element
+	roots     []root                  // module prefixes from manifests, the longest first
+	crates    map[string][]string     // directories by the name that other code uses for them
+	cargo     map[string]cargoPackage // library and import evidence by manifest directory
+	packaging map[string]bool         // directories with project packaging metadata
 
 	packages map[string][]string // directories by the name of the package they hold
 	mains    map[string]string   // the file that the manifest of a directory names
@@ -59,7 +59,7 @@ func (f found) none() bool {
 }
 
 func newPaths(files []string, support map[string][]byte, packages bool) *paths {
-	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, libraries: map[string]string{}, packaging: map[string]bool{}, packages: map[string][]string{}, configs: map[string]config{}, mains: map[string]string{}}
+	ps := &paths{files: map[string]bool{}, folders: map[string]bool{}, byBase: map[string][]string{}, crates: map[string][]string{}, cargo: map[string]cargoPackage{}, packaging: map[string]bool{}, packages: map[string][]string{}, configs: map[string]config{}, mains: map[string]string{}}
 	if packages {
 		ps.byFolder = map[string][]string{}
 	}

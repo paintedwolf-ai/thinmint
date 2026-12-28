@@ -30,14 +30,14 @@ func TestCargoLibrary(t *testing.T) {
 		{base + "edition='invalid'", "little_shop", ""},
 		{base + "autolib='true'", "little_shop", ""},
 	} {
-		if name, file := crateName([]byte(c.data)); name != c.name || file != c.file {
-			t.Errorf("%q: got (%q,%q), want (%q,%q)", c.data, name, file, c.name, c.file)
+		if name, pkg := crateName([]byte(c.data)); name != c.name || pkg.library != c.file {
+			t.Errorf("%q: got (%q,%q), want (%q,%q)", c.data, name, pkg.library, c.name, c.file)
 		}
 	}
 	full := pkg + "#" + strings.Repeat("x", cargoBytes-len(pkg)-1)
 	for _, data := range []string{full, full + "x"} {
-		if _, file := crateName([]byte(data)); (file != "") != (len(data) <= cargoBytes) {
-			t.Errorf("size %d: file=%q", len(data), file)
+		if _, pkg := crateName([]byte(data)); (pkg.library != "") != (len(data) <= cargoBytes) {
+			t.Errorf("size %d: file=%q", len(data), pkg.library)
 		}
 	}
 }
@@ -75,6 +75,38 @@ func TestManifestInstallerTOMLContinuations(t *testing.T) {
 			ps.manifest("pyproject.toml", []byte(tc.toml))
 			if got := ps.packaging["."]; got != tc.want {
 				t.Errorf("packaging[\".\"] = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCargoCallerScope(t *testing.T) {
+	const pkg = "[package]\nname='shop'\nversion='0.1.0'\n"
+	const modern = "edition='2021'\n"
+	const manual = "[[test]]\nname='client'\npath='tests/price.rs'\n"
+	const alias = "extern crate shop as store;"
+	const local = "mod store {pub fn total(x:i32)->i32{x+1}}"
+	const test = "tests/price.rs"
+	for _, c := range []struct {
+		name, settings, root string
+		want                 Outcome
+	}{
+		{"modern external", modern, local, External},
+		{"older root", "", local, Unknown},
+		{"inherited edition", "edition.workspace=true", local, Unknown},
+		{"test override", modern + manual + "edition='2015'", local, Unknown},
+		{"manual inherited", "edition.workspace=true\n" + manual, local, Unknown},
+		{"root alias", modern, alias, Unknown},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := project(t, nil, map[string]string{
+				"Cargo.toml": pkg + c.settings,
+				"src/lib.rs": "pub fn total(x:i32)->i32{x*2}",
+				test:         c.root + "\nmod nested {use store::total;\n#[test] fn price(){assert_eq!(total(2),4);} // call\n}",
+			})
+			id := p.Identity(at(t, p, test, "// call", "total"))
+			if id.Outcome != c.want {
+				t.Errorf("nested call resolved as %+v, want %v", id, c.want)
 			}
 		})
 	}
