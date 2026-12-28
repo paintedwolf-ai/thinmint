@@ -252,8 +252,8 @@ test('source order', (t) => {
 		t.Run(tc.name+"_abrupt_ignored_arg_prevents_extra_and_callback", func(t *testing.T) {
 			t.Parallel()
 			src := `import test from 'tape'
-import { extraOp, cbOp } from './prod'
-function abortArg() { throw new Error('arg2') }
+import { beforeAbortOp, extraOp, cbOp } from './prod'
+function abortArg() { beforeAbortOp(); throw new Error('arg2') }
 test('abrupt arg', (t) => {
   t.` + tc.method + `(
     () => { ` + tc.cbBody + ` },
@@ -264,18 +264,36 @@ test('abrupt arg', (t) => {
 })
 `
 			tests := lowerSingleFile(t, "throws_abrupt_"+tc.name+".test.js", src)
-			if len(tests) != 1 {
-				t.Fatalf("expected 1 test, got %d", len(tests))
+			if len(tests) != 1 || len(tests[0].Paths) == 0 {
+				t.Fatalf("expected 1 test with reachable paths, got tests=%d paths=%d", len(tests), len(tests[0].Paths))
 			}
-			for _, p := range tests[0].Paths {
+			sawAbrupt := false
+			for pi, p := range tests[0].Paths {
+				beforeCount := 0
 				for _, op := range p.Operations {
+					if op.Name == "beforeAbortOp" {
+						beforeCount++
+					}
 					if op.Name == "extraOp" || op.Name == "cbOp" {
-						t.Errorf("%s abrupt arg 2 must prevent %s from running on path", tc.method, op.Name)
+						t.Errorf("%s abrupt arg 2 must prevent %s from running on path[%d]", tc.method, op.Name, pi)
 					}
 				}
-				if len(p.Checks) != 0 {
-					t.Errorf("%s abrupt arg 2 must not emit on-path check, got %d", tc.method, len(p.Checks))
+				if beforeCount != 1 {
+					t.Errorf("%s path[%d] beforeAbortOp count = %d, want 1", tc.method, pi, beforeCount)
 				}
+				if len(p.Checks) != 0 {
+					t.Errorf("%s abrupt arg 2 must not emit on-path check on path[%d], got %d", tc.method, pi, len(p.Checks))
+				}
+				if !tests[0].IsPathSuccessful(p) {
+					for _, e := range p.Exits {
+						if (e.Kind == "throw" || e.Kind == "fail") && !e.Caught {
+							sawAbrupt = true
+						}
+					}
+				}
+			}
+			if !sawAbrupt {
+				t.Errorf("%s expected at least one reachable path with an uncaught abrupt exit", tc.method)
 			}
 		})
 	}
