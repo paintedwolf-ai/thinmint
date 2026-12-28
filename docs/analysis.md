@@ -79,7 +79,9 @@ Generated from registered language surfaces, framework tables, and bundled rule 
 
 The Rust adapter assumes the default test profile, with debug assertions enabled. It does not infer build overrides. Matching a plain literal against a comparable literal can settle a check. A constructor name alone never proves which value a pattern matches.
 
-Rust library ownership follows Cargo library roots and module declarations. An inner `#![cfg(test)]` on a module guards the same declarations as an outer `#[cfg(test)]` on that module. A condition introduced indirectly through `cfg_attr` can go unrecognized. A local call can resolve to a helper in the integration test file even when the library exports the same name. Without a test-only guard such as `#[cfg(test)]`, thinmint may leave that helper’s production role unknown. It does not determine exclusive target ownership from the file path.
+Rust library ownership follows Cargo library roots and module declarations. Without an explicit `[lib]`, Cargo discovers `src/lib.rs` even when the edition is omitted or inherited and other targets are listed. Setting `autolib = false` disables this discovery. thinmint assumes valid imports and workspace inheritance. It does not read a parent manifest to validate the edition or check whether an import requires `extern crate`.
+
+An inner `#![cfg(test)]` on a module guards the same declarations as an outer `#[cfg(test)]` on that module. A condition introduced indirectly through `cfg_attr` can go unrecognized. A local call can resolve to a helper in the integration test file even when the library exports the same name. Without a test-only guard such as `#[cfg(test)]`, thinmint may leave that helper’s production role unknown. It does not determine exclusive target ownership from the file path.
 
 ## Revision selection
 

@@ -6,7 +6,9 @@ import (
 )
 
 func TestCargoLibrary(t *testing.T) {
-	const pkg = "[package]\nname='little-shop'\nedition='2021'\n"
+	const base = "[package]\nname='little-shop'\n"
+	const pkg = base + "edition='2021'\n"
+	const bin = "\n[[bin]]\nname='shop-cli'\npath='src/main.rs'"
 	for _, c := range []struct{ data, name, file string }{
 		{pkg, "little_shop", "src/lib.rs"},
 		{pkg + "autolib=false", "little_shop", ""},
@@ -18,7 +20,15 @@ func TestCargoLibrary(t *testing.T) {
 		{pkg + "[lib]\npath=42", "little_shop", ""},
 		{pkg + "[lib]\npath='unfinished", "", ""},
 		{"[workspace]\n[lib]\nname='cart'", "", ""},
-		{"[package]\nname='cart'\nedition.workspace=true", "cart", ""},
+		{base, "little_shop", "src/lib.rs"},
+		{base + "edition='2015'" + bin, "little_shop", "src/lib.rs"},
+		{base + "edition.workspace=true", "little_shop", "src/lib.rs"},
+		{base + "edition.workspace=true" + bin, "little_shop", "src/lib.rs"},
+		{base + "edition.workspace=true\nautolib=false", "little_shop", ""},
+		{base + "edition.workspace=false", "little_shop", ""},
+		{base + "edition=2015", "little_shop", ""},
+		{base + "edition='invalid'", "little_shop", ""},
+		{base + "autolib='true'", "little_shop", ""},
 	} {
 		if name, file := crateName([]byte(c.data)); name != c.name || file != c.file {
 			t.Errorf("%q: got (%q,%q), want (%q,%q)", c.data, name, file, c.name, c.file)

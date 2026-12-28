@@ -88,14 +88,19 @@ func crateName(data []byte) (string, string) {
 	return name, file
 }
 
+// Cargo infers src/lib.rs independently of other targets in every edition.
+// Check the shape of the edition without reading a parent workspace.
 func automaticLibrary(pkg map[string]any) bool {
-	if v, ok := pkg["autolib"]; ok {
-		return v == true
+	if v, ok := pkg["autolib"]; ok && v != true {
+		return false
 	}
-	// Earlier editions can disable implicit discovery by declaring another target.
-	switch pkg["edition"] {
-	case "2018", "2021", "2024":
+	switch edition := pkg["edition"].(type) {
+	case nil:
 		return true
+	case string:
+		return edition == "2015" || edition == "2018" || edition == "2021" || edition == "2024"
+	case map[string]any:
+		return len(edition) == 1 && edition["workspace"] == true
 	}
 	return false
 }
