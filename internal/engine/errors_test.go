@@ -10,6 +10,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 func TestRecordErrors(t *testing.T) {
@@ -70,9 +71,9 @@ func TestFailedSupportFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(t.TempDir())
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	testgit.IsolateProcess(t)
 	const file, support = "test_value.py", "test_support.py"
 	const target = file + "::test_value"
 	if err := os.WriteFile(file, []byte("def test_value(): assert True\n"), 0600); err != nil {
@@ -84,11 +85,9 @@ func TestFailedSupportFile(t *testing.T) {
 	for _, args := range [][]string{
 		{"init", "-q"},
 		{"add", file, support},
-		{"-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "base"},
+		{"commit", "-qm", "base"},
 	} {
-		if _, err := git(args[0], args[1:]...); err != nil {
-			t.Fatal(err)
-		}
+		testgit.Run(t, dir, args...)
 	}
 	o := Options{Frameworks: set, Workers: 2, Paths: []string{file}, Severity: "low"}
 	if facts, err := InspectFacts(o, target, "Test", ""); err != nil || facts == nil {
