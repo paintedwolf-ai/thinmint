@@ -145,7 +145,7 @@ func (s setting) on(of Identity) setting {
 func (q *naming) mentions(name string) []syntax.Node {
 	var out []syntax.Node
 	index := q.words()
-	for _, o := range index.all[name[strings.LastIndex(name, ".")+1:]] {
+	for _, o := range index.all(name[strings.LastIndex(name, ".")+1:]) {
 		n := index.node(o)
 		up := n.Parent()
 		member := up.Kind() == syntax.Member && up.One(syntax.PartName) == n
