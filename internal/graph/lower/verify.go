@@ -118,7 +118,7 @@ func (r *reading) calls(at syntax.Node, of *graph.Value) *graph.Value {
 		if op.Setup {
 			continue
 		}
-		answered := of != nil && r.standing.calls[op] == of
+		answered := of != nil && len(op.Results) > 0 && r.standing.supplied[op.Results[0]] == of
 		if answered && (!reset || clear.test == r.test && i >= clear.at) {
 			r.addDeps(v, op.Results...)
 			if r.overBudget() {

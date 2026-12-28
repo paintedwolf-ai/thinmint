@@ -196,6 +196,9 @@ func TestReturnedMember(t *testing.T) {
 			{"const {Client}=app.sdk; jest.replaceProperty(app,'sdk',other)", "Client", true, false},
 			{"jest.replaceProperty(app,'sdk',other); const {Client}=app.sdk", "Client", false, true},
 			{"jest.replaceProperty(app,'sdk',other)", "app.sdk.Client", false, true},
+			{"jest.replaceProperty(app,'sdk',{Client:other})", "app.sdk.Client", false, true},
+			{"jest.replaceProperty(app,'sdk',{Client:other}); const alias=app.sdk.Client", "alias", false, true},
+			{"const h = jest.replaceProperty(app,'sdk',{Client:other}); const {Client}=app.sdk; h.restore()", "Client", false, true},
 			{"jest.spyOn(app.sdk,'Client').mockReturnValue({price:n=>9})", "app.sdk.Client", false, false},
 		} {
 			t.Run(ext+"/"+tc.setup, func(t *testing.T) {
@@ -304,5 +307,44 @@ test('price',()=>{
 				})
 			}
 		}
+	}
+}
+
+func TestCleanupMemberSelection(t *testing.T) {
+	for _, tc := range []struct {
+		setup      string
+		registered bool
+	}{
+		{"pass", true},
+		{"self.temp = 1", true},
+		{"self.addCleanup = other", false},
+		// The resolver cannot prove which assignment supplies this method.
+		{"saved = self.addCleanup; self.addCleanup = other; self.addCleanup = saved", false},
+	} {
+		t.Run(tc.setup, func(t *testing.T) {
+			g := lowered(t, map[string]string{"test_service.py": `import unittest
+from settings import other, report
+def finish():
+    report()
+class ServiceTest(unittest.TestCase):
+    def setUp(self):
+        ` + tc.setup + `
+        self.addCleanup(finish)
+    def test_value(self):
+        self.assertTrue(self)
+`})
+			var ran, registered, unknown bool
+			for _, op := range g.Operations {
+				switch {
+				case op.StableTarget == "test_service.py#finish/0":
+					ran = true
+				case op.Name == "self.addCleanup":
+					registered, unknown = op.Total, op.Unknown
+				}
+			}
+			if g.Failed() || ran != tc.registered || registered != tc.registered || unknown == tc.registered {
+				t.Fatalf("registered=%v unknown=%v ran=%v", registered, unknown, ran)
+			}
+		})
 	}
 }

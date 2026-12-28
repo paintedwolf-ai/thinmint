@@ -500,3 +500,51 @@ func TestPartConstraintNeedsIndependentSizeCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectionThroughUnresolvedConstructor(t *testing.T) {
+	const tickets = `from dataclasses import dataclass
+@dataclass
+class Ticket:
+    ready: bool = False
+    def update(self, other):
+        if other.ready:
+            self.ready = True
+`
+	for _, tc := range []struct {
+		name, setup string
+		projection  bool
+	}{
+		{"ordinary", "base = tickets.Ticket()", true},
+		{"aliased", "factory = tickets.Ticket; base = factory()", true},
+		{"replaced", "with patch('tickets.Ticket', new=other):\n        base = tickets.Ticket()", false},
+		{"joined", "base = tickets.Ticket()\n    if flag:\n        with patch('tickets.Ticket', new=other):\n            base = tickets.Ticket()", false},
+	} {
+		for _, action := range []string{"", "base.update(tickets.Ticket(ready=True))\n    "} {
+			t.Run(tc.name+"/"+action, func(t *testing.T) {
+				files := map[string]string{"tickets.py": tickets, "test_ticket.py": `from unittest.mock import patch
+from settings import other, flag
+import tickets
+def test_ticket():
+    ` + tc.setup + "\n    " + action + "assert base.ready\n"}
+				constructor := "tickets.Ticket"
+				if tc.name == "aliased" {
+					constructor = "factory"
+				}
+				a, g, op := testedOperation(t, files, "test_ticket.py", constructor)
+				if len(g.Checks) != 1 || len(g.Checks[0].Operands) == 0 || !op.Unknown {
+					t.Fatalf("expected an unresolved constructor and a field check: %+v", op)
+				}
+				o := a.insights(g)[op]
+				if o.complete() || g.Checks[0].Operands[0].Unknown == tc.projection {
+					t.Fatalf("unexpected projection or complete observation: %+v", o)
+				}
+				projected := slices.ContainsFunc(o.observations, func(row *constraintObservation) bool {
+					return row.kind == "projection" && !row.direct && row.check == g.Checks[0]
+				})
+				if projected != tc.projection {
+					t.Fatalf("projection = %v, want %v", projected, tc.projection)
+				}
+			})
+		}
+	}
+}

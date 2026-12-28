@@ -57,9 +57,6 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 		r = valueSpace
 	}
 	id := q.memberOf(of, name, r, n)
-	if of.from == made && of.flags&flagItself == 0 && f.swaps() && of.Outcome == Definite && of.Decl.Kind() == syntax.Class {
-		id.flags |= flagConstructed
-	}
 	if of.Outcome != External && id.names() && !q.stays(id) {
 		id = id.rewritten(slices.DeleteFunc(q.rewrites(n, of, name), func(at syntax.Node) bool { return at == id.Decl || q.gave(at, id) }))
 	}

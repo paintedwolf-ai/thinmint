@@ -18,7 +18,8 @@ type call struct {
 	callee    *graph.Value
 	receiver  *graph.Value
 	arguments []argument
-	from      *slot // the callee was read from there, if it is a member
+	from      *slot // where the callee was read
+	supplied  bool  // the read provided its own value before the arguments ran
 }
 
 // givesHandle reports whether the call passes the test handle directly as its
@@ -112,33 +113,60 @@ func (w *state) memberIdentity(n syntax.Node, object, given *graph.Value) (resol
 			return member, true
 		}
 	}
-	if n.Kind() == syntax.Member && object != nil {
-		if base := n.One(syntax.PartObject); base.Valid() {
-			id := w.Identity(base)
-			if id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Module || id.Decl.Kind() == syntax.Class) &&
-				(held.owner == nil || held.owner.Decl != id.Decl) {
-				return resolve.Identity{}, false
-			}
-		}
+	if w.otherOwner(n, object) {
+		return resolve.Identity{}, false
 	}
 	if held.instance != nil {
 		return member, true
 	}
-	id := w.Identity(n)
-	// The declared method can depend on the written constructor. A
-	// different or unresolved producer does not establish that class.
-	if given != nil && id.OnConstructedReceiver() {
-		if op := given.Origin; given.Unknown || op != nil && (op.Unknown || op.ConfiguredReturn) {
-			return resolve.Identity{}, false
-		}
+	if w.substituted(given) {
+		return resolve.Identity{}, false
 	}
-	return id, true
+	return w.Identity(n), true
 }
 
-// A written value must supply its own callable. Only the original
-// read can use the declaration to settle what the slot holds.
+func (w *state) otherOwner(n syntax.Node, object *graph.Value) bool {
+	if n.Kind() != syntax.Member || object == nil {
+		return false
+	}
+	base := n.One(syntax.PartObject)
+	if !base.Valid() {
+		return false
+	}
+	id, owner := w.Identity(base), w.about[object].owner
+	return id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Module || id.Decl.Kind() == syntax.Class) &&
+		(owner == nil || owner.Decl != id.Decl)
+}
+
+// A value taken from a substituted object can be saved past restoration.
+// Attribute the substitution to the selection, not the stored object.
+func (w *state) selection(n syntax.Node, object, held *graph.Value, selected resolve.Identity) *graph.Value {
+	// An actual callable already supplies its own authority. Keep its
+	// identity for configuration, invocation and verification.
+	known := w.about[held]
+	if known.runs != nil || known.class().Valid() || known.answers || w.standing.loose[held] || len(w.standing.selected[held]) != 0 {
+		return held
+	}
+	if n.Kind() == syntax.Entry && w.rules.MemberKeys == language.Yes {
+		if !otherEntry(w.Identity(n.One(syntax.PartValue)), selected) {
+			return held
+		}
+	} else if !w.otherOwner(n, object) {
+		return held
+	}
+	v := w.derived(n, "member", object, held)
+	w.represent(v, held)
+	w.standing.supply(v, nil)
+	return v
+}
+
+func otherEntry(id, selected resolve.Identity) bool {
+	return id.Outcome == resolve.Definite && (id.Decl.Kind() == syntax.Function || id.Decl.Kind() == syntax.Class) &&
+		(selected.Outcome != resolve.Definite || selected.Decl != id.Decl)
+}
+
 func (c call) lexicalCallee() syntax.Node {
-	if c.callee != nil && (c.callee.Unknown || c.from != nil && c.from.first != c.callee) {
+	if c.callee != nil && (c.callee.Unknown || c.supplied) {
 		return syntax.Node{}
 	}
 	return c.at.One(syntax.PartCallee)
@@ -154,6 +182,7 @@ func (w *walker) prepare(n syntax.Node) call {
 				c.from = w.slotOf(b)
 			}
 		}
+		c.supplied = w.substituted(c.callee)
 		if c.callee != nil && callee.Kind() == syntax.Member && len(c.callee.Args) > 0 {
 			c.receiver = w.itself(c.callee.Args[0])
 		}
@@ -224,7 +253,11 @@ func (c call) perform() *graph.Value {
 		return c.construct(known.class())
 	}
 	if !callee.Valid() {
-		return c.unresolved("unresolved call")
+		v := c.unresolved("unresolved call")
+		if c.supplied {
+			c.standing.supply(v, nil)
+		}
+		return v
 	}
 	if id := c.Identity(callee); c.isFailureType(id) {
 		v, made := c.operation(), c.makes(id, c.at.All(syntax.PartArguments))

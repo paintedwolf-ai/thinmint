@@ -103,6 +103,33 @@ func (r *reading) givenBy(s checks.Step) *graph.Value {
 	return nil
 }
 
+// supply records a selection or result whose source cannot be inferred
+// from the written declaration. An uncertain answer need not have a
+// known double. It must not erase one that did answer.
+func (s *standing) supply(v, by *graph.Value) {
+	if s.supplied == nil {
+		s.supplied = make(map[*graph.Value]*graph.Value)
+	}
+	if s.supplied[v] == nil {
+		s.supplied[v] = by
+	}
+}
+
+func (w *ways) substituted(v *graph.Value) bool {
+	if v == nil || len(w.standing.supplied) == 0 {
+		return false
+	}
+	if v.Kind != graph.JoinKind && v.Was == nil {
+		_, supplied := w.standing.supplied[v]
+		return supplied
+	}
+	return v.AnyOrigin(func(x *graph.Value) bool {
+		w.cost.Work++
+		_, supplied := w.standing.supplied[x]
+		return supplied || w.overBudget()
+	})
+}
+
 // answering reads a call that a double may answer. It is false where the call
 // runs what it names.
 func (c call) answering() (*graph.Value, bool) {
@@ -201,10 +228,7 @@ func (c call) answer(is, v *graph.Value) (verdict, *graph.Value) {
 		}
 		return perhaps, nil
 	}
-	if c.standing.calls == nil {
-		c.standing.calls = make(map[*graph.Operation]*graph.Value)
-	}
-	c.standing.calls[v.Origin] = is
+	c.standing.supply(v, is)
 	g, promise := c.next(is), c.standing.promises[is]
 	switch {
 	case g == nil:
@@ -331,6 +355,7 @@ func usable(g *response) *response {
 
 // unclear marks a call of which it is not known what answers it.
 func (c call) unclear(v *graph.Value, reason string) {
+	c.standing.supply(v, nil)
 	v.Origin.Unknown = true
 	reach := c.reachable(v, c.values())
 	c.unknown(unknown{reason: reason, at: c.at, extent: graph.CallExtent, call: v.Origin, reach: reach, mayCheck: true, mayExit: true})
