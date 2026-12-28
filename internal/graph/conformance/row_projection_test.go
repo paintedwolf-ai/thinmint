@@ -272,3 +272,40 @@ func TestRowProviderSetup(t *testing.T) {
 		}
 	}
 }
+
+func TestRowProviderEffects(t *testing.T) {
+	const before = `import pytest
+from service import columns, cases
+@pytest.fixture
+def db(request):
+    if not request.param:
+        pytest.skip()
+    return request.param
+`
+	for _, tc := range []struct {
+		table string
+		setup bool
+	}{
+		{"'db', cases()", false},
+		{"'db', cases(), indirect=True", true},
+		{"'db', cases(), indirect=['db']", true},
+		{"columns(), cases()", true},
+	} {
+		t.Run(tc.table, func(t *testing.T) {
+			g := lowered(t, python(before+"@pytest.mark.parametrize("+tc.table+")\ndef test_db(db): assert db\n"))
+			if g.RowKind != graph.UnidentifiedRows || len(g.Checks) != 1 {
+				t.Fatal("unread rows must retain the body check")
+			}
+			var open, exits bool
+			for _, u := range g.Unknowns {
+				if u.Site.Line == 8 && u.Extent == graph.DeclarationExtent && u.Reason != "" && u.MayCheck {
+					open = true
+					exits = exits || u.MayExit
+				}
+			}
+			if !open || exits != tc.setup {
+				t.Errorf("at table: unresolved=%t, possible exit=%t, want setup=%t", open, exits, tc.setup)
+			}
+		})
+	}
+}
