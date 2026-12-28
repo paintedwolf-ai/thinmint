@@ -7,11 +7,12 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// maker makes the values of one test.
+// maker makes the values of a test and its subtests.
 type maker struct {
 	test       *graph.Test
 	rejections []*graph.Unknown
 	about      map[*graph.Value]about
+	damaged    map[*graph.Value]declarationLoss
 	cost       graph.Cost
 	calls      int // how many functions the code is in
 	budget     int // the work after which nothing more is read

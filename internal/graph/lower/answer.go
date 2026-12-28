@@ -401,7 +401,9 @@ func (w stage) readSlot(at *slot, n syntax.Node) *graph.Value {
 	possible := w.overlap(at)
 	if len(possible) == 0 {
 		v := w.now.env.get(at)
-		if at != nil && at.stood != 0 && v == at.first {
+		if loss, ok := w.damaged[v]; ok {
+			loss.report(w.state)
+		} else if at != nil && at.stood != 0 && v == at.first {
 			// A restored original may have been installed by the spy itself.
 			if fn := w.about[v].runs; fn != nil {
 				recordDeclarationLoss(w.state, v, fn.node)
