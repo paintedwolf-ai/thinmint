@@ -416,7 +416,7 @@ func (d *decl) at(home syntax.Node) *decl {
 
 // own lists what a class itself declares for a name and a file can see: in its
 // body, in another declaration that adds to it, or by an assignment to its object.
-// open reports that an unseen default might compete with a known method.
+// open reports uncertain applicability or a possible unseen default.
 func (q *kinship) own(parts []part, name string, r role, at syntax.Node) (out []*decl, open bool) {
 	for _, p := range parts {
 		for _, d := range p.file.named(p.node, name, r) {
@@ -429,6 +429,7 @@ func (q *kinship) own(parts []part, name string, r role, at syntax.Node) (out []
 	// Keep all competing implementations at the same priority. Source order
 	// cannot establish which base is in scope or which type arguments apply.
 	var supplied []*decl
+	var uncertain bool
 	for _, a := range q.added(parts, name) {
 		if a.kind == class {
 			ds := a.file.named(a.node, name, r)
@@ -446,24 +447,35 @@ func (q *kinship) own(parts []part, name string, r role, at syntax.Node) (out []
 			} else {
 				out = append(out, ds...)
 			}
+			if len(ds) != 0 && !a.applies(parts) {
+				uncertain = true
+			}
 		} else if a.name == name && a.file.holds(a.decl, r) {
 			out = append(out, a.decl.at(parts[0].node))
 		}
 	}
 	if len(supplied) != 0 || open {
-		if directWins(parts, out, supplied, at, open) {
+		if !uncertain && directWins(out, supplied, at, open) {
 			open = false
 		} else {
 			out = append(out, supplied...)
 		}
 	}
 	to := q.fileOf(at)
-	return slices.DeleteFunc(out, func(d *decl) bool { return !q.fileOf(d.node).shows(d, to) }), open
+	return slices.DeleteFunc(out, func(d *decl) bool { return !q.fileOf(d.node).shows(d, to) }), open || uncertain
 }
 
-// A direct method wins at the same receiver step. Different borrows,
-// generic targets and visibility outside the declaring scope remain open.
-func directWins(parts []part, direct, supplied []*decl, at syntax.Node, open bool) bool {
+// Resolving the owner does not prove the implementation's type arguments
+// or bounds. A specialization can also hide behind a non-generic alias.
+func (a *added) applies(parts []part) bool {
+	return !a.typ.One(syntax.PartArguments).Valid() && !slices.ContainsFunc(parts, func(p part) bool {
+		return p.node.One(syntax.PartTypeParameters).Valid()
+	})
+}
+
+// A direct method wins at the same receiver step. Different borrows
+// and visibility outside the declaring scope remain open.
+func directWins(direct, supplied []*decl, at syntax.Node, open bool) bool {
 	if len(direct) != 1 {
 		return false
 	}
@@ -471,10 +483,7 @@ func directWins(parts []part, direct, supplied []*decl, at syntax.Node, open boo
 	if d.kind != function {
 		return true
 	}
-	target := d.home.One(syntax.PartExtends)
-	if !target.Valid() || target.One(syntax.PartArguments).Valid() || d.conditional(at) ||
-		!inScope(at, d.home.Parent()) ||
-		slices.ContainsFunc(parts, func(p part) bool { return p.node.One(syntax.PartTypeParameters).Valid() }) {
+	if !d.home.One(syntax.PartExtends).Valid() || d.conditional(at) || !inScope(at, d.home.Parent()) {
 		return false
 	}
 	if at.Kind() == syntax.Member && at.Has(syntax.IsStatic) {

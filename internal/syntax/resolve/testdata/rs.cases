@@ -1126,3 +1126,82 @@ mod shared;
 --- tests/shared.rs
 #[test]
 fn check() { assert_eq!(1, 1); } //? assert_eq
+
+=== a sole inherent specialization cannot displace a blanket method on another type
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+trait Check { fn verify(&self); }
+impl<T> Check for T { fn verify(&self) { assert!(false); } }
+impl W<u8> { fn verify(&self) {} }
+fn main() { let w = W(true); w.verify(); } //? w.verify
+
+=== a matching specialization still needs evidence for the receiver argument
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+trait Check { fn verify(&self); }
+impl<T> Check for T { fn verify(&self) { assert!(false); } }
+impl W<u8> { fn verify(&self) {} }
+fn main() { let w = W(1u8); w.verify(); } //? w.verify
+
+=== an unmet bound leaves the blanket method in effect
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+trait Check { fn verify(&self); }
+impl<T> Check for T { fn verify(&self) { assert!(false); } }
+impl<T> W<T> where T: Copy { fn verify(&self) {} }
+struct Item;
+fn main() { let w = W(Item); w.verify(); } //? w.verify
+
+=== a default for a different specialization
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+trait Check { fn verify(&self); }
+impl<T> Check for T { fn verify(&self) { assert!(false); } }
+trait Extra { fn verify(&self) {} }
+impl Extra for W<u8> {}
+fn main() { let w = W(true); w.verify(); } //? w.verify
+
+=== a supertrait reached through an inapplicable implementation
+is: src/main.rs:3 function
+runs: src/main.rs:3 function
+today: unknown
+--- src/main.rs
+struct W<T>(T);
+trait Parent { fn verify(&self) {} }
+impl<T> Parent for T { fn verify(&self) { assert!(false); } }
+trait Child: Parent {}
+impl Child for W<u8> {}
+fn main() { let w = W(true); w.verify(); } //? w.verify
+
+=== a non-generic implementation overrides a blanket method at the same step
+is: src/main.rs:4 function
+runs: src/main.rs:4 function
+--- src/main.rs
+struct W(bool);
+trait Check { fn verify(&self); }
+impl<T> Check for T { fn verify(&self) { assert!(false); } }
+impl W { fn verify(&self) {} }
+fn main() { let w = W(true); w.verify(); } //? w.verify
+
+=== a known implementation supplies its trait default
+is: src/main.rs:2 function
+runs: src/main.rs:2 function
+--- src/main.rs
+struct W(bool);
+trait Parent { fn verify(&self) {} }
+impl Parent for W {}
+trait Child: Parent {}
+impl Child for W {}
+fn main() { let w = W(true); w.verify(); } //? w.verify
