@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"path"
 	"regexp"
 	"strings"
 )
@@ -104,6 +105,12 @@ func isToxCommandKey(key string) bool {
 	return field == "commands" || field == "commands_pre" || field == "commands_post"
 }
 
+var pythonExeName = regexp.MustCompile(`^python[\d.]*$`)
+
+func isPythonExe(arg string) bool {
+	return pythonExeName.MatchString(path.Base(arg))
+}
+
 func selectedCommands(set options, text, opt string) markReads {
 	var out markReads
 	for _, rawLine := range strings.Split(text, "\n") {
@@ -111,10 +118,10 @@ func selectedCommands(set options, text, opt string) markReads {
 		if line == "" {
 			continue
 		}
-		if opt == "-m" {
-			line = pythonModule.ReplaceAllString(line, "")
-		}
 		if args, known := set.arguments(option{text: line, fixed: true}); known {
+			if opt == "-m" && len(args) >= 3 && isPythonExe(args[0]) && args[1] == "-m" {
+				args = args[3:]
+			}
 			out.add(selectedArgs(args, opt))
 		} else {
 			out.add(selected(line, opt))
