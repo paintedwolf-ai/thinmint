@@ -245,12 +245,12 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		siteKey
 		family string
 	}
-	// An unchanged site can be enrolled through another file. Use the
-	// same source relation on its parent when it registers via a helper.
+	// An empty value records a unique prior registration. A new input
+	// there does not make its caller new, even if the caller was edited.
 	settled := map[registration]string{}
 	// A nil family is open. Otherwise keep a prior named row as its binding domain.
 	families := map[string]*graph.Test{}
-	for _, f := range []registrationFile{p.sites.after, p.sites.before} {
+	for _, f := range []registrationFile{p.sites.before, p.sites.after} {
 		for _, reg := range f.source.code[f.owner].Registrations {
 			family := familyKey(reg.FullName(), reg.Container())
 			at := registration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
@@ -260,28 +260,21 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 				}
 				continue
 			}
-			if f.source == current {
-				_, duplicate := settled[at]
-				reason := "dependency"
-				if len(reg.Via) > 0 && reg.Parent != nil {
-					n := reg.Parent.Declaration
-					caller := f.siteKey(n.Tree().Path(), n.Span())
-					if caller.repeated {
-						reason = "ambiguous"
-					} else if !caller.fixed {
-						reason = "added"
-					}
-				}
-				if reason == "dependency" && at.path != reg.Declaration.Tree().Path() {
-					reason = "added"
-				}
-				if old.code[from].Unavailable(at.path, at.start, at.end) || duplicate || reg.Provisional || reg.RowsUnknown {
-					reason = "ambiguous"
-				}
-				settled[at] = reason
-			} else if reg.Provisional || reg.RowsUnknown {
-				settled[at] = "ambiguous"
+			reason, prior := settled[at]
+			caller, open := f.caller(reg)
+			switch {
+			case open || reason != "" || f.before && prior:
+				reason = "ambiguous"
+			case f.before:
+				reason = ""
+			case old.code[from].Unavailable(at.path, at.start, at.end):
+				reason = "ambiguous"
+			case at.path != reg.Declaration.Tree().Path() || !prior && !caller.fixed:
+				reason = "added"
+			default:
+				reason = "dependency"
 			}
+			settled[at] = reason
 		}
 	}
 	// A nil entry denotes a prior key. Otherwise remember the first current
