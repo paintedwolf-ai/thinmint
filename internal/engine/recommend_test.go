@@ -6,6 +6,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
