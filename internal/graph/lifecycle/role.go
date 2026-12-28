@@ -186,7 +186,7 @@ func (e *reader) annotations(decl, n syntax.Node) []role {
 			out = append(out, e.annotation(a.One(syntax.PartValue), 0)...)
 		case syntax.Branch:
 			for _, arm := range a.All(syntax.PartArms) {
-				active := taken(a, arm, true)
+				active := taken(a, arm, resolve.WithTests)
 				if active == no {
 					continue
 				}

@@ -46,11 +46,7 @@ func (p *Program) indexLibraries() {
 		}
 		for _, d := range decls {
 			parent := p.fileOf(d)
-			withoutTests := builds{}
-			for name := range parent.rules.BuildNames {
-				withoutTests[name] = false
-			}
-			if !withoutTests.never(d) {
+			if !WithoutTests.never(d) {
 				children[parent] = append(children[parent], edge{child, false})
 			}
 		}
