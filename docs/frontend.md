@@ -185,7 +185,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `template` | parts*, tag? | |
 | `collection` | type?, entries* | `form`: list, map, set, tuple, record |
 | `entry` | key?, value | `spread`: list, map; `space`: type; `computed` |
-| `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain |
+| `operator` | operands* | `ops`: one operator, or one for each gap in a comparison chain. An address with `view: array` borrows a fixed array literal through a shared reference |
 | `conversion` | value, type?, pattern?, spec? | `form`: cast, checked, present, test, format; `erased` |
 | `range` | from?, to?, step? | `inclusive` |
 | `comprehension` | clauses* (`loop` without a body, or a test), entry | `form`: list, map, set, lazy |
