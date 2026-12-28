@@ -367,11 +367,11 @@ kinds:
   override_modifier: {transparent: none}
   class_declaration:
     is: class
-    set: {form: class, name: {from: {field: name}}}
+    set: {form: class, space: value, name: {from: {field: name}}}
     parts: {annotations: {use: decorators}, type_parameters: {field: type_parameters}, bases: {use: bases}, members: {field: body}}
   abstract_class_declaration:
     is: class
-    set: {form: class, name: {from: {field: name}}, abstract: {has: {child: ["'abstract'"]}}}
+    set: {form: class, space: value, name: {from: {field: name}}, abstract: {has: {child: ["'abstract'"]}}}
     parts: {annotations: {use: decorators}, type_parameters: {field: type_parameters}, bases: {use: bases}, members: {field: body}}
   class:
     is: class
