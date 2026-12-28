@@ -234,6 +234,21 @@ import ("testing"; "github.com/stretchr/testify/assert")
 	}
 }
 
+func decodeIntSlice(raw string) ([]int, bool) {
+	var ptrs []*int
+	if err := json.Unmarshal([]byte(raw), &ptrs); err != nil || ptrs == nil {
+		return nil, false
+	}
+	out := make([]int, len(ptrs))
+	for i, p := range ptrs {
+		if p == nil {
+			return nil, false
+		}
+		out[i] = *p
+	}
+	return out, true
+}
+
 func TestDeclaredSequenceWitnesses(t *testing.T) {
 	var old, now, loops string
 	for _, tc := range []struct{ name, fn, lit, check string }{
@@ -257,20 +272,30 @@ func TestDeclaredSequenceWitnesses(t *testing.T) {
 	t.Run("changed", func(t *testing.T) {
 		r := scanRevisions(t, sequenceTests(old), sequenceTests(now), "T654")
 		want := map[string]struct {
-			length int
 			orig   []int
+			admits func([]int) bool
 		}{
-			"TestExplicit": {2, []int{1, 0}},
-			"TestNamed":    {2, []int{1, 1}},
-			"TestAlias":    {2, []int{1, 1}},
-			"TestList":     {2, []int{1}},
-			"TestVariable": {1, []int{1}},
+			"TestExplicit": {[]int{1, 0}, func(v []int) bool { return len(v) == 2 }},
+			"TestNamed":    {[]int{1, 1}, func(v []int) bool { return len(v) == 2 && slices.Contains(v, 1) }},
+			"TestAlias":    {[]int{1, 1}, func(v []int) bool { return len(v) == 2 && slices.Contains(v, 1) }},
+			"TestList":     {[]int{1}, func(v []int) bool { return slices.Contains(v, 1) }},
+			"TestVariable": {[]int{1}, func(v []int) bool { return len(v) == 1 }},
 		}
 		for _, g := range r.Groups {
 			for _, f := range g.Findings {
-				var alt []int
 				w, ok := want[g.Test]
-				if !ok || f.Witness == nil || json.Unmarshal([]byte(f.Witness.Value), &alt) != nil || len(alt) != w.length || slices.Equal(alt, w.orig) {
+				if !ok {
+					t.Errorf("%s: unexpected revision finding %+v", g.Test, f)
+					continue
+				}
+				if f.Witness == nil || f.Witness.Type != "revision_pair" || !f.Witness.Validated ||
+					f.Witness.ValidatedValue != f.Witness.Value || f.Witness.RejectingKind != "equality" {
+					t.Errorf("%s: invalid witness evidence %+v", g.Test, f.Witness)
+					delete(want, g.Test)
+					continue
+				}
+				alt, validInts := decodeIntSlice(f.Witness.Value)
+				if !validInts || slices.Equal(alt, w.orig) || !w.admits(alt) {
 					t.Errorf("%s: invalid replacement %+v", g.Test, f.Witness)
 				}
 				delete(want, g.Test)
