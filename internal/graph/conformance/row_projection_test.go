@@ -116,25 +116,25 @@ func TestArrayTableDeclarationGapExtentAtLowering(t *testing.T) {
 			})
 		}
 
-		// Control: an actual body control-flow loss (parse loss inside the test
-		// body) compromises OnModeledPath on a retained check.
+		// Control: an actual non-row declaration gap (external beforeEach hook)
+		// marks DeclarationExtent with MayExit=true and disables OnModeledPath.
 		t.Run(ext+"/body-control-loss-control", func(t *testing.T) {
 			t.Parallel()
 			g := lowered(t, map[string]string{
-				"loss.test." + ext: "import {test, expect} from 'vitest'\ntest('loss', () => {\n  const x = ;\n  expect(1).toBe(1)\n})\n",
+				"loss.test." + ext: "import {test, expect, beforeEach} from 'vitest'\nimport {make} from 'settings'\nbeforeEach(make)\ntest('loss', () => {\n  expect(1).toBe(1)\n})\n",
 			})
 			if len(g.Checks) != 1 {
-				t.Fatalf("expected 1 retained check alongside body parse loss, got %d (unknowns=%+v)", len(g.Checks), g.Unknowns)
+				t.Fatalf("expected 1 retained check alongside external hook gap, got %d (unknowns=%+v)", len(g.Checks), g.Unknowns)
 			}
 			hasControlLoss := slices.ContainsFunc(g.Unknowns, func(u *graph.Unknown) bool {
 				return u.Extent == graph.DeclarationExtent && (u.MayExit || u.Jumps)
 			})
 			if !hasControlLoss {
-				t.Errorf("expected exiting/jumping DeclarationExtent unknown for body parse loss, got unknowns=%+v", g.Unknowns)
+				t.Errorf("expected exiting/jumping DeclarationExtent unknown for external hook gap, got unknowns=%+v", g.Unknowns)
 			}
 			on, known := g.OnModeledPath(g.Checks[0])
 			if on || known {
-				t.Errorf("body parse loss must disable OnModeledPath: on=%v known=%v unknowns=%+v", on, known, g.Unknowns)
+				t.Errorf("non-row declaration control loss must disable OnModeledPath: on=%v known=%v unknowns=%+v", on, known, g.Unknowns)
 			}
 		})
 	}
