@@ -459,9 +459,24 @@ func TestNodeAssertStrictFailOperandsMatchLegacy(t *testing.T) {
 				if !ok || len(m.Steps) != 1 {
 					t.Fatalf("%s %s: expected 1 step, got ok=%v steps=%d", module, tc.source, ok, len(m.Steps))
 				}
+				if len(m.Gaps) != 0 {
+					t.Fatalf("%s %s: unexpected expression gaps: %+v", module, tc.source, m.Gaps)
+				}
 				step := m.Steps[0]
+				if len(step.Unknown) != 0 {
+					t.Fatalf("%s %s: unexpected unknown fields: %v", module, tc.source, step.Unknown)
+				}
+				if step.Row.Effect != "failure" || step.Row.Failure != "throw" || step.Row.Throws != "node:assert.AssertionError" {
+					t.Fatalf("%s %s: failure route = (effect=%q failure=%q throws=%q), want (failure, throw, node:assert.AssertionError)",
+						module, tc.source, step.Row.Effect, step.Row.Failure, step.Row.Throws)
+				}
 				if len(step.Gaps) != tc.wantGaps {
 					t.Fatalf("%s %s: got %d operand gaps (%+v), want %d", module, tc.source, len(step.Gaps), step.Gaps, tc.wantGaps)
+				}
+				for _, gap := range step.Gaps {
+					if gap.At != call {
+						t.Fatalf("%s %s: operand gap anchored at %v, want call node %v", module, tc.source, gap.At, call)
+					}
 				}
 				if len(step.Operands) != len(tc.want) {
 					t.Fatalf("%s %s: got %d operands, want %d", module, tc.source, len(step.Operands), len(tc.want))
