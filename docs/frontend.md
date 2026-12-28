@@ -879,6 +879,14 @@ base outside the tree makes every member not found before it unknown. So does a
 `member.dynamic` declaration. An object whose type is not established has
 unknown members. `External` modules and types have external members.
 
+When Rust implementations compete, a trait default applies only if that
+implementation does not override it. A visible inherent method on a
+non-generic owner takes precedence at the same receiver step or through an
+associated path. This proof uses lexical ancestry. It does not resolve generic
+bounds, rank different borrows or establish visibility across files.
+Implementations named through aliases and defaults outside the tree may be
+missing from the candidate set.
+
 With `member.promotes: embedded`, the members of an embedded field come after the
 type's own, the shallowest first. Two at the same depth are unknown. If the
 embedded type is external, its members are external members of the type: `m.On()`
