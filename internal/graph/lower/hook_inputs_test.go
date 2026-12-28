@@ -5,6 +5,9 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
 func TestHookInputs(t *testing.T) {
@@ -91,5 +94,59 @@ def test_item(item):
 				t.Fatalf("expected the supplied value followed by cleanup, got %+v, %d checks", value, len(g.Checks))
 			}
 		})
+	}
+}
+
+func TestDelegatedFixtureMutations(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		open bool
+	}{
+		{"yield box", false},
+		{"yield from work(box)", true},
+	} {
+		src := `import pytest
+@pytest.fixture
+def box():
+    saved = [True]
+    yield saved
+    assert saved[0]
+def work(box):
+    box[0] = False
+    yield box
+    box[0] = False
+@pytest.fixture(autouse=True)
+def prepare(box):
+    ` + tc.body + `
+def test_box(box):
+    assert box[0]
+    box[0] = True
+`
+		g := branchTest(t, "py", "test_state.py", src)
+		if len(g.Checks) != 2 || g.Checks[0].Line != 14 || g.Checks[1].Line != 6 {
+			t.Fatalf("%s: expected test and outer cleanup, got %v", tc.body, g.Checks)
+		}
+		for _, c := range g.Checks {
+			if v := c.Operands[0]; v.Unknown != tc.open || !tc.open && v.Raw != "True" {
+				t.Errorf("%s: state at line %d = %+v", tc.body, c.Line, v)
+			}
+		}
+	}
+}
+
+func TestExplicitYieldHook(t *testing.T) {
+	for _, lang := range []string{"py", "js", "ts", "tsx"} {
+		for _, form := range []string{"one", "each"} {
+			give := st.N(syntax.Yield, st.A(syntax.AttrForm, form), st.P(syntax.PartValue, st.Name("items")))
+			tree := st.File(t, st.Surface(t, lang), "test", st.Func("wrap", give, on("check", "after")), st.Func("run", on("check", "body")))
+			items := tree.Root().All(syntax.PartItems)
+			body := items[0].One(syntax.PartBody)
+			hooks := []lifecycle.Hook{{Body: body, Around: body.One(syntax.PartItems)}}
+			test := &lifecycle.Test{Declaration: items[1], Body: items[1].One(syntax.PartBody), Before: hooks, After: hooks, Runs: lifecycle.Verdict{Runs: true}}
+			w := walkRow(&fileWalk{Lowerer: with(written{tree.Root()})}, test, nil, 0, maxWork, nil)
+			if w.test.Incomplete() != (form == "each") || len(w.test.Checks) == 0 || w.test.Checks[0].Operands[0].Raw != "body" || (len(w.test.Checks) == 2) != (form == "one") {
+				t.Errorf("%s %s: checks %v, gaps %v", lang, form, w.test.Checks, w.test.Reasons)
+			}
+		}
 	}
 }
