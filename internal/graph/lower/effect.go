@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // spread carries what other code may do to a value to all that it can reach.
