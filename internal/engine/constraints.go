@@ -651,34 +651,38 @@ func lowerCheckOnSubject(c *graph.Check, subject *graph.Value) (constraint, bool
 // unresolved, when any check or control-flow guard depending on v.result is
 // unmodeled, or when no bounded candidate passes all constraints. The gap says
 // which, with the place of a use that blocked replay.
-func (a *arena) testsForOperation(op *graph.Operation) []*graph.Test {
-	if a == nil || op == nil || len(a.fileTests) == 0 {
+type opTestIndex struct {
+	byOp  map[*graph.Operation][]*graph.Test
+	first *graph.Test
+	n     int
+}
+
+func (idx *opTestIndex) testsFor(fileTests []*graph.Test, op *graph.Operation) []*graph.Test {
+	if op == nil || len(fileTests) == 0 {
 		return nil
 	}
-	if a.opTests == nil || a.opTestsFirst != a.fileTests[0] || a.opTestsLen != len(a.fileTests) {
-		idx := make(map[*graph.Operation][]*graph.Test)
-		for _, t := range a.fileTests {
+	if idx.byOp == nil || idx.first != fileTests[0] || idx.n != len(fileTests) {
+		m := make(map[*graph.Operation][]*graph.Test)
+		for _, t := range fileTests {
 			if t == nil {
 				continue
 			}
 			for _, candidate := range t.Operations {
 				if candidate != nil {
-					idx[candidate] = append(idx[candidate], t)
+					m[candidate] = append(m[candidate], t)
 				}
 			}
 		}
-		a.opTests = idx
-		a.opTestsFirst = a.fileTests[0]
-		a.opTestsLen = len(a.fileTests)
+		idx.byOp, idx.first, idx.n = m, fileTests[0], len(fileTests)
 	}
-	return a.opTests[op]
+	return idx.byOp[op]
 }
 
 func replayConstraintObservation(a *arena, v *constraintObservation) (admitted, replayGap, bool) {
 	if a == nil || v == nil || v.uncertain || v.operation == nil || v.result == nil || v.result.Unknown || v.result.Killed || v.result.Mutated {
 		return admitted{}, replayGap{reason: "a result that is not known"}, false
 	}
-	related := a.testsForOperation(v.operation)
+	related := a.opIndex.testsFor(a.fileTests, v.operation)
 	if len(related) == 0 {
 		return admitted{}, replayGap{reason: "a test that is not read in full"}, false
 	}
