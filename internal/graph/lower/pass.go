@@ -421,8 +421,10 @@ func planStrictArguments(receiver syntax.Node, parameters []syntax.Node, given [
 			plan[i], hasBound[i] = paramSlot{kind: slotVariadic, indices: idx}, true
 		} else if !hasBound[i] {
 			by := p.Attr(syntax.AttrBy)
-			if (by != "name" && hasUnknownList) || (by != "position" && hasUnknownMap) {
-				acceptList, acceptMap, hasBound[i] = acceptList || by != "name", acceptMap || by != "position", true
+			canList := by != "name" && i < posLimit && hasUnknownList
+			canMap := by != "position" && hasUnknownMap
+			if canList || canMap {
+				acceptList, acceptMap, hasBound[i] = acceptList || canList, acceptMap || canMap, true
 			} else if !p.One(syntax.PartDefault).Valid() {
 				return nil, false
 			} else {
