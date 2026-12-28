@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
@@ -46,6 +47,36 @@ func TestSubtestOwner(t *testing.T) {
 		}
 		if len(w.Bindings) != 1 || !w.Bindings[0].Emitted || w.Bindings[0].FindingID != g.Findings[0].ID {
 			t.Errorf("different finding for %s: %v", g.Test, w.Bindings)
+		}
+	}
+
+	for _, direct := range []bool{false, true} {
+		o := engine.Options{Base: "HEAD", Paths: []string{caller}, Direct: direct}
+		repo.replace(files("// context\n", "false"))
+		if r := repo.scan(o); r.Run.Tests != 0 {
+			t.Errorf("direct=%t: helper layout selected %d tests", direct, r.Run.Tests)
+		}
+		repo.replace(files("// context\n", "2 != 2"))
+		r := repo.scan(o)
+		if len(gatedRules(r)) != 2 {
+			t.Fatalf("direct=%t: missed changed assertions: %v", direct, r.Groups)
+		}
+		for _, g := range r.Groups {
+			if g.Declaration.Path != helper || g.Change != "modified" {
+				t.Errorf("direct=%t: %s in %s was %s", direct, g.Test, g.Declaration.Path, g.Change)
+			}
+		}
+		more := files("", "false")
+		more[caller] += "func TestNew(t *testing.T){check(t)}\n"
+		repo.replace(more)
+		r = repo.scan(o)
+		if len(gatedRules(r)) != 2 || len(r.Groups) != 2 {
+			t.Fatalf("direct=%t: new caller: %v", direct, r.Groups)
+		}
+		for _, g := range r.Groups {
+			if g.Change != "added" || !strings.HasPrefix(g.Test, "TestNew/") {
+				t.Errorf("direct=%t: %s was %s", direct, g.Test, g.Change)
+			}
 		}
 	}
 }

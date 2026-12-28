@@ -225,7 +225,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot) 
 		if c := current.code[path]; c.Known && !c.Tests {
 			continue
 		}
-		if old != nil && o.Direct && old.files[path] == current.files[path] && old.bad[path] == current.bad[path] {
+		if o.Direct && current.declarationsUnchanged(old, path) {
 			continue
 		}
 		work = append(work, i)
@@ -347,6 +347,18 @@ func runFiles(work []int, workers int, run func(int) error) error {
 type selectedTest struct {
 	test, prev *graph.Test
 	group      *Group
+}
+
+func (s *snapshot) declarationsUnchanged(old *snapshot, path string) bool {
+	if !s.unchanged(old, path) {
+		return false
+	}
+	for _, reg := range s.code[path].Registrations {
+		if !s.unchanged(old, reg.Declaration.Tree().Path()) {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, owner string, tests []*graph.Test, prior priorEvidence) {
@@ -638,6 +650,8 @@ func (p priorEvidence) changeReason(a, b *snapshot, old, t *graph.Test, ambiguou
 	switch {
 	case old == nil && (ambiguous || unread):
 		return "ambiguous"
+	case old == nil && p.newCaller[scopedKey(t, caseName(t))]:
+		return "added"
 	case old == nil && (!fileChanged || p.sites.switched[scopedKey(t, caseName(t))]):
 		return "dependency"
 	case old == nil:
