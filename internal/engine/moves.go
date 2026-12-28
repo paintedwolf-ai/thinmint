@@ -387,7 +387,7 @@ func (s *snapshot) localTables(path string, tests []*graph.Test) map[syntax.Span
 // between unidentified rows. Reuse any individual comparisons in selection,
 // including when the rest of the table differs.
 func (p priorEvidence) tableChanges(old, current *snapshot, tests []*graph.Test) map[*graph.Test]string {
-	if old == nil || p.uncertain || len(p.tests) == 0 || len(tests) == len(p.paired) {
+	if p.uncertain || len(p.tests) == 0 || len(tests) == len(p.paired) {
 		return nil
 	}
 	path := p.sites.after.owner

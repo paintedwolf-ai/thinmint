@@ -66,20 +66,19 @@ func analyzedWith(t *testing.T, registry query.Registry, rules string, tests, pr
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &Report{baseFindingIDs: map[string]bool{}, unprovenNew: map[string]bool{}, Run: Run{Unknowns: UnknownSummary{Extents: map[string]int{}, Causes: map[string]int{}}, Before: map[string]int{}, Languages: map[string]int{}}}
-	current := &snapshot{selected: map[string]bool{"test_x.py": true}, files: map[string]string{"test_x.py": "new"}}
-	var old *snapshot
-	paired := map[*graph.Test]*graph.Test{}
-	var opts Options
-	if previous != nil {
-		r.Run.Base = "base"
-		opts.Base = "base"
-		old = &snapshot{files: map[string]string{"test_x.py": "old"}}
-		for i, prev := range previous {
-			paired[tests[i]] = prev
-		}
+	const path = "test_x.py"
+	if previous == nil {
+		return evaluateRows(t, plan, Options{}, path, tests)
 	}
-	r.analyze(plan, opts, current, old, "test_x.py", tests, priorEvidence{tests: previous, paired: paired})
+	r := newReport(plan.Digest)
+	r.Run.Base = "base"
+	current := &snapshot{selected: map[string]bool{path: true}, files: map[string]string{path: "new"}}
+	old := &snapshot{files: map[string]string{path: "old"}}
+	paired := map[*graph.Test]*graph.Test{}
+	for i, prev := range previous {
+		paired[tests[i]] = prev
+	}
+	r.compareFile(plan, Options{Base: "base"}, current, old, path, tests, priorEvidence{tests: previous, paired: paired})
 	return r
 }
 
@@ -422,8 +421,6 @@ func TestFullScanLateDeclarations(t *testing.T) {
 		}
 		current := &snapshot{}
 		opts := Options{Diagnostics: true}
-		want := newReport(plan.Digest)
-		want.analyze(plan, opts, current, nil, path, tests, priorEvidence{})
 		current.read = func(file string, consume func([]graphlower.DeclarationRows)) ([]*graph.Test, error) {
 			// The still-pending child is delivered on the second pass.
 			consume([]graphlower.DeclarationRows{{Index: 0, Tests: tests[:1]}, {Index: 2, Tests: tests[2:]}})
@@ -434,12 +431,29 @@ func TestFullScanLateDeclarations(t *testing.T) {
 		if err != nil || lost || got == nil {
 			t.Fatalf("lost=%t err=%v", lost, err)
 		}
-		if !reflect.DeepEqual(got.Run, want.Run) || !reflect.DeepEqual(got.Groups, want.Groups) || !reflect.DeepEqual(got.Diagnostics, want.Diagnostics) ||
-			!reflect.DeepEqual(got.GateFindings(false), want.GateFindings(false)) {
-			t.Fatalf("late row %q: got %+v diagnostics %+v, want %+v diagnostics %+v", broken, got.Run, got.Diagnostics, want.Run, want.Diagnostics)
+		labels := []string{"same", "same #2", "same #3"}
+		if len(got.failed) != 0 || len(got.Diagnostics) != len(labels) || got.Run.Truncated != 2 || len(got.GateFindings(false)) != wantGate || len(got.Run.Errors) != 1-wantGate || len(got.Groups) != 2+wantGate {
+			t.Fatalf("unexpected late row results %q: run=%+v diagnostics=%+v gate=%v", broken, got.Run, got.Diagnostics, got.GateFindings(false))
 		}
-		if len(got.failed) != 0 || len(got.Diagnostics) != 3 || got.Diagnostics[0].Test == got.Diagnostics[2].Test || got.Run.Truncated != 2 || len(got.GateFindings(false)) != wantGate {
-			t.Fatalf("unexpected late row results %q: errors=%v diagnostics=%+v gate=%v", broken, got.Run.Errors, got.Diagnostics, got.GateFindings(false))
+		cuts := got.Run.cuts[graph.WorkLimit]
+		next := 0
+		for i, name := range labels {
+			d := got.Diagnostics[i]
+			if d.Test != name || d.Declaration != tests[i].Span {
+				t.Fatalf("diagnostic %d: %+v", i, d)
+			}
+			id := digest(digest(path, "same"), "duplicate", fmt.Sprintf("%x", tests[i].DeclarationHash), fmt.Sprint(i+1))
+			if cuts == nil || cuts.tests[id] != (i != 1) {
+				t.Fatalf("work limit position %d: %v", i, cuts)
+			}
+			if i == 1 && broken != "" {
+				continue
+			}
+			g := got.Groups[next]
+			next++
+			if g.Test != name || g.Declaration != tests[i].Span || g.ID != id || len(g.Findings) != 1 || g.Findings[0].ID != digest("XCall", id, digest("op", "load", "")) {
+				t.Fatalf("group %d: %+v", i, g)
+			}
 		}
 	}
 }

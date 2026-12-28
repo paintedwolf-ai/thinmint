@@ -259,7 +259,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 				if err = prior.pair(old, current, moves, from, path, tests, others); err != nil {
 					return
 				}
-				part.analyze(p, o, current, old, path, tests, prior)
+				part.compareFile(p, o, current, old, path, tests, prior)
 			}) {
 				reports[i] = part
 			} else {
@@ -368,7 +368,7 @@ type selectedTest struct {
 	group      *Group
 }
 
-func (r *Report) analyze(p *query.Plan, o Options, current, old *snapshot, owner string, tests []*graph.Test, prior priorEvidence) {
+func (r *Report) compareFile(p *query.Plan, o Options, current, old *snapshot, owner string, tests []*graph.Test, prior priorEvidence) {
 	ids := identify(tests, owner)
 	selected, groups := r.selectTests(o, current, old, tests, prior, ids)
 	r.evaluateTests(p, o, current, old, tests, prior.tests, prior.paired, selected, groups)
@@ -390,7 +390,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 	for _, t := range tests {
 		prev := prior.paired[t]
 		reason, known := tables[t]
-		if old != nil && !known {
+		if !known {
 			reason = prior.changeReason(old, current, prev, t, prior.uncertain)
 		}
 		key := scopedKey(t, t.Name)
@@ -398,7 +398,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 		if reason == "ambiguous" {
 			r.Run.warnOnce(warned, fmt.Sprintf("%s:%d: no unique comparable base", display.Path(t.Path), t.Line))
 		}
-		if old != nil && (reason == "" || o.Direct && reason != "added" && reason != "modified") {
+		if reason == "" || o.Direct && reason != "added" && reason != "modified" {
 			continue
 		}
 
@@ -407,7 +407,7 @@ func (r *Report) selectTests(o Options, current, old *snapshot, tests []*graph.T
 		r.Run.recordStops(t.Span, t.Cost.Limits, identity.id, warned)
 		g := testGroup(t, identity)
 		g.Change = reason
-		g.AmbiguousBase = old != nil && reason == "ambiguous"
+		g.AmbiguousBase = reason == "ambiguous"
 		g.ID = identity.id
 		g.Test = testLabel(t.Name, counts[key])
 		groups[t] = g
@@ -497,12 +497,12 @@ func (r *Report) evaluateTests(p *query.Plan, o Options, current, old *snapshot,
 						r.cut(g, query.Cut{Limit: revisionSliceLimit})
 					}
 				}
-			} else if old != nil && g.AmbiguousBase {
+			} else if g.AmbiguousBase {
 				g.Reasons = append(g.Reasons, "unpaired declaration")
 			}
 		}, t)
 	}
-	if old != nil && len(previous) > 0 {
+	if len(previous) > 0 {
 		r.compareBase(p, o, fileAt(r, current, tests, groups), old, previous, paired, selected)
 	}
 }
