@@ -160,15 +160,13 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 		if len(before) == 0 {
 			continue
 		}
-		fixed := key.digest == current.files[dest]
-		retained := matchDeclarations(current.code[dest].Registrations, before, fixed, func(t *lifecycle.Test, body bool) candidateKey {
+		sites := moves.sitesBetween(old, current, path, dest)
+		retained := matchDeclarations(current.code[dest].Registrations, before, sites.after, sites.before, func(f registrationFile, t *lifecycle.Test, body bool) candidateKey {
 			if t.Parent != nil || t.Provisional || t.RowsUnknown || len(t.Rows) > 0 {
 				return candidateKey{open: true}
 			}
-			if body {
-				return byBody(t.Name, t.SourceHash())
-			}
-			return declaration(t.Name, t.Container(), t.Declaration.Span(), fixed)
+			at := f.siteKey(t.Declaration.Tree().Path(), t.Declaration.Span())
+			return declaration(t.Name, t.Container(), at, t.SourceHash, body)
 		})
 		for _, t := range before {
 			if retained[t] != nil {
@@ -205,10 +203,11 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 // priorEvidence can withhold a claim about an unpaired declaration. A
 // positively paired test keeps its own comparison even on an incomplete file.
 type priorEvidence struct {
+	sites     registrationSites
 	tests     []*graph.Test
 	paired    map[*graph.Test]*graph.Test
 	uncertain bool
-	ambiguous map[*graph.Test]bool
+	unmatched map[*graph.Test]string
 }
 
 func sameBindings(a, b *graph.Test) bool {
@@ -217,9 +216,10 @@ func sameBindings(a, b *graph.Test) bool {
 
 // pair resolves shared uncertainty once per file. Identical bytes permit
 // site comparisons. Across edits an unresolved row leaves its family open.
-func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
-	fixed := old.files[from] != "" && old.files[from] == current.files[path]
-	p.paired = pairTests(p.tests, tests, fixed)
+func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
+	p.sites = moves.sitesBetween(old, current, from, path)
+
+	p.paired = pairTests(p.tests, tests, p.sites)
 	if len(p.paired) == len(tests) {
 		return nil
 	}
@@ -230,40 +230,81 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 	if p.uncertain {
 		return nil
 	}
-	p.ambiguous = make(map[*graph.Test]bool)
+	p.unmatched = make(map[*graph.Test]string)
 	domain := current.fileKey(path).surface.OriginFamily
 	if sources.content.other(current.files[path], from) || sources.hidden[domain] {
 		// Other origins can veto novelty but cannot damage a local inventory.
 		for _, t := range tests {
 			if p.paired[t] == nil {
-				p.ambiguous[t] = true
+				p.unmatched[t] = "ambiguous"
 			}
 		}
 		return nil
 	}
-	var settled map[syntax.Span]bool
+	type registration struct {
+		siteKey
+		family string
+	}
+	type enrollment struct {
+		prior  *lifecycle.Test
+		reason string
+	}
+	settled := map[registration]enrollment{}
 	// A nil family is open. Otherwise keep a prior named row as its binding domain.
 	families := map[string]*graph.Test{}
-	if fixed {
-		settled = current.code[path].SettledSites(old.code[from])
-	} else {
-		mark := func(name string, scope []string) { families[familyKey(name, scope)] = nil }
-		old.code[from].OpenRows(mark)
-		current.code[path].OpenRows(mark)
+	for _, f := range []registrationFile{p.sites.before, p.sites.after} {
+		for _, reg := range f.source.code[f.owner].Registrations {
+			family := familyKey(reg.FullName(), reg.Container())
+			at := registration{f.siteKey(reg.Declaration.Tree().Path(), reg.Declaration.Span()), family}
+			if !at.fixed && reg.Parent == nil {
+				if reg.RowsUnknown {
+					families[family] = nil
+				}
+				continue
+			}
+			entry := settled[at]
+			caller, open := f.caller(reg)
+			switch {
+			case open || entry.reason != "" || f.before && entry.prior != nil:
+				entry.reason = "ambiguous"
+			case f.before:
+				entry.prior = reg
+			case at.fixed && old.code[from].Unavailable(at.path, at.start, at.end):
+				entry.reason = "ambiguous"
+			case at.path != reg.Declaration.Tree().Path() || entry.prior == nil && !caller.fixed:
+				entry.reason = "added"
+			case at.fixed || externalRows(entry.prior, reg):
+				entry.reason = "dependency"
+			default:
+				entry.reason = "added"
+			}
+			settled[at] = entry
+		}
 	}
 	// A nil entry denotes a prior key. Otherwise remember the first current
 	// occurrence so a duplicate can withhold both candidates.
 	seen := make(map[candidateKey]*graph.Test)
+	// The same registration under a different helper path may be
+	// an extraction or a copy. Only a file transfer proves the pairing.
+	declared := origins[string]{}
+	used := map[*graph.Test]bool{}
+	for _, prior := range p.paired {
+		used[prior] = true
+	}
 	for _, t := range p.tests {
-		k := candidate(t, fixed)
+		k := p.sites.before.candidate(t, false)
+		declared.add(k.name, k.path)
 		seen[k] = nil
+		if !used[t] {
+			seen[p.sites.before.candidate(t, true)] = nil
+		}
 		if k.open || t.Unread() {
-			if fixed {
-				settled[registrationSite(t)] = false
+			if k.fixed {
+				settled[registration{k.siteKey, scopedKey(t, caseName(t))}] = enrollment{reason: "ambiguous"}
 			} else {
 				families[scopedKey(t, caseName(t))] = nil
 			}
-		} else if !fixed && len(t.Parameters) > 0 && t.Parameters[0].Name != "" {
+		} else if !k.fixed && len(t.Parameters) > 0 && t.Parameters[0].Name != "" {
 			family := scopedKey(t, caseName(t))
 			if prior, ok := families[family]; !ok {
 				families[family] = t
@@ -273,16 +314,17 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 		}
 	}
 	for _, t := range tests {
-		if p.paired[t] != nil && fixed {
+		k := p.sites.after.candidate(t, false)
+		if p.paired[t] != nil && k.fixed {
 			continue
 		}
-		k := candidate(t, fixed)
+
 		if first, exists := seen[k]; exists {
 			if first != nil {
-				p.ambiguous[first] = true
+				p.unmatched[first] = "ambiguous"
 			}
 			if p.paired[t] == nil {
-				p.ambiguous[t] = true
+				p.unmatched[t] = "ambiguous"
 			}
 			continue
 		}
@@ -293,20 +335,39 @@ func (p *priorEvidence) pair(old, current *snapshot, from, path string, tests []
 		}
 		seen[k] = t
 		family := scopedKey(t, caseName(t))
+		p.unmatched[t] = settled[registration{k.siteKey, family}].reason
 		// If the declaration and binding keys both changed, novelty is unproved.
 		prev, known := families[family]
 		open := known && (prev == nil || prev.DeclarationHash != t.DeclarationHash && !sameBindings(prev, t))
-		if k.open || fixed && !settled[registrationSite(t)] || open || sources.families.other(familyOrigin{domain, family}, from) {
-			p.ambiguous[t] = true
+		_, possible := seen[p.sites.after.candidate(t, true)]
+		if k.open || possible || declared.other(k.name, k.path) || k.fixed && p.unmatched[t] == "" || open || sources.families.other(familyOrigin{domain, family}, from) {
+			p.unmatched[t] = "ambiguous"
 		}
 	}
 	return nil
+}
+
+// A helper file edit need not edit the registration. An unchanged
+// registration drawing its inputs elsewhere still has indirect additions.
+func externalRows(prior, reg *lifecycle.Test) bool {
+	if prior == nil || len(reg.Rows) == 0 {
+		return false
+	}
+	for _, row := range reg.Rows {
+		if !row.At.Valid() || row.At.Tree() == reg.Declaration.Tree() {
+			return false
+		}
+	}
+	return prior.SourceHash() == reg.SourceHash()
 }
 
 func (s *snapshot) localTables(path string, tests []*graph.Test) map[syntax.Span][]*graph.Test {
 	counts := s.code[path].LocalTableSizes(path)
 	rows := map[syntax.Span][]*graph.Test{}
 	for _, t := range tests {
+		if t.Path != path {
+			continue
+		}
 		site := registrationSite(t)
 		if t.RowKind != graph.IndexedRow || t.Unread() {
 			delete(counts, site)
@@ -329,8 +390,8 @@ func (p priorEvidence) tableChanges(old, current *snapshot, tests []*graph.Test)
 	if old == nil || p.uncertain || len(p.tests) == 0 || len(tests) == len(p.paired) {
 		return nil
 	}
-	path := tests[0].Path
-	if p.tests[0].Path != path || old.files[path] != current.files[path] || current.sourceLoss(path) {
+	path := p.sites.after.owner
+	if path == "" || p.sites.before.owner != path || old.files[path] != current.files[path] || current.sourceLoss(path) {
 		return nil
 	}
 	before := old.localTables(path, p.tests)
@@ -341,7 +402,7 @@ func (p priorEvidence) tableChanges(old, current *snapshot, tests []*graph.Test)
 				if prev != a {
 					return false
 				}
-				out[b] = changeReason(old, current, prev, b, false)
+				out[b] = p.changeReason(old, current, prev, b, false)
 				return out[b] == ""
 			}
 			return a.DeclarationHash == b.DeclarationHash && graph.SameFacts(a, b)

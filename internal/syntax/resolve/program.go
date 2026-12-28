@@ -15,6 +15,11 @@ import (
 // Program links the trees of one scan. It is safe for concurrent use, and
 // remembers its answers.
 type Program struct {
+	*linkedState
+	answers answerStore
+}
+
+type linkedState struct {
 	names   Names
 	paths   *paths
 	unread  []string
@@ -29,10 +34,9 @@ type Program struct {
 	modules  *modules
 	packages map[string]string // the names of packages outside the tree, by path
 
-	answers answerStore // ask, visit or Binding to a stored answer
-	lines   sync.Map    // line to []step
-	uses    sync.Map    // spelled, passesOf, heldIn or shownAt to remembered
-	touches sync.Map    // syntax.Node to Touch
+	lines   sync.Map // line to []step
+	uses    sync.Map // spelled, passesOf, heldIn or shownAt to remembered
+	touches sync.Map // syntax.Node to Touch
 	words   func() words
 	heirs   func() heirs
 }
@@ -65,10 +69,10 @@ func (p *Program) Failed() map[string]string { return maps.Clone(p.failed) }
 
 // linked links trees, or stops with the reason at the file that p.linking names.
 func linked(trees []*syntax.Tree, support map[string][]byte, names Names, unread []string) (p *Program, why string) {
-	p = &Program{
+	p = &Program{linkedState: &linkedState{
 		names: names, files: map[string]*file{}, order: make([]*file, len(trees)),
 		byDir: map[string][]*space{}, extends: map[string][]*added{}, members: map[string][]*decl{},
-	}
+	}}
 	failed := make([]string, len(trees))
 	parallel(len(trees), func(i int) {
 		defer func() { failed[i] = reason(recover()) }()

@@ -10,6 +10,27 @@ import (
 type answerStore struct {
 	sync.Map
 	peer *sync.Map
+
+	tree   *syntax.Tree
+	shared *answerStore
+}
+
+// ForDiscovery keeps identity and type answers for t only for the lifetime
+// of its file reader. Other files, imports and bindings use the program store.
+func (p *Program) ForDiscovery(t *syntax.Tree) *Program {
+	return &Program{
+		linkedState: p.linkedState,
+		answers:     answerStore{tree: t, shared: &p.answers, peer: p.answers.peer},
+	}
+}
+
+func (s *answerStore) owner(key any) *answerStore {
+	if s.shared != nil {
+		if a, ok := key.(ask); !ok || a.node.Tree() != s.tree {
+			return s.shared
+		}
+	}
+	return s
 }
 
 // ShareAnswers allows an independently solved question to reuse identical
