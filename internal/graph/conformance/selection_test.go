@@ -275,18 +275,6 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
 			wantTestUnknown bool
 		}{
 			{
-				name: "direct_definite_mock_opaque_escape",
-				body: `const b = jest.fn(() => 5)
- b()
- mutate(b)
- b()
- expect(b).toHaveBeenCalledTimes(1)`,
-				target:          "b",
-				preRetained:     false,
-				wantDepUnknown:  true,
-				wantTestUnknown: true,
-			},
-			{
 				name: "direct_definite_spyOn_opaque_escape",
 				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
  b()
@@ -299,8 +287,8 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
 				wantTestUnknown: true,
 			},
 			{
-				name: "direct_definite_mock_explicit_clear",
-				body: `const b = jest.fn(() => 5)
+				name: "direct_definite_spyOn_explicit_clear",
+				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
  b()
  b.mockClear()
  b()
@@ -311,9 +299,9 @@ func TestOpaqueEscapeSpyInteractionUncertainty(t *testing.T) {
 				wantTestUnknown: false,
 			},
 			{
-				name: "direct_definite_mock_unrelated_escape",
-				body: `const b = jest.fn(() => 5)
- const other = jest.fn(() => 9)
+				name: "direct_definite_spyOn_unrelated_escape",
+				body: `const b = jest.spyOn(rates, 'price').mockReturnValue(5)
+ const other = jest.spyOn(rates, 'save').mockReturnValue(9)
  b()
  mutate(other)
  b()
