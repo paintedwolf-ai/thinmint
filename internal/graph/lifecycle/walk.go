@@ -17,8 +17,16 @@ func (e *engine) walk(n syntax.Node, p place) {
 	case syntax.Branch:
 		e.walkBranch(n, p)
 	case syntax.Loop:
-		p.loops = append(slices.Clip(p.loops), n)
-		e.walkAll(n.Children(), p)
+		body, over := n.One(syntax.PartBody), n.One(syntax.PartOver)
+		inside := p
+		inside.loops = append(slices.Clip(p.loops), iteration{at: n})
+		for _, child := range n.Children() {
+			if over.Valid() && child != body {
+				e.walk(child, p)
+			} else {
+				e.walk(child, inside)
+			}
+		}
 	case syntax.Call, syntax.Member:
 		if n.IsElement() {
 			e.walkAll(n.Children(), p)
@@ -296,6 +304,17 @@ func (e *engine) await(f *found) {
 
 // register keeps a test and finds the subtests in its body.
 func (e *engine) register(f *found) {
+	for i := range f.loops {
+		if f.loops[i].empty(e.reader) {
+			if parent := f.parent; parent != nil {
+				if parent.excluded == nil {
+					parent.excluded = make(excludedCalls)
+				}
+				parent.excluded[f.decl] = append(parent.excluded[f.decl], f.via)
+			}
+			return
+		}
+	}
 	for _, r := range append([]role{f.role}, f.others...) {
 		if r.row != nil {
 			m := e.markOf(r)

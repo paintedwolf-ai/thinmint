@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 const maxRows = 256
@@ -18,10 +19,11 @@ func (e *reader) addRows(t *Test, f *found) {
 	seenGenerated := false
 	var sequence syntax.Node
 	for _, loop := range f.loops {
-		rows, table, ok := e.loopRows(loop)
-		sequence = table
-		if !ok || len(rows) == 0 {
-			t.unreadRows(loop, true)
+		e.relied = append(e.relied, loop.assumed...)
+		rows := loop.rows()
+		sequence = loop.table
+		if len(rows) == 0 {
+			t.unreadRows(loop.at, true)
 			return
 		}
 		products = append(products, rows)
@@ -145,18 +147,46 @@ func rowTargets(rows []Row) []syntax.Node {
 	return out
 }
 
-// loopRows gives the loop variable each element of a list that is written out.
-func (e *reader) loopRows(loop syntax.Node) ([]Row, syntax.Node, bool) {
-	over, target := loop.One(syntax.PartOver), loop.One(syntax.PartTarget)
-	if !over.Valid() || !target.Valid() {
-		return nil, syntax.Node{}, false
+// An iteration is read when the first registration in its body is reached.
+// Only a complete typed sequence proves zero trips. Runner-supplied tables
+// have their own empty-input semantics.
+type iteration struct {
+	at syntax.Node
+	*iterationInputs
+}
+
+type iterationInputs struct {
+	table   syntax.Node
+	items   []syntax.Node
+	assumed []resolve.Assumption
+}
+
+func (i *iteration) empty(e *reader) bool {
+	if i.iterationInputs == nil {
+		i.iterationInputs = &iterationInputs{}
+		if over := i.at.One(syntax.PartOver); over.Valid() {
+			i.assumed = e.gather(func() {
+				items, table, ok := e.elements(over)
+				if ok {
+					i.items, i.table = items, table
+				}
+			})
+		}
 	}
-	items, table, ok := e.elements(over)
+	return i.table.Valid() && len(i.items) == 0 && len(i.assumed) == 0 &&
+		!i.at.Tree().HasLoss() && !i.table.Tree().HasLoss()
+}
+
+func (i iteration) rows() []Row {
+	target := i.at.One(syntax.PartTarget)
+	if !target.Valid() {
+		return nil
+	}
 	var out []Row
-	for _, item := range items {
+	for _, item := range i.items {
 		out = append(out, Row{At: item, Cells: []Cell{{Target: target, Value: item}}})
 	}
-	return out, table, ok
+	return out
 }
 
 // Inspect syntax only. Names are allowed as field labels of an explicit
