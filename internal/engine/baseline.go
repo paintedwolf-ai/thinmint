@@ -15,6 +15,7 @@ type revisionFile struct {
 	tests    []*graph.Test
 	inputs   inputIndex
 	report   *Report // of this revision
+	calls    map[string]*callSyntax
 }
 
 func fileAt(r *Report, s *snapshot, tests []*graph.Test) *revisionFile {
@@ -93,7 +94,7 @@ const (
 )
 
 // before decides whether a finding missing from the base identities is new.
-func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
+func (c *comparison) before(t *graph.Test, g *Group, f Finding, hidden map[any]bool) baseState {
 	if f.Rule.Scope == "change" || g.AmbiguousBase {
 		return absent
 	}
@@ -105,7 +106,7 @@ func (c *comparison) before(t *graph.Test, g *Group, f Finding) baseState {
 		return undecided
 	}
 	state := c.was.absence(c.plan, f.Rule, prev, c.sameClaim(f, g.ID, prev.Path))
-	if state == absent && c.was.inputs.uncertain(f.key.subject, f.unkeyed) {
+	if state == absent && (hidden[f.subject] || c.was.inputs.uncertain(f.key.subject, f.unkeyed)) {
 		return undecided
 	}
 	return state
@@ -151,12 +152,16 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 		numbered := slices.Clone(g.Findings)
 		assignFindingOrdinals(t.DeclarationHash, numbered)
 		c.pairClaims(group.Findings, numbered)
+		var hidden map[any]bool
 		for _, f := range numbered {
 			if f.key.subject == "" {
 				r.baseFindingIDs[f.ID] = true
 				continue
 			}
-			switch state := c.before(item.test, item.group, f); state {
+			if hidden == nil && f.subject != nil && item.prev != nil {
+				hidden = c.hiddenSubjects(item.prev, item.test, numbered)
+			}
+			switch state := c.before(item.test, item.group, f, hidden); state {
 			case undecided, capped:
 				r.unprovenNew[f.ID] = true
 				if _, ack := o.Acknowledgements[f.ID]; state == capped && !ack && item.group.gates(&f.Rule) && len(f.Assumed) == 0 {

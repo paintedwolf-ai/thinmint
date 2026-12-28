@@ -2,8 +2,10 @@ package lower
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -262,5 +264,108 @@ func TestDeclarationBlocks(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSubtestDeclarationLoss(t *testing.T) {
+	const library = `package shop
+func Price(n int) int {return n+1}
+func Fee(n int) int {return Price(n+)}
+func Tax(n int) int {return Price(n+)}
+`
+	const suite = `package shop
+import "testing"
+func TestShop(t *testing.T) {
+ saved := Fee
+ t.Run("Saved",func(t *testing.T){if saved(1)!=2 {t.Fatal()}})
+ t.Run("Tax",func(t *testing.T){if Tax(1)!=2 {t.Fatal()}})
+ t.Run("Clean",func(t *testing.T){if Price(1)!=2 {t.Fatal()}})
+ t.Run("Both",func(t *testing.T){
+   if Fee(1)!=2 {t.Fatal()}
+   if Tax(1)!=2 {t.Fatal()}
+ })
+ ops := map[string]func(int)int{"fee":Fee, "base":Price}
+ bag := struct{tip func(int)int}{tip: Tax}
+ f := Fee
+ if t.Failed() {f=Tax}
+ t.Run("Map",func(t *testing.T){if ops["fee"](1)!=2 {t.Fatal()}})
+ t.Run("OtherKey",func(t *testing.T){if ops["base"](1)!=2 {t.Fatal()}})
+ t.Run("Field",func(t *testing.T){if bag.tip(1)!=2 {t.Fatal()}})
+ t.Run("Join",func(t *testing.T){if f(1)!=2 {t.Fatal()}})
+ t.Run("DeadFirst",func(t *testing.T){if false {_=Fee}; if Fee(1)!=2 {t.Fatal()}})
+ t.Run("DeadLast",func(t *testing.T){if Fee(1)!=2 {t.Fatal()}; if false {_=Fee}})
+ t.Run("DeadOnly",func(t *testing.T){if false {_=Fee}; if Price(1)!=2 {t.Fatal()}})
+ if Tax(1)!=2 {t.Fatal()}
+ if Fee(1)!=2 {t.Fatal()}
+}
+`
+	parse := func(path, source string) *syntax.Tree {
+		tree, err := syntax.Parse(path, st.Surface(t, "go"), []byte(source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tree
+	}
+	file := parse("shop_test.go", suite)
+	for _, source := range []string{library, strings.ReplaceAll(library, "n+)", "n)")} {
+		defs := parse("shop.go", source)
+		set := frameworks.Builtin()
+		l := New(resolve.New([]*syntax.Tree{defs, file}, nil, set, nil), set, nil)
+		tests, _, err := l.File(file, graph.FileLimit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string][]int{
+			"TestShop": {3, 4}, "TestShop/Saved": {3}, "TestShop/Tax": {4},
+			"TestShop/Clean": nil, "TestShop/Both": {3, 4},
+			"TestShop/Map": {3}, "TestShop/OtherKey": nil, "TestShop/Field": {4},
+			"TestShop/Join": {3, 4}, "TestShop/DeadFirst": {3}, "TestShop/DeadLast": {3}, "TestShop/DeadOnly": nil,
+		}
+		for _, test := range tests {
+			lines, ok := want[test.Name]
+			if !ok || test.CheckCount() == 0 {
+				t.Fatalf("unexpected test or missing check: %s", test.Name)
+			}
+			delete(want, test.Name)
+			if source != library {
+				lines = nil
+			}
+			var got []int
+			for _, u := range test.Unknowns {
+				if u.Extent == graph.DeclarationExtent && u.Site.Path == defs.Path() {
+					got = append(got, u.Site.Line)
+				}
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, lines) || test.ParseLoss() != (len(lines) > 0) {
+				t.Errorf("%s declaration losses %v (unread=%t), want %v", test.Name, got, test.ParseLoss(), lines)
+			}
+		}
+		if len(want) != 0 {
+			t.Errorf("missing tests: %v", want)
+		}
+	}
+}
+
+func TestJoinLossWork(t *testing.T) {
+	damaged := &graph.Value{}
+	at := st.File(t, st.Surface(t, "go"), "shop.go", st.Name("broken")).Root()
+	join := &graph.Value{Kind: graph.JoinKind, Deps: make([]*graph.Value, 32)}
+	join.Deps[0] = damaged
+	for _, fits := range []bool{true, false} {
+		w, _ := newWalk()
+		w.reached = map[string]bool{}
+		w.damaged = map[*graph.Value]syntax.Node{damaged: at}
+		w.maker.budget = w.cost.Work + len(join.Deps)
+		if !fits {
+			w.maker.budget--
+		}
+		consumeDamage(w, join)
+		if fits {
+			consumeDamage(w, join)
+		}
+		if w.test.ParseLoss() != fits || w.reached[graph.WorkLimit] == fits {
+			t.Errorf("fits=%t: loss=%t, limits=%v", fits, w.test.ParseLoss(), w.reached)
+		}
 	}
 }

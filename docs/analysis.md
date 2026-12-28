@@ -231,6 +231,8 @@ A positional row keeps its ordered identity. If an unmatched base row has the sa
 
 With `--changed`, a finding absent from the base is new only when the base comparison is complete. A bounded evaluation, an unknown base answer for the same claim or an ambiguous declaration leaves it undecided. The finding stays in the report, marked `base_unknown` in JSON and listed as ambiguous in Markdown, and does not fail `--gate`. For a rule that opts into gating the run also warns. The same limits withhold a claim that a finding was resolved. When either revision of a test has a call that may hide a check, the change rules are not evaluated for it and the pair counts as unknown.
 
+A newly visible helper can predate the change. If the base could not inspect the call, findings about work inside it and paths through it remain undecided even when the call took no arguments. In edited callers, comparison uses call syntax without layout or comments. When a possible origin disappears, a rewritten call may still be that origin. Duplicate sites cannot be distinguished by order. Independent assertions in the test or in an already visible helper remain comparable.
+
 ## Interpreting evidence
 
 - **Value flow.** Aliases can share a binding. Separate calls have distinct results. [Assertion slices](slices.md) trace dependencies, [function summaries](summaries.md) follow helpers and [operation observations](operation-observations.md) show what each call contributes.

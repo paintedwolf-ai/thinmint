@@ -220,9 +220,10 @@ const (
 func inType(n syntax.Node) bool {
 	up := n.Parent()
 	for up.Valid() && up.Kind() == syntax.Member {
-		up = up.Parent()
+		n, up = up, up.Parent()
 	}
-	return up.Valid() && up.Kind() == syntax.Type
+	// A base expression can name a runtime value while its arguments name types.
+	return up.Valid() && up.Kind() == syntax.Type && (up.Attr(syntax.AttrSpace) != "value" || up.One(syntax.PartName) != n)
 }
 
 func (f *file) role(n syntax.Node) role {
@@ -234,9 +235,9 @@ func (f *file) role(n syntax.Node) role {
 	}
 	parent := n.Parent()
 	switch parent.Kind() {
-	case syntax.Type, syntax.Class:
+	case syntax.Class:
 		return typeSpace
-	case syntax.Member:
+	case syntax.Type, syntax.Member:
 		if inType(n) {
 			return typeSpace
 		}
