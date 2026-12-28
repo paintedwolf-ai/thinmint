@@ -259,7 +259,7 @@ func (w *walker) read(n syntax.Node) *graph.Value {
 		return v
 	}
 	s := w.slotOf(id.Binding)
-	if v := w.now.env.get(s); v != nil {
+	if v := (stage{&w.state}).readSlot(s, n); v != nil {
 		w.noteRead(v)
 		return v
 	}
@@ -432,8 +432,13 @@ func (w *state) replacedByAnnotation(n syntax.Node) bool {
 	})
 }
 
-// declared notes that a value is a function or class of the project.
+// declared records a known function or namespace on a fresh value.
 func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value) {
+	if id.Outcome == resolve.External {
+		owner := id
+		w.about[v] = about{owner: &owner}
+		return
+	}
 	if id.Outcome != resolve.Definite || w.replacedByAnnotation(id.Decl) {
 		return
 	}
@@ -443,8 +448,26 @@ func (w *state) declared(v *graph.Value, id resolve.Identity, self *graph.Value)
 		w.about[v] = about{runs: &closure{node: id.Decl, up: w.frameAround(id.Decl), self: self}}
 	case syntax.Class:
 		v.Truth = w.declarationTruth(id.Decl, w.objectAlwaysTruthy())
-		w.about[v] = about{class: id.Decl}
+		fallthrough
+	case syntax.Module:
+		owner := id
+		w.about[v] = about{owner: &owner}
 	}
+}
+
+// A class evaluated inside a function can differ on every call.
+func (a about) namespace() *resolve.Identity {
+	if a.instance != nil || a.class().Valid() && functionAround(a.owner.Decl.Parent()).Valid() {
+		return nil
+	}
+	return a.owner
+}
+
+func (a about) class() syntax.Node {
+	if a.owner != nil && a.owner.Outcome == resolve.Definite && a.owner.Decl.Kind() == syntax.Class {
+		return a.owner.Decl
+	}
+	return syntax.Node{}
 }
 
 // method notes what a member of an object runs. Which one a method is depends on
@@ -686,11 +709,13 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	given := object
 	object = w.pointee(object)
 	s := w.memberSlot(object, name)
-	if n.Kind() == syntax.Member {
-		s, _ = stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
+	keyed := n.Kind() == syntax.Entry && w.rules.MemberKeys == language.Yes
+	var selected resolve.Identity
+	if n.Kind() == syntax.Member || keyed {
+		s, selected = stage{&w.state}.placeOf(object, name)
 	}
 	w.readFrom = s
-	if v := w.now.env.get(s); v != nil {
+	if v := (stage{&w.state}).readSlot(s, n); v != nil {
 		return v
 	}
 	if held := w.entryOf(object, name); held != nil {
@@ -720,7 +745,12 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	var id resolve.Identity
 	source := object
 	if n.Kind() == syntax.Member {
-		id = w.memberIdentity(n, object)
+		var ok bool
+		if id, ok = w.memberIdentity(n, object); !ok {
+			v := w.derived(n, "member", object)
+			v.Name, v.Unknown = name, true
+			return v
+		}
 		// An unfilled direct field is independent of the record's other
 		// contents. A promoted member may depend on the embedded receiver.
 		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Field &&
@@ -737,8 +767,26 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	if n.Kind() == syntax.Member {
 		w.method(v, n, object, given, id)
 		w.dependsOnMachine(v, n)
+		// An alias can reach a shared slot without independently resolving
+		// its declaration. Such a read cannot initialize the shared value.
+		if s.object == nil && w.about[object].owner != nil && id.Binding != s.name {
+			return v
+		}
 		// An explicit receiver binds at selection, not in a field of the record.
 		if f := w.about[v].runs; f != nil && f.node.One(syntax.PartReceiver).Valid() {
+			return v
+		}
+	}
+	// A pattern may name a project function even when the evaluated
+	// object no longer supplies that declaration. Ordinary fields still
+	// share the value discovered by the first read.
+	if keyed {
+		id := w.Identity(n.One(syntax.PartValue))
+		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function && (selected.Outcome != resolve.Definite || selected.Decl != id.Decl) {
+			v.Unknown = true
+			return v
+		}
+		if s.object == nil {
 			return v
 		}
 	}
@@ -787,12 +835,12 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 	name, ok := w.keyName(keys)
 	if ok {
 		if w.rules.MemberKeys == language.Yes {
-			at, _ = stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
+			at, _ = stage{&w.state}.placeOf(object, name)
 			w.readFrom = at
 		} else {
 			at = w.memberSlot(object, name)
 		}
-		if v := w.now.env.get(at); v != nil {
+		if v := (stage{&w.state}).readSlot(at, n); v != nil {
 			return v
 		}
 		held = w.entryOf(object, name)
@@ -838,7 +886,7 @@ func (w *walker) selectedMembers(n syntax.Node, object *graph.Value, keys []*gra
 		if !ok {
 			return object
 		}
-		at, _ := stage{&w.state}.placeOf(n.One(syntax.PartObject), object, name)
+		at, _ := stage{&w.state}.placeOf(object, name)
 		value := w.now.env.get(at)
 		if value == nil {
 			return object
