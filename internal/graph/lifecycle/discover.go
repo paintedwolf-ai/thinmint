@@ -165,8 +165,8 @@ type found struct {
 // place is where the walk is.
 type place struct {
 	scope       *scope
-	mark        mark          // what decides whether this place is reached
-	loops       []syntax.Node // the loops around it since the last suite or test
+	mark        mark        // what decides whether this place is reached
+	loops       []iteration // the loops around it since the last suite or test
 	parent      *found
 	calls       []syntax.Node // the functions of the tree that the test called to get here
 	via         []syntax.Node // the calls of them
