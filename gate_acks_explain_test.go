@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +26,20 @@ var built struct {
 }
 
 func TestMain(m *testing.M) {
+	// Sanitize inherited GIT_* variables and disable host global/system Git
+	// config once before any test starts (including parallel tests). Individual
+	// tests may still inject decoy GIT_* values via t.Setenv to verify local
+	// isolation boundaries.
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "GIT_") {
+			_ = os.Unsetenv(key)
+		}
+	}
+	_ = os.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	_ = os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	_ = os.Setenv("GIT_TERMINAL_PROMPT", "0")
+
 	code := m.Run()
 	if built.dir != "" {
 		if err := os.RemoveAll(built.dir); err != nil {
@@ -54,7 +69,7 @@ func runBinary(t *testing.T, bin, dir string, args ...string) (int, string, stri
 	t.Helper()
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = dir
-	cmd.Env = testgit.StripEnv(os.Environ())
+	cmd.Env = testgit.Env()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -772,6 +787,7 @@ def test_withheld():
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 
 	scanRep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low"})
 	if err != nil {
@@ -882,6 +898,7 @@ rules:
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chdir(orig) })
+	testgit.IsolateProcess(t)
 
 	scanRep, err := engine.Scan(plan, engine.Options{Severity: "low"})
 	if err != nil {
@@ -927,5 +944,98 @@ rules:
 	}
 	if len(emittedIDs) != 32 || omittedByLimit != 3 {
 		t.Fatalf("expected 32 emitted IDs matching scan and 3 match-limit withheld bindings, got emitted=%d omitted=%d", len(emittedIDs), omittedByLimit)
+	}
+}
+
+func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	bundledPlan := bundledPlanForTests(t)
+
+	target := t.TempDir()
+	if err := os.WriteFile(filepath.Join(target, "test_target.py"), []byte("def test_const():\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, target, "init", "-q")
+	runGit(t, target, "add", "test_target.py")
+	runGit(t, target, "commit", "-q", "-m", "init")
+
+	decoy := t.TempDir()
+	if err := os.WriteFile(filepath.Join(decoy, "test_target.py"), []byte("def test_decoy():\n    assert compute(1) == 2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, decoy, "init", "-q")
+	runGit(t, decoy, "add", "test_target.py")
+	runGit(t, decoy, "commit", "-q", "-m", "decoy")
+	decoyBefore := testgit.SnapshotRepo(t, decoy)
+
+	poisonHome := t.TempDir()
+	poisonCfg := filepath.Join(poisonHome, ".gitconfig")
+	if err := os.WriteFile(poisonCfg, []byte("[core]\n\tbare = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(target); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(orig) })
+
+	testgit.IsolateProcess(t)
+	ctrlRep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low", Rules: []string{"T405"}})
+	if err != nil || len(ctrlRep.Groups) != 1 || len(ctrlRep.Groups[0].Findings) == 0 {
+		t.Fatalf("clean control expected T405 finding on target, err=%v groups=%+v", err, ctrlRep)
+	}
+	wantID := ctrlRep.Groups[0].Findings[0].ID
+
+	// Inject decoy repository overrides and a hostile default ~/.gitconfig via HOME
+	// (which StripEnv alone would not suppress without GIT_CONFIG_GLOBAL=/dev/null).
+	t.Setenv("HOME", poisonHome)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(poisonHome, ".config"))
+	t.Setenv("GIT_DIR", filepath.Join(decoy, ".git"))
+	t.Setenv("GIT_WORK_TREE", decoy)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
+	t.Setenv("GIT_OBJECT_DIRECTORY", filepath.Join(decoy, ".git", "objects"))
+	t.Setenv("GIT_CONFIG_GLOBAL", poisonCfg)
+
+	// Subprocess binary uses testgit.Env() (per-command isolation without process mutation).
+	code, stdout, stderr := runBinary(t, bin, target, "scan", "--format", "json", "--severity", "low", "--rule", "T405")
+	if code != 0 {
+		t.Fatalf("runBinary under decoy env exited %d: stderr=%s", code, stderr)
+	}
+	var binRep engine.Report
+	if err := json.Unmarshal([]byte(stdout), &binRep); err != nil {
+		t.Fatalf("parse runBinary JSON: %v\n%s", err, stdout)
+	}
+	if len(binRep.Groups) != 1 || binRep.Groups[0].Test != "test_const" || len(binRep.Groups[0].Findings) == 0 || binRep.Groups[0].Findings[0].ID != wantID {
+		t.Fatalf("runBinary under decoy env got groups=%+v, want test_const finding %q", binRep.Groups, wantID)
+	}
+
+	// Direct in-process readers stay isolated after testgit.IsolateProcess.
+	testgit.IsolateProcess(t)
+	dirRep, err := engine.Scan(bundledPlan, engine.Options{Severity: "low", Rules: []string{"T405"}})
+	if err != nil || len(dirRep.Groups) != 1 || dirRep.Groups[0].Test != "test_const" || len(dirRep.Groups[0].Findings) == 0 || dirRep.Groups[0].Findings[0].ID != wantID {
+		t.Fatalf("direct Scan after IsolateProcess got err=%v groups=%+v, want test_const finding %q", err, dirRep, wantID)
+	}
+	exp, err := engine.ExplainRule(bundledPlan, engine.Options{}, "T405", "test_target.py::test_const")
+	if err != nil || len(exp.Bindings) == 0 || exp.Bindings[0].FindingID != wantID {
+		t.Fatalf("direct ExplainRule after IsolateProcess got err=%v bindings=%+v, want finding %q", err, exp, wantID)
+	}
+
+	// newIdentityRepo direct reader isolates process Git env under decoy overrides.
+	t.Setenv("GIT_DIR", filepath.Join(decoy, ".git"))
+	t.Setenv("GIT_WORK_TREE", decoy)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
+	t.Setenv("GIT_OBJECT_DIRECTORY", filepath.Join(decoy, ".git", "objects"))
+	idRep := newIdentityRepo(t, map[string]string{"test_target.py": "def test_const():\n    assert True\n"}).scan(engine.Options{})
+	if len(idRep.Groups) != 1 || idRep.Groups[0].Test != "test_const" || len(idRep.Groups[0].Findings) == 0 {
+		t.Fatalf("newIdentityRepo under decoy env got groups=%+v, want test_const finding", idRep.Groups)
+	}
+
+	decoyAfter := testgit.SnapshotRepo(t, decoy)
+	if !reflect.DeepEqual(decoyBefore, decoyAfter) {
+		t.Fatalf("decoy scratch repo mutated:\nbefore: %+v\nafter:  %+v", decoyBefore, decoyAfter)
 	}
 }
