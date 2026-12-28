@@ -150,7 +150,12 @@ func TestGoCollectionForms(t *testing.T) {
 		{"[]int{1, 2}", "list", "[]int", []entrySpec{{"", "1"}, {"", "2"}}},
 		{"[]int{2: 9}", "list", "[]int", []entrySpec{{"2", "9"}}},
 	} {
-		tree := parse(t, "package p\n\nvar x = "+tc.source+"\n")
+		src := "package p\n\nvar x = " + tc.source + "\n"
+		textOf := func(n syntax.Node) string {
+			sp := n.Span()
+			return src[sp.Start:sp.End]
+		}
+		tree := parse(t, src)
 		if losses := tree.Losses(); len(losses) != 0 {
 			t.Errorf("%s: got %d parse losses, want 0", tc.source, len(losses))
 		}
@@ -163,7 +168,7 @@ func TestGoCollectionForms(t *testing.T) {
 			typ := n.One(syntax.PartType)
 			if !typ.Valid() {
 				t.Errorf("%s: collection missing retained type", tc.source)
-			} else if gotType := tree.Text(typ); gotType != tc.wantType {
+			} else if gotType := textOf(typ); gotType != tc.wantType {
 				t.Errorf("%s: retained type = %q, want %q", tc.source, gotType, tc.wantType)
 			}
 			if n.Attr(syntax.AttrForm) != tc.wantForm {
@@ -180,13 +185,13 @@ func TestGoCollectionForms(t *testing.T) {
 				valNode := e.One(syntax.PartValue)
 				if wantEntry.key == "" {
 					if keyNode.Valid() {
-						t.Errorf("%s entry %d: unexpected key %q", tc.source, i, tree.Text(keyNode))
+						t.Errorf("%s entry %d: unexpected key %q", tc.source, i, textOf(keyNode))
 					}
-				} else if !keyNode.Valid() || tree.Text(keyNode) != wantEntry.key {
-					t.Errorf("%s entry %d: key = %q (valid=%v), want %q", tc.source, i, tree.Text(keyNode), keyNode.Valid(), wantEntry.key)
+				} else if !keyNode.Valid() || textOf(keyNode) != wantEntry.key {
+					t.Errorf("%s entry %d: key = %q (valid=%v), want %q", tc.source, i, textOf(keyNode), keyNode.Valid(), wantEntry.key)
 				}
-				if !valNode.Valid() || tree.Text(valNode) != wantEntry.value {
-					t.Errorf("%s entry %d: value = %q (valid=%v), want %q", tc.source, i, tree.Text(valNode), valNode.Valid(), wantEntry.value)
+				if !valNode.Valid() || textOf(valNode) != wantEntry.value {
+					t.Errorf("%s entry %d: value = %q (valid=%v), want %q", tc.source, i, textOf(valNode), valNode.Valid(), wantEntry.value)
 				}
 			}
 		})
