@@ -121,6 +121,22 @@ func (r *reading) valueOf(n syntax.Node) *graph.Value {
 	return v
 }
 
+// evalGaps evaluates argument expressions that no operand claimed so their
+// evaluation side effects are preserved independently of row uncertainty.
+func (r *reading) evalGaps(s checks.Step) {
+	for _, g := range s.Gaps {
+		switch {
+		case g.At == s.At: // what is missing has the place of the call
+		case within(s.At, g.At): // a later link, whose value is that of the chain read here
+			for _, a := range g.At.All(syntax.PartArguments) {
+				r.valueOf(a.One(syntax.PartValue))
+			}
+		default:
+			r.valueOf(g.At)
+		}
+	}
+}
+
 func (r *reading) step(s checks.Step) *graph.Value {
 	if s.Row.Evaluated == "compile" {
 		// Value arguments still run. Type arguments and the check itself do not.
@@ -142,6 +158,7 @@ func (r *reading) step(s checks.Step) *graph.Value {
 		return nil
 	}
 	if s.Subject.Use != "" && s.Subject.Use != "value" || s.Row.Effect == "protects" {
+		r.evalGaps(s)
 		parent := s.At.Parent().Kind()
 		exposesResult := parent != syntax.Block && parent != syntax.Resource
 		v := r.extent(s, exposesResult, func() { r.result = r.subject(s.Subject) })
@@ -157,17 +174,7 @@ func (r *reading) step(s checks.Step) *graph.Value {
 		subject = r.valueOf(s.Subject.Node)
 	}
 	operands := r.operands(s.At, &s)
-	for _, g := range s.Gaps {
-		switch {
-		case g.At == s.At: // what is missing has the place of the call
-		case within(s.At, g.At): // a later link, whose value is that of the chain read here
-			for _, a := range g.At.All(syntax.PartArguments) {
-				r.valueOf(a.One(syntax.PartValue))
-			}
-		default:
-			r.valueOf(g.At)
-		}
-	}
+	r.evalGaps(s)
 	if s.Row.Clears {
 		if on := r.receiver(s.At); on != nil {
 			if r.standing.cleared == nil {

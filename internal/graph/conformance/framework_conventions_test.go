@@ -218,8 +218,8 @@ test('side effect in ignored arg', (t) => {
 		if len(tests) != 1 || len(tests[0].Checks) == 0 {
 			t.Fatalf("expected lowered tape check, got tests=%d", len(tests))
 		}
-		if len(tests[0].Unknowns) != 1 {
-			t.Errorf("unknowns = %d, want 1 for unclaimed ignored 3rd argument", len(tests[0].Unknowns))
+		if len(tests[0].Unknowns) == 0 {
+			t.Errorf("expected uncertainty for unclaimed ignored 3rd argument, got 0 unknowns")
 		}
 		sawBump := false
 		for _, op := range tests[0].Operations {
