@@ -35,7 +35,8 @@ type summary struct {
 	open      bool                // it makes a call that is not resolved
 	hides     bool                // it may change more than what is listed
 	deep      bool                // summarization reached maxDepth
-	height    uint8               // frames needed to reuse this answer, zero for root only
+	height    uint8               // frames needed, zero if the call was not entered
+	cyclic    bool                // depends on a back-edge through another function
 	thrown    []thrown            // identities needed when every path throws
 	evidence  *failureEvidence
 	relies    resolve.Assumptions
@@ -76,13 +77,15 @@ func summaryKey(fn syntax.Node, runners []string, rules *language.Rules) summari
 	return summarized{fn, strings.Join(runners, " "), rules}
 }
 
-// A partial answer belongs to one traversal and its remaining depth.
-type partialKey struct {
-	fn    syntax.Node
+// A traversal keeps only its most deeply explored answer per function.
+type partial struct {
+	*summary
 	depth int
 }
 
-type partials map[partialKey]*summary
+type partials map[syntax.Node]partial
+
+func (s *summary) fits(depth int) bool { return depth+int(s.height) <= maxDepth+1 }
 
 func (w *state) summary(fn syntax.Node) *summary {
 	if !fn.Valid() {
@@ -113,11 +116,11 @@ type summarizer struct {
 
 func (b *summarizer) summarize(fn syntax.Node) *summary {
 	s := b.lookup(fn)
-	// Even requests that only inspect one fact constrain the caller. A
-	// direct self-call always stops immediately, regardless of the caller.
-	if b.out != nil && b.out.height != 0 && b.fn != fn {
-		if s.height == 0 {
-			b.out.height = 0
+	// Even requests that only inspect one fact constrain the caller.
+	if b.out != nil {
+		b.out.cyclic = b.out.cyclic || s.cyclic
+		if s.height == 0 && s.deep {
+			b.out.height = maxDepth + 2
 		} else {
 			b.out.height = max(b.out.height, 1+s.height)
 		}
@@ -128,7 +131,7 @@ func (b *summarizer) summarize(fn syntax.Node) *summary {
 func (b *summarizer) lookup(fn syntax.Node) *summary {
 	for up := b; up != nil; up = up.within {
 		if up.fn == fn {
-			return &summary{acts: perhaps, callsBack: true, hides: true} // the calls may not end
+			return &summary{acts: perhaps, callsBack: true, hides: true, cyclic: up != b}
 		}
 	}
 	if b.depth > maxDepth {
@@ -137,22 +140,30 @@ func (b *summarizer) lookup(fn syntax.Node) *summary {
 	key := summaryKey(fn, b.runners, b.rules)
 	if cached, ok := b.summaries.Load(key); ok {
 		s := cached.(*summary)
-		if b.depth == 0 || s.height > 0 && b.depth+int(s.height) <= maxDepth+1 {
+		if b.depth == 0 || !s.cyclic && s.fits(b.depth) {
 			return s
 		}
 	}
-	local := partialKey{fn, b.depth}
-	if s, ok := b.partial[local]; ok {
-		return s
+	if prior, ok := b.partial[fn]; ok {
+		if prior.depth == b.depth || prior.fits(b.depth) {
+			return prior.summary
+		}
+		if b.depth > prior.depth {
+			// Less room than before. Keep possible mutations, not proof
+			// of any particular outcome from beyond this cutoff.
+			return &summary{acts: perhaps, callsBack: true, hides: true, deep: true, open: true,
+				writes: prior.writes, changes: prior.changes, relies: prior.relies}
+		}
+		// More room after a cut can reveal further effects.
 	}
 	in := &summarizer{partial: b.partial, Lowerer: b.Lowerer, rules: b.rules, runners: b.runners, fn: fn, within: b, depth: b.depth + 1, out: &summary{height: 1, generates: fn.Has(syntax.IsGenerator)}}
 	in.Lowerer = b.noting(&in.out.relies)
 	in.read()
 	in.out.total = !in.out.others && !in.out.throws
-	if in.out.height != 0 || b.depth == 0 {
+	if b.depth == 0 || !in.out.cyclic && in.out.fits(0) {
 		b.summaries.Store(key, in.out)
 	} else {
-		b.partial[local] = in.out
+		b.partial[fn] = partial{in.out, b.depth}
 	}
 	return in.out
 }
@@ -429,6 +440,7 @@ func (b *summarizer) call(n syntax.Node) {
 		return
 	}
 	fns, complete, _ := b.Functions(callee)
+	missing := false
 	for _, fn := range fns {
 		s := b.summarize(fn)
 		b.at = n
@@ -437,15 +449,19 @@ func (b *summarizer) call(n syntax.Node) {
 			b.out.recovery = localRecovery
 		}
 		b.inheritWrites(s.writes)
-		if len(fns) > 1 || !complete {
+		// A back-edge or a tighter route can hide changes through a
+		// different actual argument at this call.
+		missing = missing || s.height == 0 && (s.cyclic || s.deep)
+		if len(fns) > 1 || !complete || missing {
 			b.possibly(func() { b.handed(s, fn, callee, n.All(syntax.PartArguments)) })
 		} else {
 			b.handed(s, fn, callee, n.All(syntax.PartArguments))
 		}
 	}
 	b.at = n
-	if !complete || b.passesChanger(n) {
-		b.possibly(func() { b.given(n) })
+	all := !complete || b.passesChanger(n)
+	if all || missing {
+		b.possibly(func() { b.given(n, all) })
 	}
 	if !complete {
 		b.undecided()

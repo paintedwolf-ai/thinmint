@@ -207,3 +207,97 @@ func TestRecursiveLoopFactsAcrossFiles(t *testing.T) {
 		})
 	}
 }
+
+// A partial reached through first may stop before seeing the assignment in
+// first. Its use with a different argument cannot prove that argument unchanged.
+func TestPartialArgumentChanges(t *testing.T) {
+	for _, back := range []bool{false, true} {
+		call := ""
+		if back {
+			call = "first(y, 0)"
+		}
+		src := `package p
+func first(x []int, n int) { if n > 0 { second(x) }; x[0] = 1 }
+func second(y []int) { ` + call + ` }
+func use(a []int, b []int, untouched []int) { first(a, 1); second(b) }
+`
+		surface := st.Surface(t, "go")
+		tree, err := syntax.Parse("p.go", surface, []byte(src))
+		if err != nil || tree.HasLoss() {
+			t.Fatalf("parse: %v", err)
+		}
+		set := frameworks.Builtin()
+		p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
+		fn := tree.Root().All(syntax.PartItems)
+		for _, warm := range []bool{false, true} {
+			l := New(p, set, nil)
+			read := func(name string) *summary {
+				b := summarizer{Lowerer: l, rules: &surface.Rules, partial: partials{}}
+				i := slices.IndexFunc(fn, func(n syntax.Node) bool { return n.Name() == name })
+				return b.summarize(fn[i])
+			}
+			if warm {
+				read("second")
+			}
+			s := read("use")
+			var first, second bool
+			for _, c := range s.changes {
+				switch {
+				case c.of == anArgument && c.param == 1:
+					first = true
+				case c.of == anArgument && c.param == 2 && c.maybe:
+					second = true
+				default:
+					t.Errorf("back=%t warm=%t: unexpected or definite mutation %+v", back, warm, c)
+				}
+			}
+			if !first || second != back || s.hides != back || s.deep {
+				t.Errorf("back=%t warm=%t: changes=%+v hides=%t deep=%t", back, warm, s.changes, s.hides, s.deep)
+			}
+		}
+	}
+}
+
+// The same private answer fits the first route but not the second. Its
+// farther writes remain possible, without proving the new argument changed.
+func TestTighterPartialRoute(t *testing.T) {
+	const source = `package p
+var outside int
+func use(a []int, b []int, c []int) { first(a); via(b) }
+func via(v []int) { first(v) }
+func first(x []int) { second(x) }
+func second(x []int) { outside = 9; x[0] = 1; if len(x) > 1 { first(x[:1]) } }
+`
+	surface := st.Surface(t, "go")
+	tree, err := syntax.Parse("p.go", surface, []byte(source))
+	if err != nil || tree.HasLoss() {
+		t.Fatalf("parse: %v", err)
+	}
+	set := frameworks.Builtin()
+	p := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
+	fn := tree.Root().All(syntax.PartItems)
+	l := New(p, set, nil)
+	for _, depth := range []int{maxDepth - 3, maxDepth - 2} {
+		b := summarizer{Lowerer: l, rules: &surface.Rules, depth: depth, partial: partials{}}
+		s := b.summarize(fn[slices.IndexFunc(fn, func(n syntax.Node) bool { return n.Name() == "use" })])
+		tight := depth == maxDepth-2
+		if s.deep != tight || !s.hides || s.total || !slices.ContainsFunc(s.writes, func(p *resolve.Binding) bool { return p.Name == "outside" }) {
+			t.Errorf("depth %d: lost depth or external write: %+v", depth, s)
+		}
+		second := false
+		for _, change := range s.changes {
+			if change.of == anArgument && change.param == 2 {
+				second = true
+				if tight && !change.maybe {
+					t.Errorf("promoted a possible mutation: %+v", change)
+				}
+			}
+			if change.of == anArgument && change.param == 3 {
+				t.Error("included unrelated argument")
+			}
+		}
+		if !second {
+			t.Error("lost second argument")
+		}
+	}
+}

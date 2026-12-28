@@ -126,11 +126,11 @@ func (b *summarizer) handed(s *summary, fn, callee syntax.Node, arguments []synt
 // given notes that a call may change all that it gets. A function that is not
 // resolved does, and one that is handed a function which changes its own
 // arguments.
-func (b *summarizer) given(call syntax.Node) {
+func (b *summarizer) given(call syntax.Node, includeCallee bool) {
 	callee := call.One(syntax.PartCallee)
 	if r := receiverOf(callee); r.Valid() {
 		b.roots(r, false)
-	} else {
+	} else if includeCallee {
 		b.roots(callee, false)
 	}
 	for _, a := range call.All(syntax.PartArguments) {

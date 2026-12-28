@@ -84,15 +84,15 @@ func TestRepeatedPartialWrites(t *testing.T) {
 		want []resolve.Binding
 	}{
 		{outer, []resolve.Binding{x, y, a, b}},
-		{s.partial[partialKey{fn[1], 1}], []resolve.Binding{x, y, a}},
-		{s.partial[partialKey{fn[2], 1}], []resolve.Binding{x, y, b}},
-		{s.partial[partialKey{fn[3], 2}], []resolve.Binding{x, y}},
+		{s.partial[fn[1]].summary, []resolve.Binding{x, y, a}},
+		{s.partial[fn[2]].summary, []resolve.Binding{x, y, b}},
+		{s.partial[fn[3]].summary, []resolve.Binding{x, y}},
 	} {
 		if c.got == nil || !slices.EqualFunc(c.got.writes, c.want, func(p *resolve.Binding, b resolve.Binding) bool { return *p == b }) {
 			t.Fatalf("lost writes in cycle, want %v", c.want)
 		}
 	}
-	checkActiveWriter(t, s.partial[partialKey{fn[3], 2}], x, y)
+	checkActiveWriter(t, s.partial[fn[3]].summary, x, y)
 }
 
 // The same change names a captured variable in the helper and an argument
