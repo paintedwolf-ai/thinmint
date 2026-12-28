@@ -220,8 +220,12 @@ func changedBindings(a, b *graph.Test, arityChanged bool) bool {
 	if a.RowKind != b.RowKind {
 		return true
 	}
-	named := len(a.Parameters) > 0 && a.Parameters[0].Name != "" || len(b.Parameters) > 0 && b.Parameters[0].Name != ""
-	return !sameBindings(a, b) && (arityChanged || named && a.DeclarationHash != b.DeclarationHash)
+	if sameBindings(a, b) {
+		return false
+	}
+	named := func(p graph.Parameter) bool { return p.Name != "" }
+	return arityChanged || a.DeclarationHash != b.DeclarationHash &&
+		(slices.ContainsFunc(a.Parameters, named) || slices.ContainsFunc(b.Parameters, named))
 }
 
 // pair resolves shared uncertainty once per file. Identical bytes permit
@@ -256,10 +260,10 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 		family string
 	}
 	type enrollment struct {
-		prior       *lifecycle.Test
+		prior        *lifecycle.Test
 		arityChanged bool
-		enrolled    bool
-		reason      string
+		enrolled     bool
+		reason       string
 	}
 	settled := map[registration]enrollment{}
 	// A helper extraction changes the site, but leaves the family in play.
