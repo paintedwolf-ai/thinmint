@@ -733,4 +733,32 @@ rules:
 			t.Fatalf("unchanged scan expected 0 groups/gates, got groups=%+v gated=%+v", scanRep.Groups, scanRep.GateFindings(true))
 		}
 	})
+
+	t.Run("no predecessor with similar test elsewhere cannot certify match", func(t *testing.T) {
+		pol := strings.Replace(makePolicy(beforeSrc, afterSameOrderRemoved, "match"), "      before:\n        shop.test.js:", "      before:\n        other.test.js:", 1)
+		exRep := runExample(t, pol)
+		if exRep.Passed != 0 || len(exRep.Failures) != 1 || exRep.Failures[0].Got != "unpaired_before" {
+			t.Fatalf("unrelated-file example should fail unpaired_before, got passed=%d failures=%+v", exRep.Passed, exRep.Failures)
+		}
+		repo := identityRepoWithPolicy(t, map[string]string{"other.test.js": beforeSrc}, pol)
+		repo.replace(map[string]string{"shop.test.js": afterSameOrderRemoved})
+		scanRep := repo.scan(engine.Options{Base: "HEAD"})
+		if len(scanRep.Groups) != 0 || len(scanRep.GateFindings(true)) != 0 {
+			t.Fatalf("unrelated-file scan expected 0 GDROP findings, got groups=%+v gated=%+v", scanRep.Groups, scanRep.GateFindings(true))
+		}
+	})
+
+	t.Run("unique byte-identical file move pairs in both example and scan", func(t *testing.T) {
+		pol := strings.Replace(makePolicy(beforeSrc, afterSameOrderNoChange, "clear"), "      before:\n        shop.test.js:", "      before:\n        old.test.js:", 1)
+		exRep := runExample(t, pol)
+		if exRep.Total != 1 || exRep.Passed != 1 || len(exRep.Failures) != 0 {
+			t.Fatalf("unique move example failed: passed=%d/%d failures=%+v", exRep.Passed, exRep.Total, exRep.Failures)
+		}
+		repo := identityRepoWithPolicy(t, map[string]string{"old.test.js": beforeSrc}, pol)
+		repo.replace(map[string]string{"shop.test.js": afterSameOrderNoChange})
+		scanRep := repo.scan(engine.Options{Base: "HEAD"})
+		if len(scanRep.Groups) != 0 || len(scanRep.GateFindings(true)) != 0 {
+			t.Fatalf("unique move scan expected 0 groups/gates, got groups=%+v gated=%+v", scanRep.Groups, scanRep.GateFindings(true))
+		}
+	})
 }
