@@ -189,8 +189,9 @@ test("quote",()=>{
 						}
 					} else {
 						for i := range 2 {
-							if baseOps[i] == nil || baseOps[i].Unknown || baseVals[i].Unknown || baseOps[i].Target == "" || !strings.Contains(baseOps[i].Target, wantDecls[i]) {
-								t.Fatalf("baseline[%d] did not anchor to %q: op=%+v val=%+v", i, wantDecls[i], baseOps[i], baseVals[i])
+							wantStable := "store.test." + ext + "#" + wantDecls[i] + "#price/1"
+							if baseOps[i] == nil || baseOps[i].Unknown || baseVals[i].Unknown || baseOps[i].Target == "" || baseOps[i].StableTarget != wantStable {
+								t.Fatalf("baseline[%d] did not anchor to %q: op=%+v val=%+v", i, wantStable, baseOps[i], baseVals[i])
 							}
 						}
 						if baseOps[0] == baseOps[1] {
