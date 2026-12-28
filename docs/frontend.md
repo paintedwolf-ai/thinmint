@@ -124,6 +124,9 @@ attribute counts and the size of the interned text fit in 16 bits, and byte
 offsets fit in 20 bits. If an offset needs more than 16 bits, one extra byte
 per node holds the high four bits of each endpoint. Other files and trees
 built by hand use 32-bit fields. Each span is independent of its neighbors.
+When it saves space, consecutive nodes with the same line and column minus
+start offset share that pair. A bit mask per 32 nodes locates the pair
+without scanning the source. The parser budgets both the pairs and the masks.
 Each attribute stores a name and a text ID. Repeated values share a single
 end offset in the tree's text. ID zero needs no text and preserves both
 flags and explicitly empty values.
@@ -176,7 +179,7 @@ listed in the order they are evaluated unless the text says otherwise.
 | `argument` | value, pattern?, test? | `label`, `spread`: list, map |
 | `lambda` | name?, parameters*, result?, body | `modifiers`, `value`: last, explicit; `others`: copy; `own_self`, `parameters_only` |
 | `member` | object?, name | `static`, `optional`, `closed` |
-| `index` | object, keys* | `optional`, `closed` |
+| `index` | object, keys* | `optional`, `closed`, `view` for a range sharing mutable storage (`range` for slicing, `list` only for an established list or its view) |
 | `name` | | `text`, `space`: value, type, macro, keyword |
 | `literal` | | `form`: text, bytes, number, bool, null, pattern; `value`, `complete`; `number`: integer, real, character, imaginary; `type` |
 | `template` | parts*, tag? | |

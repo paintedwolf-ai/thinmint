@@ -191,6 +191,7 @@ type memory struct {
 	stored     map[*graph.Value]bool           // values written into a member, element, or global slot
 	containers map[*graph.Value][]*graph.Value // the literals that a value is an element of
 	someOf     map[*graph.Value]*graph.Value   // the object that a value is an unknown element of
+	views      map[*graph.Value]*viewGroup     // backing storage and its projections
 	losses     map[*graph.Value]*slot          // where the last loss of an object is
 	wrote      map[*summary]*writings
 	outside    *slot   // where the last loss of what is outside the functions is

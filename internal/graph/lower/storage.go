@@ -50,6 +50,10 @@ func (w *knowledge) referenceCollection(v *graph.Value) verdict {
 func (w *state) layout(n syntax.Node, a *about) {
 	form := n.Attr(syntax.AttrForm)
 	a.storage = collectionStorage
+	if form == "list" && !n.One(syntax.PartType).Valid() {
+		a.storage = sequenceStorage
+		return
+	}
 	if form == "record" {
 		a.storage = recordStorage
 		return
@@ -115,4 +119,171 @@ func (w *knowledge) namedRecord(v *graph.Value) bool {
 			_, _, ok := x.NamedField()
 			return !ok
 		})
+}
+
+// A group has two slots regardless of the number of views. A write on
+// one branch must not change the backing value used on another.
+type viewGroup struct {
+	base slot
+	lost slot
+}
+
+// Ranges need not start at zero. Keep distinct element slots for each
+// projection, sharing only the history of possible writes.
+func (w *ways) shareView(n syntax.Node, object, v *graph.Value) {
+	if n.One(syntax.PartKeys).Kind() != syntax.Range || object.Type == graph.TextType {
+		return
+	}
+	group := w.views[object]
+	switch n.Attr(syntax.AttrView) {
+	case "range":
+	case "list":
+		if group == nil && !w.about[object].storage.indexed() {
+			return
+		}
+	default:
+		return
+	}
+	if group == nil {
+		if w.views == nil {
+			w.views = make(map[*graph.Value]*viewGroup)
+		}
+		group = &viewGroup{
+			base: slot{at: w.nextSlot(), first: object},
+			lost: slot{at: w.nextSlot(), object: object, ofLoss: true},
+		}
+		w.views[object] = group
+	}
+	w.views[v], w.losses[v] = group, &group.lost
+}
+
+func (w *ways) viewBase(v *graph.Value) *graph.Value {
+	if group := w.views[v]; group != nil && w.losses[v] == &group.lost {
+		return w.now.env.get(&group.base)
+	}
+	return nil
+}
+
+// The first write through a projection can reach the initial elements.
+// A later write may also reach aliases installed through a different view.
+func (w *mutation) nestedWrite(object, by *graph.Value, target syntax.Node) {
+	g := w.views[object]
+	if g == nil || w.backing[g] {
+		return
+	}
+	if w.backing == nil {
+		w.backing = make(map[*viewGroup]bool)
+	}
+	w.backing[g] = true
+	base := w.now.env.get(&g.base)
+	if base == g.base.first && base.Kind == collectionKind && w.now.env.cell(&g.lost).loss == nil {
+		if base != object {
+			w.cost.Work += 1 + len(base.Args) + len(base.Deps) + len(w.byObject[base]) + len(w.storedBy[base])
+			if w.overBudget() {
+				return
+			}
+			for _, x := range w.heldBy(base) {
+				w.given(x, by)
+			}
+		}
+		return
+	}
+	if !w.now.live() {
+		return
+	}
+	u := &graph.Unknown{
+		Reason: "a write through an indexed view may change a separately held reference",
+		Site:   by.Span, Call: by.Origin, Extent: graph.VariableExtent,
+		Reach: []*graph.Value{g.base.first},
+	}
+	if target.Valid() {
+		u.Site, u.Call = spanOf(target), nil
+	}
+	w.test.Record(u)
+	w.now = w.now.uncertainContinuation()
+	w.changed(nil)
+}
+
+// A write to an element can reach the backing storage through any live
+// element slot, even when the element was read earlier. Follow only the
+// evaluated receiver chain. Literal parents are handled by stale.
+func (w *mutation) loseViews(object, by *graph.Value, target syntax.Node) bool {
+	if len(w.views) == 0 {
+		return false
+	}
+	for v := object; v != nil; {
+		w.cost.Work += 1 + len(w.holders[v])
+		if w.overBudget() {
+			return false
+		}
+		for _, h := range w.holders[v] {
+			parent := h.slot.object
+			if w.views[parent] == nil || !h.live(w.now.env) {
+				continue
+			}
+			if v.Kind == "member" {
+				w.nestedWrite(parent, by, target)
+			}
+			if w.loseGroup(parent, by) && target.Valid() && h.root == v {
+				// This is still the very element being written.
+				w.set(h.slot, v)
+			}
+		}
+		if v.Kind != "member" || len(v.Args) == 0 {
+			break
+		}
+		if selected := w.someOf[v]; selected != nil && w.views[v] == nil {
+			w.nestedWrite(selected, by, target)
+			w.loseGroup(selected, by)
+		}
+		v = v.Args[0]
+	}
+	return w.loseGroup(object, by)
+}
+
+// A view can change any slot of the base, including unread literals.
+func (w *mutation) loseGroup(object, by *graph.Value) bool {
+	group := w.views[object]
+	if group == nil {
+		return false
+	}
+	w.loseAt(&group.lost, by)
+	w.changed(&group.lost)
+	base := w.viewBase(object)
+	if base == nil {
+		return false
+	}
+	loss := w.lossOf(base)
+	w.loseAt(loss, by)
+	w.changed(loss)
+	w.renew(base, by, nothing)
+	return true
+}
+
+// Revisions of a literal keep their storage after its size becomes unknown.
+// Slicing a call result gives no additional reason to replace that result.
+func (w *ways) revisedLiteral(v *graph.Value) bool {
+	g := w.views[v]
+	return g != nil && w.losses[v] != &g.lost && g.base.first.Kind == collectionKind
+}
+
+// Aliases held on every path must use the same join as the current backing
+// value. The first such slot creates it in out. Rebinding breaks this proof.
+func (w *merging) joinStorage(base, out *env, envs []*env, values []*graph.Value) (*graph.Value, bool) {
+	g := w.views[values[0]]
+	if g == nil || w.losses[values[0]] == &g.lost {
+		return w.joined(values), false
+	}
+	for i, e := range envs {
+		if e.kept(&g.base) != values[i] {
+			return w.joined(values), false
+		}
+	}
+	if current := out.cell(&g.base); current.at != base.cell(&g.base).at {
+		return current.value, true
+	}
+	v := w.joined(values)
+	w.views[v], w.losses[v] = g, w.lossOf(values[0])
+	out.set(&g.base, v, w.tick())
+	return v, false
 }

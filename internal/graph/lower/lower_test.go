@@ -284,6 +284,41 @@ func TestWorkBoundCoversLateEdgesOvershootAndSubtests(t *testing.T) {
 		}
 	})
 
+	t.Run("writes to one row held by several views", func(t *testing.T) {
+		const n = 16
+		source := func(element string) string {
+			var text strings.Builder
+			text.WriteString("package shop\nimport \"testing\"\nfunc TestRows(t *testing.T){\n")
+			text.WriteString("row:=[]bool{false}; other:=[]bool{false}; _=other; grid:=[][]bool{row}; tail:=grid[:]\n")
+			for i := range n {
+				fmt.Fprintf(&text, "g%d:=[][]bool{%s}; v%d:=g%d[:]; _=v%d\n", i, element, i, i, i)
+			}
+			text.WriteString("tail[0][0]=false\n")
+			text.WriteString(strings.Repeat("row[0]=true\n", n))
+			text.WriteString("if !tail[0][0] {t.Error()}\n}")
+			return text.String()
+		}
+		scan := func(element string, budget int) *graph.Test {
+			t.Helper()
+			tests := read("rows_test.go", source(element), budget)
+			if len(tests) != 1 {
+				t.Fatalf("got %d tests", len(tests))
+			}
+			return tests[0]
+		}
+		control, shared := scan("other", maxWork), scan("row", maxWork)
+		if shared.Incomplete() || control.Incomplete() || shared.Cost.Work-control.Cost.Work < n*n*valueCost {
+			t.Fatalf("expected complete scans charging for the shared writes, got %v and %v", shared.Cost, control.Cost)
+		}
+		budget := control.Cost.Work
+		if small := scan("other", budget); small.Incomplete() || len(small.Checks) != 1 {
+			t.Errorf("independent rows lost a check: %v", small.Cost)
+		}
+		if limited := scan("row", budget); !limited.Incomplete() || !slices.Contains(limited.Cost.Limits, graph.WorkLimit) {
+			t.Errorf("shared writes bypassed the work allowance: %v", limited.Cost)
+		}
+	})
+
 	t.Run("recorded call fan-out charges late deps and stops at budget", func(t *testing.T) {
 		const calls, reads = 40, 10
 		// Hold AST shape, call count, and check count constant; vary only whether
