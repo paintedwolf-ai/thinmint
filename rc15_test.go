@@ -6,17 +6,20 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 type rc15ScanResult struct {
 	plan       *query.Plan
+	files      map[string]string
 	discovered map[string]bool
 	declPath   map[string]string
 	unresolved map[string]bool
 	witnesses  map[string]*engine.Witness
-	open       map[string]int
 }
 
 const rc15RuleYAML = `schema: thinmint.rules/v1
@@ -39,6 +42,20 @@ rules:
   witness: typed_value
   risk: Every modeled check on this production result still holds when the result is empty, because checks run only inside an iteration or universal quantifier over it.
   advice: Assert the expected size or at least one expected element before iterating.
+- id: ProductionResult
+  title: Production result probe
+  scope: test
+  about: checks
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.results
+    as: res
+    where:
+      fact: [production, res.origin]
+  witness: source_span
+  risk: Probe rule for independent production attribution verification.
+  advice: Probe only.
 `
 
 func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
@@ -79,11 +96,11 @@ func scanRC15Files(t *testing.T, files map[string]string) rc15ScanResult {
 	rep := mustScan(t, plan, engine.Options{Severity: "low", Rules: []string{"EmptyIteration"}, Diagnostics: true})
 	res := rc15ScanResult{
 		plan:       plan,
+		files:      files,
 		discovered: map[string]bool{},
 		declPath:   map[string]string{},
 		unresolved: map[string]bool{},
 		witnesses:  map[string]*engine.Witness{},
-		open:       rep.Run.Unknowns.Open,
 	}
 	for _, d := range rep.Diagnostics {
 		res.discovered[d.Test] = true
@@ -480,20 +497,76 @@ fn control_integration_test_helper() {
 			t.Errorf("Rust control %q expected unresolved/open classification rather than silent drop", openCtrl)
 		}
 	}
-	// Do not lock in absent Rust replay support: each prod_* case must either
-	// emit a valid empty-collection witness, be marked unresolved, or show
-	// per-case ExplainRule evidence (open/withheld binding or a production
-	// subject reaching accepts_empty_collection) so no-witness cannot pass
-	// from lost discovery, lost production attribution, or an unrelated sibling.
-	explainOpts := engine.Options{Severity: "low", Rules: []string{"EmptyIteration"}}
+	// Inspect lowered Rust operations directly so production attribution
+	// (Production || MayBeProduction) is verified independently of replay.
+	tracked := make(map[string]bool, len(res.files))
+	for rel := range res.files {
+		tracked[rel] = true
+	}
+	idx := index.New(tracked, frameworks.Builtin())
+	for rel, body := range res.files {
+		if err := idx.Add(rel, []byte(body)); err != nil {
+			t.Fatalf("index.Add(%q): %v", rel, err)
+		}
+	}
+	openIdx := idx.Open()
+	loweredByTest := map[string]*graph.Test{}
+	for _, fpath := range []string{"src/weekday_set.rs", "tests/integration.rs"} {
+		tests, err := openIdx.Tests(fpath, graph.FileLimit)
+		if err != nil {
+			t.Fatalf("open.Tests(%q): %v", fpath, err)
+		}
+		for _, gt := range tests {
+			loweredByTest[gt.Name] = gt
+		}
+	}
+
+	// Distinguish the single known unsupported quantifier case separately.
+	if w := res.witnesses["prod_all_quantifier_vacuous"]; w != nil {
+		if w.Type != "collection" || w.Value != "[]" {
+			t.Errorf("Rust prod_all_quantifier_vacuous produced unexpected witness %+v", w)
+		}
+	} else if !res.unresolved["prod_all_quantifier_vacuous"] {
+		t.Error("Rust prod_all_quantifier_vacuous expected either valid empty-collection witness or unresolved classification")
+	}
+
+	// For the 5 Rust for-loop prod_* cases currently reaching replay, do not
+	// allow silent regression to unresolved or arbitrary unknown: require either
+	// a valid empty-collection witness OR both production attribution
+	// (Production || MayBeProduction on the lowered call + non-False
+	// ProductionResult) and accepts_empty_collection on the same binding SubjectID.
+	emptyOpts := engine.Options{Severity: "low", Rules: []string{"EmptyIteration"}}
+	prodOpts := engine.Options{Severity: "low", Rules: []string{"ProductionResult"}}
+	prodCalls := map[string]string{
+		"prod_loop_vacuous":                       "normalize",
+		"prod_under_tests_path_still_production":  "normalize_under_tests_path",
+		"prod_cfg_comment_comma_still_production": "prod_cfg_comment_comma",
+		"prod_cfg_quoted_comma_still_production":  "prod_cfg_quoted_comma",
+		"prod_cfg_nested_any_still_production":    "prod_cfg_nested_any",
+	}
 	for _, pos := range []string{
 		"prod_loop_vacuous",
-		"prod_all_quantifier_vacuous",
 		"prod_under_tests_path_still_production",
 		"prod_cfg_comment_comma_still_production",
 		"prod_cfg_quoted_comma_still_production",
 		"prod_cfg_nested_any_still_production",
 	} {
+		gt := loweredByTest[pos]
+		if gt == nil {
+			t.Errorf("Rust prod %q missing from lowered tests", pos)
+			continue
+		}
+		callName := prodCalls[pos]
+		var callOp *graph.Operation
+		for _, op := range gt.Operations {
+			if op.Name == callName {
+				callOp = op
+				break
+			}
+		}
+		if callOp == nil || callOp.Target == "" || (!callOp.Production && !callOp.MayBeProduction) {
+			t.Errorf("Rust prod %q call %q missing production attribution: op=%+v", pos, callName, callOp)
+		}
 		if w := res.witnesses[pos]; w != nil {
 			if w.Type != "collection" || w.Value != "[]" {
 				t.Errorf("Rust prod %q produced unexpected witness %+v", pos, w)
@@ -501,30 +574,62 @@ fn control_integration_test_helper() {
 			continue
 		}
 		if res.unresolved[pos] {
+			t.Errorf("Rust prod %q regressed to unresolved instead of reaching replay on a production binding", pos)
 			continue
 		}
 		target := res.declPath[pos] + "::" + pos
-		exp, err := engine.ExplainRule(res.plan, explainOpts, "EmptyIteration", target)
+		prodExp, err := engine.ExplainRule(res.plan, prodOpts, "ProductionResult", target)
 		if err != nil {
-			t.Errorf("Rust prod %q: ExplainRule(%q): %v", pos, target, err)
+			t.Errorf("Rust prod %q: ExplainRule(ProductionResult, %q): %v", pos, target, err)
 			continue
 		}
-		hasPerCaseEvidence := false
-		for _, b := range exp.Bindings {
-			if b.Truth == query.Unknown || (b.Truth == query.True && !b.Emitted && b.WithheldReason != "") {
-				hasPerCaseEvidence = true
-				break
+		prodSubjects := map[string]bool{}
+		for _, b := range prodExp.Bindings {
+			if b.Truth == query.True || b.Truth == query.Unknown {
+				prodSubjects[b.SubjectID] = true
+			}
+		}
+		emptyExp, err := engine.ExplainRule(res.plan, emptyOpts, "EmptyIteration", target)
+		if err != nil {
+			t.Errorf("Rust prod %q: ExplainRule(EmptyIteration, %q): %v", pos, target, err)
+			continue
+		}
+		matchedSameBinding := false
+		for _, b := range emptyExp.Bindings {
+			if !prodSubjects[b.SubjectID] {
+				continue
 			}
 			for _, s := range b.Steps {
 				if s.Op == "accepts_empty_collection" {
-					hasPerCaseEvidence = true
+					matchedSameBinding = true
 					break
 				}
 			}
 		}
-		if !hasPerCaseEvidence {
-			t.Errorf("Rust prod %q produced neither EmptyIteration witness nor per-case production/replay evidence (bindings=%+v)", pos, exp.Bindings)
+		if !matchedSameBinding {
+			t.Errorf("Rust prod %q missing same-binding production attribution + accepts_empty_collection proof (prodSubjects=%v emptyBindings=%+v)", pos, prodSubjects, emptyExp.Bindings)
 		}
+	}
+
+	// Negative control: dropping production classification on the same for-loop
+	// shape (control_integration_test_helper calls #[cfg(test)] integration_cases)
+	// must NOT carry Production or MayBeProduction on the lowered operation.
+	negTest := loweredByTest["control_integration_test_helper"]
+	if negTest == nil {
+		t.Fatal("missing lowered test for control_integration_test_helper")
+	}
+	var negOp *graph.Operation
+	for _, op := range negTest.Operations {
+		if op.Name == "integration_cases" {
+			negOp = op
+			break
+		}
+	}
+	if negOp == nil {
+		t.Fatalf("missing integration_cases operation in control_integration_test_helper: %+v", negTest.Operations)
+	}
+	if negOp.Production || negOp.MayBeProduction {
+		t.Errorf("non-production #[cfg(test)] helper integration_cases unexpectedly attributed as production: %+v", negOp)
 	}
 }
 
