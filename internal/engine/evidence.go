@@ -123,7 +123,7 @@ func observationSites(o *constraintObservation, related func(graph.Span)) {
 	related(o.operation.Span)
 	if o.check != nil {
 		related(o.check.Span)
-		related(o.check.CallSite)
+		related(o.check.EntrySite())
 	}
 	if o.result != nil {
 		related(o.result.Span)
@@ -241,7 +241,7 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 	case *casePair:
 		related(v.a.Span)
 	case *graph.Check:
-		related(v.CallSite)
+		related(v.EntrySite())
 		for _, op := range v.Operands {
 			related(op.Span)
 		}
@@ -258,7 +258,7 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 				related(location(n.Data))
 				switch item := n.Data.(type) {
 				case *graph.Check:
-					related(item.CallSite)
+					related(item.EntrySite())
 				case *constraintObservation:
 					observationSites(item, related)
 				}
@@ -434,9 +434,8 @@ func (r *Report) collectMatch(g *Group, a *arena, m query.Match) string {
 		key.inputs, _ = operandKey(inputs, nil)
 		f.unkeyed = key.inputs == ""
 	}
-	if c := checkOf(data); g.Change != "" && c != nil && c.CallSite != c.Span {
-		site := c.CallSite // keep the span without retaining its graph
-		f.helperSite = &site
+	if c := checkOf(data); g.Change != "" && c != nil {
+		f.helperSite = c.CallSite
 	}
 	f.Assumed = a.assumed(data, m.Proof)
 	if g.pending != nil {

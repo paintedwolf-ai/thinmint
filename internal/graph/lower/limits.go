@@ -18,7 +18,6 @@ type unknown struct {
 	extent                   graph.Extent
 	callback                 graph.CheckCoverage
 	call, callbackAt         *graph.Operation
-	via                      *graph.Span
 	reach                    []*graph.Value
 	mayCheck, mayExit, jumps bool
 	replaces                 bool // it may put something in the place of a function
@@ -27,9 +26,6 @@ type unknown struct {
 
 // unknown records what is not known. Where no path comes, it can do nothing.
 func (w *state) unknown(u unknown) {
-	if u.mayCheck && u.call != nil && w.frame != nil {
-		u.via = w.frame.site
-	}
 	if !w.tell(u) {
 		return
 	}
@@ -65,7 +61,7 @@ func (w *ways) tell(u unknown) bool {
 	if u.reason == "" {
 		panic(fmt.Sprintf("an unknown without a reason at %s, a %s", display.Path(u.at.Tree().Path()), u.at.Kind())) // the test is then lost, with this message
 	}
-	out := &graph.Unknown{Reason: u.reason, Site: spanOf(u.at), Via: u.via, Extent: u.extent, Call: u.call, CallbackAt: u.callbackAt, Callback: u.callback, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, OfPath: u.ofPath}
+	out := &graph.Unknown{Reason: u.reason, Site: spanOf(u.at), Extent: u.extent, Call: u.call, CallbackAt: u.callbackAt, Callback: u.callback, MayCheck: u.mayCheck, MayExit: u.mayExit, Jumps: u.jumps, OfPath: u.ofPath}
 	seen := make(map[*graph.Value]bool, len(u.reach))
 	for _, v := range u.reach {
 		if v == nil || seen[v] {

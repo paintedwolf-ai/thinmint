@@ -336,9 +336,24 @@ const (
 	NotSameBinding
 )
 
+// Invocation records how a helper check was reached. Checks share the
+// immutable prefix without keeping any of the caller's runtime state.
+type Invocation struct {
+	Span
+	Caller *Invocation
+}
+
+func (c *Check) EntrySite() Span {
+	at := c.Span
+	for v := c.CallSite; v != nil; v = v.Caller {
+		at = v.Span
+	}
+	return at
+}
+
 type Check struct {
 	Comparison *Value // condition split into operands during lowering
-	CallSite   Span
+	CallSite   *Invocation
 	SameType   bool // equality requires the same operand type
 	Fatal      bool
 	Binding    BindingMatch
@@ -664,7 +679,7 @@ type Loop struct {
 }
 
 // Extent bounds what an unknown can affect, from narrowest to widest.
-type Extent uint8
+type Extent int
 
 const (
 	// CallExtent is a call without a summary or table row. It may check or
@@ -711,7 +726,7 @@ const (
 type Unknown struct {
 	Reason     string
 	Site       Span
-	Via        *Span // outermost helper invocation, if the call may hide a check
+	Extent     Extent
 	Call       *Operation
 	CallbackAt *Operation // a call that may run test code on this path
 	Reach      []*Value
@@ -722,7 +737,6 @@ type Unknown struct {
 	// OfPath says that it is only the reason why a path is unknown.
 	OfPath bool
 
-	Extent   Extent
 	Callback CheckCoverage // what an earlier direct invocation established
 
 	walked *walked

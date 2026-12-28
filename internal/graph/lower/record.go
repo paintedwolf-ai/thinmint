@@ -9,13 +9,20 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
+func (f *frame) invocation() *graph.Invocation {
+	if f == nil || !f.site.Valid() {
+		return nil
+	}
+	if f.route == nil {
+		f.route = &graph.Invocation{Span: spanOf(f.site), Caller: f.caller.invocation()}
+	}
+	return f.route
+}
+
 func (w *state) newCheck(at syntax.Node, kind string, operands ...*graph.Value) *graph.Check {
 	c := &graph.Check{Span: spanOf(at), Kind: kind, Expr: textOf(stated(at)), Controls: slices.Clone(w.controls)}
 	c.Operands = slices.DeleteFunc(slices.Clone(operands), func(v *graph.Value) bool { return v == nil })
-	c.CallSite = c.Span
-	if w.frame.site != nil {
-		c.CallSite = *w.frame.site
-	}
+	c.CallSite = w.frame.invocation()
 	w.test.Checks = append(w.test.Checks, c)
 	w.test.SetOrder(c, w.nextOrder())
 	w.region.Checks = append(w.region.Checks, c)
