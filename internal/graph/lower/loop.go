@@ -119,7 +119,7 @@ func (w *walker) requestElements(v *graph.Value) {
 	}
 	known.iterated = true
 	w.about[v] = known
-	for _, source := range v.IterSources {
+	for _, source := range v.IterSources() {
 		w.requestElements(source)
 	}
 }
@@ -327,14 +327,14 @@ func (l *looping) upTo(guard *graph.Value) (least, most int, bound *graph.Value)
 		return 0, -1, nil
 	}
 	bound = guard.Args[1]
-	if bound.SizeOf == nil {
+	if bound.SizeInput() == nil {
 		return 0, -1, bound
 	}
 	if from, ok := l.whole(guard.Args[0]); !ok || from != 0 {
-		return 0, -1, bound.SizeOf
+		return 0, -1, bound.SizeInput()
 	}
-	least, most = l.size(bound.SizeOf)
-	return least, most, bound.SizeOf
+	least, most = l.size(bound.SizeInput())
+	return least, most, bound.SizeInput()
 }
 
 // iteration runs a body. A continue reaches its end, and a break is returned.
@@ -436,7 +436,7 @@ func (w *knowledge) mayBeEmpty(v *graph.Value, seen map[*graph.Value]bool) bool 
 	case v.Unknown:
 		return false
 	case v.IterKind != graph.IteratorNone:
-		return !slices.ContainsFunc(v.IterSources, func(of *graph.Value) bool {
+		return !slices.ContainsFunc(v.IterSources(), func(of *graph.Value) bool {
 			least, _ := w.size(of)
 			return least == 0 && !w.mayBeEmpty(of, seen)
 		})
