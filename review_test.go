@@ -137,6 +137,7 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(limited.Groups, a.Groups[:1]) || limited.Run.Tests != 4 {
 		t.Fatalf("partial group or incorrect declaration count: %v %+v", err, limited)
 	}
+	opts.Limit = 0
 	opts.Explain = a.Groups[1].Findings[0].ID
 	explained, err := engine.Scan(p, opts)
 	if err != nil || len(explained.Groups) != 1 || explained.Groups[0].ID != a.Groups[1].ID {
@@ -174,12 +175,34 @@ func TestExternalRuleIdentityAndReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if explained, err := engine.Scan(other, opts); err != nil || len(explained.Groups) != 1 {
-		t.Fatalf("stable finding ID should survive predicate refactor for same rule and binding: %v", err)
+	refactoredExplained, err := engine.Scan(other, opts)
+	if err != nil || len(refactoredExplained.Groups) != 1 ||
+		refactoredExplained.Groups[0].ID != a.Groups[1].ID ||
+		len(refactoredExplained.Groups[0].Findings) != 1 ||
+		refactoredExplained.Groups[0].Findings[0].ID != a.Groups[1].Findings[0].ID {
+		t.Fatalf("stable finding ID should survive predicate refactor for same rule and binding: err=%v got=%+v wantGroup=%s wantFinding=%s",
+			err, refactoredExplained, a.Groups[1].ID, a.Groups[1].Findings[0].ID)
 	}
 	opts.Explain = ""
-	if changed, err := engine.Scan(other, opts); err != nil || len(changed.Groups) != 1 {
-		t.Fatalf("changed helper did not select the original path: %v", err)
+	changed, err := engine.Scan(other, opts)
+	if err != nil || len(changed.Groups) != len(a.Groups) {
+		t.Fatalf("changed helper selected %d groups, want %d: err=%v groups=%+v", len(changed.Groups), len(a.Groups), err, changed)
+	}
+	for i := range a.Groups {
+		if changed.Groups[i].ID != a.Groups[i].ID ||
+			changed.Groups[i].Declaration.Path != a.Groups[i].Declaration.Path ||
+			len(changed.Groups[i].Findings) != len(a.Groups[i].Findings) ||
+			changed.Groups[i].Findings[0].ID != a.Groups[i].Findings[0].ID {
+			t.Fatalf("changed helper group[%d] mismatch: got=(id=%s path=%s finding=%s) want=(id=%s path=%s finding=%s)",
+				i,
+				changed.Groups[i].ID, changed.Groups[i].Declaration.Path, changed.Groups[i].Findings[0].ID,
+				a.Groups[i].ID, a.Groups[i].Declaration.Path, a.Groups[i].Findings[0].ID)
+		}
+	}
+	opts.Limit = 1
+	changedLimited, err := engine.Scan(other, opts)
+	if err != nil || !reflect.DeepEqual(changedLimited.Groups, changed.Groups[:1]) || changedLimited.Run.Tests != 4 {
+		t.Fatalf("changed helper display limit mismatch: err=%v got=%+v", err, changedLimited)
 	}
 }
 

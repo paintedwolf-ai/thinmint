@@ -2,6 +2,29 @@ package graph
 
 import "strings"
 
+// CardinalityInputs holds the inputs of a size projection or an iterator.
+// The record and its sources are immutable once attached to a value.
+type CardinalityInputs struct {
+	Size    *Value
+	Sources []*Value
+}
+
+// SizeInput preserves the receiver even when resolution is incomplete.
+func (v *Value) SizeInput() *Value {
+	if v == nil || v.Cardinality == nil {
+		return nil
+	}
+	return v.Cardinality.Size
+}
+
+// IterSources includes lazy inputs even without a known iterator kind.
+func (v *Value) IterSources() []*Value {
+	if v == nil || v.Cardinality == nil {
+		return nil
+	}
+	return v.Cardinality.Sources
+}
+
 // Dynamic inputs have both symbolic successors. Opaque inputs have lost
 // information during lowering, so neither successor proves a bypass.
 type cardinality uint8

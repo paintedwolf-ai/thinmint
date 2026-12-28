@@ -316,7 +316,7 @@ func groundedExpectedForOperation(fileTests []*graph.Test, curTest *graph.Test, 
 			if c == nil || c.Kind == "inert" || s.IsIdle(c) || c.Kind != "equal" || len(c.Operands) < 2 {
 				continue
 			}
-			if slices.ContainsFunc(s.EnclosingRegions(c), func(reg *graph.Region) bool { return reg.Kind == "expected_failure" }) {
+			if inExpectedFailureScope(s, c) {
 				continue
 			}
 			subj := c.Operands[0]
@@ -348,6 +348,24 @@ func groundedExpectedForOperation(fileTests []*graph.Test, curTest *graph.Test, 
 		return answer{}, graph.Span{}, false
 	}
 	return found, foundSpan, true
+}
+
+// inExpectedFailureScope reports whether c sits synchronously inside an
+// expected_failure region, including through nested cleanup (try/finally)
+// or handler (except/catch) blocks. Deferred cleanups registered on the test
+// body are parented under body rather than expected_failure.
+func inExpectedFailureScope(s *graph.Test, c *graph.Check) bool {
+	for _, reg := range s.Regions {
+		if !slices.Contains(reg.Checks, c) {
+			continue
+		}
+		for cur := reg; cur != nil; cur = cur.Parent {
+			if cur.Kind == "expected_failure" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // rejectingKindForConstraintObservation proves a rejecting check kind for a

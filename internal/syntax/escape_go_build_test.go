@@ -66,6 +66,9 @@ func TestGoBuildConditions(t *testing.T) {
 		{"x.go", "// +build windows\n\n", true},
 		{"x.go", "//+build windows,amd64 linux\n\n", true},
 		{"x.go", "// +build linux darwin\n// +build !arm64\n\n", true},
+		{"x.go", "\ufeff// +build linux\r\n// About.\r\n// +build amd64\r\n\r\n", true},
+		{"x.go", "// +build linux\n\n// +build amd64\n", true},
+		{"x.go", "// +build linux\n// About.\n// +build amd64\n", false},
 		{"x.go", "// +build windows\n\n// More.\n", true},
 		{"x.go", "// +build windows\n", false},
 		{"x.go", "/* a */\n// +build windows\n\n", false},
@@ -195,5 +198,33 @@ func TestGoBuildSuffixOracle(t *testing.T) {
 		{"a_unix.go", false, [][2]string{{"linux", "amd64"}, {"windows", "amd64"}}},
 	} {
 		check(tc.path, tc.decided, tc.ctxs)
+	}
+
+	// Independent build.Default host target domain + body retention under arm.
+	hostPath := "a_" + build.Default.GOOS + "_" + build.Default.GOARCH + ".go"
+	hostCond, decided := condition(t, hostPath, src)
+	if !decided {
+		t.Fatalf("%s: expected decided build suffix for build.Default target", hostPath)
+	}
+	if !built(t, hostCond, []string{build.Default.GOOS, build.Default.GOARCH}) {
+		t.Fatalf("%s: expected build.Default %s/%s to satisfy condition", hostPath, build.Default.GOOS, build.Default.GOARCH)
+	}
+	tree, err := syntax.Parse(hostPath, Surface(t, "go"), []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasFunc := false
+	var findFunc func(syntax.Node)
+	findFunc = func(n syntax.Node) {
+		if n.Kind() == syntax.Function && n.Name() == "F" {
+			hasFunc = true
+		}
+		for _, ch := range n.Children() {
+			findFunc(ch)
+		}
+	}
+	findFunc(tree.Root())
+	if !hasFunc {
+		t.Fatalf("%s: body declaration F was not retained under build-guarded arm", hostPath)
 	}
 }

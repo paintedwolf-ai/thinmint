@@ -152,9 +152,13 @@ func TestSavedSpyAfterRestoration(t *testing.T) {
 				{"before", "expect(saved()).toBe(7)", "7"},
 				{"after", "spy.mockRestore();expect(saved()).not.toBe(7)", ""},
 				{"after-handle", "spy.mockRestore();expect(spy()).not.toBe(7)", ""},
+				{"after-alias", "saved.mockRestore();expect(saved()).not.toBe(7)", ""},
 				{"after-pattern", "spy.mockRestore();expect(pattern()).not.toBe(7)", ""},
 				{"real", "spy.mockRestore();expect(rates.load()).toBe(1)", "original"},
 				{"once", "spy.mockReturnValueOnce(8);spy.mockRestore();expect(saved()).not.toBe(8)", ""},
+				{"bulk-default-saved", fw[0] + ".restoreAllMocks();expect(saved()).toBe(7)", "7"},
+				{"bulk-default-binding", fw[0] + ".restoreAllMocks();expect(rates.load()).toBe(1)", "original"},
+				{"bulk-once-saved", "spy.mockReturnValueOnce(8);" + fw[0] + ".restoreAllMocks();expect(saved()).toBe(8)", "8"},
 				{"clear", "spy.mockClear();expect(saved()).toBe(7)", "7"},
 				{"reset", "spy.mockReset();expect(saved()).not.toBe(7)", ""},
 				{"reconfig", "spy.mockRestore();spy.mockReturnValue(9);expect(saved()).toBe(9)", "9"},
@@ -180,11 +184,39 @@ test('price',()=>{
 					if op == nil || op.Unknown != (tc.want == "") || op.Production != (tc.want == "original") || op.ConfiguredReturn != configured {
 						t.Fatalf("checked use %+v", op)
 					}
-					if configured && (len(v.Deps) != 1 || v.Deps[0].Raw != tc.want) {
-						t.Fatalf("answer %v, want %s", v.Deps, tc.want)
+					switch tc.want {
+					case "":
+						if len(v.Deps) != 0 {
+							t.Fatalf("unknown restoration leaked deps %v", v.Deps)
+						}
+					case "original":
+						if op.Target == "" || len(v.Deps) != 1 || v.Deps[0].Raw != "1" {
+							t.Fatalf("restored binding target=%q deps=%v, want target and literal 1", op.Target, v.Deps)
+						}
+					default:
+						if len(v.Deps) != 1 || v.Deps[0].Raw != tc.want {
+							t.Fatalf("answer %v, want %s", v.Deps, tc.want)
+						}
 					}
 				})
 			}
+			t.Run(ext+"/"+fw[0]+"/once-only-direct-restore", func(t *testing.T) {
+				g := lowered(t, map[string]string{"rates." + ext: "export function load(){return 1}", "rates.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
+import * as rates from './rates'
+test('price',()=>{
+ const spy=` + fw[0] + `.spyOn(rates,'load').mockReturnValueOnce(8)
+ const saved=rates.load
+ spy.mockRestore()
+ expect(saved()).not.toBe(8)
+})`})
+				if g.Failed() || len(g.Checks) != 1 {
+					t.Fatalf("checks=%d", len(g.Checks))
+				}
+				v := g.Checks[0].Operands[0]
+				if v.Origin == nil || !v.Origin.Unknown || v.Origin.ConfiguredReturn || len(v.Deps) != 0 {
+					t.Fatalf("once-only direct restore origin=%+v deps=%v, want conservative unknown with no deps", v.Origin, v.Deps)
+				}
+			})
 		}
 	}
 }
@@ -200,7 +232,10 @@ func TestEscapedSpyOwner(t *testing.T) {
 				{local, "mutate({held:second})", "saved", ""},
 				{local, "mutate(other)", "saved", "7"},
 				{local, "consume(second)", "saved", "original"},
+				{"export {load} from './impl'", "", "saved", "7"},
 				{"export {load} from './impl'", "mutate(second)", "saved", ""},
+				{"export {load} from './impl'", "mutate(impl)", "saved", ""},
+				{"export {load} from './impl'", "mutate(other)", "saved", "7"},
 				{"export * from './impl'", "mutate(second)", "saved", ""},
 				{"export * from './impl'", "mutate(impl)", "saved", ""},
 				{"export * from './impl'", "mutate(other)", "saved", "7"},
@@ -230,11 +265,43 @@ test('quote',()=>{
 					v := g.Checks[0].Operands[0]
 					op := v.Origin
 					configured := tc.want != "" && tc.want != "original"
-					if op == nil || op.Unknown != (tc.want == "") || op.ConfiguredReturn != configured || tc.want == "original" && !op.Production {
+					if op == nil || op.Unknown != (tc.want == "") || op.ConfiguredReturn != configured || tc.want == "original" && (!op.Production || op.Target == "") {
 						t.Fatalf("checked use %+v", op)
 					}
 					if configured && (len(v.Deps) != 1 || v.Deps[0].Raw != tc.want) {
 						t.Fatalf("answer %v, want %s", v.Deps, tc.want)
+					}
+				})
+			}
+			for _, tc := range []struct{ name, step, want string }{
+				{"external-unescaped", "", "7"},
+				{"external-same-owner", "mutate(extSecond)", ""},
+				{"external-other-owner", "mutate(extOther)", "7"},
+			} {
+				t.Run(ext+"/"+fw[0]+"/"+tc.name, func(t *testing.T) {
+					g := lowered(t, map[string]string{
+						"quote.test." + ext: `import {test,expect,` + fw[0] + `} from '` + fw[1] + `'
+import * as extFirst from 'pkg-a'
+import * as extSecond from 'pkg-a'
+import * as extOther from 'pkg-b'
+import {mutate} from 'external-helper'
+test('quote',()=>{
+ const saved=` + fw[0] + `.spyOn(extFirst,'load').mockReturnValueOnce(7)
+ ` + tc.step + `
+ expect(saved()).toBeGreaterThan(0)
+})`,
+					})
+					if g.Failed() || len(g.Checks) != 1 {
+						t.Fatal("missing checked call")
+					}
+					v := g.Checks[0].Operands[0]
+					op := v.Origin
+					configured := tc.want != ""
+					if op == nil || op.Unknown != !configured || op.ConfiguredReturn != configured {
+						t.Fatalf("external namespace checked use %+v", op)
+					}
+					if configured && (len(v.Deps) != 1 || v.Deps[0].Raw != tc.want) {
+						t.Fatalf("external namespace answer %v, want %s", v.Deps, tc.want)
 					}
 				})
 			}

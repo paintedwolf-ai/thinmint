@@ -49,8 +49,40 @@ type FactDiff struct {
 	Diffs      []FactDiffRow     `json:"diffs"`
 }
 
+// InspectFactsDiff inspects both declarations with full entity descriptors for
+// cross-kind alignment, evaluates only the selected entity/fact scope, and emits
+// scoped alignments, unmatched records, warnings, and diffs.
+func InspectFactsDiff(o Options, leftTarget, rightTarget, entityFilter, factFilter string) (*FactDiff, error) {
+	if err := validateInspectFilters(entityFilter, factFilter); err != nil {
+		return nil, err
+	}
+	left, err := inspectFacts(o, leftTarget, entityFilter, factFilter, true)
+	if err != nil {
+		return nil, err
+	}
+	right, err := inspectFacts(o, rightTarget, entityFilter, factFilter, true)
+	if err != nil {
+		return nil, err
+	}
+	return diffFacts(left, right, entityFilter, factFilter), nil
+}
+
+// DiffFacts aligns two FactReports structurally and returns every
 // fact whose truth value differs (with unknown counted as a value).
 func DiffFacts(left, right *FactReport) *FactDiff {
+	return diffFacts(left, right, "", "")
+}
+
+func diffFacts(left, right *FactReport, entityFilter, factFilter string) *FactDiff {
+	effectiveEntity := entityFilter
+	if effectiveEntity == "" && factFilter != "" {
+		if sig := Registry().Facts[factFilter]; len(sig) > 0 {
+			effectiveEntity = sig[0]
+		}
+	}
+	keepKind := func(kind string) bool {
+		return effectiveEntity == "" || strings.EqualFold(kind, effectiveEntity)
+	}
 	out := &FactDiff{
 		Left:  left.Path + "::" + left.Test,
 		Right: right.Path + "::" + right.Test,
@@ -83,16 +115,18 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 		alignedRightOfLeft[lref] = rref
 		pairs = append(pairs, alignedPair{left: l, right: r})
 		shifted := l.Index != r.Index
-		out.Alignments = append(out.Alignments, EntityAlignment{
-			Kind:       l.Kind,
-			LeftIndex:  l.Index,
-			RightIndex: r.Index,
-			LeftLabel:  l.Label,
-			RightLabel: r.Label,
-			Shifted:    shifted,
-		})
-		if shifted {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("alignment note: shifted %s#%d -> %s#%d (%s vs %s)", l.Kind, l.Index, r.Kind, r.Index, l.Label, r.Label))
+		if keepKind(l.Kind) {
+			out.Alignments = append(out.Alignments, EntityAlignment{
+				Kind:       l.Kind,
+				LeftIndex:  l.Index,
+				RightIndex: r.Index,
+				LeftLabel:  l.Label,
+				RightLabel: r.Label,
+				Shifted:    shifted,
+			})
+			if shifted {
+				out.Warnings = append(out.Warnings, fmt.Sprintf("alignment note: shifted %s#%d -> %s#%d (%s vs %s)", l.Kind, l.Index, r.Kind, r.Index, l.Label, r.Label))
+			}
 		}
 		if l.Kind == "Operation" && l.Signature != "" {
 			alignedOpSigs[l.Signature] = true
@@ -159,6 +193,9 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 	}
 
 	recordUnmatched := func(kind string, ul, ur []EntityFacts) {
+		if !keepKind(kind) {
+			return
+		}
 		for _, l := range ul {
 			out.Unmatched = append(out.Unmatched, UnmatchedEntity{Side: "left", Kind: kind, Index: l.Index, Label: l.Label})
 		}
@@ -310,7 +347,7 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 			delete(uValLByRef, lref)
 			delete(uValRByRef, rref)
 		}
-		if ambiguousSlots {
+		if ambiguousSlots && keepKind("Value") {
 			out.Warnings = append(out.Warnings, "alignment warning: ambiguous operand-slot correspondence left unmatched")
 		}
 		var remL, remR []EntityFacts
@@ -328,9 +365,24 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 	}
 	recordUnmatched("Value", uValL, uValR)
 
+	uUnkL, uUnkR := matchKind("Unknown", 4, func(l, r EntityFacts) int {
+		sc := 0
+		if l.Signature != "" && l.Signature == r.Signature {
+			sc += 8
+		}
+		if l.Label != "" && l.Label == r.Label {
+			sc += 4
+		}
+		if l.Role != "" && l.Role == r.Role {
+			sc += 2
+		}
+		return sc
+	})
+	recordUnmatched("Unknown", uUnkL, uUnkR)
+
 	nonTestAligned := 0
-	for _, a := range out.Alignments {
-		if a.Kind != "Test" {
+	for _, p := range pairs {
+		if p.left.Kind != "Test" {
 			nonTestAligned++
 		}
 	}
@@ -386,8 +438,9 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 	recordUnmatched("Loop", uLoopL, uLoopR)
 
 	// Only align paths if the two tests share at least one aligned non-Test entity
-	// (or neither test has any operations/values/checks at all).
-	hasBody := len(lg["Operation"])+len(lg["Value"])+len(lg["Check"])+len(rg["Operation"])+len(rg["Value"])+len(rg["Check"]) > 0
+	// (or neither test has any operations/values/checks/unknowns at all).
+	hasBody := len(lg["Operation"])+len(lg["Value"])+len(lg["Check"])+len(lg["Unknown"])+
+		len(rg["Operation"])+len(rg["Value"])+len(rg["Check"])+len(rg["Unknown"]) > 0
 	if !hasBody || nonTestAligned > 0 {
 		uPathL, uPathR := matchKind("Path", 4, func(l, r EntityFacts) int {
 			sc := 0
@@ -423,10 +476,20 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 		return a.right.Index - b.right.Index
 	})
 
+	leftRefs := entityRefSet(left.Entities)
+	rightRefs := entityRefSet(right.Entities)
+	alignedLeftIdentity := make(map[string]string, len(alignedRightOfLeft))
+	for lref := range alignedRightOfLeft {
+		alignedLeftIdentity[lref] = lref
+	}
+
 	for _, p := range pairs {
 		le, re := p.left, p.right
-		lf := indexFactEntries(le.Facts, nil)
-		rf := indexFactEntries(re.Facts, alignedLeftOfRight)
+		if !keepKind(le.Kind) {
+			continue
+		}
+		lf := indexFactEntries(le.Facts, alignedLeftIdentity, "left:", leftRefs)
+		rf := indexFactEntries(re.Facts, alignedLeftOfRight, "right:", rightRefs)
 		fkeys := map[string]bool{}
 		for fk := range lf {
 			fkeys[fk] = true
@@ -435,6 +498,10 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 			fkeys[fk] = true
 		}
 		for _, fk := range slices.Sorted(maps.Keys(fkeys)) {
+			fname, farg, _ := strings.Cut(fk, "\x00")
+			if factFilter != "" && fname != factFilter {
+				continue
+			}
 			lt, lok := lf[fk]
 			if !lok {
 				lt = TruthAbsent
@@ -444,7 +511,6 @@ func DiffFacts(left, right *FactReport) *FactDiff {
 				rt = TruthAbsent
 			}
 			if lt != rt {
-				fname, farg, _ := strings.Cut(fk, "\x00")
 				row := FactDiffRow{
 					EntityKind:  le.Kind,
 					EntityIndex: le.Index,
@@ -491,34 +557,66 @@ func checkSharesAlignedTarget(l, r EntityFacts, alignedRightOfLeft map[string]st
 	return false
 }
 
-func indexFactEntries(entries []FactEntry, remap map[string]string) map[string]query.Truth {
+func entityRefSet(entities []EntityFacts) map[string]bool {
+	m := make(map[string]bool, len(entities))
+	for _, e := range entities {
+		m[fmt.Sprintf("%s#%d", e.Kind, e.Index)] = true
+	}
+	return m
+}
+
+func indexFactEntries(entries []FactEntry, remap map[string]string, unmatchedPrefix string, sideRefs map[string]bool) map[string]query.Truth {
 	m := make(map[string]query.Truth, len(entries))
 	for _, e := range entries {
-		arg := canonicalizeArg(e.Arg, remap)
+		arg := canonicalizeArg(e.Arg, remap, unmatchedPrefix, sideRefs)
 		m[e.Name+"\x00"+arg] = e.Truth
 	}
 	return m
 }
 
-func canonicalizeArg(arg string, remap map[string]string) string {
-	if arg == "" || len(remap) == 0 {
+func isEntityRef(s string) bool {
+	kind, idx, ok := strings.Cut(s, "#")
+	if !ok || idx == "" {
+		return false
+	}
+	if !inspectableKinds[kind] && kind != "Region" && kind != "Exit" {
+		return false
+	}
+	for i := 0; i < len(idx); i++ {
+		if idx[i] < '0' || idx[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func canonicalizeArg(arg string, remap map[string]string, unmatchedPrefix string, sideRefs map[string]bool) string {
+	if arg == "" {
 		return arg
 	}
-	if mapped, ok := remap[arg]; ok {
-		return mapped
+	rewrite := func(part string) (string, bool) {
+		if mapped, ok := remap[part]; ok {
+			return mapped, mapped != part
+		}
+		if unmatchedPrefix != "" && (sideRefs[part] || isEntityRef(part)) {
+			return unmatchedPrefix + part, true
+		}
+		return part, false
 	}
-	if strings.Contains(arg, ", ") {
-		parts := strings.Split(arg, ", ")
-		changed := false
-		for i, p := range parts {
-			if mapped, ok := remap[p]; ok {
-				parts[i] = mapped
-				changed = true
-			}
+	if !strings.Contains(arg, ", ") {
+		out, _ := rewrite(arg)
+		return out
+	}
+	parts := strings.Split(arg, ", ")
+	changed := false
+	for i, p := range parts {
+		if out, ok := rewrite(p); ok {
+			parts[i] = out
+			changed = true
 		}
-		if changed {
-			return strings.Join(parts, ", ")
-		}
+	}
+	if changed {
+		return strings.Join(parts, ", ")
 	}
 	return arg
 }
