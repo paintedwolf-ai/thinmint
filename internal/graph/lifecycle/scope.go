@@ -409,11 +409,32 @@ func (s *scope) annotate(e *engine, r role) {
 	s.recordRole(r)
 }
 
+func fieldMarkStateFor(s *scope, name string) *fieldMarkState {
+	if s.fieldMarks == nil {
+		s.fieldMarks = map[string]*fieldMarkState{}
+	}
+	st, exists := s.fieldMarks[name]
+	if !exists {
+		st = &fieldMarkState{}
+		s.fieldMarks[name] = st
+		s.fieldMarkOrder = append(s.fieldMarkOrder, name)
+	}
+	return st
+}
+
 // applyFieldMark updates one convention field mark (e.g. pytestmark) in s,
 // distinguishing unconditional replacement, augmented append, and conditional
 // branches while skipping unreachable assignments.
 func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
+	name := declaredName(n)
 	if m.never {
+		// Unreachable assignment: never evaluate the RHS or introduce a new
+		// effective mark, but preserve resolution assumptions that settled the
+		// enclosing guard as false.
+		if len(m.assumed) > 0 {
+			st := fieldMarkStateFor(s, name)
+			st.mark.assumed = mergeAssumed(st.mark.assumed, m.assumed)
+		}
 		return
 	}
 	listed := e.listed(n)
@@ -429,25 +450,18 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 		rhsGaps = append(rhsGaps, lgaps...)
 		rhsRoles = append(rhsRoles, lr)
 	}
-	name := declaredName(n)
-	if s.fieldMarks == nil {
-		s.fieldMarks = map[string]*fieldMarkState{}
-	}
-	st, exists := s.fieldMarks[name]
-	if !exists {
-		st = &fieldMarkState{}
-		s.fieldMarks[name] = st
-		s.fieldMarkOrder = append(s.fieldMarkOrder, name)
-	}
+	st := fieldMarkStateFor(s, name)
 	ops := n.Ops()
 	isReplace := len(ops) == 0
 	isAppend := len(ops) == 1 && ops[0] == syntax.OpAdd
 	conditional := m.unsure || len(m.when) > 0
 	switch {
 	case !conditional && isReplace:
+		rhsMark.assumed = mergeAssumed(m.assumed, rhsMark.assumed)
 		*st = fieldMarkState{mark: rhsMark, roles: rhsRoles, gaps: rhsGaps}
 	case !conditional && isAppend:
 		st.mark = st.mark.and(rhsMark)
+		st.mark.assumed = mergeAssumed(st.mark.assumed, m.assumed)
 		st.roles = append(st.roles, rhsRoles...)
 		st.gaps = append(st.gaps, rhsGaps...)
 	case conditional && isReplace:
@@ -460,7 +474,7 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 		if hadEffects || rhsEffects {
 			st.gaps = append(st.gaps, Gap{At: n, Reason: "whether a conditional field mark applies is not known"})
 		}
-		assumed := mergeAssumed(st.mark.assumed, rhsMark.assumed)
+		assumed := mergeAssumed(mergeAssumed(st.mark.assumed, rhsMark.assumed), m.assumed)
 		if st.mark.never && rhsMark.never {
 			st.mark = mark{never: true, assumed: assumed}
 		} else {
@@ -480,7 +494,7 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 		}
 	case conditional && isAppend:
 		st.gaps = append(st.gaps, rhsGaps...)
-		st.mark.assumed = mergeAssumed(st.mark.assumed, rhsMark.assumed)
+		st.mark.assumed = mergeAssumed(mergeAssumed(st.mark.assumed, rhsMark.assumed), m.assumed)
 		rhsEffects := slices.ContainsFunc(rhsRoles, roleHasScopeEffect)
 		if rhsEffects {
 			st.gaps = append(st.gaps, Gap{At: n, Reason: "whether a conditional field mark applies is not known"})
@@ -505,6 +519,7 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 	default:
 		st.roles = nil
 		st.mark.unsure = true
+		st.mark.assumed = mergeAssumed(st.mark.assumed, m.assumed)
 	}
 }
 
