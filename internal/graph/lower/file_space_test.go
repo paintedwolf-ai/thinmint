@@ -78,6 +78,7 @@ func TestFileSpaceDistinguishesBorrowedAndOwnedResults(t *testing.T) {
 			op.Results = append(op.Results, &graph.Value{Origin: op})
 		}
 		op.Results[0].Deps = op.Results[1:]
+		op.Results[0].Cardinality = &graph.CardinalityInputs{Sources: []*graph.Value{op.Results[1]}}
 		return &graph.Test{Values: op.Results, Operations: []*graph.Operation{op}}
 	}
 	family := func(owned bool) []*graph.Test {
@@ -129,5 +130,32 @@ func TestFileSpaceDistinguishesBorrowedAndOwnedResults(t *testing.T) {
 	left = size
 	if share(family(true), nil, &left) {
 		t.Fatal("separately created results charged as references")
+	}
+}
+
+func TestCardinalityStorage(t *testing.T) {
+	v := &graph.Value{}
+	member := &graph.Test{Values: []*graph.Value{v}}
+	const base = unsafe.Sizeof(*member) + unsafe.Sizeof(member) + unsafe.Sizeof(*v) + unsafe.Sizeof(v)
+	const record = unsafe.Sizeof(graph.CardinalityInputs{})
+	sources := make([]*graph.Value, 1, 3)
+	sources[0] = v
+	for _, c := range []struct {
+		inputs *graph.CardinalityInputs
+		extra  uintptr
+	}{
+		{nil, 0},
+		{&graph.CardinalityInputs{Size: v}, record},
+		{&graph.CardinalityInputs{Sources: sources}, record + 3*unsafe.Sizeof(v)},
+	} {
+		v.Cardinality = c.inputs
+		left := fileSpace(base + c.extra)
+		if !left.retain(member) || left != 0 {
+			t.Errorf("extra %d leaves %d", c.extra, left)
+		}
+		left = fileSpace(base + c.extra - 1)
+		if left.retain(member) {
+			t.Errorf("accepted one byte short for extra %d", c.extra)
+		}
 	}
 }

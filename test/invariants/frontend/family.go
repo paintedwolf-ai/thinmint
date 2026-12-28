@@ -85,10 +85,10 @@ func calleeFunc(p *snib.TypedPackage, call *ast.CallExpr) *types.Func {
 // comparisons visits each constant string that a file compares with another
 // expression, in a condition, switch, strings.EqualFold, slices.Contains, or
 // map-literal lookup against a non-constant key.
-func comparisons(p *snib.TypedPackage, file *ast.File, visit func(constant ast.Expr, value string, other ast.Expr)) {
-	pair := func(a, b ast.Expr) {
+func comparisons(p *snib.TypedPackage, file *ast.File, visit func(constant ast.Expr, value string, other ast.Expr, fold bool)) {
+	pair := func(a, b ast.Expr, fold bool) {
 		if value, ok := constString(p, a); ok {
-			visit(a, value, b)
+			visit(a, value, b, fold)
 		}
 	}
 	nonConst := func(expr ast.Expr) bool {
@@ -99,14 +99,14 @@ func comparisons(p *snib.TypedPackage, file *ast.File, visit func(constant ast.E
 		switch n := n.(type) {
 		case *ast.BinaryExpr:
 			if n.Op == token.EQL || n.Op == token.NEQ {
-				pair(n.X, n.Y)
-				pair(n.Y, n.X)
+				pair(n.X, n.Y, false)
+				pair(n.Y, n.X, false)
 			}
 		case *ast.SwitchStmt:
 			for _, stmt := range n.Body.List {
 				for _, value := range stmt.(*ast.CaseClause).List {
 					if n.Tag != nil {
-						pair(value, n.Tag)
+						pair(value, n.Tag, false)
 					}
 				}
 			}
@@ -118,10 +118,10 @@ func comparisons(p *snib.TypedPackage, file *ast.File, visit func(constant ast.E
 			switch {
 			case fn.Pkg().Path() == "strings" && fn.Name() == "EqualFold":
 				if nonConst(n.Args[1]) {
-					pair(n.Args[0], n.Args[1])
+					pair(n.Args[0], n.Args[1], true)
 				}
 				if nonConst(n.Args[0]) {
-					pair(n.Args[1], n.Args[0])
+					pair(n.Args[1], n.Args[0], true)
 				}
 			case fn.Pkg().Path() == "slices" && fn.Name() == "Contains":
 				if nonConst(n.Args[1]) {
@@ -131,14 +131,14 @@ func comparisons(p *snib.TypedPackage, file *ast.File, visit func(constant ast.E
 							switch t.Underlying().(type) {
 							case *types.Slice, *types.Array:
 								for _, elt := range lit.Elts {
-									pair(elt, n.Args[1])
+									pair(elt, n.Args[1], false)
 								}
 							}
 						}
 					}
 				}
 				if nonConst(n.Args[0]) {
-					pair(n.Args[1], n.Args[0])
+					pair(n.Args[1], n.Args[0], false)
 				}
 			}
 		case *ast.IndexExpr:
@@ -148,7 +148,7 @@ func comparisons(p *snib.TypedPackage, file *ast.File, visit func(constant ast.E
 						if _, isMap := t.Underlying().(*types.Map); isMap {
 							for _, elt := range lit.Elts {
 								if kv, ok := elt.(*ast.KeyValueExpr); ok {
-									pair(kv.Key, n.Index)
+									pair(kv.Key, n.Index, false)
 								}
 							}
 						}
@@ -171,12 +171,26 @@ func surfaceNames(r *invariants.Run) map[string]bool {
 
 func checkSurfaceBranches(r *invariants.Run) {
 	surfaces := surfaceNames(r)
+	matchesSurface := func(value string, fold bool) bool {
+		if surfaces[value] {
+			return true
+		}
+		if !fold {
+			return false
+		}
+		for name := range surfaces {
+			if strings.EqualFold(name, value) {
+				return true
+			}
+		}
+		return false
+	}
 	files := 0
 	for _, p := range r.TypedPackages("internal") {
 		for i, f := range p.Files {
 			files++
-			comparisons(p, p.Syntax()[i], func(constant ast.Expr, value string, _ ast.Expr) {
-				if surfaces[value] {
+			comparisons(p, p.Syntax()[i], func(constant ast.Expr, value string, _ ast.Expr, fold bool) {
+				if matchesSurface(value, fold) {
 					r.ReportAt(constant.Pos(), invariants.ID{Call: "surface_branches", Finding: "surface_comparison", Key: path.Dir(f.Rel)}, "code compares a value with the surface name %q", value)
 				}
 			})
@@ -228,7 +242,7 @@ func checkJoinNames(r *invariants.Run) {
 					r.ReportAt(pos, invariants.ID{Call: "table_links", Finding: "interpreted_role", Key: path.Dir(f.Rel)}, "code interprets the table role %q", value)
 				}
 			}
-			comparisons(p, p.Syntax()[i], func(constant ast.Expr, value string, other ast.Expr) {
+			comparisons(p, p.Syntax()[i], func(constant ast.Expr, value string, other ast.Expr, _ bool) {
 				if joins(other) && !isRole(p, constant) {
 					report(constant.Pos(), value)
 				}
@@ -288,6 +302,15 @@ func checkAssumptions(r *invariants.Run) {
 func makesReason(p *snib.TypedPackage, expr ast.Expr) bool {
 	switch x := expr.(type) {
 	case *ast.BasicLit, *ast.BinaryExpr:
+	case *ast.Ident:
+		c, ok := p.Info.Uses[x].(*types.Const)
+		if !ok {
+			return false
+		}
+		basic, ok := c.Type().(*types.Basic)
+		if !ok || basic.Info()&types.IsUntyped == 0 {
+			return false
+		}
 	case *ast.CallExpr:
 		if !p.Info.Types[x.Fun].IsType() {
 			return false

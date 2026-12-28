@@ -6,7 +6,7 @@ pairs:
   positive:
     expect: match
     waits: "the type of a part in a replay"
-    value: ""
+    value: "o"
   control:
     expect: clear
   unknown:

@@ -160,7 +160,12 @@ func (c call) aside(fn *closure, last syntax.Node) *graph.Value {
 	operations, unknowns := len(c.test.Operations), len(c.test.Unknowns)
 	c.now = flow{slices.Clone(now.paths), now.env.push()}
 	c.out, c.region, c.place, c.watched = nil, &graph.Region{}, place{frame: f}, 0
-	c.pass(fn)
+	if !c.pass(fn) {
+		c.now, c.out, c.region, c.place, c.watched, c.replaced = now, out, region, where, watched, replaced
+		c.test.Operations = c.test.Operations[:operations]
+		c.test.TruncateUnknowns(unknowns)
+		return nil
+	}
 	if body := fn.node.One(syntax.PartBody); body.Kind() == syntax.Block {
 		items := body.All(syntax.PartItems)
 		for _, i := range items[:len(items)-1] {

@@ -701,7 +701,8 @@ func listValue(v *graph.Value) *graph.Value {
 
 func hasSizeProperty(v *graph.Value) bool {
 	v = receiverValue(v)
-	return v != nil && (v.Kind == collectionKind && v.Name == "list" || v.Kind == "text" && v.Text != nil && graph.IsASCII(*v.Text))
+	text, decoded := v.DecodedText()
+	return v != nil && (v.Kind == collectionKind && v.Name == "list" || v.Kind == "text" && decoded && graph.IsASCII(text))
 }
 
 // memberOf reads a member of an object, or what was last written to it.
@@ -887,7 +888,7 @@ func (w *walker) selectedMembers(n syntax.Node, object *graph.Value, keys []*gra
 			return object
 		}
 		at, _ := stage{&w.state}.placeOf(object, name)
-		value := w.now.env.get(at)
+		value := (stage{&w.state}).readSlot(at, n)
 		if value == nil {
 			return object
 		}
@@ -935,7 +936,9 @@ func (w *walker) comprehension(n syntax.Node) *graph.Value {
 	switch n.Attr(syntax.AttrForm) {
 	case "lazy":
 		// Clauses identify input iterators without proving result cardinality.
-		v.IterSources = sources
+		if len(sources) > 0 {
+			v.Cardinality = &graph.CardinalityInputs{Sources: sources}
+		}
 		known := w.about[v]
 		known.forwards = len(sources) > 0
 		w.about[v] = known

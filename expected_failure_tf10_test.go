@@ -9,6 +9,18 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
+func ruleFindingSpans(rep *engine.Report, ruleID string) map[int]bool {
+	spans := map[int]bool{}
+	for _, g := range rep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.ID == ruleID {
+				spans[f.Span.Start] = true
+			}
+		}
+	}
+	return spans
+}
+
 func TestTF10ExpectedFailure(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -42,7 +54,7 @@ func TestTF10ExpectedFailure(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "T626 pytest.raises(ValueError) clears",
+			name: "T626 pytest.raises(ValueError) with competing calls clears",
 			rule: "T626",
 			files: map[string]string{
 				"test_ef.py": "import pytest\n\ndef test_narrow():\n    with pytest.raises(ValueError):\n        work(make_item())\n",
@@ -50,12 +62,28 @@ func TestTF10ExpectedFailure(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "T626 pytest.raises(Exception, match=...) clears",
+			name: "T626 pytest.raises(Exception, match=...) with competing calls clears",
 			rule: "T626",
 			files: map[string]string{
 				"test_ef.py": "import pytest\n\ndef test_match():\n    with pytest.raises(Exception, match='bad'):\n        work(make_item())\n",
 			},
 			want: false,
+		},
+		{
+			name: "T626 pytest.raises(Exception) as exc without inspection reports",
+			rule: "T626",
+			files: map[string]string{
+				"test_ef.py": "import pytest\n\ndef test_unused_exc():\n    with pytest.raises(Exception) as exc:\n        work(make_item())\n",
+			},
+			want: true,
+		},
+		{
+			name: "T626 pytest.raises(Exception) as exc with unrelated later assertion reports",
+			rule: "T626",
+			files: map[string]string{
+				"test_ef.py": "import pytest\n\ndef test_unrelated_later_assert():\n    seen = 1\n    with pytest.raises(Exception) as exc:\n        work(make_item())\n    assert seen == 1\n",
+			},
+			want: true,
 		},
 		{
 			name: "T626 pytest.raises(Exception) as exc with later check clears",

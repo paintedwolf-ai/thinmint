@@ -18,42 +18,44 @@ func TestAsyncTestsBySetting(t *testing.T) {
 		runs  bool
 		gap   string
 	}{
-		"auto":                      {map[string]string{"pyproject.toml": ini + "\"auto\"\n"}, true, ""},
-		"auto, as INI":              {map[string]string{"pytest.ini": "[pytest]\naddopts = -q\n  --cov\nasyncio_mode = auto  # all\n"}, true, ""},
-		"auto, in the new form":     {map[string]string{"pytest.toml": "[pytest]\nasyncio_mode = 'auto'\n"}, true, ""},
-		"auto, for the other":       {map[string]string{"tox.ini": "[pytest]\nanyio_mode = auto\n"}, true, ""},
-		"strict":                    {map[string]string{"pyproject.toml": ini + "\"strict\"\n"}, false, none},
-		"another option":            {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nasyncio_modes = \"auto\"\n"}, false, none},
-		"in another section":        {map[string]string{"pyproject.toml": "[tool.shop]\nasyncio_mode = \"auto\"\n"}, false, none},
-		"in a comment":              {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\n# asyncio_mode = \"auto\"\n"}, false, none},
-		"in a list":                 {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\n  \"asyncio_mode = auto\",\n]\n"}, false, none},
-		"no constant":               {map[string]string{"pyproject.toml": ini + "[\"auto\"]\n"}, false, open},
-		"a file with errors":        {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode auto\n"}, false, open},
-		"no file":                   {nil, false, none},
-		"on the command line":       {map[string]string{"pytest.ini": "[pytest]\naddopts = -q --asyncio-mode=auto\n"}, true, ""},
-		"there in a list":           {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\naddopts = [\"--asyncio-mode\", \"auto\"]\n"}, true, ""},
-		"the command line wins":     {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode = auto\naddopts = --asyncio-mode=strict\n"}, false, none},
-		"marker describes auto":     {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode = strict\nmarkers = example: use --asyncio-mode=auto\n"}, false, none},
-		"strict beside marker":      {map[string]string{"pytest.ini": "[pytest]\naddopts = --asyncio-mode=strict\nmarkers = example: use --asyncio-mode=auto\n"}, false, none},
-		"unrelated setting":         {map[string]string{"setup.cfg": "[tool:pytest]\nfilterwarnings = ignore: --asyncio-mode=auto\n"}, false, none},
-		"argument in a description": {map[string]string{"tox.ini": "[pytest]\naddopts = -k 'foo or --asyncio-mode=auto'\n"}, false, none},
-		"one list item":             {map[string]string{"pytest.toml": "[pytest]\naddopts = ['--asyncio-mode auto']\n"}, false, none},
-		"list comment":              {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\naddopts = [\n  '-q', # --asyncio-mode=auto\n]\n"}, false, none},
-		"quoted assignment":         {map[string]string{"pytest.ini": "[pytest]\naddopts = --asyncio-mode='auto'\n"}, true, ""},
-		"multiline last wins":       {map[string]string{"pytest.ini": "[pytest]\naddopts = --asyncio-mode=strict\n  --asyncio-mode auto\n"}, true, ""},
-		"list last wins":            {map[string]string{"pytest.toml": "[pytest]\nasyncio_mode = 'auto'\naddopts = ['--asyncio-mode=auto', '--asyncio-mode', 'strict']\n"}, false, none},
-		"more than one token":       {map[string]string{"pytest.ini": "[pytest]\naddopts = --asyncio-mode=auto.extra\n"}, false, none},
-		"separator":                 {map[string]string{"pytest.ini": "[pytest]\naddopts = -- --asyncio-mode=auto\n"}, false, none},
-		"missing value":             {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode = auto\naddopts = --asyncio-mode\n"}, false, open},
-		"incomplete quote":          {map[string]string{"pytest.ini": "[pytest]\naddopts = '--asyncio-mode=auto\n"}, false, open},
-		"non-string element":        {map[string]string{"pytest.toml": "[pytest]\naddopts = ['--asyncio-mode=auto', 3]\n"}, false, open},
-		"a file that loses":         {map[string]string{"pytest.ini": "[pytest]\n", "pyproject.toml": ini + "\"auto\"\n"}, false, none},
-		"a file that wins":          {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode = auto\n", "pyproject.toml": ini + "\"strict\"\n"}, true, ""},
-		"a file without section":    {map[string]string{"tox.ini": "[tox]\nenvlist = py\n", "setup.cfg": "[tool:pytest]\nasyncio_mode = auto\n"}, true, ""},
-		"quoted bracket in list":    {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\"slow: [network\", \"say \\\"[hi\\\"\"]\nasyncio_mode = \"auto\"\n"}, true, ""},
-		"comment bracket in list":   {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\n  \"slow\", # [todo\n]\nasyncio_mode = \"auto\"\n"}, true, ""},
-		"quoted close in list":      {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\n  \"a]b\",\n  \"c\",\n]\nasyncio_mode = \"auto\"\n"}, true, ""},
-		"unclosed list is open":     {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\n  \"slow\"\nasyncio_mode = \"auto\"\n"}, false, open},
+		"auto":                             {map[string]string{"pyproject.toml": ini + "\"auto\"\n"}, true, ""},
+		"auto, as INI":                     {map[string]string{"pytest.ini": "[pytest]\naddopts = -q\n  --cov\nasyncio_mode = auto  # all\n"}, true, ""},
+		"auto, in the new form":            {map[string]string{"pytest.toml": "[pytest]\nasyncio_mode = 'auto'\n"}, true, ""},
+		"auto, for the other":              {map[string]string{"tox.ini": "[pytest]\nanyio_mode = auto\n"}, true, ""},
+		"strict":                           {map[string]string{"pyproject.toml": ini + "\"strict\"\n"}, false, none},
+		"another option":                   {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nasyncio_modes = \"auto\"\n"}, false, none},
+		"in another section":               {map[string]string{"pyproject.toml": "[tool.shop]\nasyncio_mode = \"auto\"\n"}, false, none},
+		"in a comment":                     {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\n# asyncio_mode = \"auto\"\n"}, false, none},
+		"in a list":                        {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\n  \"asyncio_mode = auto\",\n]\n"}, false, none},
+		"no constant":                      {map[string]string{"pyproject.toml": ini + "[\"auto\"]\n"}, false, open},
+		"a file with errors":               {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode auto\n"}, false, open},
+		"no file":                          {nil, false, none},
+		"on the command line":              {map[string]string{"pytest.ini": "[pytest]\naddopts = -q --asyncio-mode=auto\n"}, true, ""},
+		"there in a list":                  {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\naddopts = [\"--asyncio-mode\", \"auto\"]\n"}, true, ""},
+		"the command line wins":            {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode = auto\naddopts = --asyncio-mode=strict\n"}, false, none},
+		"marker describes auto":            {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode = strict\nmarkers = example: use --asyncio-mode=auto\n"}, false, none},
+		"strict beside marker":             {map[string]string{"pytest.ini": "[pytest]\naddopts = --asyncio-mode=strict\nmarkers = example: use --asyncio-mode=auto\n"}, false, none},
+		"unrelated setting":                {map[string]string{"setup.cfg": "[tool:pytest]\nfilterwarnings = ignore: --asyncio-mode=auto\n"}, false, none},
+		"argument in a description":        {map[string]string{"tox.ini": "[pytest]\naddopts = -k 'foo or --asyncio-mode=auto'\n"}, false, none},
+		"one list item":                    {map[string]string{"pytest.toml": "[pytest]\naddopts = ['--asyncio-mode auto']\n"}, false, none},
+		"list comment":                     {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\naddopts = [\n  '-q', # --asyncio-mode=auto\n]\n"}, false, none},
+		"quoted assignment":                {map[string]string{"pytest.ini": "[pytest]\naddopts = --asyncio-mode='auto'\n"}, true, ""},
+		"multiline last wins":              {map[string]string{"pytest.ini": "[pytest]\naddopts = --asyncio-mode=strict\n  --asyncio-mode auto\n"}, true, ""},
+		"list last wins":                   {map[string]string{"pytest.toml": "[pytest]\nasyncio_mode = 'auto'\naddopts = ['--asyncio-mode=auto', '--asyncio-mode', 'strict']\n"}, false, none},
+		"more than one token":              {map[string]string{"pytest.ini": "[pytest]\naddopts = --asyncio-mode=auto.extra\n"}, false, none},
+		"separator":                        {map[string]string{"pytest.ini": "[pytest]\naddopts = -- --asyncio-mode=auto\n"}, false, none},
+		"missing value":                    {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode = auto\naddopts = --asyncio-mode\n"}, false, open},
+		"incomplete quote":                 {map[string]string{"pytest.ini": "[pytest]\naddopts = '--asyncio-mode=auto\n"}, false, open},
+		"non-string element":               {map[string]string{"pytest.toml": "[pytest]\naddopts = ['--asyncio-mode=auto', 3]\n"}, false, open},
+		"a file that loses":                {map[string]string{"pytest.ini": "[pytest]\n", "pyproject.toml": ini + "\"auto\"\n"}, false, none},
+		"a file that wins":                 {map[string]string{"pytest.ini": "[pytest]\nasyncio_mode = auto\n", "pyproject.toml": ini + "\"strict\"\n"}, true, ""},
+		"a file without section":           {map[string]string{"tox.ini": "[tox]\nenvlist = py\n", "setup.cfg": "[tool:pytest]\nasyncio_mode = auto\n"}, true, ""},
+		"quoted bracket in list":           {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\"slow: [network\", \"say \\\"[hi\\\"\"]\nasyncio_mode = \"auto\"\n"}, true, ""},
+		"comment bracket in list":          {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\n  \"slow\", # [todo\n]\nasyncio_mode = \"auto\"\n"}, true, ""},
+		"quoted close in list":             {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\n  \"a]b\",\n  \"c\",\n]\nasyncio_mode = \"auto\"\n"}, true, ""},
+		"unclosed list is open":            {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nmarkers = [\n  \"slow\"\nasyncio_mode = \"auto\"\n"}, false, open},
+		"valid auto before unclosed list":  {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\nmarkers = [\n  \"slow\"\n"}, false, open},
+		"multiline addopts quoted bracket": {map[string]string{"pyproject.toml": "[tool.pytest.ini_options]\naddopts = [\n  \"-k\", \"a[b\",\n  \"--asyncio-mode\", \"auto\",\n]\n"}, true, ""},
 	} {
 		files := map[string]string{"test_a.py": test}
 		maps.Copy(files, c.files)
@@ -110,5 +112,84 @@ func TestWhatASettingLeavesAlone(t *testing.T) {
 		if x.Runs.Runs != c.runs || x.Result != c.result {
 			t.Errorf("%s: runs is %t, result %q, gaps %q", name, x.Runs.Runs, x.Result, gaps(x))
 		}
+	}
+}
+
+func TestToxCommandMarkSelectionAndMetadataScope(t *testing.T) {
+	t.Parallel()
+	const marked = "import pytest\n\n@pytest.mark.slow\ndef test_a():\n    pass\n"
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"attached -mslow in commands": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -mslow\n"},
+			want:  "test_a unknown",
+		},
+		"separated -m slow in commands": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -m slow\n"},
+			want:  "test_a unknown",
+		},
+		"equal -m=slow in commands": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -m=slow\n"},
+			want:  "test_a unknown",
+		},
+		"attached -mnet selects other mark": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -mnet\n"},
+			want:  "test_a runs",
+		},
+		"per-line terminator blocks trailing attached flag": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -- -mslow\n"},
+			want:  "test_a runs",
+		},
+		"per-line terminator on earlier line does not mask next command": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    echo setup --\n    python -m pytest -mslow\n"},
+			want:  "test_a unknown",
+		},
+		"python module named like mark stays clear": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m slow\n"},
+			want:  "test_a runs",
+		},
+		"uncertain command quoting stays conservative": {
+			files: map[string]string{"tox.ini": "[testenv]\ncommands =\n    python -m pytest -m \"unclosed\n"},
+			want:  "test_a unknown",
+		},
+		"named testenv commands_pre selects attached mark": {
+			files: map[string]string{"tox.ini": "[testenv:py312]\ncommands_pre =\n    python -m pytest -mslow\n"},
+			want:  "test_a unknown",
+		},
+		"unsupported section commands ignored": {
+			files: map[string]string{"tox.ini": "[other]\ncommands =\n    python -m pytest -mslow\n"},
+			want:  "test_a runs",
+		},
+		"description metadata alone does not select": {
+			files: map[string]string{"tox.ini": "[testenv]\ndescription = use -m slow to run slow tests\ncommands =\n    python -m pytest\n"},
+			want:  "test_a runs",
+		},
+		"markers metadata alone does not select": {
+			files: map[string]string{"tox.ini": "[pytest]\nmarkers =\n    slow: use -m slow to run slow tests\n"},
+			want:  "test_a runs",
+		},
+		"identical selector text in addopts selects": {
+			files: map[string]string{"tox.ini": "[pytest]\naddopts = -m slow\n"},
+			want:  "test_a unknown",
+		},
+		"combined metadata and other-mark command stays clear": {
+			files: map[string]string{"tox.ini": "[testenv]\ndescription = use -m slow\ncommands =\n    python -m pytest -mnet\n[pytest]\nmarkers =\n    slow: use -m slow\n"},
+			want:  "test_a runs",
+		},
+		"combined metadata and matching command selects": {
+			files: map[string]string{"tox.ini": "[testenv]\ndescription = use -m net\ncommands =\n    python -m pytest -mslow\n"},
+			want:  "test_a unknown",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{"test_a.py": marked}
+			maps.Copy(files, tc.files)
+			if got := under(read(t, files)); got != tc.want {
+				t.Errorf("%s: got %q, want %q", name, got, tc.want)
+			}
+		})
 	}
 }
