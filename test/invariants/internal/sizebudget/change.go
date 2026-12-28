@@ -122,40 +122,43 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 		}
 	}
 
-	// 1. Name-status diff for added, deleted, and renamed files.
-	nameStatusArgs := []string{
+	// 1. Raw mode diff for regular-file membership transitions and modified files.
+	rawArgs := []string{
 		"-c", "core.fsmonitor=false",
 		"-c", "core.hooksPath=/dev/null",
 		"-c", "diff.relative=false",
 		"diff",
 		"--no-renames",
 		"--no-ext-diff",
-		"--name-status",
+		"--raw",
 		"-z",
 		resolvedBase,
 	}
 	if resolvedHead != "" {
-		nameStatusArgs = append(nameStatusArgs, resolvedHead)
+		rawArgs = append(rawArgs, resolvedHead)
 	}
-	nameStatusArgs = append(nameStatusArgs, "--")
-	nsOut, err := testgit.Command(root, nameStatusArgs...).Output()
+	rawArgs = append(rawArgs, "--")
+	rawOut, err := testgit.Command(root, rawArgs...).Output()
 	if err != nil {
-		return nil, fmt.Errorf("git diff --name-status: %w", err)
+		return nil, fmt.Errorf("git diff --raw: %w", err)
 	}
+	regularModified := map[string]bool{}
 	var modifiedGo []string
-	fields := bytes.Split(bytes.TrimSuffix(nsOut, []byte{0}), []byte{0})
+	fields := bytes.Split(bytes.TrimSuffix(rawOut, []byte{0}), []byte{0})
 	for i := 0; i+1 < len(fields); i += 2 {
-		status := string(fields[i])
+		oldMode, newMode, ok := parseRawModes(string(fields[i]))
 		file := string(fields[i+1])
-		if file == "" {
+		if !ok || file == "" {
 			continue
 		}
-		switch status {
-		case "A":
+		oldReg, newReg := isRegularGitMode(oldMode), isRegularGitMode(newMode)
+		switch {
+		case !oldReg && newReg:
 			cs.Added = append(cs.Added, file)
-		case "D":
+		case oldReg && !newReg:
 			cs.Removed = append(cs.Removed, file)
-		case "M":
+		case oldReg && newReg:
+			regularModified[file] = true
 			if strings.HasSuffix(file, ".go") {
 				modifiedGo = append(modifiedGo, file)
 			}
@@ -191,11 +194,16 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 		return nil, fmt.Errorf("git diff --unified=0: %w", err)
 	}
 	parseUnifiedDiffLines(diffOut, cs.Lines)
+	for file := range cs.Lines {
+		if !regularModified[file] {
+			delete(cs.Lines, file)
+		}
+	}
 	if err := diffSuppressedGoText(root, resolvedBase, resolvedHead, diffArgs, modifiedGo, cs.Lines); err != nil {
 		return nil, err
 	}
 
-	// 3. When comparing against the working tree, include untracked non-ignored files.
+	// 3. When comparing against the working tree, include untracked regular non-ignored files.
 	if headRef == "" {
 		untrackedOut, err := testgit.Command(root, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "ls-files", "--others", "--exclude-standard", "-z").Output()
 		if err != nil {
@@ -205,7 +213,14 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 			if len(raw) == 0 {
 				continue
 			}
-			cs.Added = append(cs.Added, string(raw))
+			rel := string(raw)
+			regular, err := isRegularWorkingPath(root, rel)
+			if err != nil {
+				return nil, err
+			}
+			if regular {
+				cs.Added = append(cs.Added, rel)
+			}
 		}
 	}
 
@@ -218,6 +233,22 @@ func ComputeChangeSet(root, base, headRef string, inspect []string) (*ChangeSet,
 		cs.Lines[file] = slices.Compact(lines)
 	}
 	return cs, nil
+}
+
+func parseRawModes(header string) (oldMode, newMode string, ok bool) {
+	trimmed, found := strings.CutPrefix(header, ":")
+	if !found {
+		return "", "", false
+	}
+	parts := strings.Fields(trimmed)
+	if len(parts) < 5 {
+		return "", "", false
+	}
+	return parts[0], parts[1], true
+}
+
+func isRegularGitMode(mode string) bool {
+	return mode == "100644" || mode == "100755"
 }
 
 func resolveCommit(root, rev string) (string, error) {
