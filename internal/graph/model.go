@@ -806,8 +806,9 @@ func (t *Test) Record(u *Unknown) {
 	}
 }
 
-// TruncateUnknowns removes speculative unknowns and their source locations.
-func (t *Test) TruncateUnknowns(n int) {
+// TruncateUnknowns restores the evidence from before a speculative walk.
+func (t *Test) TruncateUnknowns(n int, lost bool) {
+	t.lost = lost
 	if n >= len(t.Unknowns) {
 		return
 	}
