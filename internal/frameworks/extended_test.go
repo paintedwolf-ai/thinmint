@@ -303,7 +303,7 @@ func TestExtendedDottedAmbientCollisionsAndControls(t *testing.T) {
 	t.Run("legal-controls-and-real-resolution-across-js-ts-tsx", func(t *testing.T) {
 		t.Parallel()
 		legal := directory(t, map[string]string{
-			"custom_ambient.yaml": "framework: custom_ambient\nsurfaces: [js, ts, tsx]\nbind:\n- {ambient: true}\nnames:\n  assert.custom_check: {effect: check, kind: truthy, subject: {argument: 0}}\n  assert.nested.deep: {effect: check, kind: truthy, subject: {argument: 0}}\n",
+			"custom_ambient.yaml": "framework: custom_ambient\nsurfaces: [js, ts, tsx]\nbind:\n- {ambient: true}\nnames:\n  expect.custom_check: {effect: check, kind: truthy, subject: {argument: 0}}\n  expect.nested.deep: {effect: check, kind: truthy, subject: {argument: 0}}\n  assert.custom_check: {effect: check, kind: truthy, subject: {argument: 0}}\n",
 			"custom_pkg.yaml":     "framework: custom_pkg\nsurfaces: [js, ts, tsx]\nbind:\n- {import: \"custom-pkg/expect\"}\nnames:\n  assertions: {effect: check, kind: truthy, subject: {argument: 0}}\n",
 			"custom_assert.yaml":  "framework: custom_assert\nsurfaces: [js, ts, tsx]\nbind:\n- {import: \"node:assert\"}\nnames:\n  custom_check: {effect: check, kind: truthy, subject: {argument: 0}}\n",
 		})
@@ -317,15 +317,15 @@ const nodeAssert = require('node:assert')
 expect.assertions(1)
 assertions(1)
 nodeAssert.ok(1)
-assert.custom_check(1)
-assert.nested.deep(1)
+expect.custom_check(1)
+expect.nested.deep(1)
 nodeAssert(1)
 nodeAssert.custom_check(1)
 `
 		for _, tc := range jsSurfaces {
 			ids := resolveCallIdentities(t, set, "sample"+tc.ext, src)
 			// Expect calls: require('node:assert'), expect.assertions(1), assertions(1),
-			// nodeAssert.ok(1), assert.custom_check(1), assert.nested.deep(1), nodeAssert(1), nodeAssert.custom_check(1).
+			// nodeAssert.ok(1), expect.custom_check(1), expect.nested.deep(1), nodeAssert(1), nodeAssert.custom_check(1).
 			if len(ids) != 8 {
 				t.Fatalf("%s: got %d call identities, want 8: %+v", tc.surface, len(ids), ids)
 			}
