@@ -1,4 +1,4 @@
-# The macros of pretty_assertions, which differ from those of std only in their output.
+# The comparison and pattern macros format their diagnostics on failure.
 framework: pretty_assertions
 surfaces: [rs]
 bind:
@@ -6,7 +6,7 @@ bind:
 failure: throw
 throws: std::any::Any
 names:
-  assert_eq: {effect: check, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
+  assert_eq: {effect: check, message_on_failure: true, kind: equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}, {message: labeled}]}
   assert_str_eq: assert_eq
-  assert_ne: {effect: check, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}]}
-  assert_matches: {effect: check, kind: variant, subject: {argument: 0}, operands: [{expected: 1, pattern: true}, {message: {rest: 2}}]}
+  assert_ne: {effect: check, message_on_failure: true, kind: not_equal, subject: {argument: 0}, operands: [{expected: 1}, {message: {rest: 2}}, {message: labeled}]}
+  assert_matches: {effect: check, message_on_failure: true, kind: variant, subject: {argument: 0}, operands: [{expected: 1, pattern: true}, {message: {rest: 2}}, {message: labeled}]}
