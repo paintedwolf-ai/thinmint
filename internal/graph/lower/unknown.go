@@ -18,31 +18,42 @@ func recordBindingLoss(w *state, v *graph.Value, id resolve.Identity) {
 	if p := root.Parent(); p.Valid() && p.Kind() == syntax.Binding {
 		root = p
 	}
-	namespace := root.Kind() == syntax.Module
-	var find func(syntax.Node) syntax.Node
-	find = func(n syntax.Node) syntax.Node {
-		if n.Kind() == syntax.Loss {
-			return n
-		}
-		var body syntax.Node
-		if namespace && n.Kind() == syntax.Function {
-			body = n.One(syntax.PartBody)
-		}
-		for _, c := range n.Children() {
-			if c == body {
-				continue
-			}
-			if loss := find(c); loss.Valid() {
-				return loss
-			}
-		}
-		return syntax.Node{}
+	var loss syntax.Node
+	if root.Kind() == syntax.Module {
+		loss = root.Tree().ModuleLoss()
+	} else {
+		loss = firstLoss(root)
 	}
-	if loss := find(root); loss.Valid() {
+	if loss.Valid() {
 		v.Unknown = true
-		w.test.Lose()
-		w.unknown(unknown{reason: "source that could not be read", at: loss, extent: graph.DeclarationExtent})
+		recordLoss(w, loss)
 	}
+}
+
+// A dynamic key or an opaque consumer may select any of the module's exports.
+func wholeModuleLoss(w *state, object *graph.Value) {
+	owner := w.about[object].namespace()
+	if owner != nil && owner.Outcome == resolve.Definite && owner.Decl.Kind() == syntax.Module &&
+		owner.Decl.Tree().HasLoss() && !w.test.ParseLoss() {
+		recordLoss(w, firstLoss(owner.Decl))
+	}
+}
+
+func recordLoss(w *state, at syntax.Node) {
+	w.test.Lose()
+	w.unknown(unknown{reason: "source that could not be read", at: at, extent: graph.DeclarationExtent})
+}
+
+func firstLoss(n syntax.Node) syntax.Node {
+	if n.Kind() == syntax.Loss {
+		return n
+	}
+	for _, child := range n.Children() {
+		if loss := firstLoss(child); loss.Valid() {
+			return loss
+		}
+	}
+	return syntax.Node{}
 }
 
 // opaque reads source that has no model, by the names and calls inside it.
@@ -191,6 +202,7 @@ func (c call) reachable(by *graph.Value, given []*graph.Value) []*graph.Value {
 		}
 		lost[x] = true
 		if slices.Contains(arguments, x) {
+			wholeModuleLoss(&c.state, x)
 			w.given(x, by)
 		} else {
 			w.mutation().loseMembers(x, by)

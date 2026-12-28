@@ -736,10 +736,13 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		w.possibleMembers(v, object, name)
 	}
 	doubt(v, object)
-	if n.Kind() == syntax.Member {
-		if owner := w.about[object].namespace(); owner != nil && owner.Outcome == resolve.Definite {
-			recordBindingLoss(&w.state, v, id)
+	if owner := w.about[object].namespace(); owner != nil && owner.Outcome == resolve.Definite {
+		if id.Outcome == resolve.Definite {
+			selected = id
 		}
+		recordBindingLoss(&w.state, v, selected)
+	}
+	if n.Kind() == syntax.Member {
 		w.method(v, n, object, given, id)
 		w.dependsOnMachine(v, n)
 		// An alias can reach a shared slot without independently resolving
@@ -807,10 +810,11 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 	}
 	var held *graph.Value
 	var at *slot
+	var selected resolve.Identity
 	name, ok := w.keyName(keys)
 	if ok {
 		if w.rules.MemberKeys == language.Yes {
-			at, _ = stage{&w.state}.placeOf(object, name)
+			at, selected = stage{&w.state}.placeOf(object, name)
 			w.readFrom = at
 		} else {
 			at = w.memberSlot(object, name)
@@ -829,6 +833,7 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 		given = object
 	}
 	v := w.derived(n, "member", append([]*graph.Value{given}, keys...)...)
+	recordBindingLoss(&w.state, v, selected)
 	v.IndexAccess = true
 	v.NeedsKey = slices.Contains(w.rules.FailureOperations, "key")
 	doubt(v, object)
@@ -844,6 +849,7 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 	if ok {
 		w.discover(at, v)
 	} else {
+		wholeModuleLoss(&w.state, object)
 		w.someOf[v] = w.selectedMembers(n, object, keys)
 	}
 	return v
