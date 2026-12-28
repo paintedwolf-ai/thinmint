@@ -362,6 +362,7 @@ type Check struct {
 	Caught     *Value
 	Span
 	Kind, Expr, Variant string
+	ExpressionHash      [32]byte // parsed subject, independent of displayed text
 	ExpectedFailures    []string
 	Operands, Controls  []*Value
 	Message             *Value
@@ -382,6 +383,7 @@ const (
 // ValueSemantics records literal details and access semantics.
 type ValueSemantics struct {
 	decodedText     bool
+	BareForm        bool // kind and name fully describe the syntax of a leaf
 	NumberMayBeBool bool // the numeric type also admits boolean results
 	NumberKind      NumberKind
 	IndexAccess     bool
@@ -469,19 +471,19 @@ func (v *Value) MayStillBe(o *Value) bool {
 		return false
 	}
 	left := map[*Value]bool{}
-	v.walkOrigins(func(x *Value) bool {
+	v.AnyOrigin(func(x *Value) bool {
 		left[x] = true
 		return false
 	})
-	return o.walkOrigins(func(x *Value) bool {
+	return o.AnyOrigin(func(x *Value) bool {
 		return left[x]
 	})
 }
 
-// walkOrigins visits v and every value it may still hold through uncertain
+// AnyOrigin visits v and every value it may still hold through uncertain
 // writes (Was) or control-flow joins (JoinKind), visiting each node at most
 // once and stopping early when visit returns true.
-func (v *Value) walkOrigins(visit func(*Value) bool) bool {
+func (v *Value) AnyOrigin(visit func(*Value) bool) bool {
 	seen := map[*Value]bool{}
 	for todo := []*Value{v}; len(todo) > 0; {
 		x := todo[len(todo)-1]

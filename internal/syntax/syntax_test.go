@@ -129,19 +129,35 @@ func TestGoReadsEveryChild(t *testing.T) {
 
 // A name can stand for a struct or for a map, so only a written type decides.
 func TestGoCollectionForms(t *testing.T) {
-	for source, want := range map[string]string{
-		"M{k: 1}":                   "",
-		"p.M{k: 1}":                 "",
-		"M[int]{k: 1}":              "",
-		"struct{ k int }{k: 1}":     "record",
-		"map[string]int{k: 1}":      "map",
-		"[]int{k: 1}":               "list",
-		"[...]int{k: 1}":            "list",
-		"map[string]struct{}{k: x}": "map",
+	type entrySpec struct {
+		key   string
+		value string
+	}
+	for _, tc := range []struct {
+		source   string
+		wantForm string
+		wantType string
+		entries  []entrySpec
+	}{
+		{"M{k: 1}", "", "M", []entrySpec{{"k", "1"}}},
+		{"p.M{k: 1}", "", "p.M", []entrySpec{{"k", "1"}}},
+		{"M[int]{k: 1}", "", "M[int]", []entrySpec{{"k", "1"}}},
+		{"struct{ k int }{k: 1}", "record", "struct{ k int }", []entrySpec{{"k", "1"}}},
+		{"map[string]int{k: 1}", "map", "map[string]int", []entrySpec{{"k", "1"}}},
+		{"[]int{k: 1}", "list", "[]int", []entrySpec{{"k", "1"}}},
+		{"[...]int{k: 1}", "list", "[...]int", []entrySpec{{"k", "1"}}},
+		{"map[string]struct{}{k: x}", "map", "map[string]struct{}", []entrySpec{{"k", "x"}}},
+		{"[]int{1, 2}", "list", "[]int", []entrySpec{{"", "1"}, {"", "2"}}},
+		{"[]int{2: 9}", "list", "[]int", []entrySpec{{"2", "9"}}},
 	} {
-		tree := parse(t, "package p\n\nvar x = "+source+"\n")
+		src := "package p\n\nvar x = " + tc.source + "\n"
+		textOf := func(n syntax.Node) string {
+			sp := n.Span()
+			return src[sp.Start:sp.End]
+		}
+		tree := parse(t, src)
 		if losses := tree.Losses(); len(losses) != 0 {
-			t.Errorf("%s: got %d parse losses, want 0", source, len(losses))
+			t.Errorf("%s: got %d parse losses, want 0", tc.source, len(losses))
 		}
 		var found int
 		walk(tree.Root(), func(n syntax.Node) {
@@ -149,18 +165,38 @@ func TestGoCollectionForms(t *testing.T) {
 				return
 			}
 			found++
-			if !n.One(syntax.PartType).Valid() {
-				t.Errorf("%s: collection missing retained type", source)
+			typ := n.One(syntax.PartType)
+			if !typ.Valid() {
+				t.Errorf("%s: collection missing retained type", tc.source)
+			} else if gotType := textOf(typ); gotType != tc.wantType {
+				t.Errorf("%s: retained type = %q, want %q", tc.source, gotType, tc.wantType)
 			}
-			if entries := n.All(syntax.PartEntries); len(entries) != 1 {
-				t.Errorf("%s: collection has %d entries, want 1", source, len(entries))
+			if n.Attr(syntax.AttrForm) != tc.wantForm {
+				t.Errorf("%s: got the form %q, want %q", tc.source, n.Attr(syntax.AttrForm), tc.wantForm)
 			}
-			if n.Attr(syntax.AttrForm) != want {
-				t.Errorf("%s: got the form %q, want %q", source, n.Attr(syntax.AttrForm), want)
+			entries := n.All(syntax.PartEntries)
+			if len(entries) != len(tc.entries) {
+				t.Errorf("%s: collection has %d entries, want %d", tc.source, len(entries), len(tc.entries))
+				return
+			}
+			for i, wantEntry := range tc.entries {
+				e := entries[i]
+				keyNode := e.One(syntax.PartKey)
+				valNode := e.One(syntax.PartValue)
+				if wantEntry.key == "" {
+					if keyNode.Valid() {
+						t.Errorf("%s entry %d: unexpected key %q", tc.source, i, textOf(keyNode))
+					}
+				} else if !keyNode.Valid() || textOf(keyNode) != wantEntry.key {
+					t.Errorf("%s entry %d: key = %q (valid=%v), want %q", tc.source, i, textOf(keyNode), keyNode.Valid(), wantEntry.key)
+				}
+				if !valNode.Valid() || textOf(valNode) != wantEntry.value {
+					t.Errorf("%s entry %d: value = %q (valid=%v), want %q", tc.source, i, textOf(valNode), valNode.Valid(), wantEntry.value)
+				}
 			}
 		})
 		if found != 1 {
-			t.Errorf("%s: found %d Collection nodes, want 1", source, found)
+			t.Errorf("%s: found %d Collection nodes, want 1", tc.source, found)
 		}
 	}
 }
@@ -340,5 +376,24 @@ func TestReadSettingsTOMLKeySegments(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestModuleLossSkipsFunctionBodies(t *testing.T) {
+	const head = "package shop\nfunc f() { call(1 +) }\n"
+	for _, tail := range []string{"", "var x = call(2 +)\n"} {
+		tree := parse(t, head+tail)
+		losses := tree.Losses()
+		if len(losses) == 0 || tree.LossCount() != len(losses) || losses[0].Span().Line != 2 {
+			t.Fatalf("missing function loss: %v", losses)
+		}
+		at := tree.ModuleLoss()
+		if tail == "" {
+			if at.Valid() {
+				t.Fatal("a function body damaged the module")
+			}
+		} else if !at.Valid() || at.Span().Line != 3 || !slices.Contains(losses, at) {
+			t.Fatalf("did not locate the damaged initializer: %v", at)
+		}
 	}
 }

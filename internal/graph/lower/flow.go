@@ -565,13 +565,21 @@ func (m *memory) shared(a, b *choice) *choice {
 		of, is *graph.Value
 		truth  bool
 	}
-	same, on := map[*choice]bool{}, map[kind]bool{}
+	if a == nil || b == nil {
+		return nil
+	}
+	end := a.common(b)
+	if end == a {
+		return a
+	}
+	// A choice above the shared tail can repeat one in the tail.
+	on := map[kind]bool{}
 	for c := b; c != nil; c = c.before {
-		same[c], on[kind{c.of, c.is, c.truth}] = true, true
+		on[kind{c.of, c.is, c.truth}] = true
 	}
 	var kept []*choice
 	c := a
-	for ; c != nil && !same[c]; c = c.before {
+	for ; c != end; c = c.before {
 		if on[kind{c.of, c.is, c.truth}] {
 			kept = append(kept, c)
 		}

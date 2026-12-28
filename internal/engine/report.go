@@ -99,6 +99,7 @@ type Run struct {
 	cuts                   map[query.Limit]*cut
 }
 type Group struct {
+	pending       *pendingRow
 	openRow       bool
 	Change        string `json:"change,omitempty"`
 	Incomplete    bool   `json:"incomplete,omitempty"`
@@ -157,7 +158,6 @@ type Witness struct {
 	ValidatedValue string `json:"validated_value,omitempty"`
 	Cause          string `json:"cause,omitempty"`
 	RejectingKind  string `json:"rejecting_kind,omitempty"`
-	GroundSite     string `json:"ground_site,omitempty"`
 	SecondSite     string `json:"second_site,omitempty"`
 	CallName       string `json:"call_name,omitempty"`
 	Assumptions    string `json:"assumptions"`

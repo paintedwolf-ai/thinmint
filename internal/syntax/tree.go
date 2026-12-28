@@ -17,14 +17,15 @@ type Span struct{ Line, Column, Start, End int }
 
 // Tree is one file. It is immutable and holds no parser state.
 type Tree struct {
-	path    string
-	surface *language.Surface
-	source  string
-	text    string // the attribute values, joined
-	small   arrays[uint16]
-	large   arrays[uint32]
-	high    []byte // optional high four bits of each start and end, one byte per narrow node
-	losses  int
+	path       string
+	surface    *language.Surface
+	source     string
+	text       string // the attribute values, joined
+	small      arrays[uint16]
+	large      arrays[uint32]
+	high       []byte // optional high four bits of each start and end, one byte per narrow node
+	losses     int32
+	moduleLoss Position
 }
 
 type width interface{ uint16 | uint32 }
@@ -98,7 +99,11 @@ func (t *Tree) Source(s Span) string { return t.source[s.Start:s.End] }
 func (t *Tree) HasLoss() bool { return t.losses != 0 }
 
 // LossCount counts unreadable places without collecting their locations.
-func (t *Tree) LossCount() int { return t.losses }
+func (t *Tree) LossCount() int { return int(t.losses) }
+
+// ModuleLoss is the first unreadable place outside a function body.
+// A damaged signature or default argument still belongs to the module.
+func (t *Tree) ModuleLoss() Node { return t.At(t.moduleLoss) }
 
 // Losses returns the places the parser did not understand.
 func (t *Tree) Losses() []Node {

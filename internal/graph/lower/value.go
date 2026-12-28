@@ -318,11 +318,7 @@ func (w *state) first(n syntax.Node, id resolve.Identity) *graph.Value {
 		kind = "type"
 	}
 	v := w.made(n, kind)
-	if loss := lossInBinding(id); loss.Valid() {
-		v.Unknown = true
-		w.test.Lose()
-		w.unknown(unknown{reason: "source that could not be read", at: loss, extent: graph.DeclarationExtent})
-	}
+	recordBindingLoss(w, v, id)
 	w.declared(v, id, nil)
 	if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Name && len(id.Writes) == 0 && !v.Unknown {
 		seedMethods(w, v, id.Decl)
@@ -343,31 +339,6 @@ func (w *state) isTypeIdentity(id resolve.Identity) bool {
 		return len(w.rules.ValueTypes[full]) > 0
 	}
 	return false
-}
-
-// lossInBinding returns the first syntax.Loss inside the binding that declares
-// id, if any.
-func lossInBinding(id resolve.Identity) syntax.Node {
-	if id.Outcome != resolve.Definite || !id.Decl.Valid() {
-		return syntax.Node{}
-	}
-	root := id.Decl
-	if p := root.Parent(); p.Valid() && p.Kind() == syntax.Binding {
-		root = p
-	}
-	var find func(syntax.Node) syntax.Node
-	find = func(n syntax.Node) syntax.Node {
-		if n.Kind() == syntax.Loss {
-			return n
-		}
-		for _, c := range n.Children() {
-			if l := find(c); l.Valid() {
-				return l
-			}
-		}
-		return syntax.Node{}
-	}
-	return find(root)
 }
 
 // importedLate says that code imports a name while it runs, after a double has
@@ -717,9 +688,10 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	}
 	w.readFrom = s
 	if v := (stage{&w.state}).readSlot(s, n); v != nil {
-		return v
+		return w.selection(n, object, given, v, selected)
 	}
 	if held := w.entryOf(object, name); held != nil {
+		held = w.selection(n, object, given, held, selected)
 		if w.about[given].stands == nil {
 			// A copied receiver can still hold the same backing storage.
 			if w.referenceCollection(held) == yes {
@@ -744,14 +716,9 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	w.fails("null_member", n)
 	w.fails("member", n)
 	var id resolve.Identity
-	source := object
+	source, allowed := object, true
 	if n.Kind() == syntax.Member {
-		var ok bool
-		if id, ok = w.memberIdentity(n, object); !ok {
-			v := w.derived(n, "member", object)
-			v.Name, v.Unknown = name, true
-			return v
-		}
+		id, allowed = w.memberIdentity(n, object, given)
 		// An unfilled direct field is independent of the record's other
 		// contents. A promoted member may depend on the embedded receiver.
 		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Field &&
@@ -761,10 +728,21 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	}
 	v := w.derived(n, "member", source)
 	v.Name = name
+	doubt(v, object)
+	if !allowed {
+		v.Unknown = true
+		w.standing.supply(v, nil)
+		return v
+	}
 	if object.Kind == graph.JoinKind {
 		w.possibleMembers(v, object, name)
 	}
-	doubt(v, object)
+	if owner := w.about[object].namespace(); owner != nil && owner.Outcome == resolve.Definite {
+		if id.Outcome == resolve.Definite {
+			selected = id
+		}
+		recordBindingLoss(&w.state, v, selected)
+	}
 	if n.Kind() == syntax.Member {
 		w.method(v, n, object, given, id)
 		w.dependsOnMachine(v, n)
@@ -773,7 +751,12 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 		if s.object == nil && w.about[object].owner != nil && id.Binding != s.name {
 			return v
 		}
-		// An explicit receiver binds at selection, not in a field of the record.
+		// Fixed methods bind at selection, not in a field of the record.
+		if receiver := w.about[object].instance; receiver != nil && receiver.Supplied() {
+			if row, _ := w.registrationRow(v); row != nil && row.FixedMethod {
+				return v
+			}
+		}
 		if f := w.about[v].runs; f != nil && f.node.One(syntax.PartReceiver).Valid() {
 			return v
 		}
@@ -783,9 +766,13 @@ func (w *walker) memberOf(n syntax.Node, object *graph.Value, name string) *grap
 	// share the value discovered by the first read.
 	if keyed {
 		id := w.Identity(n.One(syntax.PartValue))
-		if id.Outcome == resolve.Definite && id.Decl.Kind() == syntax.Function && (selected.Outcome != resolve.Definite || selected.Decl != id.Decl) {
+		if otherEntry(id, selected) {
 			v.Unknown = true
+			w.standing.supply(v, nil)
 			return v
+		}
+		if selected.Outcome == resolve.Definite && selected.Decl == id.Decl {
+			w.method(v, n.One(syntax.PartValue), object, given, selected)
 		}
 		if s.object == nil {
 			return v
@@ -833,10 +820,11 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 	}
 	var held *graph.Value
 	var at *slot
+	var selected resolve.Identity
 	name, ok := w.keyName(keys)
 	if ok {
 		if w.rules.MemberKeys == language.Yes {
-			at, _ = stage{&w.state}.placeOf(object, name)
+			at, selected = stage{&w.state}.placeOf(object, name)
 			w.readFrom = at
 		} else {
 			at = w.memberSlot(object, name)
@@ -855,6 +843,7 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 		given = object
 	}
 	v := w.derived(n, "member", append([]*graph.Value{given}, keys...)...)
+	recordBindingLoss(&w.state, v, selected)
 	v.IndexAccess = true
 	v.NeedsKey = slices.Contains(w.rules.FailureOperations, "key")
 	doubt(v, object)
@@ -870,6 +859,7 @@ func (e evaluation) index(n syntax.Node) *graph.Value {
 	if ok {
 		w.discover(at, v)
 	} else {
+		wholeModuleLoss(&w.state, object)
 		w.someOf[v] = w.selectedMembers(n, object, keys)
 	}
 	return v
