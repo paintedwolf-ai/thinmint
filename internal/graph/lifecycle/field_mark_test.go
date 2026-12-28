@@ -574,13 +574,15 @@ func TestPythonAdditiveFieldMarkLenienceAndIdentity(t *testing.T) {
 	}
 
 	cases := []struct {
-		name            string
-		src             string
-		wantRuns        [2]bool
-		wantLenient     *lifecycle.Verdict
-		wantLenientWhen int
-		wantExpects     int
-		wantExpectLine  int
+		name                string
+		src                 string
+		wantRuns            [2]bool
+		wantLenient         *lifecycle.Verdict
+		wantLenientWhen     int
+		wantLenientWhenLine int
+		wantLenientWhenIs   bool
+		wantExpects         int
+		wantExpectLine      int
 	}{
 		{
 			name: "conditional strict append then unconditional inactive xfail preserves uncertainty",
@@ -588,7 +590,7 @@ func TestPythonAdditiveFieldMarkLenienceAndIdentity(t *testing.T) {
 pytestmark = []
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
-pytestmark += [pytest.mark.xfail(False)]
+pytestmark += [pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert True
 `,
@@ -603,7 +605,7 @@ pytestmark = []
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
 if os.environ.get("OFF"):
-    pytestmark += [pytest.mark.xfail(False)]
+    pytestmark += [pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert True
 `,
@@ -615,7 +617,7 @@ def test_a():
 			name: "unconditional inactive xfail then conditional strict append preserves uncertainty",
 			src: `import os, pytest
 pytestmark = []
-pytestmark += [pytest.mark.xfail(False)]
+pytestmark += [pytest.mark.xfail(False, reason="off")]
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
 def test_a():
@@ -645,7 +647,7 @@ def test_a():
 pytestmark = []
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
-pytestmark += [pytest.mark.xfail(True)]
+pytestmark += [pytest.mark.xfail(True, reason="on")]
 def test_a():
     assert True
 `,
@@ -656,8 +658,8 @@ def test_a():
 		{
 			name: "active xfail then unconditional append of inactive xfail stays active",
 			src: `import pytest
-pytestmark = [pytest.mark.xfail(True)]
-pytestmark += [pytest.mark.xfail(False)]
+pytestmark = [pytest.mark.xfail(True, reason="on")]
+pytestmark += [pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert True
 `,
@@ -666,10 +668,49 @@ def test_a():
 			wantExpects: 0,
 		},
 		{
+			name: "active xfail then conditional append of inactive xfail stays active",
+			src: `import os, pytest
+pytestmark = [pytest.mark.xfail(True, reason="on")]
+if os.environ.get("OFF"):
+    pytestmark += [pytest.mark.xfail(False, reason="off")]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: true, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "active xfail then conditional replacement with inactive xfail becomes uncertain",
+			src: `import os, pytest
+pytestmark = [pytest.mark.xfail(True, reason="on")]
+if os.environ.get("OFF"):
+    pytestmark = [pytest.mark.xfail(False, reason="off")]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+			wantExpects: 0,
+		},
+		{
+			name: "inactive xfail then conditional append of active xfail stays uncertain",
+			src: `import os, pytest
+pytestmark = [pytest.mark.xfail(False, reason="off")]
+if os.environ.get("ON"):
+    pytestmark += [pytest.mark.xfail(True, reason="on")]
+def test_a():
+    assert True
+`,
+			wantRuns:    [2]bool{true, false},
+			wantLenient: &lifecycle.Verdict{Runs: false, Never: false},
+			wantExpects: 0,
+		},
+		{
 			name: "inactive xfail then unconditional append of active xfail becomes active",
 			src: `import pytest
-pytestmark = [pytest.mark.xfail(False)]
-pytestmark += [pytest.mark.xfail(True)]
+pytestmark = [pytest.mark.xfail(False, reason="off")]
+pytestmark += [pytest.mark.xfail(True, reason="on")]
 def test_a():
     assert True
 `,
@@ -680,7 +721,7 @@ def test_a():
 		{
 			name: "same list active then inactive xfail stays active",
 			src: `import pytest
-pytestmark = [pytest.mark.xfail(True), pytest.mark.xfail(False)]
+pytestmark = [pytest.mark.xfail(True, reason="on"), pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert True
 `,
@@ -691,7 +732,7 @@ def test_a():
 		{
 			name: "same list inactive then active xfail stays active",
 			src: `import pytest
-pytestmark = [pytest.mark.xfail(False), pytest.mark.xfail(True)]
+pytestmark = [pytest.mark.xfail(False, reason="off"), pytest.mark.xfail(True, reason="on")]
 def test_a():
     assert True
 `,
@@ -700,32 +741,68 @@ def test_a():
 			wantExpects: 0,
 		},
 		{
-			name: "conditional active xfail then inactive sibling preserves condition",
+			name: "conditional active xfail then inactive sibling preserves condition site and polarity",
 			src: `import os, pytest
 COND = bool(os.environ.get("X"))
-pytestmark = [pytest.mark.xfail(COND)]
-pytestmark += [pytest.mark.xfail(False)]
+pytestmark = [pytest.mark.xfail(COND, reason="cond")]
+pytestmark += [pytest.mark.xfail(False, reason="off")]
+def test_a():
+    assert True
+`,
+			wantRuns:            [2]bool{true, false},
+			wantLenient:         &lifecycle.Verdict{Runs: false, Never: false},
+			wantLenientWhen:     1,
+			wantLenientWhenLine: 3,
+			wantLenientWhenIs:   true,
+			wantExpects:         0,
+		},
+		{
+			name: "conditional active xfail then conditional append of inactive sibling preserves condition",
+			src: `import os, pytest
+COND = bool(os.environ.get("X"))
+pytestmark = [pytest.mark.xfail(COND, reason="cond")]
+if os.environ.get("OFF"):
+    pytestmark += [pytest.mark.xfail(False, reason="off")]
+def test_a():
+    assert True
+`,
+			wantRuns:            [2]bool{true, false},
+			wantLenient:         &lifecycle.Verdict{Runs: false, Never: false},
+			wantLenientWhen:     1,
+			wantLenientWhenLine: 3,
+			wantLenientWhenIs:   true,
+			wantExpects:         0,
+		},
+		{
+			name: "conditional active xfail replaced conditionally by different condition site becomes uncertain",
+			src: `import os, pytest
+COND = bool(os.environ.get("X"))
+pytestmark = [pytest.mark.xfail(COND, reason="cond1")]
+if os.environ.get("ALT"):
+    pytestmark = [pytest.mark.xfail(COND, reason="cond2")]
 def test_a():
     assert True
 `,
 			wantRuns:        [2]bool{true, false},
 			wantLenient:     &lifecycle.Verdict{Runs: false, Never: false},
-			wantLenientWhen: 1,
+			wantLenientWhen: 0,
 			wantExpects:     0,
 		},
 		{
-			name: "inactive sibling then conditional active xfail preserves condition",
+			name: "inactive sibling then conditional active xfail preserves condition site and polarity",
 			src: `import os, pytest
 COND = bool(os.environ.get("X"))
-pytestmark = [pytest.mark.xfail(False)]
-pytestmark += [pytest.mark.xfail(COND)]
+pytestmark = [pytest.mark.xfail(False, reason="off")]
+pytestmark += [pytest.mark.xfail(COND, reason="cond")]
 def test_a():
     assert True
 `,
-			wantRuns:        [2]bool{true, false},
-			wantLenient:     &lifecycle.Verdict{Runs: false, Never: false},
-			wantLenientWhen: 1,
-			wantExpects:     0,
+			wantRuns:            [2]bool{true, false},
+			wantLenient:         &lifecycle.Verdict{Runs: false, Never: false},
+			wantLenientWhen:     1,
+			wantLenientWhenLine: 4,
+			wantLenientWhenIs:   true,
+			wantExpects:         0,
 		},
 		{
 			name: "conditional strict append then unconditional replace with inactive xfail records never",
@@ -733,7 +810,7 @@ def test_a():
 pytestmark = []
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
-pytestmark = [pytest.mark.xfail(False)]
+pytestmark = [pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert True
 `,
@@ -799,11 +876,21 @@ def test_a():
 					t.Errorf("Lenient=%+v, want nil", got.Lenient)
 				}
 			} else {
-				if got.Lenient == nil || got.Lenient.Runs != tc.wantLenient.Runs || got.Lenient.Never != tc.wantLenient.Never {
+				if got.Lenient == nil {
+					t.Fatalf("Lenient=nil, want %+v", tc.wantLenient)
+				}
+				if got.Lenient.Runs != tc.wantLenient.Runs || got.Lenient.Never != tc.wantLenient.Never {
 					t.Errorf("Lenient=%+v, want %+v", got.Lenient, tc.wantLenient)
 				}
-				if tc.wantLenientWhen > 0 && (got.Lenient == nil || len(got.Lenient.When) != tc.wantLenientWhen) {
+				if len(got.Lenient.When) != tc.wantLenientWhen {
 					t.Errorf("Lenient.When=%d, want %d", len(got.Lenient.When), tc.wantLenientWhen)
+				}
+				if tc.wantLenientWhen > 0 && len(got.Lenient.When) == tc.wantLenientWhen {
+					cond := got.Lenient.When[0]
+					if !cond.At.Valid() || cond.At.Span().Line != tc.wantLenientWhenLine || cond.Is != tc.wantLenientWhenIs {
+						t.Errorf("Lenient.When[0]={Line:%d Is:%t}, want {Line:%d Is:%t}",
+							cond.At.Span().Line, cond.Is, tc.wantLenientWhenLine, tc.wantLenientWhenIs)
+					}
 				}
 			}
 		})
@@ -876,5 +963,44 @@ def test_a():
 	}, "test_marks.py")
 	if len(literalTests) != 1 || hasReason(literalTests[0].Assumed, resolve.ImportSupplies) {
 		t.Errorf("literal control unexpectedly carried ImportSupplies: Assumed=%+v", literalTests[0].Assumed)
+	}
+
+	// Repeated conditional appends must keep reliance unique and bounded (no exponential blowup).
+	var repeated string
+	repeated = "import os, pytest\nfrom flags import *\npytestmark = [pytest.mark.xfail(True, reason=\"on\")]\n"
+	for range 16 {
+		repeated += "if os.environ.get(\"OFF\"):\n    pytestmark += [pytest.mark.xfail(FLAG, reason=\"flag\")]\n"
+	}
+	repeated += "def test_a():\n    assert True\n"
+	repeatedTests := discoverFiles(t, map[string]string{
+		"flags.py":      "FLAG = False\n",
+		"test_marks.py": repeated,
+	}, "test_marks.py")
+	if len(repeatedTests) != 1 || repeatedTests[0].Lenient == nil || !repeatedTests[0].Lenient.Runs {
+		t.Fatalf("repeated conditional append Lenient=%+v, want Runs=true", repeatedTests[0].Lenient)
+	}
+	importSuppliesCount := 0
+	for _, a := range repeatedTests[0].Assumed {
+		if a.Reason == resolve.ImportSupplies {
+			importSuppliesCount++
+		}
+	}
+	if importSuppliesCount != 1 {
+		t.Errorf("repeated conditional appends ImportSupplies count=%d, want 1 (Assumed=%+v)", importSuppliesCount, repeatedTests[0].Assumed)
+	}
+
+	// Unconditional replacement discarding prior assumption-bearing xfail must not leak stale reliance.
+	discardedTests := discoverFiles(t, map[string]string{
+		"flags.py": "FLAG = False\n",
+		"test_marks.py": `import pytest
+from flags import *
+pytestmark = [pytest.mark.xfail(FLAG, reason="flag")]
+pytestmark = []
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	if len(discardedTests) != 1 || discardedTests[0].Lenient != nil || hasReason(discardedTests[0].Assumed, resolve.ImportSupplies) {
+		t.Errorf("discarded unconditional replacement leaked stale state: Lenient=%+v Assumed=%+v", discardedTests[0].Lenient, discardedTests[0].Assumed)
 	}
 }

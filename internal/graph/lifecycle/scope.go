@@ -460,21 +460,27 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 		if hadEffects || rhsEffects {
 			st.gaps = append(st.gaps, Gap{At: n, Reason: "whether a conditional field mark applies is not known"})
 		}
+		assumed := mergeAssumed(st.mark.assumed, rhsMark.assumed)
 		if st.mark.never && rhsMark.never {
-			st.mark = mark{never: true}
+			st.mark = mark{never: true, assumed: assumed}
 		} else {
 			runUnsure := st.mark.never || rhsMark.never || st.mark.unsure || rhsMark.unsure ||
 				len(st.mark.when) > 0 || len(rhsMark.when) > 0 || hadEffects || rhsEffects
 			lenient := joinLenient(st.mark.lenient, rhsMark.lenient)
+			if lenient == nil {
+				assumed = mergeAssumed(assumed, lenientAssumed(st.mark.lenient))
+				assumed = mergeAssumed(assumed, lenientAssumed(rhsMark.lenient))
+			}
 			if hadExpects || rhsExpects {
 				// Conditional replacement of strict failure expectations leaves
 				// failure behavior uncertain without conflating execution (Runs).
-				lenient = &mark{unsure: true}
+				lenient = &mark{unsure: true, assumed: lenientAssumed(lenient)}
 			}
-			st.mark = mark{unsure: runUnsure, lenient: lenient}
+			st.mark = mark{unsure: runUnsure, lenient: lenient, assumed: assumed}
 		}
 	case conditional && isAppend:
 		st.gaps = append(st.gaps, rhsGaps...)
+		st.mark.assumed = mergeAssumed(st.mark.assumed, rhsMark.assumed)
 		rhsEffects := slices.ContainsFunc(rhsRoles, roleHasScopeEffect)
 		if rhsEffects {
 			st.gaps = append(st.gaps, Gap{At: n, Reason: "whether a conditional field mark applies is not known"})
@@ -483,14 +489,18 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 			st.mark.unsure = true
 		}
 		if rhsMark.lenient != nil {
-			st.mark.lenient = joinLenient(st.mark.lenient, rhsMark.lenient)
+			next := joinLenient(st.mark.lenient, addLenient(st.mark.lenient, rhsMark.lenient))
+			if next == nil {
+				st.mark.assumed = mergeAssumed(st.mark.assumed, rhsMark.lenient.assumed)
+			}
+			st.mark.lenient = next
 		}
 		if len(rhsMark.expects) > 0 {
 			// Appending a conditional strict expectation makes failure behavior
 			// uncertain (and may combine differing raises constraints) without
 			// affecting whether the test executes.
 			st.mark.expects = nil
-			st.mark.lenient = &mark{unsure: true}
+			st.mark.lenient = &mark{unsure: true, assumed: lenientAssumed(st.mark.lenient)}
 		}
 	default:
 		st.roles = nil
@@ -498,10 +508,18 @@ func (e *engine) applyFieldMark(n syntax.Node, s *scope, m mark) {
 	}
 }
 
+func lenientAssumed(m *mark) []resolve.Assumption {
+	if m == nil {
+		return nil
+	}
+	return m.assumed
+}
+
 func joinLenient(prev, next *mark) *mark {
 	if prev == nil && next == nil {
 		return nil
 	}
+	assumed := mergeAssumed(lenientAssumed(prev), lenientAssumed(next))
 	if prev == nil || next == nil {
 		other := prev
 		if other == nil {
@@ -510,15 +528,15 @@ func joinLenient(prev, next *mark) *mark {
 		if other.never {
 			return nil
 		}
-		return &mark{unsure: true}
+		return &mark{unsure: true, assumed: assumed}
 	}
 	if prev.never && next.never {
-		return &mark{never: true}
+		return &mark{never: true, assumed: assumed}
 	}
-	if !prev.never && !prev.unsure && len(prev.when) == 0 && !next.never && !next.unsure && len(next.when) == 0 {
-		return &mark{}
+	if !prev.never && !prev.unsure && !next.never && !next.unsure && slices.Equal(prev.when, next.when) {
+		return &mark{when: slices.Clone(prev.when), assumed: assumed}
 	}
-	return &mark{unsure: true}
+	return &mark{unsure: true, assumed: assumed}
 }
 
 // listed reads the value of a variable as annotations of its scope.

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 // spelled writes what a value is: a call with its arguments, a part with what it
@@ -487,6 +488,7 @@ func TestAdditiveFieldMarkLenienceAndStrictFailureIdentityLowers(t *testing.T) {
 		name            string
 		src             string
 		wantDeclUnknown bool
+		wantDeclLine    int
 		wantThrows      bool
 		wantRootFailure bool
 		wantVariant     string
@@ -499,11 +501,12 @@ func TestAdditiveFieldMarkLenienceAndStrictFailureIdentityLowers(t *testing.T) {
 pytestmark = []
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
-pytestmark += [pytest.mark.xfail(False)]
+pytestmark += [pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert 1 == 1
 `,
 			wantDeclUnknown: true,
+			wantDeclLine:    6,
 			wantBodyLine:    7,
 		},
 		{
@@ -513,46 +516,63 @@ pytestmark = []
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
 if os.environ.get("OFF"):
-    pytestmark += [pytest.mark.xfail(False)]
+    pytestmark += [pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert 1 == 1
 `,
 			wantDeclUnknown: true,
+			wantDeclLine:    7,
 			wantBodyLine:    8,
 		},
 		{
 			name: "unconditional inactive xfail then conditional strict append lowers declaration unknown",
 			src: `import os, pytest
 pytestmark = []
-pytestmark += [pytest.mark.xfail(False)]
+pytestmark += [pytest.mark.xfail(False, reason="off")]
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
 def test_a():
     assert 1 == 1
 `,
 			wantDeclUnknown: true,
+			wantDeclLine:    6,
 			wantBodyLine:    7,
 		},
 		{
 			name: "active xfail then unconditional inactive xfail lowers declaration unknown",
 			src: `import pytest
-pytestmark = [pytest.mark.xfail(True)]
-pytestmark += [pytest.mark.xfail(False)]
+pytestmark = [pytest.mark.xfail(True, reason="on")]
+pytestmark += [pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert 1 == 1
 `,
 			wantDeclUnknown: true,
+			wantDeclLine:    4,
 			wantBodyLine:    5,
+		},
+		{
+			name: "active xfail then conditional inactive append lowers declaration unknown",
+			src: `import os, pytest
+pytestmark = [pytest.mark.xfail(True, reason="on")]
+if os.environ.get("OFF"):
+    pytestmark += [pytest.mark.xfail(False, reason="off")]
+def test_a():
+    assert 1 == 1
+`,
+			wantDeclUnknown: true,
+			wantDeclLine:    5,
+			wantBodyLine:    6,
 		},
 		{
 			name: "inactive xfail then unconditional active xfail lowers declaration unknown",
 			src: `import pytest
-pytestmark = [pytest.mark.xfail(False)]
-pytestmark += [pytest.mark.xfail(True)]
+pytestmark = [pytest.mark.xfail(False, reason="off")]
+pytestmark += [pytest.mark.xfail(True, reason="on")]
 def test_a():
     assert 1 == 1
 `,
 			wantDeclUnknown: true,
+			wantDeclLine:    4,
 			wantBodyLine:    5,
 		},
 		{
@@ -561,7 +581,7 @@ def test_a():
 pytestmark = []
 if os.environ.get("STRICT"):
     pytestmark += [pytest.mark.xfail(strict=True)]
-pytestmark = [pytest.mark.xfail(False)]
+pytestmark = [pytest.mark.xfail(False, reason="off")]
 def test_a():
     assert 1 == 1
 `,
@@ -604,11 +624,18 @@ def test_a():
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			x := lowered(t, python(tc.src))
-			hasDeclUnknown := slices.ContainsFunc(x.Unknowns, func(u *graph.Unknown) bool {
-				return u.Extent == graph.DeclarationExtent
-			})
-			if hasDeclUnknown != tc.wantDeclUnknown {
-				t.Fatalf("hasDeclUnknown=%t, want %t (unknowns=%+v)", hasDeclUnknown, tc.wantDeclUnknown, x.Unknowns)
+			var declUnknowns []*graph.Unknown
+			for _, u := range x.Unknowns {
+				if u.Extent == graph.DeclarationExtent {
+					declUnknowns = append(declUnknowns, u)
+				}
+			}
+			if tc.wantDeclUnknown {
+				if len(declUnknowns) != 1 || declUnknowns[0].Reason != "a failure may be tolerated" || declUnknowns[0].At.Line != tc.wantDeclLine {
+					t.Fatalf("declUnknowns=%+v, want 1 tolerance unknown on line %d", declUnknowns, tc.wantDeclLine)
+				}
+			} else if len(declUnknowns) != 0 {
+				t.Fatalf("declUnknowns=%+v, want none", declUnknowns)
 			}
 			var throwsChecks, bodyChecks []*graph.Check
 			for _, c := range x.Checks {
@@ -835,5 +862,89 @@ func Price(x int) int {return x*2}
 		if known != (c.want != "unknown") || empty != (c.want == "clear") {
 			t.Errorf("%s: empty=%v known=%v", c.expr, empty, known)
 		}
+	}
+}
+
+func TestAdditiveFieldMarkRelianceLowers(t *testing.T) {
+	t.Parallel()
+	lowerOne := func(t *testing.T, src string) *graph.Test {
+		t.Helper()
+		r, err := readCore(map[string]string{
+			"flags.py":      "FLAG = False\n",
+			"test_marks.py": src,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tests := r.tests["test_marks.py"]
+		if len(tests) != 1 {
+			t.Fatalf("got %d tests, want 1", len(tests))
+		}
+		return tests[0]
+	}
+	countImportSupplies := func(gt *graph.Test) int {
+		n := 0
+		for _, a := range gt.Assumed {
+			if a.Reason == string(resolve.ImportSupplies) {
+				n++
+			}
+		}
+		return n
+	}
+
+	// Assumption-bearing inactive xfail propagates ImportSupplies to lowered test reliance.
+	assumed := lowerOne(t, `import pytest
+from flags import *
+pytestmark = [pytest.mark.xfail(FLAG, reason="flag")]
+def test_a():
+    assert 1 == 1
+`)
+	if n := countImportSupplies(assumed); n != 1 {
+		t.Errorf("assumed xfail lowered ImportSupplies count=%d, want 1 (Assumed=%+v)", n, assumed.Assumed)
+	}
+	if len(assumed.Unknowns) != 0 {
+		t.Errorf("assumed inactive xfail unexpectedly lowered unknowns: %+v", assumed.Unknowns)
+	}
+
+	// Repeated conditional appends keep reliance unique and preserve tolerance unknown.
+	repeated := lowerOne(t, `import os, pytest
+from flags import *
+pytestmark = [pytest.mark.xfail(True, reason="on")]
+if os.environ.get("A"):
+    pytestmark += [pytest.mark.xfail(FLAG, reason="flag")]
+if os.environ.get("B"):
+    pytestmark += [pytest.mark.xfail(FLAG, reason="flag")]
+def test_a():
+    assert 1 == 1
+`)
+	if n := countImportSupplies(repeated); n != 1 {
+		t.Errorf("repeated conditional append ImportSupplies count=%d, want 1 (Assumed=%+v)", n, repeated.Assumed)
+	}
+	if !slices.ContainsFunc(repeated.Unknowns, func(u *graph.Unknown) bool {
+		return u.Extent == graph.DeclarationExtent && u.Reason == "a failure may be tolerated" && u.At.Line == 8
+	}) {
+		t.Errorf("repeated conditional append missing tolerance unknown at line 8: %+v", repeated.Unknowns)
+	}
+
+	// Unconditional replacement discarding prior assumption-bearing xfail must not leak reliance.
+	discarded := lowerOne(t, `import pytest
+from flags import *
+pytestmark = [pytest.mark.xfail(FLAG, reason="flag")]
+pytestmark = []
+def test_a():
+    assert 1 == 1
+`)
+	if n := countImportSupplies(discarded); n != 0 {
+		t.Errorf("discarded xfail leaked ImportSupplies count=%d (Assumed=%+v)", n, discarded.Assumed)
+	}
+
+	// Literal False control carries no ImportSupplies reliance.
+	literal := lowerOne(t, `import pytest
+pytestmark = [pytest.mark.xfail(False, reason="literal")]
+def test_a():
+    assert 1 == 1
+`)
+	if n := countImportSupplies(literal); n != 0 {
+		t.Errorf("literal xfail unexpectedly carried ImportSupplies count=%d (Assumed=%+v)", n, literal.Assumed)
 	}
 }
