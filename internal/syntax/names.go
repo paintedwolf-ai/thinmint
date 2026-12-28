@@ -139,7 +139,6 @@ const (
 	IsGenerator  Flag = "generator"
 	IsStatic     Flag = "static"
 	IsAbstract   Flag = "abstract"
-	IsOverride   Flag = "override"
 	IsPrivate    Flag = "private"
 	IsPublic     Flag = "public"
 	IsConst      Flag = "const"

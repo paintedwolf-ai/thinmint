@@ -392,7 +392,6 @@ kinds:
           name: {from: {field: name}, decode: js_name}
           static: {has: {child: ["'static'"]}}
           abstract: {has: {child: ["'abstract'"]}}
-          override: {has: {child: [override_modifier]}}
           private: {has: {use: hidden}}
         parts: {annotations: {field: decorator}, type: {field: type}, value: {field: value}}
   method_definition:
@@ -422,11 +421,11 @@ kinds:
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - when: [{has: {child: ["'get'"]}}]
         is: field
-        set: {name: {from: {field: name}, decode: js_name}, static: {has: {child: ["'static'"]}}, override: {has: {child: [override_modifier]}}, private: {has: {use: hidden}}}
+        set: {name: {from: {field: name}, decode: js_name}, static: {has: {child: ["'static'"]}}, private: {has: {use: hidden}}}
         parts: {annotations: {leading: [decorator]}, getter: {is: function, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}}}
       - when: [{has: {child: ["'set'"]}}]
         is: field
-        set: {name: {from: {field: name}, decode: js_name}, static: {has: {child: ["'static'"]}}, override: {has: {child: [override_modifier]}}, private: {has: {use: hidden}}}
+        set: {name: {from: {field: name}, decode: js_name}, static: {has: {child: ["'static'"]}}, private: {has: {use: hidden}}}
         parts: {annotations: {leading: [decorator]}, setter: {is: function, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}}}
       - is: function
         set:
@@ -434,7 +433,6 @@ kinds:
           async: {has: {child: ["'async'"]}}
           generator: {has: {child: ["'*'"]}}
           static: {has: {child: ["'static'"]}}
-          override: {has: {child: [override_modifier]}}
           private: {has: {use: hidden}}
         parts: {annotations: {leading: [decorator]}, type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
   # In a class it is an overload, and the method with the body follows.
@@ -450,7 +448,6 @@ kinds:
           async: {has: {child: ["'async'"]}}
           generator: {has: {child: ["'*'"]}}
           static: {has: {child: ["'static'"]}}
-          override: {has: {child: [override_modifier]}}
           private: {has: {use: hidden}}
         parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}
   abstract_method_signature:
@@ -460,7 +457,7 @@ kinds:
       - {when: [{has: {child: ["'get'"]}}], is: field, set: {name: {from: {field: name}, decode: js_name}, abstract: true}, parts: {type: {field: return_type}}, ignores: {parameters: a getter has none}}
       - {when: [{has: {child: ["'set'"]}}], is: field, set: {name: {from: {field: name}, decode: js_name}, abstract: true}, parts: {setter: {is: function, parts: {parameters: {field: parameters}, result: {field: return_type}}}}}
       - is: function
-        set: {name: {from: {field: name}, decode: js_name}, generator: {has: {child: ["'*'"]}}, override: {has: {child: [override_modifier]}}, abstract: true}
+        set: {name: {from: {field: name}, decode: js_name}, generator: {has: {child: ["'*'"]}}, abstract: true}
         parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}
   interface_declaration:
     is: class
@@ -472,7 +469,7 @@ kinds:
     ignores: {"'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it}
     cases:
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
-      - {is: field, set: {name: {from: {field: name}, decode: js_name}, static: {has: {child: ["'static'"]}}, private: {has: {use: hidden}}, override: {has: {child: [override_modifier]}}}, parts: {type: {field: type}}}
+      - {is: field, set: {name: {from: {field: name}, decode: js_name}, static: {has: {child: ["'static'"]}}, private: {has: {use: hidden}}}, parts: {type: {field: type}}}
   call_signature: {is: function, set: {abstract: true}, parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}}
   construct_signature: {is: function, set: {name: <init>, abstract: true}, parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: type}}, ignores: {"'abstract'": the compiler alone checks it}}
   index_signature: {opaque: any name can be a member}
