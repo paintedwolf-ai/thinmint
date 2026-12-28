@@ -192,7 +192,7 @@ func TestLoopCallbackAndFieldConstantControls(t *testing.T) {
 			return c.Path == "test_cb.py" && c.Line == 3 && known && on && !withHook.OnlyPerhapsRuns(c)
 		})
 		hookScopedUnknown := slices.ContainsFunc(withHook.Unknowns, func(u *graph.Unknown) bool {
-			return u.CallbackAt == runOp && u.Extent == graph.CallExtent && u.MayCheck && u.Path == "test_cb.py" && u.Line == 2
+			return u.CallbackAt == runOp && u.Extent == graph.CallExtent && u.MayCheck && u.Span.Path == "test_cb.py" && u.Span.Line == 2
 		})
 		if !hookInlinedOnPath && !hookScopedUnknown {
 			t.Errorf("hook callback effect neither inlined on modeled path nor recorded as scoped CallExtent CallbackAt unknown: checks=%+v unknowns=%+v", withHook.Checks, withHook.Unknowns)
@@ -222,7 +222,7 @@ func TestLoopCallbackAndFieldConstantControls(t *testing.T) {
 			t.Errorf("external contrast unexpectedly included unused hook check")
 		}
 		if slices.ContainsFunc(withExt.Unknowns, func(u *graph.Unknown) bool {
-			return u.CallbackAt == extRunOp && u.Path == "test_cb.py" && u.Line == 3
+			return u.CallbackAt == extRunOp && u.Span.Path == "test_cb.py" && u.Span.Line == 3
 		}) {
 			t.Errorf("external contrast unexpectedly attributed unused hook callback to run(ext)")
 		}
