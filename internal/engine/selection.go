@@ -55,9 +55,14 @@ const (
 	existingLoss
 )
 
-// A scanner failure is reported independently and isn't proof of syntax damage.
-func allLost(tests []*graph.Test) bool {
-	return len(tests) != 0 && !slices.ContainsFunc(tests, func(t *graph.Test) bool { return !t.ParseLoss() })
+// Loss can reach a declaration from another file. Without a declaration,
+// only damage to the test file itself can establish missing coverage.
+func (s *snapshot) lostTests(path string, tests []*graph.Test) bool {
+	if len(tests) == 0 {
+		c := s.code[path]
+		return c.Tests && c.Discovered == 0 && s.index.Losses(path) != 0
+	}
+	return !slices.ContainsFunc(tests, func(t *graph.Test) bool { return !t.ParseLoss() })
 }
 
 // Identical revisions skip analysis. If there is syntax damage, establish
@@ -74,7 +79,7 @@ func (s *snapshot) coverIdentical() error {
 					return err
 				}
 				s.parsing[file] = readable
-				if allLost(tests) {
+				if s.lostTests(file, tests) {
 					s.parsing[file] = existingLoss
 				}
 			}
