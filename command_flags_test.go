@@ -162,28 +162,43 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 			t.Errorf("%v: exit %d, stdout=%q stderr=%q", args, code, out, stderr)
 		}
 	}
-	// Verify --rule produces observable, distinct effects on rules reference independently of spec.Options.
-	refA1, refA2 := "", ""
-	for i, args := range [][]string{{"rules", "reference", "--rule", "T405"}, {"rules", "--rule", "T405", "reference"}} {
+	// Verify --rule selects actual rule-specific facts on rules reference in both placements.
+	shownFacts := func(args ...string) (string, map[string]bool) {
+		t.Helper()
 		code, out, stderr := runBinary(t, bin, dir, args...)
 		if code != 0 || stderr != "" || out == "" {
 			t.Fatalf("%v: exit %d, stderr=%q", args, code, stderr)
 		}
-		if i == 0 {
-			refA1 = out
-		} else {
-			refA2 = out
+		got := map[string]bool{}
+		for _, line := range strings.Split(out, "\n") {
+			if !strings.Contains(line, "[shown on:") {
+				continue
+			}
+			rest, ok := strings.CutPrefix(line, "- `")
+			if !ok {
+				continue
+			}
+			if paren := strings.IndexByte(rest, '('); paren > 0 {
+				got[rest[:paren]] = true
+			}
 		}
+		return out, got
 	}
+	refA1, setA := shownFacts("rules", "reference", "--rule", "T405")
+	refA2, _ := shownFacts("rules", "--rule", "T405", "reference")
 	if refA1 != refA2 {
 		t.Error("prefix and suffix --rule T405 outputs differ for rules reference")
 	}
-	code, refB, stderr := runBinary(t, bin, dir, "rules", "reference", "--rule", "T306")
-	if code != 0 || stderr != "" || refB == "" {
-		t.Fatalf("rules reference --rule T306: exit %d, stderr=%q", code, stderr)
+	if !setA["empty_value"] || !setA["true_literal"] || setA["accepts"] {
+		t.Errorf("rules reference --rule T405 shown facts mismatch: empty_value=%v true_literal=%v accepts=%v", setA["empty_value"], setA["true_literal"], setA["accepts"])
 	}
-	if refA1 == refB {
-		t.Error("distinct --rule filters produced identical rules reference output")
+	refB1, setB := shownFacts("rules", "reference", "--rule", "T306")
+	refB2, _ := shownFacts("rules", "--rule", "T306", "reference")
+	if refB1 != refB2 {
+		t.Error("prefix and suffix --rule T306 outputs differ for rules reference")
+	}
+	if !setB["accepts"] || setB["empty_value"] || setB["true_literal"] {
+		t.Errorf("rules reference --rule T306 shown facts mismatch: accepts=%v empty_value=%v true_literal=%v", setB["accepts"], setB["empty_value"], setB["true_literal"])
 	}
 }
 
