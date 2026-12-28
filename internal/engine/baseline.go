@@ -158,7 +158,7 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 	}
 	unmatched := map[string]bool{}
 	for t, g := range was.groups {
-		assignFindingOrdinals(t, g.Findings)
+		assignFindingOrdinals(t.DeclarationHash, g.Findings)
 		for _, f := range g.Findings {
 			unmatched[f.occurrence] = true
 
@@ -167,7 +167,7 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 
 	for _, item := range selected {
 		numbered := slices.Clone(item.group.Findings)
-		assignFindingOrdinals(item.test, numbered)
+		assignFindingOrdinals(item.test.DeclarationHash, numbered)
 		for _, f := range numbered {
 			if unmatched[f.occurrence] {
 				delete(unmatched, f.occurrence)

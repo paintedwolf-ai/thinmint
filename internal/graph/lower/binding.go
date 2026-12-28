@@ -121,7 +121,7 @@ func (w binder) compound(n, target syntax.Node) *graph.Value {
 	var after *graph.Value
 	switch op {
 	case syntax.OpAnd, syntax.OpOr, syntax.OpCoalesce:
-		after = operators{w.walker}.shortCircuit(op, n, before, right)
+		after = operators{w.walker}.shortCircuit(op, n, before, right, target, source)
 	default:
 		after = operators{w.walker}.binary(n, op, before, right())
 	}
@@ -376,7 +376,10 @@ func (b binder) assign(t syntax.Node, object, v *graph.Value) {
 func (b binder) opaqueAttribute(t syntax.Node, object *graph.Value, name string, old, v *graph.Value) *graph.Value {
 	by := cmp.Or(v, object)
 	deps := slices.DeleteFunc([]*graph.Value{v, old, object}, func(x *graph.Value) bool { return x == nil })
-	return b.keep(&graph.Value{Span: spanOf(t), Kind: "member", Name: name, Raw: name, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
+	held := b.keep(&graph.Value{Span: spanOf(t), Kind: "member", Name: name, Raw: name, ValueMutation: graph.ValueMutation{Was: old, PossibleWriter: by.Origin}, Deps: deps})
+	// Saving the value cannot restore the method a setter may have replaced.
+	b.standing.supply(held, nil)
+	return held
 }
 
 // plainAttribute reports whether assigning object.name in a language with
@@ -407,7 +410,7 @@ func (w *state) plainAttribute(object *graph.Value, name string) bool {
 		return mn == name || slices.Contains(w.rules.MemberDynamic, mn) || slices.Contains(w.rules.MemberWriteHooks, mn)
 	}
 	for _, class := range classes {
-		if len(class.All(syntax.PartAnnotations)) > 0 {
+		if w.replacedByAnnotation(class) {
 			return false
 		}
 		for _, m := range class.All(syntax.PartMembers) {

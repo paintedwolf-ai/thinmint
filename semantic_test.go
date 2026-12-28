@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Keep the expected distinctions in the source fixture. Each file is an
@@ -117,6 +118,19 @@ it("guarded", () => { const rows = JSON.parse(read()) as {id: string}[]; expect(
 	}
 	if !flagged["empty_unguarded"] {
 		t.Errorf("expected T621 on empty_unguarded, got flagged=%v", flagged)
+	}
+	if flagged["external"] {
+		t.Errorf("unexpected T621 on external dynamic read() case (flagged=%v)", flagged)
+	}
+	extExplain, err := engine.ExplainRule(p, engine.Options{Rules: []string{"T621"}, Severity: "low"}, "T621", "typed.test.ts::external")
+	if err != nil {
+		t.Fatalf("ExplainRule(T621, typed.test.ts::external): %v", err)
+	}
+	extHasOpen := slices.ContainsFunc(extExplain.Bindings, func(b engine.WhyNotBinding) bool {
+		return b.Truth == query.Unknown || (b.Truth == query.True && !b.Emitted && b.WithheldReason != "")
+	})
+	if !extHasOpen {
+		t.Errorf("expected per-case open T621 obligation for typed.test.ts::external, got bindings=%+v", extExplain.Bindings)
 	}
 	for _, clear := range []string{"fixed", "empty_guarded", "guarded"} {
 		if flagged[clear] {
