@@ -764,3 +764,40 @@ test('prices',()=>{
 		})
 	}
 }
+
+func TestReplacementKeepsMembers(t *testing.T) {
+	for _, first := range []bool{false, true} {
+		install, other := "monkeypatch.setattr(app,'limit',alias)\n        assert alias.price(2)==3", "assert other.price(2)==3"
+		if !first {
+			install, other = other, install
+		}
+		g := lowered(t, map[string]string{
+			"app.py":   "limit=0\n",
+			"other.py": "def price(n):return n+1\ndef later(n):return n+2\n",
+			"test_price.py": `import app,other
+from settings import enabled
+def test_price(monkeypatch):
+    alias=other
+    if enabled:
+        ` + install + `
+    else:
+        ` + other + `
+    assert other.later(1)==3
+    assert alias.later(1)==3
+`,
+		})
+		if g.Failed() || len(g.Checks) != 4 {
+			t.Fatalf("install first=%t checks=%d", first, len(g.Checks))
+		}
+		for i, c := range g.Checks {
+			op := c.Operands[0].Origin
+			target := "other.py#price/1"
+			if i >= 2 {
+				target = "other.py#later/1"
+			}
+			if op == nil || op.Unknown || !op.Production || op.StableTarget != target {
+				t.Errorf("install first=%t check %d call %+v", first, i, op)
+			}
+		}
+	}
+}

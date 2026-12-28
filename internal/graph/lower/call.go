@@ -18,8 +18,8 @@ type call struct {
 	callee    *graph.Value
 	receiver  *graph.Value
 	arguments []argument
-	from      *slot // where the callee was read
-	supplied  bool  // the read provided its own value before the arguments ran
+	from      *slot      // where the callee was read
+	source    supplyKind // authority of the read before the arguments ran
 }
 
 // givesHandle reports whether the call passes the test handle directly as its
@@ -119,7 +119,7 @@ func (w *state) memberIdentity(n syntax.Node, object, given *graph.Value) (resol
 	if held.instance != nil {
 		return member, true
 	}
-	if w.substituted(given) {
+	if w.supplyOf(given) == opaqueSupply {
 		return resolve.Identity{}, false
 	}
 	return w.Identity(n), true
@@ -141,26 +141,17 @@ func (w *state) otherOwner(n syntax.Node, object *graph.Value) bool {
 // A value taken from a substituted object can be saved past restoration.
 // Attribute the substitution to the selection, not the stored object.
 func (w *state) selection(n syntax.Node, object, held *graph.Value, selected resolve.Identity) *graph.Value {
+	// An actual callable already supplies its own authority. Keep its
+	// identity for configuration, invocation and verification.
+	known := w.about[held]
+	if known.runs != nil || known.class().Valid() || known.answers || w.standing.loose[held] || len(w.standing.selected[held]) != 0 {
+		return held
+	}
 	if n.Kind() == syntax.Entry && w.rules.MemberKeys == language.Yes {
 		if !otherEntry(w.Identity(n.One(syntax.PartValue)), selected) {
 			return held
 		}
 	} else if !w.otherOwner(n, object) {
-		return held
-	}
-	return selectedValue(w, n, object, held)
-}
-
-func selectedValue(w *state, n syntax.Node, object, held *graph.Value) *graph.Value {
-	// Actual callables and doubles already supply their own authority.
-	known := w.about[held]
-	if known.runs != nil || known.class().Valid() || known.answers || w.standing.loose[held] || len(w.standing.selected[held]) != 0 {
-		return held
-	}
-	// Data keeps its literal or collection identity. Calling it cannot
-	// invoke the declaration for the name that now holds it.
-	if known.literal != nil || held.Kind == collectionKind {
-		w.standing.supply(held, nil)
 		return held
 	}
 	v := w.derived(n, "member", object, held)
@@ -175,7 +166,7 @@ func otherEntry(id, selected resolve.Identity) bool {
 }
 
 func (c call) lexicalCallee() syntax.Node {
-	if c.callee != nil && (c.callee.Unknown || c.supplied) {
+	if c.callee != nil && (c.callee.Unknown || c.source != noSupply) {
 		return syntax.Node{}
 	}
 	return c.at.One(syntax.PartCallee)
@@ -191,7 +182,7 @@ func (w *walker) prepare(n syntax.Node) call {
 				c.from = w.slotOf(b)
 			}
 		}
-		c.supplied = w.substituted(c.callee)
+		c.source = w.supplyOf(c.callee)
 		if c.callee != nil && callee.Kind() == syntax.Member && len(c.callee.Args) > 0 {
 			c.receiver = w.itself(c.callee.Args[0])
 		}
@@ -270,23 +261,22 @@ func (c call) perform() *graph.Value {
 	case known.class().Valid():
 		return c.construct(known.class())
 	}
-	if !callee.Valid() {
-		v := c.unresolved("unresolved call")
-		if c.supplied {
-			c.standing.supply(v, nil)
+	if callee.Valid() {
+		if id := c.Identity(callee); c.isFailureType(id) {
+			v, made := c.operation(), c.makes(id, c.at.All(syntax.PartArguments))
+			v.Origin.Total = true
+			c.about[v] = about{failure: &made}
+			return v
 		}
-		return v
-	}
-	if id := c.Identity(callee); c.isFailureType(id) {
-		v, made := c.operation(), c.makes(id, c.at.All(syntax.PartArguments))
-		v.Origin.Total = true
-		c.about[v] = about{failure: &made}
-		return v
 	}
 	if c.registers() {
 		return nil
 	}
-	return c.unresolved("unresolved call")
+	v := c.unresolved("unresolved call")
+	if c.source != noSupply {
+		c.standing.supply(v, nil)
+	}
+	return v
 }
 
 // bindReceiver puts a method value and a method expression in the same
