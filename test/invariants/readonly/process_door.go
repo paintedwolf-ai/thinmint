@@ -49,6 +49,127 @@ var forbiddenGitFlags = map[string]bool{
 	"-c":            true,
 }
 
+func isForbiddenGitFlag(flag string) bool {
+	return forbiddenGitFlags[flag] || strings.HasPrefix(flag, "--textconv=") || strings.HasPrefix(flag, "--upload-pack=")
+}
+
+func isGitOptionSeparator(arg string) bool {
+	return arg == "--" || arg == "--end-of-options"
+}
+
+func enclosingFuncBody(file *ast.File, pos token.Pos) *ast.BlockStmt {
+	var body *ast.BlockStmt
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch fn := n.(type) {
+		case *ast.FuncDecl:
+			if fn.Body != nil && pos >= fn.Body.Pos() && pos <= fn.Body.End() {
+				body = fn.Body
+			}
+		case *ast.FuncLit:
+			if fn.Body != nil && pos >= fn.Body.Pos() && pos <= fn.Body.End() {
+				body = fn.Body
+			}
+		}
+		return true
+	})
+	return body
+}
+
+// checkGitFlagExprs inspects a sequence of Git argument expressions for
+// forbidden constant option flags prior to a "--" or "--end-of-options"
+// separator, preserving dynamic data and legal operands after a separator.
+func checkGitFlagExprs(
+	exprs []ast.Expr,
+	afterSeparator *bool,
+	constStr func(ast.Expr) (string, bool),
+	reportFlag func(pos token.Pos, flag string),
+) {
+	for _, expr := range exprs {
+		flag, ok := constStr(expr)
+		if !ok {
+			continue
+		}
+		if *afterSeparator {
+			continue
+		}
+		if isGitOptionSeparator(flag) {
+			*afterSeparator = true
+			continue
+		}
+		if isForbiddenGitFlag(flag) {
+			reportFlag(expr.Pos(), flag)
+		}
+	}
+}
+
+// checkExpandedGitArgs inspects an expanded variadic slice argument
+// (inline []string{...} literal or local slice variable built via composite
+// literal / append in the enclosing function) for forbidden constant flags
+// before a "--" or "--end-of-options" separator.
+func checkExpandedGitArgs(
+	tp *snib.TypedPackage,
+	file *ast.File,
+	call *ast.CallExpr,
+	sliceExpr ast.Expr,
+	afterSeparator *bool,
+	constStr func(ast.Expr) (string, bool),
+	reportFlag func(pos token.Pos, flag string),
+) {
+	sliceExpr = ast.Unparen(sliceExpr)
+	if lit, ok := sliceExpr.(*ast.CompositeLit); ok {
+		checkGitFlagExprs(lit.Elts, afterSeparator, constStr, reportFlag)
+		return
+	}
+	id, ok := sliceExpr.(*ast.Ident)
+	if !ok {
+		return
+	}
+	obj := tp.Info.ObjectOf(id)
+	if obj == nil {
+		return
+	}
+	body := enclosingFuncBody(file, call.Pos())
+	if body == nil {
+		return
+	}
+	isSameObj := func(expr ast.Expr) bool {
+		ident, ok := ast.Unparen(expr).(*ast.Ident)
+		return ok && tp.Info.ObjectOf(ident) == obj
+	}
+	inspectRHS := func(rhs ast.Expr) {
+		switch expr := ast.Unparen(rhs).(type) {
+		case *ast.CompositeLit:
+			checkGitFlagExprs(expr.Elts, afterSeparator, constStr, reportFlag)
+		case *ast.CallExpr:
+			if fn, ok := ast.Unparen(expr.Fun).(*ast.Ident); ok {
+				if b, ok := tp.Info.Uses[fn].(*types.Builtin); ok && b.Name() == "append" && len(expr.Args) >= 2 && isSameObj(expr.Args[0]) {
+					checkGitFlagExprs(expr.Args[1:], afterSeparator, constStr, reportFlag)
+				}
+			}
+		}
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		if n == nil || n.Pos() >= call.Pos() {
+			return false
+		}
+		switch stmt := n.(type) {
+		case *ast.AssignStmt:
+			for i, lhs := range stmt.Lhs {
+				if i < len(stmt.Rhs) && isSameObj(lhs) {
+					inspectRHS(stmt.Rhs[i])
+				}
+			}
+		case *ast.ValueSpec:
+			for i, name := range stmt.Names {
+				if i < len(stmt.Values) && tp.Info.Defs[name] == obj {
+					inspectRHS(stmt.Values[i])
+				}
+			}
+		}
+		return true
+	})
+}
+
 func isExecCmdType(t types.Type, allowPointer bool) bool {
 	if t == nil {
 		return false
@@ -282,10 +403,20 @@ func checkProcessesGoThroughGitDoor(r *invariants.Run) {
 					if !allowedReadOnlyGitSubcommands[subcmd] {
 						reportOnce(f, arg.Pos(), invariants.ID{Call: "git_door", Finding: "disallowed_subcommand", Key: site + ":" + subcmd}, "%s subcommand %q is not in the read-only Git allowlist", id.Name, subcmd)
 					}
-					for _, arg := range call.Args[1:] {
-						if flag, ok := constStringInPkg(pkg, arg); ok && (forbiddenGitFlags[flag] || strings.HasPrefix(flag, "--textconv=") || strings.HasPrefix(flag, "--upload-pack=")) {
-							reportOnce(f, arg.Pos(), invariants.ID{Call: "git_door", Finding: "forbidden_flag", Key: site + ":" + flag}, "%s passes forbidden Git flag %q", id.Name, flag)
-						}
+					constStr := func(expr ast.Expr) (string, bool) { return constStringInPkg(pkg, expr) }
+					reportFlag := func(pos token.Pos, flag string) {
+						reportOnce(f, pos, invariants.ID{Call: "git_door", Finding: "forbidden_flag", Key: site + ":" + flag}, "%s passes forbidden Git flag %q", id.Name, flag)
+					}
+					afterSeparator := false
+					directArgs := call.Args[1:]
+					var expandedArg ast.Expr
+					if call.Ellipsis.IsValid() && len(directArgs) > 0 {
+						expandedArg = directArgs[len(directArgs)-1]
+						directArgs = directArgs[:len(directArgs)-1]
+					}
+					checkGitFlagExprs(directArgs, &afterSeparator, constStr, reportFlag)
+					if expandedArg != nil {
+						checkExpandedGitArgs(pkg, syn, call, expandedArg, &afterSeparator, constStr, reportFlag)
 					}
 				})
 			}
