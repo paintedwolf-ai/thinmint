@@ -103,9 +103,17 @@ func checkGitFlagExprs(
 }
 
 // checkExpandedGitArgs inspects an expanded variadic slice argument
-// (inline []string{...} literal or local slice variable built via composite
-// literal / append in the enclosing function) for forbidden constant flags
-// before a "--" or "--end-of-options" separator.
+// (inline []string{...} literal or local slice variable built via bounded
+// composite literal / append statements in the enclosing block) for forbidden
+// constant flags before a "--" or "--end-of-options" separator.
+//
+// Bounded semantics:
+//   - Reassigning the local slice replaces any earlier discarded elements and
+//     resets separator state.
+//   - A conditional if-branch append inherits the outer separator state without
+//     leaking a branch-local separator to subsequent outer statements.
+//   - Nested function literals are skipped so unrelated closures cannot alter
+//     the surrounding sequence by lexical proximity.
 func checkExpandedGitArgs(
 	tp *snib.TypedPackage,
 	file *ast.File,
@@ -136,38 +144,119 @@ func checkExpandedGitArgs(
 		ident, ok := ast.Unparen(expr).(*ast.Ident)
 		return ok && tp.Info.ObjectOf(ident) == obj
 	}
-	inspectRHS := func(rhs ast.Expr) {
-		switch expr := ast.Unparen(rhs).(type) {
-		case *ast.CompositeLit:
-			checkGitFlagExprs(expr.Elts, afterSeparator, constStr, reportFlag)
-		case *ast.CallExpr:
-			if fn, ok := ast.Unparen(expr.Fun).(*ast.Ident); ok {
-				if b, ok := tp.Info.Uses[fn].(*types.Builtin); ok && b.Name() == "append" && len(expr.Args) >= 2 && isSameObj(expr.Args[0]) {
-					checkGitFlagExprs(expr.Args[1:], afterSeparator, constStr, reportFlag)
+	hasSeparator := func(exprs []ast.Expr) bool {
+		for _, expr := range exprs {
+			if s, ok := constStr(expr); ok && isGitOptionSeparator(s) {
+				return true
+			}
+		}
+		return false
+	}
+	extractAppend := func(rhs ast.Expr) ([]ast.Expr, bool) {
+		callRHS, ok := ast.Unparen(rhs).(*ast.CallExpr)
+		if !ok || len(callRHS.Args) < 2 || !isSameObj(callRHS.Args[0]) {
+			return nil, false
+		}
+		fn, ok := ast.Unparen(callRHS.Fun).(*ast.Ident)
+		if !ok {
+			return nil, false
+		}
+		b, ok := tp.Info.Uses[fn].(*types.Builtin)
+		if !ok || b.Name() != "append" {
+			return nil, false
+		}
+		return callRHS.Args[1:], true
+	}
+
+	var current []ast.Expr
+	var branchGroups [][]ast.Expr
+	reset := func(elts []ast.Expr) {
+		current = append([]ast.Expr(nil), elts...)
+		branchGroups = nil
+	}
+	applyAssign := func(lhs, rhs ast.Expr, conditional bool) {
+		if !isSameObj(lhs) {
+			return
+		}
+		if elts, ok := extractAppend(rhs); ok {
+			if conditional {
+				branchGroups = append(branchGroups, elts)
+			} else {
+				current = append(current, elts...)
+			}
+			return
+		}
+		if lit, ok := ast.Unparen(rhs).(*ast.CompositeLit); ok {
+			if !conditional {
+				reset(lit.Elts)
+			} else {
+				branchGroups = append(branchGroups, lit.Elts)
+			}
+			return
+		}
+		if !conditional {
+			reset(nil)
+		}
+	}
+	var walkBlock func(stmts []ast.Stmt, conditional bool)
+	walkBlock = func(stmts []ast.Stmt, conditional bool) {
+		for _, stmt := range stmts {
+			if stmt.Pos() >= call.Pos() {
+				break
+			}
+			switch s := stmt.(type) {
+			case *ast.AssignStmt:
+				for i, lhs := range s.Lhs {
+					if i < len(s.Rhs) {
+						applyAssign(lhs, s.Rhs[i], conditional)
+					}
+				}
+			case *ast.DeclStmt:
+				gd, ok := s.Decl.(*ast.GenDecl)
+				if !ok || gd.Tok != token.VAR {
+					continue
+				}
+				for _, spec := range gd.Specs {
+					vs, ok := spec.(*ast.ValueSpec)
+					if !ok {
+						continue
+					}
+					for i, name := range vs.Names {
+						if tp.Info.Defs[name] != obj {
+							continue
+						}
+						if i < len(vs.Values) {
+							applyAssign(name, vs.Values[i], conditional)
+						} else if !conditional {
+							reset(nil)
+						}
+					}
+				}
+			case *ast.IfStmt:
+				if s.Body != nil {
+					walkBlock(s.Body.List, true)
+				}
+				switch e := s.Else.(type) {
+				case *ast.BlockStmt:
+					walkBlock(e.List, true)
+				case *ast.IfStmt:
+					walkBlock([]ast.Stmt{e}, true)
 				}
 			}
 		}
 	}
-	ast.Inspect(body, func(n ast.Node) bool {
-		if n == nil || n.Pos() >= call.Pos() {
-			return false
-		}
-		switch stmt := n.(type) {
-		case *ast.AssignStmt:
-			for i, lhs := range stmt.Lhs {
-				if i < len(stmt.Rhs) && isSameObj(lhs) {
-					inspectRHS(stmt.Rhs[i])
-				}
-			}
-		case *ast.ValueSpec:
-			for i, name := range stmt.Names {
-				if i < len(stmt.Values) && tp.Info.Defs[name] == obj {
-					inspectRHS(stmt.Values[i])
-				}
-			}
-		}
-		return true
-	})
+	walkBlock(body.List, false)
+
+	// Evaluate the outer sequence first, then each conditional branch starting
+	// from the outer separator state so a branch-local separator never leaks
+	// into later outer appends.
+	outerSep := *afterSeparator
+	checkGitFlagExprs(current, &outerSep, constStr, reportFlag)
+	for _, group := range branchGroups {
+		branchSep := *afterSeparator || hasSeparator(current)
+		checkGitFlagExprs(group, &branchSep, constStr, reportFlag)
+	}
+	*afterSeparator = outerSep
 }
 
 func isExecCmdType(t types.Type, allowPointer bool) bool {
