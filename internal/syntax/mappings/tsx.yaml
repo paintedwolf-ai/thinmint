@@ -464,7 +464,7 @@ kinds:
         parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}
   interface_declaration:
     is: class
-    set: {form: interface, name: {from: {field: name}}}
+    set: {form: interface, space: type, name: {from: {field: name}}}
     parts: {type_parameters: {field: type_parameters}, bases: {in: [{child: [extends_type_clause]}, {field: type}]}, members: {field: body}}
   extends_type_clause: {transparent: true}
   interface_body: {transparent: true, ignores: {"'{'": brackets change nothing here, "'{|'": brackets change nothing here, "'|}'": brackets change nothing here, "'}'": brackets change nothing here}}
@@ -479,7 +479,7 @@ kinds:
   mapped_type_clause: {transparent: true}
   type_alias_declaration:
     is: class
-    set: {form: alias, name: {from: {field: name}}}
+    set: {form: alias, space: type, name: {from: {field: name}}}
     parts: {type_parameters: {field: type_parameters}, bases: {field: value}}
   enum_declaration:
     is: class

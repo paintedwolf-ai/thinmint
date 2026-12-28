@@ -935,10 +935,6 @@ func (d *Draft) memberSpace() string {
 				typed = true
 				continue
 			}
-			if m.Attrs[AttrForm] == "interface" || m.Attrs[AttrForm] == "alias" {
-				typed = true
-				continue
-			}
 		case Import:
 			if slices.Contains(m.Flags, IsReexport) && len(m.Parts[PartPath]) == 0 {
 				continue

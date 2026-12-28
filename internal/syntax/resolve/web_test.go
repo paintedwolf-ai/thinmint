@@ -41,6 +41,8 @@ use(Map) //4
 use(Date) //5
 let item: Array //6
 let stamp: Date //7
+new Set() //8
+new Map() //9
 `
 		p := project(t, nil, map[string]string{file: source})
 		expect(t, p, file, []want{
@@ -51,7 +53,65 @@ let stamp: Date //7
 			{"//5", "Date", file + ":6 function"},
 			{"//6", "Array", file + ":1 class"},
 			{"//7", "Date", file + ":5 class"},
+			{"//8", "Set", "external globalThis.Set"},
+			{"//9", "Map", "external globalThis.Map"},
 		})
+	}
+}
+
+func TestConstructorThroughCompanion(t *testing.T) {
+	t.Parallel()
+	const class = "export class Cart { total(){return 3} }"
+	for _, ext := range []string{".ts", ".tsx"} {
+		for _, extra := range []string{"export namespace Cart {export interface Item {}}", "export interface Cart {}"} {
+			for _, pair := range [][2]string{{class, extra}, {extra, class}} {
+				source := "shop" + ext
+				files := map[string]string{
+					source:          pair[0] + "\n" + pair[1] + "\nnew Cart().total() //1\n",
+					"relay" + ext:   "export {Cart as Basket} from './shop'",
+					"through" + ext: "import {Cart as B} from './shop'; export {B as Basket}",
+				}
+				for file, stmt := range map[string]string{
+					"named":  "import { Cart as Basket } from './shop'",
+					"direct": "import { Basket } from './relay'",
+					"chain":  "import { Basket } from './through'",
+				} {
+					files[file+ext] = stmt + "\nnew Basket().total() //1\n"
+				}
+				files["whole"+ext] = "import * as api from './shop'\nnew api.Cart().total() //1\n"
+				p := project(t, nil, files)
+				line := ":1 "
+				if pair[1] == class {
+					line = ":2 "
+				}
+				for file, name := range map[string]string{source: "Cart", "named" + ext: "Basket", "chain" + ext: "Basket", "direct" + ext: "Basket", "whole" + ext: "api.Cart"} {
+					expect(t, p, file, []want{
+						{"//1", name, source + line + "class"},
+						{"//1", "new " + name + "().total", source + line + "function"},
+					})
+				}
+			}
+		}
+	}
+}
+
+func TestImportUseSpace(t *testing.T) {
+	t.Parallel()
+	for _, ext := range []string{".ts", ".tsx"} {
+		const fn = "export function price() {}"
+		const typ = "export interface price { amount: number }"
+		for _, pair := range [][2]string{{fn, typ}, {typ, fn}} {
+			file, source := "client"+ext, "shop"+ext
+			p := project(t, nil, map[string]string{
+				source: pair[0] + "\n" + pair[1],
+				file:   "import { price } from './shop'\nlet v: price //1\nprice() //2\nuse(price) //3\n",
+			})
+			value, typeID := source+":1 function", source+":2 class"
+			if pair[1] == fn {
+				value, typeID = source+":2 function", source+":1 class"
+			}
+			expect(t, p, file, []want{{"//1", "price", typeID}, {"//2", "price", value}, {"//3", "price", value}})
+		}
 	}
 }
 

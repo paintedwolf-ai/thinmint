@@ -22,7 +22,7 @@ const (
 // how a caller that knows what a receiver holds asks about t.Errorf.
 // Identity(member) is Member of what the source says of the object.
 func (p *Program) Member(of Identity, member syntax.Node) Identity {
-	return p.query().memberOf(of, member.One(syntax.PartName).Name(), memberRole(member), member).usedAt(member)
+	return p.query().memberOf(of, member.One(syntax.PartName).Name(), p.fileOf(member).memberRole(member), member).usedAt(member)
 }
 
 // Named is Member for a name that no node states, such as a constructor.
@@ -30,7 +30,10 @@ func (p *Program) Named(of Identity, name string) Identity {
 	return p.query().memberOf(of, name, anySpace, of.Decl).runtime()
 }
 
-func memberRole(n syntax.Node) role {
+func (f *file) memberRole(n syntax.Node) role {
+	if f != nil && slices.Contains(f.rules.Construct.By, language.Keyword) {
+		return f.role(n)
+	}
 	if up := n.Parent(); up.Valid() && up.Kind() == syntax.Call && up.One(syntax.PartCallee) == n && up.Attr(syntax.AttrForm) != "construct" {
 		return functionSpace
 	}
@@ -47,12 +50,12 @@ func (q *query) memberNode(f *file, n syntax.Node) Identity {
 	}
 	if class := q.baseOf(f, object); class.Valid() {
 		if steps := q.sided(class, f.staticAt(n)); len(steps) > 1 {
-			return q.among(steps[1:], name, memberRole(n), n, false)
+			return q.among(steps[1:], name, f.memberRole(n), n, false)
 		}
 		return unknown(absent)
 	}
 	of := q.holder(object)
-	r := memberRole(n)
+	r := f.memberRole(n)
 	if r == anySpace && !n.Has(syntax.IsStatic) && slices.Contains(f.rules.ScopeSpaces, language.Method) {
 		r = valueSpace
 	}
