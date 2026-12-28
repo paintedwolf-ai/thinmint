@@ -1412,3 +1412,21 @@ is: external std::assert_eq
 --- src/lib.rs
 #[macro_use] mod helpers { macro_rules! compare { ($a:expr, $b:expr) => {} } }
 fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== an absent module may extend textual scope
+none: the exported macro names are unavailable
+--- src/lib.rs
+#[macro_use] mod missing;
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== an absent module without a scope extension
+is: external std::assert_eq
+--- src/lib.rs
+mod missing;
+fn check() { assert_eq!(1, 2); } //? assert_eq
+
+=== a qualified assertion beside a missing extension
+is: external std::assert_eq
+--- src/lib.rs
+#[macro_use] mod missing;
+fn check() { std::assert_eq!(1, 2); } //? std::assert_eq
