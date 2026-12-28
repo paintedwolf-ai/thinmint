@@ -128,6 +128,7 @@ const (
 	AttrVariadic Attr = "variadic"
 	AttrSpread   Attr = "spread"
 	AttrOthers   Attr = "others"
+	AttrView     Attr = "view"
 	AttrReason   Attr = "reason"
 )
 

@@ -116,3 +116,48 @@ func (w *knowledge) namedRecord(v *graph.Value) bool {
 			return !ok
 		})
 }
+
+// Ranges need not start at zero. Keep distinct element slots for each
+// projection, sharing only the history of possible writes.
+func (w *state) shareView(n syntax.Node, object, v *graph.Value) {
+	if n.One(syntax.PartKeys).Kind() != syntax.Range || object.Type == graph.TextType {
+		return
+	}
+	group := w.views[object]
+	switch n.Attr(syntax.AttrView) {
+	case "range":
+	case "list":
+		if group == nil && (object.Kind != collectionKind || object.Name != "list") {
+			return
+		}
+	default:
+		return
+	}
+	if group == nil {
+		if w.views == nil {
+			w.views = make(map[*graph.Value]*slot)
+		}
+		group = &slot{at: w.nextSlot(), object: object, ofLoss: true}
+		w.views[object] = group
+	}
+	w.views[v], w.losses[v] = group, group
+}
+
+// loseViews reports whether the write was through a view. In that case
+// it can also change any slot of the base, including unread literal entries.
+func (w *state) loseViews(object, by *graph.Value) bool {
+	group := w.views[object]
+	if group == nil {
+		return false
+	}
+	w.loseAt(group, by)
+	w.changed(group)
+	if w.losses[object] != group {
+		return false
+	}
+	base := group.object
+	base.Mutated = true
+	w.loseAt(w.lossOf(base), by)
+	spread{w}.mutation().renew(base, by, nothing)
+	return true
+}

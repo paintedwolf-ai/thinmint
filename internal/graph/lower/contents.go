@@ -472,6 +472,9 @@ func (w *mutation) stale(v, by *graph.Value, kept keptBy, inside, became *graph.
 		out.Iterates(0, -1)
 	}
 	w.about[out] = next
+	if group := w.views[v]; group != nil {
+		w.views[out], w.losses[out] = group, w.lossOf(v)
+	}
 	if kept != nothing {
 		w.carries(v, out, inside, became)
 	}
