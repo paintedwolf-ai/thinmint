@@ -262,6 +262,13 @@ func TestPair(t *testing.T) {
 	if err := os.WriteFile(file, []byte(src), 0600); err != nil {
 		t.Fatal(err)
 	}
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"add", file},
+		{"commit", "-qm", "base"},
+	} {
+		testgit.Run(t, dir, args...)
+	}
 	rep, err := InspectFacts(Options{
 		Frameworks: frameworks.Builtin(),
 		Workers:    1,
