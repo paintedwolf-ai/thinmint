@@ -312,6 +312,19 @@ func git(subcmd string, args ...string) (string, error) {
 				wantCount: 1,
 			},
 			{
+				name:      "conditional forbidden flag before later outer separator still fails",
+				src:       "package engine\n\nfunc bad(cond bool, path string) {\n\targs := []string{\"-lz\"}\n\tif cond {\n\t\targs = append(args, \"--textconv\")\n\t}\n\targs = append(args, \"--\", path)\n\t_, _ = git(\"ls-tree\", args...)\n}\n",
+				wantLine:  6,
+				wantCol:   23,
+				wantFlag:  "--textconv",
+				wantCount: 1,
+			},
+			{
+				name:      "sequential appends inside one branch preserve branch separator",
+				src:       "package engine\n\nfunc ok(path string) {\n\targs := []string{\"-lz\"}\n\tif path != \"\" {\n\t\targs = append(args, \"--\")\n\t\targs = append(args, \"--textconv\", path)\n\t}\n\t_, _ = git(\"ls-tree\", args...)\n}\n",
+				wantCount: 0,
+			},
+			{
 				name:      "unrelated closure separator does not mask outer forbidden option",
 				src:       "package engine\n\nfunc bad() {\n\targs := []string{\"-p\"}\n\t_ = func() { args = append(args, \"--\", \"a.go\") }\n\targs = append(args, \"--textconv\")\n\t_, _ = git(\"cat-file\", args...)\n}\n",
 				wantLine:  6,
