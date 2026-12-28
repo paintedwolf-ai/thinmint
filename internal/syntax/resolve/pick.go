@@ -24,13 +24,13 @@ func (q *naming) pick(ds []*decl, a asking) Identity {
 	case len(ds) == 1 && f.ordered() && a.at.Valid() && ds[0].holdsValue():
 		return q.variable(f, ds, a.at) // what was given before or comes later does not count here
 	case len(ds) == 1:
-		return q.declared(f, ds[0])
+		return q.declared(f, ds[0], a.role)
 	case all(ds, values) && f.rules.ScopeRedeclares == language.New:
-		return q.declared(f, ds[len(ds)-1])
+		return q.declared(f, ds[len(ds)-1], a.role)
 	case all(ds, values):
 		return q.variable(f, ds, a.at)
 	case all(ds, func(d *decl) bool { return d.kind == class && d.node().Attr(syntax.AttrForm) == "namespace" }):
-		return q.declared(f, ds[0])
+		return q.declared(f, ds[0], a.role)
 	}
 	if !f.ordered() && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == variable }) && slices.ContainsFunc(ds, func(d *decl) bool { return d.kind == function }) {
 		id := unknown(reworked)
@@ -41,7 +41,7 @@ func (q *naming) pick(ds []*decl, a asking) Identity {
 	}
 	var ids []Identity
 	for _, d := range live(ds, f) {
-		ids = append(ids, q.declared(q.fileOf(d.node()), d))
+		ids = append(ids, q.declared(q.fileOf(d.node()), d, a.role))
 	}
 	out := agree(ids, several)
 	if len(ids) > 1 && out.Outcome == Unknown && len(f.tables) == 0 && !f.tree.HasLoss() && all(ids, func(id Identity) bool {
@@ -123,11 +123,11 @@ func definition(decl syntax.Node) syntax.Node {
 }
 
 // declared is the identity that one declaration gives its name.
-func (q *naming) declared(f *file, d *decl) Identity {
+func (q *naming) declared(f *file, d *decl, r role) Identity {
 	own := Identity{Outcome: Definite, Decl: d.node(), Binding: d.binding(f.rules)}
 	switch d.kind {
 	case imported:
-		id := q.importing.imported(f, d)
+		id := q.importing.imported(f, d, r)
 		if len(f.tables) != 0 {
 			id.flags &^= flagGetters
 		}
@@ -158,6 +158,7 @@ func (q *naming) declared(f *file, d *decl) Identity {
 				if target.Attr(syntax.AttrForm) == "pointer" {
 					id.flags |= flagIndirect
 				}
+				id.flags |= own.flags & flagTypeOnly
 				id.Binding = own.Binding
 				return id
 			}
