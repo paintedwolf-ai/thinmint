@@ -217,9 +217,9 @@ func (c *climb) visible(s syntax.Node, part syntax.Part) sight {
 		if _, constant := c.compared(c.file, d); constant {
 			continue
 		}
-		if inParameter && d.kind == parameter && d.from.Span().End > c.at.Span().Start {
+		if inParameter && d.kind == parameter && !d.parameterBound(c.at) {
 			early = early || len(c.file.rules.ScopeHoists.Owns) > 0
-			continue // a parameter that comes later
+			continue
 		}
 		// A name that is hoisted without its value belongs to the scope and has none yet.
 		owned := !c.ran && c.role != typeSpace && slices.Contains(c.file.rules.ScopeHoists.Owns, hoisted[d.kind])
