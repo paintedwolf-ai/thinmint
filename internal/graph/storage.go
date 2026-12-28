@@ -2,7 +2,7 @@ package graph
 
 import "errors"
 
-// FileLimit bounds the logical size of accumulated test graphs per file.
+// FileLimit bounds live graph and reporting storage for one file read.
 const FileLimit = 128 << 20
 
-var ErrFileLimit = errors.New("file graph storage limit exceeded")
+var ErrFileLimit = errors.New("file allowance exceeded")
