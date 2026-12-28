@@ -172,3 +172,42 @@ fn a() {
 		}
 	}
 }
+
+func TestConventionalLibraryCall(t *testing.T) {
+	const pkg = "[package]\nname='shop'\nversion='0.1.0'\n"
+	const source = "pub fn total(count: i32) -> i32 { count * 2 }"
+	const check = "extern crate shop;\nuse shop::total;\n#[test] fn price() { assert_eq!(total(3), 6); }"
+	for _, c := range []struct {
+		name, settings, path string
+		known                bool
+	}{
+		{"default", "", "src/lib.rs", true},
+		{"manual binary", "edition='2015'\n[[bin]]\nname='shop'", "src/lib.rs", true},
+		{"inherited", "edition.workspace=true", "src/lib.rs", true},
+		{"disabled", "autolib=false", "src/lib.rs", false},
+		{"unread edition", "edition.workspace=false", "src/lib.rs", false},
+		{"missing root", "", "src/amount.rs", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			g := rustTargetTest(t, pkg+c.settings, []rustFile{
+				{"tests/price.rs", check},
+				{c.path, source},
+				{"src/main.rs", "fn main() {}"},
+			})
+			if len(g.Operations) != 1 {
+				t.Fatalf("expected the price call, got %v", g.Operations)
+			}
+			op := g.Operations[0]
+			if op.Production != c.known {
+				t.Errorf("production %t, want %t", op.Production, c.known)
+			}
+			if c.known {
+				if op.Target == "" || op.Summary == nil || op.Summary.Path != "src/lib.rs" {
+					t.Errorf("missing library target: %+v", op)
+				}
+			} else if op.Summary != nil || !op.Unknown {
+				t.Errorf("expected unresolved call: %+v", op)
+			}
+		})
+	}
+}
