@@ -468,3 +468,63 @@ func TestOpenRowAcknowledgements(t *testing.T) {
 		})
 	}
 }
+
+func TestNamedRowBindings(t *testing.T) {
+	files := func(names, row string) map[string]string {
+		return map[string]string{
+			"data.py": fmt.Sprintf("names = '%s'\nrows = [%s]\n", names, row),
+			"test_row.py": `import pytest
+from data import names, rows
+
+@pytest.fixture
+def x(): return 0
+
+@pytest.fixture
+def y(): return 0
+
+@pytest.mark.parametrize(names, rows)
+def test_row(x, y): assert True
+`,
+		}
+	}
+	for _, tc := range []struct {
+		label, names, row, after, values string
+		same                             bool
+	}{
+		{"column permutation", "x,y", "(1,2)", "y, x", "(2,1)", true},
+		{"names only", "x,y", "(1,2)", "y,x", "(1,2)", false},
+		{"values only", "x,y", "(1,2)", "x,y", "(2,1)", false},
+		{"other fixture", "x", "1", "y", "1", false},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(tc.names, tc.row))
+			before := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			repo.replace(files(tc.after, tc.values))
+			after := findingIDs(repo.scan(engine.Options{}), "GCONST")
+			if len(before) != 1 || len(after) != 1 || slices.Equal(before, after) != tc.same {
+				t.Fatalf("row findings %v -> %v", before, after)
+			}
+			ack := repo.scan(engine.Options{Acknowledgements: acknowledge(before)})
+			if (len(ack.Acknowledged) == 1) != tc.same {
+				t.Errorf("acknowledgements %v", ack.Acknowledged)
+			}
+			changed := repo.scan(engine.Options{Base: "HEAD"})
+			if len(changed.Groups) != 1 || changed.Groups[0].AmbiguousBase || (len(gatedRules(changed)) == 1) == tc.same {
+				t.Errorf("dependency groups %v gates %v", changed.Groups, gatedRules(changed))
+			}
+			if direct := repo.scan(engine.Options{Base: "HEAD", Direct: true}); len(direct.Groups) != 0 {
+				t.Errorf("direct selected %v", direct.Groups)
+			}
+		})
+	}
+	for _, names := range []string{"x,x", "x,missing"} {
+		t.Run(names, func(t *testing.T) {
+			repo := newIdentityRepo(t, files(names, "(1,2)"))
+			repo.replace(files("x,y", "(3,4)"))
+			changed := repo.scan(engine.Options{Base: "HEAD"})
+			if len(changed.Groups) != 1 || !changed.Groups[0].AmbiguousBase || len(gatedRules(changed)) != 0 {
+				t.Fatalf("incomplete prior binding groups %v gates %v", changed.Groups, gatedRules(changed))
+			}
+		})
+	}
+}
