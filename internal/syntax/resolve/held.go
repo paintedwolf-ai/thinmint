@@ -73,7 +73,7 @@ func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assum
 			if !ok {
 				return receipt{}
 			}
-			return q.held(b, d, c)
+			return q.keptCalls(b, d, c)
 		})
 		return got.calls[d.value], got.ok, q.relied.Items()
 	}
@@ -85,13 +85,27 @@ func (p *Program) Kept(field syntax.Node) (calls []syntax.Node, kept bool, assum
 		if !changes(c) {
 			return nil, true, q.relied.Items()
 		}
-		seen := q.held(d.binding(f.rules), d, c)
+		seen := q.keptCalls(d.binding(f.rules), d, c)
 		kept = seen.ok
 		for _, got := range seen.calls {
 			calls = append(calls, got...)
 		}
 	}
 	return calls, kept, q.relied.Items()
+}
+
+// Kept needs whole calls. Collapse their arguments before caching the receipt.
+func (q evaluation) keptCalls(b Binding, d *decl, c Constant) receipt {
+	got := q.held(b, d, c)
+	for at, uses := range got.calls {
+		for i, use := range uses {
+			if use.Kind() == syntax.Argument {
+				uses[i] = use.Parent()
+			}
+		}
+		got.calls[at] = slices.Compact(uses)
+	}
+	return got
 }
 
 // shown is a literal, a function, a type, or a list of such values.
@@ -251,7 +265,7 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 		}
 		switch up.Kind() {
 		case syntax.Argument:
-			h.received(up.Parent(), slices.DeleteFunc(held, func(c Constant) bool { return !h.shares(c, true) }))
+			h.received(up, slices.DeleteFunc(held, func(c Constant) bool { return !h.shares(c, true) }))
 			return true
 		case syntax.Member:
 			if call := up.Parent(); call.Kind() == syntax.Call && call.One(syntax.PartCallee) == up {

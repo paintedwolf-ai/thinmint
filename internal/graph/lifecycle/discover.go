@@ -15,6 +15,7 @@ import (
 type program interface {
 	LibraryMember(syntax.Node) resolve.LibraryRole
 	checks.Names
+	Entries(syntax.Node) (resolve.Constant, bool)
 	Tree(path string) (*syntax.Tree, bool)
 	Lineage(class syntax.Node) (classes []syntax.Node, outside []resolve.Base, assumed []resolve.Assumption)
 	Declares(class syntax.Node) []syntax.Node

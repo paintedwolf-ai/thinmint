@@ -300,7 +300,7 @@ func (e *reader) targets(r role, params []syntax.Node) ([]syntax.Node, bool) {
 		return nil, false
 	}
 	c, ok := e.Constant(at)
-	if !ok {
+	if !ok || e.mayChange(c) {
 		return nil, false
 	}
 	if _, complete := c.Iteration(e.entryIdentity, e.Constant); !complete {
