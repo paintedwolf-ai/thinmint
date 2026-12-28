@@ -540,8 +540,8 @@ func TestSupportedConversionsSurviveBothRenderings(t *testing.T) {
 							surface, side.label, tc.short, conv.Attr(AttrForm), conv.Has(IsErased), tc.wantForm, tc.wantErased)
 					}
 					vals := conv.All(PartValue)
-					if len(vals) != 1 || vals[0].Kind() != Name || vals[0].Attr(AttrName) != "a" {
-						t.Errorf("%s %s %q: Conversion PartValue = %v, want single Name(a)", surface, side.label, tc.short, vals)
+					if len(vals) != 1 || vals[0].Kind() != Name || vals[0].Name() != "a" {
+						t.Errorf("%s %s %q: Conversion PartValue = %s, want single Name(a)", surface, side.label, tc.short, grouped(conv))
 					}
 					if len(conv.All(PartType)) != tc.wantTypes || len(conv.All(PartSpec)) != 0 {
 						t.Errorf("%s %s %q: Conversion roles = (type=%d spec=%d), want (%d, 0)",
@@ -558,12 +558,17 @@ func TestSupportedConversionsSurviveBothRenderings(t *testing.T) {
 					}
 					call := calls[0]
 					callees := call.All(PartCallee)
-					if len(callees) != 1 || callees[0].Kind() != Member || len(callees[0].All(PartObject)) != 1 || callees[0].All(PartObject)[0].Attr(AttrName) != "a" {
+					if len(callees) != 1 || callees[0].Kind() != Member ||
+						len(callees[0].All(PartObject)) != 1 || callees[0].All(PartObject)[0].Name() != "a" ||
+						len(callees[0].All(PartName)) != 1 || callees[0].All(PartName)[0].Name() != "g" {
 						t.Errorf("%s %s %q: generic Call callee = %s, want Member(a, g)", surface, side.label, tc.short, grouped(call))
 					}
-					if len(call.All(PartTypeArguments)) != 1 || len(call.All(PartArguments)) != 1 || call.All(PartArguments)[0].Attr(AttrName) != "h" {
-						t.Errorf("%s %s %q: generic Call type_args=%d args=%d (%s), want (1, 1(h))",
-							surface, side.label, tc.short, len(call.All(PartTypeArguments)), len(call.All(PartArguments)), grouped(call))
+					targs := call.All(PartTypeArguments)
+					args := call.All(PartArguments)
+					if len(targs) != 1 || len(targs[0].All(PartName)) != 1 || targs[0].All(PartName)[0].Name() != "T" ||
+						len(args) != 1 || len(args[0].All(PartValue)) != 1 || args[0].All(PartValue)[0].Name() != "h" {
+						t.Errorf("%s %s %q: generic Call type_args/args = %s, want type_args=[T] args=[h]",
+							surface, side.label, tc.short, grouped(call))
 					}
 				}
 			}
