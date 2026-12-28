@@ -41,7 +41,7 @@ func put(other *local) bool {
 			result := invariants.Evaluate(c, rule)
 			snibtest.Expect(t, result, tc.want, 1)
 			if tc.want == snibtest.Violates {
-				snibtest.ExpectSite(t, result.Violations, "internal/graph/model.go", 3, "State.Saved")
+				snibtest.ExpectSite(t, result.Violations, "internal/graph/model.go", 3, 26, invariants.ID{Call: "value_writers", Finding: "missing_writer", Key: "State.Saved"})
 			}
 		})
 	}
