@@ -105,3 +105,34 @@ fn check() {
 		t.Errorf("a custom range became a view of the entire receiver: %s", got)
 	}
 }
+
+func TestEarlierRangeResult(t *testing.T) {
+	for _, action := range []string{"consume(result)", "consume(result[1:])", "result[1:][0]=1"} {
+		g := lowerFiles(t, map[string]string{
+			"shop.go":      "package shop\nfunc Encode() []byte {return []byte{0,0}}",
+			"shop_test.go": "package shop\nimport \"testing\"\nfunc TestA(t *testing.T){ result:=Encode(); if result==nil { t.Fatal() }; " + action + "}\nfunc consume([]byte)",
+		}, "shop_test.go")
+		op := operationNamed(t, g, "Encode")
+		if len(op.Results) != 1 || op.Results[0].Mutated != (action == "result[1:][0]=1") {
+			t.Errorf("%s: unexpected change to Encode result", action)
+		}
+	}
+}
+
+func TestRangeElementFields(t *testing.T) {
+	const rest = "type Item struct{ Price int }"
+	const setup = "data:=[]Item{{Price:1},{Price:2}}; tail:=data[1:]; "
+	for _, c := range []struct{ action, read, want string }{
+		{"tail[0].Price=5", "data[1].Price", maybe},
+		{"tail[0].Price=5; tail[0].Price=6", "data[1].Price", maybe},
+		{"nested:=tail[:]; nested[0].Price=5", "data[1].Price", maybe},
+		{"saved:=data[1].Price; tail[0].Price=5", "saved", always},
+		{"other:=Item{Price:2}; tail[0].Price=5", "other.Price", always},
+		{"_=tail[0].Price", "data[1].Price", always},
+	} {
+		body := setup + c.action + "; if " + c.read + "==2 {return}"
+		if got := returned(testOf(t, "go", body, rest)); got != c.want {
+			t.Errorf("%s: %s, want %s", body, got, c.want)
+		}
+	}
+}

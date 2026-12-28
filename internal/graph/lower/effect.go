@@ -9,10 +9,19 @@ import (
 // spread carries what other code may do to a value to all that it can reach.
 type spread struct{ *state }
 
-// mutated says that code may have changed any member of an object.
-func (w spread) mutated(object *graph.Value) {
+// A write marks its target. A possible writer from a call only changes
+// what can be read from that point on.
+func (w *state) markWrite(object *graph.Value) {
 	object.Mutated = true
 	w.test.HasWrites = true
+	if base := w.viewBase(object); base != nil {
+		base.Mutated = true
+	}
+}
+
+// mutated says that code may have changed any member of an object.
+func (w spread) mutated(object *graph.Value) {
+	w.markWrite(object)
 	w.mutation().loseMembers(object, object)
 }
 

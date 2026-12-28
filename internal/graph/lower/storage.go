@@ -147,6 +147,13 @@ func (w *state) shareView(n syntax.Node, object, v *graph.Value) {
 	w.views[v], w.losses[v] = group, group
 }
 
+func (m *memory) viewBase(v *graph.Value) *graph.Value {
+	if group := m.views[v]; group != nil && m.losses[v] == group {
+		return group.object
+	}
+	return nil
+}
+
 // loseViews reports whether the write was through a view. In that case
 // it can also change any slot of the base, including unread literal entries.
 func (w *state) loseViews(object, by *graph.Value) bool {
@@ -156,11 +163,10 @@ func (w *state) loseViews(object, by *graph.Value) bool {
 	}
 	w.loseAt(group, by)
 	w.changed(group)
-	if w.losses[object] != group {
+	base := w.viewBase(object)
+	if base == nil {
 		return false
 	}
-	base := group.object
-	base.Mutated = true
 	w.loseAt(w.lossOf(base), by)
 	spread{w}.mutation().renew(base, by, nothing)
 	return true
