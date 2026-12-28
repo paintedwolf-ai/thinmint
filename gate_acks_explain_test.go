@@ -954,7 +954,8 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 	runGit(t, decoy, "commit", "-q", "-m", "decoy")
 	decoyBefore := testgit.SnapshotRepo(t, decoy)
 
-	poisonCfg := filepath.Join(t.TempDir(), "poison.gitconfig")
+	poisonHome := t.TempDir()
+	poisonCfg := filepath.Join(poisonHome, ".gitconfig")
 	if err := os.WriteFile(poisonCfg, []byte("[core]\n\tbare = true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -975,7 +976,10 @@ func TestGateAcksBinaryAndDirectReaderGitIsolation(t *testing.T) {
 	}
 	wantID := ctrlRep.Groups[0].Findings[0].ID
 
-	// Inject decoy repository overrides and a hostile global config into the process env.
+	// Inject decoy repository overrides and a hostile default ~/.gitconfig via HOME
+	// (which StripEnv alone would not suppress without GIT_CONFIG_GLOBAL=/dev/null).
+	t.Setenv("HOME", poisonHome)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(poisonHome, ".config"))
 	t.Setenv("GIT_DIR", filepath.Join(decoy, ".git"))
 	t.Setenv("GIT_WORK_TREE", decoy)
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
