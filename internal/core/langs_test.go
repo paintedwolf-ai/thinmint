@@ -183,6 +183,21 @@ test("t", () => {
 });
 `, WebConfig{})
 	assertQuietAndRead(t, ternQuiet, "T405")
+
+	// Array on the left of comparison, arithmetic, index, or await stays quiet and read.
+	for name, src := range map[string]string{
+		"eq":    `import { expect } from "vitest"; test("t", () => { expect([1, 2] === x).toBeTruthy(); });`,
+		"ne":    `import { expect } from "vitest"; test("t", () => { expect([1, 2] !== x).toBeTruthy(); });`,
+		"lt":    `import { expect } from "vitest"; test("t", () => { expect([1, 2] < x).toBeTruthy(); });`,
+		"in":    `import { expect } from "vitest"; test("t", () => { expect([1, 2] in x).toBeTruthy(); });`,
+		"add":   `import { expect } from "vitest"; test("t", () => { expect([1, 2] + x).toBeTruthy(); });`,
+		"index": `import { expect } from "vitest"; test("t", () => { expect([a, b][0]).toBeTruthy(); });`,
+		"await": `import { expect } from "vitest"; test("t", async () => { expect(await f([1, 2])).toBeTruthy(); });`,
+	} {
+		t.Run("array_left_"+name, func(t *testing.T) {
+			assertQuietAndRead(t, scanLang(t, "a.test.js", src, WebConfig{}), "T405")
+		})
+	}
 }
 
 func TestRustChecksAndT405(t *testing.T) {
