@@ -114,6 +114,7 @@ const (
 type Operator string
 
 const (
+	OpCompare     Operator = "compare"
 	OpEq          Operator = "eq"
 	OpAnd         Operator = "and"
 	OpOr          Operator = "or"
@@ -133,5 +134,5 @@ const (
 
 // Operators lists every operator.
 var Operators = []Operator{
-	OpEq, OpAnd, OpOr, OpNot, OpAdd, OpSub, OpMul, OpPos, OpNeg, OpBitAnd, OpVoid, OpTypeTag, OpBitNot, OpAddress, OpDereference,
+	OpCompare, OpEq, OpAnd, OpOr, OpNot, OpAdd, OpSub, OpMul, OpPos, OpNeg, OpBitAnd, OpVoid, OpTypeTag, OpBitNot, OpAddress, OpDereference,
 }

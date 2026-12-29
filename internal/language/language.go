@@ -168,7 +168,7 @@ type ValueRules struct {
 	// gives a text and no date.
 	ValueTypes map[string][]string `doc:"value.types,required" oneof:"text bytes integer float number bool list map set tuple object null pending"`
 	// OperatorUser has the operators of the tree, and words for what no operator writes.
-	OperatorUser []string `doc:"operator.user,required" oneof:"eq and or not add sub mul pos neg bit_and void type_tag bit_not address dereference truth text iterate index"`
+	OperatorUser []string `doc:"operator.user,required" oneof:"compare eq and or not add sub mul pos neg bit_and void type_tag bit_not address dereference truth text iterate index"`
 }
 
 // RunRules say what runs and how it ends.

@@ -261,7 +261,7 @@ kinds:
   yield: {opaque: not modeled}
   boolean_operator: {is: operator, set: {ops: {from: {field: operator}, values: {and: and, or: or}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
   not_operator: {is: operator, set: {ops: not}, parts: {operands: {field: argument}}}
-  comparison_operator: {opaque: comparison}
+  comparison_operator: {is: operator, set: {ops: {from: {field: operators}, values: {"==": compare, "!=": compare, "<>": compare, "<": compare, "<=": compare, ">": compare, ">=": compare, is: compare, "is not": compare, in: compare, "not in": compare}}}, parts: {operands: {child: [_primary]}}}
   binary_operator:
     cases:
     # The grammar binds `^` tighter than `&`, and Python the other way round. With

@@ -235,12 +235,13 @@ var surfaces = map[string]*expressions{
 		atoms: []string{"a", "b.c", "f(d)", "1", "g[T](d)"},
 		forms: slices.Concat(
 			choice(1, "· if · else ·", 2, 2, 1), left(2, "or"), left(3, "and"), unary(4, 4, "not ·"),
-			left(8, "&"), left(10, "+, -"),
+			alone(5, "<, <=, >, >=, ==, !=, in, not in, is, is not"), left(8, "&"), left(10, "+, -"),
 			left(11, "*"), unary(12, 12, "-·", "+·", "~·"), unary(14, 15, "await ·"), unary(15, 15, "·.m", "·.g(h)", "·[i]"),
 		),
 		allowLoss: []lossRule{
 			{pattern: `& ~g\[T\]\(d\)`, kind: lossEither}, // tree-sitter-python grammar limit on ~ after &
 		},
+		absent: map[string]string{"<>": "only Python 2 has it"},
 	},
 	// Rust reference, Expression precedence.
 	"rs": {
