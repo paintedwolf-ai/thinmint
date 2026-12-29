@@ -236,6 +236,23 @@ func TestTableRowCellDoubt(t *testing.T) {
 			t.Errorf("method on row row0 name: expected Replaced doubt")
 		}
 		assertCellDoubt(t, "method on row row1 name", rows[1].Cells[0], false)
+
+		// 19. Call result in a cell may alias the same object across rows.
+		inner = findSubtest(t, "a.test.ts", imp+`test('wrap', () => {
+  const base = {v: 1}
+  const get = () => base
+  const cases = [{name: 'a', in: get()}, {name: 'b', in: get()}]
+  for (const tc of cases) {
+    test(tc.name, () => {
+      mutate(tc.in)
+    })
+  }
+})`)
+		if len(inner.Rows) != 2 {
+			t.Fatalf("js get() cell: expected 2 rows, got %d", len(inner.Rows))
+		}
+		assertCellDoubt(t, "js get() cell row0", inner.Rows[0].Cells[0], true)
+		assertCellDoubt(t, "js get() cell row1", inner.Rows[1].Cells[0], true)
 	})
 
 	t.Run("python", func(t *testing.T) {
@@ -575,6 +592,77 @@ func TestS(t *testing.T) {
 			t.Fatalf("go method on pkg cell: expected 1 row, got %d", len(sub.Rows))
 		}
 		assertCellDoubt(t, "go method on pkg cell row0", sub.Rows[0].Cells[0], true)
+
+		// 21. Non-fresh cells (&base, get(), &item{next: base}) keep row-start doubt
+		// even when their source nodes differ per row.
+		sub = subtest("same &base cell", `type inCase struct{ name string; in *item }
+var base = item{v: 1}
+func TestS(t *testing.T) {
+	cases := []inCase{{name: "a", in: &base}, {name: "b", in: &base}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { mutate(c.in) })
+	}
+}`)
+		if len(sub.Rows) != 2 {
+			t.Fatalf("go same &base cell: expected 2 rows, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go same &base cell row0", sub.Rows[0].Cells[0], true)
+		assertCellDoubt(t, "go same &base cell row1", sub.Rows[1].Cells[0], true)
+
+		sub = subtest("get() cell", `type inCase struct{ name string; in *item }
+var base = item{v: 1}
+func get() *item { return &base }
+func TestS(t *testing.T) {
+	cases := []inCase{{name: "a", in: get()}, {name: "b", in: get()}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { mutate(c.in) })
+	}
+}`)
+		if len(sub.Rows) != 2 {
+			t.Fatalf("go get() cell: expected 2 rows, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go get() cell row0", sub.Rows[0].Cells[0], true)
+		assertCellDoubt(t, "go get() cell row1", sub.Rows[1].Cells[0], true)
+
+		sub = subtest("name inside fresh struct", `type node struct{ next *item }
+type nodeCase struct{ name string; in *node }
+var base = &item{v: 1}
+func TestS(t *testing.T) {
+	cases := []nodeCase{{name: "a", in: &node{next: base}}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { mutate(c.in) })
+	}
+}`)
+		if len(sub.Rows) != 1 {
+			t.Fatalf("go name inside fresh struct: expected 1 row, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go name inside fresh struct row0", sub.Rows[0].Cells[0], true)
+
+		sub = subtest("row holding &base", `type inCase struct{ name string; in *item }
+var base = item{v: 1}
+func TestS(t *testing.T) {
+	cases := []inCase{{name: "a", in: &base}, {name: "b", in: &base}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { mutate(c) })
+	}
+}`)
+		if len(sub.Rows) != 2 {
+			t.Fatalf("go row holding &base: expected 2 rows, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go row holding &base row0", sub.Rows[0].Cells[0], true)
+		assertCellDoubt(t, "go row holding &base row1", sub.Rows[1].Cells[0], true)
+
+		sub = subtest("fresh struct literal safe twin", `type inCase struct{ name string; in *item }
+func TestS(t *testing.T) {
+	cases := []inCase{{name: "a", in: &item{v: 1}}, {name: "b", in: &item{v: 2}}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { mutate(c.in) })
+	}
+}`)
+		if len(sub.Rows) != 2 {
+			t.Fatalf("go fresh struct literal safe twin: expected 2 rows, got %d", len(sub.Rows))
+		}
+		assertNoDoubt(t, "go fresh struct literal safe twin", sub.Rows)
 	})
 }
 

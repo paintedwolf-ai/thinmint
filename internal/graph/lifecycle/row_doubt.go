@@ -37,12 +37,52 @@ func (e *reader) applyLoopDoubts(t *Test, f *found, loop iteration, rows []Row, 
 			d.Shared = part.Valid() && shared[part]
 			// Omit doubt at row start only when a fresh cell in a single local loop
 			// is reached solely through this loop's own item.
-			canOmit := tableLocal && singleLoop && d.Via == loop.at && !d.Shared && within(d.At, t.Body)
+			canOmit := tableLocal && singleLoop && d.Via == loop.at && !d.Shared && e.freshCell(part) && within(d.At, t.Body)
 			if !canOmit {
 				rows[i].Cells[0].Doubt = append(rows[i].Cells[0].Doubt, d)
 			}
 		}
 	}
+}
+
+// freshCell reports whether n is written out as a new value each time it is
+// evaluated, containing only literals, nested fresh collections, or function
+// literals (never calls, names referencing other values, or &name).
+func (e *reader) freshCell(n syntax.Node) bool {
+	if !n.Valid() {
+		return false
+	}
+	if n.Kind() == syntax.OperatorNode {
+		ops, operands := n.Ops(), n.All(syntax.PartOperands)
+		if len(ops) == 1 && ops[0] == syntax.OpAddress && len(operands) == 1 && operands[0].Kind() == syntax.Collection {
+			return e.freshCell(operands[0])
+		}
+		return false
+	}
+	switch n.Kind() {
+	case syntax.Literal:
+		return n.Literal().Complete
+	case syntax.Lambda, syntax.Function:
+		return true
+	case syntax.Collection:
+	default:
+		return false
+	}
+	for _, entry := range n.All(syntax.PartEntries) {
+		if entry.Kind() != syntax.Entry || entry.Attr(syntax.AttrSpread) != "" {
+			return false
+		}
+		if key := entry.One(syntax.PartKey); key.Valid() {
+			field, known := resolve.FieldKey(entry, e.entryIdentity)
+			if !known || !field && !e.freshCell(key) {
+				return false
+			}
+		}
+		if !e.freshCell(entry.One(syntax.PartValue)) {
+			return false
+		}
+	}
+	return true
 }
 
 func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, targets []syntax.Node, whole bool) bool {
