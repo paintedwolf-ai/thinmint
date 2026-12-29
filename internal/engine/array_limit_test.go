@@ -159,8 +159,8 @@ func TestPerFileArrayLimitBaseOnlyTestFile(t *testing.T) {
 
 	const smallSrc = "def test_case():\n    assert compute() == 2\n"
 	bigSrc := paddedPython("def test_case():\n    assert compute() == 2\n", 120)
-	const baseWeakened = "def test_weakened():\n    assert compute(1) == 2\n"
-	const headWeakened = "def test_weakened():\n    assert compute(1) >= 2\n"
+	const baseWeakened = "def test_weakened():\n    assert compute() == 2\n"
+	const headWeakened = "def test_weakened():\n    assert compute() >= 2\n"
 	if err := os.WriteFile("test_case.py", []byte(bigSrc), 0o600); err != nil {
 		t.Fatal(err)
 	}
