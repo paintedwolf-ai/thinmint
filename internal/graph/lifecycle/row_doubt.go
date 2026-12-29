@@ -45,19 +45,26 @@ func (e *reader) applyLoopDoubts(t *Test, f *found, loop iteration, rows []Row, 
 	}
 }
 
-func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, whole bool) bool {
-	hasRowUse := false
+func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, targets []syntax.Node, whole bool) bool {
+	var rowDoubts []CellDoubt
 	for _, use := range item.Shared {
 		if !e.mayWrite(use, item) {
 			continue
 		}
-		hasRowUse = true
-		d := CellDoubt{At: doubtSite(use)}
-		for j := range row.Cells {
-			row.Cells[j].Doubt = append(row.Cells[j].Doubt, d)
-		}
+		rowDoubts = append(rowDoubts, CellDoubt{At: doubtSite(use), Replaced: !whole})
 	}
-	if hasRowUse {
+	if len(rowDoubts) > 0 {
+		for j := range row.Cells {
+			row.Cells[j].Doubt = append(row.Cells[j].Doubt, rowDoubts...)
+		}
+		if !whole {
+			for j := len(row.Cells); j < len(targets); j++ {
+				row.Cells = append(row.Cells, Cell{
+					Target: targets[j],
+					Doubt:  slices.Clone(rowDoubts),
+				})
+			}
+		}
 		return true
 	}
 	for j := range row.Cells {
@@ -87,9 +94,8 @@ func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, whole bool) bo
 	return true
 }
 
-// spineMayChange reports whether the root list/map itself may change shape,
-// a nested row/cell receives a direct method call, or an item contains a
-// back-pointer to the root.
+// spineMayChange reports whether the root list/map itself may change shape or
+// contains a back-pointer to the root.
 func (e *reader) spineMayChange(root resolve.Constant) bool {
 	if e.hasMayWrite(root) {
 		return true
@@ -98,14 +104,7 @@ func (e *reader) spineMayChange(root resolve.Constant) bool {
 		return true
 	}
 	return slices.ContainsFunc(root.Keys, func(k resolve.Constant) bool { return hasAt(k, root.At) }) ||
-		slices.ContainsFunc(root.Items, func(item resolve.Constant) bool { return hasAt(item, root.At) }) ||
-		slices.ContainsFunc(root.Items, hasMethodCall)
-}
-
-func hasMethodCall(c resolve.Constant) bool {
-	return slices.ContainsFunc(c.Shared, func(use syntax.Node) bool { return use.Kind() == syntax.Call }) ||
-		slices.ContainsFunc(c.Keys, hasMethodCall) ||
-		slices.ContainsFunc(c.Items, hasMethodCall)
+		slices.ContainsFunc(root.Items, func(item resolve.Constant) bool { return hasAt(item, root.At) })
 }
 
 // anyMayChange reports whether a value or any nested key/item may be written.

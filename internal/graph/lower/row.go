@@ -287,14 +287,17 @@ func (w *walker) doubtCell(v *graph.Value, c lifecycle.Cell) *graph.Value {
 		return v
 	}
 	for _, d := range c.Doubt {
-		by := w.made(d.At, "id")
-		by.Unknown = true
-		if c.Value.Valid() && c.Value.Kind() == syntax.Literal && !d.Part.Valid() {
-			// A literal cell is doubted only when its mutable row container was passed.
-			u := w.made(c.Value, "id")
+		if d.Replaced {
+			at := c.Value
+			if !at.Valid() {
+				at = d.At
+			}
+			u := w.made(at, "id")
 			u.Unknown = true
 			return u
 		}
+		by := w.made(d.At, "id")
+		by.Unknown = true
 		if d.Part.Valid() && d.Part != c.Value {
 			if target := w.findPartValue(v, d.Part); target != nil {
 				spread{&w.state}.mutation().given(target, by)

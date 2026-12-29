@@ -416,18 +416,14 @@ func (h holding) use(at syntax.Node, held []Constant, r useRoute) bool {
 			if i := slices.Index(values, at); h.anyShares(held) && (i < 0 || len(values) != len(targets) || !h.given(targets[i], held, r, false)) {
 				return false
 			}
-		case syntax.Collection:
 		case syntax.Entry:
 			switch {
 			case up.Parent().Kind() == syntax.Import:
 				return h.given(up.One(syntax.PartValue), held, r, false)
 			case up.Attr(syntax.AttrSpread) != "":
 				return !h.anyShares(items(held))
-			case up.Parent().Kind() == syntax.Collection && up.One(syntax.PartValue) == at:
-				held = opaqueOf(held)
-			default:
-				return !h.anyShares(held)
 			}
+			return !h.anyShares(held)
 		default:
 			return false
 		}
@@ -461,7 +457,7 @@ func (h holding) given(t syntax.Node, held []Constant, r useRoute, inLoop bool) 
 			if inLoop {
 				scope = r.loop
 			}
-			if !within(decl, scope) {
+			if !b.Scope.Valid() || !within(b.Scope, scope) {
 				r = useRoute{mixed: true}
 			}
 		}
@@ -625,14 +621,6 @@ func selected(cs []Constant, key syntax.LiteralValue) []Constant {
 		}
 		return -1
 	})
-}
-
-func opaqueOf(cs []Constant) []Constant {
-	out := slices.Clone(cs)
-	for i := range out {
-		out[i].opaque = true
-	}
-	return out
 }
 
 func each(cs []Constant, find func(Constant) int) []Constant {

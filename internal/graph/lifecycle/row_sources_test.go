@@ -168,7 +168,7 @@ func TestTableConsumersAcrossFiles(t *testing.T) {
 					"const x = " + row.read:            1,
 					"change(" + row.read + ")":         1,
 					"const x = " + row.read + ";x.y=1": 0,
-					row.read + ".y.push(1)":            0,
+					row.read + ".y.push(1)":            1,
 					"change(" + row.read + "[key])":    1,
 				} {
 					checkConsumers(t, ext, "for", "["+row.entry+"]", use, count)
@@ -178,7 +178,7 @@ func TestTableConsumersAcrossFiles(t *testing.T) {
 		for _, table := range []string{"[[1],[2]]", "[[make(1)],[make(2)]]"} {
 			for use, rows := range map[string]int{
 				"cases[0][0] = compute(1)":         0,
-				"cases[0].push(2)":                 0,
+				"cases[0].push(2)":                 2,
 				"const row = cases[0]; row[0] = 3": 0,
 				"change(cases[0])":                 2,
 			} {

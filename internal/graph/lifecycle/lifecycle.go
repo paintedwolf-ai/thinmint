@@ -133,10 +133,11 @@ type Cell struct {
 // CellDoubt records a call or argument that may have changed a cell (or a
 // nested part of it) without replacing the table spine itself.
 type CellDoubt struct {
-	At     syntax.Node // call or argument that received the value
-	Part   syntax.Node // nested expression received; invalid means the whole cell
-	Via    syntax.Node // unique loop node that every path to At passed through, if any
-	Shared bool        // true when the cell's value is also named by another row or reference
+	At       syntax.Node // call or argument that received the value
+	Part     syntax.Node // nested expression received; invalid means the whole cell
+	Via      syntax.Node // unique loop node that every path to At passed through, if any
+	Shared   bool        // true when the cell's value is also named by another row or reference
+	Replaced bool        // true when the cell's row container was passed so this slot itself may be replaced
 }
 
 // LoopKey identifies a dense position or a written map key. A discarded
