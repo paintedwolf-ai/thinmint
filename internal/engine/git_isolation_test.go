@@ -797,9 +797,9 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		hasUnanalyzed := func(rep *Report, needle string) bool {
+		hasUnanalyzed := func(rep *Report, folder, needle string) bool {
 			for _, u := range rep.Run.UnanalyzedPaths {
-				if strings.Contains(u.Reason, needle) {
+				if u.Path == folder && strings.Contains(u.Reason, needle) {
 					return true
 				}
 			}
@@ -815,7 +815,7 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Scan %s with pytest.ini present failed: %v", tc.folder, err)
 			}
-			if hasUnanalyzed(rep, tc.file) {
+			if hasUnanalyzed(rep, tc.folder, tc.file) {
 				t.Fatalf("with pytest.ini present, %s was unexpectedly reported: %+v", tc.file, rep.Run.UnanalyzedPaths)
 			}
 		}
@@ -834,7 +834,7 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Scan %s after unstaged deletion of pytest.ini failed: %v", tc.folder, err)
 			}
-			if !hasUnanalyzed(rep, tc.file) {
+			if !hasUnanalyzed(rep, tc.folder, tc.file) {
 				t.Fatalf("after unstaged deletion of pytest.ini, %s was not reported in UnanalyzedPaths: %+v", tc.file, rep.Run.UnanalyzedPaths)
 			}
 			if !rep.Run.Incomplete(true) {
@@ -849,7 +849,7 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Scan pkg after staged deletion of pytest.ini failed: %v", err)
 		}
-		if !hasUnanalyzed(repPkg, "pkg/test_api.py") {
+		if !hasUnanalyzed(repPkg, "pkg", "pkg/test_api.py") {
 			t.Fatalf("after staged deletion of pytest.ini, pkg/test_api.py was not reported in UnanalyzedPaths: %+v", repPkg.Run.UnanalyzedPaths)
 		}
 		if !repPkg.Run.Incomplete(true) {
@@ -859,7 +859,7 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Scan util_pkg after staged deletion of pytest.ini failed: %v", err)
 		}
-		if hasUnanalyzed(repUtil, "util_pkg/util.py") {
+		if hasUnanalyzed(repUtil, "util_pkg", "util_pkg/util.py") {
 			t.Fatalf("after staged deletion of pytest.ini, util_pkg/util.py was unexpectedly reported under defaults: %+v", repUtil.Run.UnanalyzedPaths)
 		}
 	})
@@ -936,6 +936,104 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		}
 		if repRev.Run.Incomplete(true) {
 			t.Fatalf("reverse: Run.Incomplete(true) = true, want false")
+		}
+
+		// Distinct HEAD, index, and working tree: index settings decide the outcome.
+		// HEAD excludes check_api.py (test_*.py) while holding a test; index includes
+		// check_api.py (check_*.py) with different test content; working tree removes
+		// check_api.py and changes pytest.ini to spec_*.py. Reading index settings
+		// reports check_api.py; reading HEAD or working settings would omit it.
+		dirSettings := newRepo(t)
+		if err := os.MkdirAll(filepath.Join(dirSettings, "idxpkg"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirSettings, "pytest.ini"), []byte("[pytest]\npython_files = test_*.py\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirSettings, "idxpkg", "check_api.py"), []byte("def test_head():\n    assert 1 + 1 == 2\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dirSettings, "add", ".")
+		testgit.Run(t, dirSettings, "commit", "-qm", "commit head settings and file")
+		if err := os.WriteFile(filepath.Join(dirSettings, "pytest.ini"), []byte("[pytest]\npython_files = check_*.py\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirSettings, "idxpkg", "check_api.py"), []byte("def test_index():\n    assert 2 + 2 == 4\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dirSettings, "add", "pytest.ini", "idxpkg/check_api.py")
+		if err := os.Remove(filepath.Join(dirSettings, "idxpkg", "check_api.py")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirSettings, "pytest.ini"), []byte("[pytest]\npython_files = spec_*.py\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repSettings, err := Scan(plan, Options{Dir: dirSettings, Paths: []string{"idxpkg/check_api.py"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("distinct HEAD/index/working settings Scan failed: %v", err)
+		}
+		foundSettings := false
+		for _, u := range repSettings.Run.UnanalyzedPaths {
+			if u.Path == "idxpkg/check_api.py" {
+				foundSettings = true
+				break
+			}
+		}
+		if !foundSettings {
+			t.Fatalf("distinct HEAD/index/working settings: expected idxpkg/check_api.py in UnanalyzedPaths using index settings, got %+v", repSettings.Run.UnanalyzedPaths)
+		}
+		if !repSettings.Run.Incomplete(true) {
+			t.Fatalf("distinct HEAD/index/working settings: Run.Incomplete(true) = false, want true")
+		}
+
+		// Distinct HEAD, index, and working tree: index blob content decides the outcome.
+		// HEAD and index pytest.ini both exclude check_api.py by filename (test_*.py vs
+		// other_*.py), while HEAD has plain helper code and index stages a unittest
+		// TestCase; working tree removes check_api.py and changes pytest.ini to spec_*.py.
+		// Reading the index blob detects the unittest test and reports check_api.py;
+		// reading the HEAD blob would omit it.
+		dirContent := newRepo(t)
+		if err := os.MkdirAll(filepath.Join(dirContent, "idxpkg"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirContent, "pytest.ini"), []byte("[pytest]\npython_files = test_*.py\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirContent, "idxpkg", "check_api.py"), []byte("HELPER = 1\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dirContent, "add", ".")
+		testgit.Run(t, dirContent, "commit", "-qm", "commit head helper without tests")
+		if err := os.WriteFile(filepath.Join(dirContent, "pytest.ini"), []byte("[pytest]\npython_files = other_*.py\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		const unittestIndex = "import unittest\n\nclass CheckAPITest(unittest.TestCase):\n    def test_index(self):\n        self.assertEqual(2 + 2, 4)\n"
+		if err := os.WriteFile(filepath.Join(dirContent, "idxpkg", "check_api.py"), []byte(unittestIndex), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dirContent, "add", "pytest.ini", "idxpkg/check_api.py")
+		if err := os.Remove(filepath.Join(dirContent, "idxpkg", "check_api.py")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirContent, "pytest.ini"), []byte("[pytest]\npython_files = spec_*.py\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repContent, err := Scan(plan, Options{Dir: dirContent, Paths: []string{"idxpkg/check_api.py"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("distinct HEAD/index/working content Scan failed: %v", err)
+		}
+		foundContent := false
+		for _, u := range repContent.Run.UnanalyzedPaths {
+			if u.Path == "idxpkg/check_api.py" {
+				foundContent = true
+				break
+			}
+		}
+		if !foundContent {
+			t.Fatalf("distinct HEAD/index/working content: expected idxpkg/check_api.py in UnanalyzedPaths using index blob, got %+v", repContent.Run.UnanalyzedPaths)
+		}
+		if !repContent.Run.Incomplete(true) {
+			t.Fatalf("distinct HEAD/index/working content: Run.Incomplete(true) = false, want true")
 		}
 	})
 
