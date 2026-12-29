@@ -243,8 +243,11 @@ func TestFileGraphRefusalAcrossRevisions(t *testing.T) {
 	testgit.Run(t, dir, "add", "test_new.py")
 	opts = Options{Severity: "low", Workers: 1, Base: "HEAD", Paths: []string{"test_new.py"}}
 	r, err := scan(p, opts, newScanStorage(), 8<<10)
-	if err != nil || r == nil || len(r.Run.Errors) != 0 || len(r.Run.UnanalyzedPaths) != 0 {
-		t.Fatalf("removed unselected base refusal: report=%t err=%v errors=%+v unanalyzed=%+v", r != nil, err, r.Run.Errors, r.Run.UnanalyzedPaths)
+	if err != nil || r == nil || len(r.Run.Errors) != 0 ||
+		!slices.ContainsFunc(r.Run.UnanalyzedPaths, func(u Unanalyzed) bool {
+			return u.Path == "test_a.py" && strings.HasPrefix(u.Reason, inBase)
+		}) {
+		t.Fatalf("removed unselected base refusal hiding unpaired test: report=%t err=%v errors=%+v unanalyzed=%+v", r != nil, err, r.Run.Errors, r.Run.UnanalyzedPaths)
 	}
 }
 
