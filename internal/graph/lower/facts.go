@@ -24,9 +24,6 @@ func (c call) describe(op *graph.Operation, fn syntax.Node, s *summary) {
 	op.Summary = &graph.Summary{Span: spanOf(fn), Complete: complete}
 	op.ResultTypes = c.resultTypes(fn)
 	op.Effects = c.effects(fn, s)
-	if op.Production {
-		op.Membership = c.looksUp(fn)
-	}
 	if types := declaredResults(fn); len(types) > 0 && !fn.Has(syntax.IsAsync) {
 		v := op.Results[0]
 		known := c.about[v]
