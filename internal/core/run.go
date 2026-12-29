@@ -356,7 +356,7 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int) (RunR
 	}
 
 	// List all tracked working-tree files with isolated Git (no diff/textconv/filters).
-	list, err := runGitCmd("ls-files", c.dir, "--stage", "--full-name", "-z", "--", ":/")
+	list, err := runGitCmd(gitLsFiles, c.dir, "--stage", "--full-name", "-z", "--", ":/")
 	if err != nil {
 		return RunResult{}, err
 	}
@@ -371,7 +371,7 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int) (RunR
 		candidates = append(candidates, rel)
 	}
 	// Include untracked, non-ignored files in the working tree.
-	others, err := runGitCmd("ls-files", c.dir, "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
+	others, err := runGitCmd(gitLsFiles, c.dir, "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
 	if err != nil {
 		return RunResult{}, err
 	}

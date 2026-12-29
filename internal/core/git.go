@@ -39,10 +39,51 @@ var gitLocalEnvVars = map[string]bool{
 	"GIT_WORK_TREE":                    true,
 }
 
+type gitSubcmd string
+
+const (
+	gitRevParse gitSubcmd = "rev-parse"
+	gitLsFiles  gitSubcmd = "ls-files"
+	gitLsTree   gitSubcmd = "ls-tree"
+	gitCatFile  gitSubcmd = "cat-file"
+)
+
+func allowedGitSubcmd(subcmd gitSubcmd) bool {
+	switch subcmd {
+	case gitRevParse, gitLsFiles, gitLsTree, gitCatFile:
+		return true
+	}
+	return false
+}
+
+func forbiddenGitFlag(arg string) bool {
+	if arg == "--" {
+		return false
+	}
+	for _, flag := range []string{"--textconv", "--filters", "--ext-diff"} {
+		if arg == flag || strings.HasPrefix(arg, flag+"=") {
+			return true
+		}
+	}
+	return false
+}
+
 // gitCommand isolates Git from repository configuration, hooks, fsmonitor,
 // external protocols, lazy fetch, and inherited repo-selection env vars.
-func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
-	full := append([]string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", subcmd}, args...)
+// It rejects unknown subcommands and dangerous flags before creating a command.
+func gitCommand(subcmd gitSubcmd, dir string, args ...string) (*exec.Cmd, error) {
+	if !allowedGitSubcmd(subcmd) {
+		return nil, fmt.Errorf("disallowed git subcommand %q", subcmd)
+	}
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if forbiddenGitFlag(arg) {
+			return nil, fmt.Errorf("disallowed git flag %q", arg)
+		}
+	}
+	full := append([]string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", string(subcmd)}, args...)
 	c := exec.Command("git", full...)
 	env := os.Environ()
 	if dir != "" {
@@ -58,11 +99,14 @@ func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
 		env = filtered
 	}
 	c.Env = append(env, "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=0")
-	return c
+	return c, nil
 }
 
-func runGitCmd(subcmd, dir string, args ...string) (string, error) {
-	cmd := gitCommand(subcmd, dir, args...)
+func runGitCmd(subcmd gitSubcmd, dir string, args ...string) (string, error) {
+	cmd, err := gitCommand(subcmd, dir, args...)
+	if err != nil {
+		return "", err
+	}
 	b, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
@@ -84,15 +128,15 @@ type checkout struct {
 }
 
 func openCheckout(dir string) (checkout, error) {
-	root, err := runGitCmd("rev-parse", dir, "--show-toplevel")
+	root, err := runGitCmd(gitRevParse, dir, "--show-toplevel")
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}
-	prefix, err := runGitCmd("rev-parse", dir, "--show-prefix")
+	prefix, err := runGitCmd(gitRevParse, dir, "--show-prefix")
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}
-	format, err := runGitCmd("rev-parse", dir, "--show-object-format")
+	format, err := runGitCmd(gitRevParse, dir, "--show-object-format")
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}
@@ -245,7 +289,7 @@ func blobOIDReader(format string, r io.Reader, size int64) (string, error) {
 }
 
 func commitRevision(dir, ref string) (string, error) {
-	out, err := runGitCmd("rev-parse", dir, "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
+	out, err := runGitCmd(gitRevParse, dir, "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
 	if err != nil {
 		return "", fmt.Errorf("%q does not name a commit", ref)
 	}
@@ -286,7 +330,7 @@ type treeEntry struct {
 
 // lsTree lists all entries of commit via `git ls-tree -rlz --full-tree`.
 func lsTree(dir, commit string) (map[string]treeEntry, error) {
-	list, err := runGitCmd("ls-tree", dir, "-rlz", "--full-tree", commit)
+	list, err := runGitCmd(gitLsTree, dir, "-rlz", "--full-tree", commit)
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +374,10 @@ func readBlobs(dir string, count int, source func(int) (string, int), emit func(
 	if count == 0 {
 		return nil
 	}
-	cmd := gitCommand("cat-file", dir, "--batch")
+	cmd, err := gitCommand(gitCatFile, dir, "--batch")
+	if err != nil {
+		return err
+	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err

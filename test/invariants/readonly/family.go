@@ -116,7 +116,7 @@ var Family = invariants.Family{
 		},
 		{
 			Name:  "processes-go-through-the-git-door",
-			Claim: "Only the Git entry point starts processes and callers use read-only commands, so analysis cannot run arbitrary programs.",
+			Claim: "Only gitCommand starts processes, so analysis cannot run arbitrary programs.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/core", "gitCommand"),
 			},
