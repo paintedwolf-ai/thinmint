@@ -44,6 +44,7 @@ func alternatives(n syntax.Node) []syntax.Node {
 // region after operand setup succeeds.
 func (r *reading) activateExpected(s checks.Step, operands []*graph.Value) *graph.Check {
 	c := r.newCheck(s.At, string(frameworks.Throws), operands...)
+	recordRelation(c, s, false)
 	c.Fatal = failing(s.Row)
 	r.breadth(c, r.failures(s), constrainsFailure(s) || slices.Contains(s.Unknown, "operands"))
 	if len(s.Unknown) > 0 {
