@@ -44,7 +44,9 @@ fn work(x: i32) -> i32 { if x < 0 { panic!("work"); } x }
 )
 
 func TestFM03FallibilityAndBoundRoleControls(t *testing.T) {
+	t.Parallel()
 	t.Run("expected_failure fallibility: pure-but-partial vs known-total vs unresolved", func(t *testing.T) {
+		t.Parallel()
 		const helpers = `
 def add_one(x):
     return x + 1
@@ -109,6 +111,7 @@ def test_case():
 
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				rep := lossScan(t, nil, map[string]string{
 					"helpers.py":   helpers,
 					"test_case.py": tc.body + failingPy,
@@ -132,6 +135,7 @@ def test_case():
 	})
 
 	t.Run("region boundary controls: before-region vs inside-region vs unrelated-region vs nested-call", func(t *testing.T) {
+		t.Parallel()
 		// 1. prep() BEFORE entering with pytest.raises(Exception) -> must CLEAR T626!
 		beforeRep := lossScan(t, nil, map[string]string{
 			"test_before.py": `import pytest
@@ -192,6 +196,7 @@ def test_nested():
 	})
 
 	t.Run("bound framework role vs no-binding control", func(t *testing.T) {
+		t.Parallel()
 		bound := lossScan(t, nil, map[string]string{
 			"test_bound.py": `import pytest
 
@@ -221,6 +226,7 @@ def test_unbound():
 	})
 
 	t.Run("caught-detail inspection clears T626 via check.reachable", func(t *testing.T) {
+		t.Parallel()
 		rep := lossScan(t, nil, map[string]string{
 			"test_caught_detail.py": `import pytest
 
@@ -237,6 +243,7 @@ def test_caught_detail():
 	})
 
 	t.Run("proof-driven competing evidence: renamed/inlined predicates and multi-exit alongside another op", func(t *testing.T) {
+		t.Parallel()
 		files := map[string]string{
 			"test_inside.py": `import pytest
 
@@ -551,6 +558,7 @@ def test_two_regions_in_proof():
 	})
 
 	t.Run("root exception positive identity and three-valued unknown preservation", func(t *testing.T) {
+		t.Parallel()
 		probeYAML := `schema: thinmint.rules/v1
 rules:
 - id: P_ROOT
@@ -724,6 +732,7 @@ def test_kw_narrow():
 
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				bundled, probe := scanWithProbe(t, probeFile, tc.files)
 				if got := hasRule(bundled, "T626"); got != tc.wantT626 {
 					t.Errorf("T626 = %v, want %v", got, tc.wantT626)
@@ -739,6 +748,7 @@ def test_kw_narrow():
 	})
 
 	t.Run("post-call check inside expected_failure block requires positive narrow builtin evidence", func(t *testing.T) {
+		t.Parallel()
 		idleCases := []struct {
 			name     string
 			src      string
@@ -781,6 +791,7 @@ def test_known_narrow():
 		}
 		for _, tc := range idleCases {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				rep := lossScan(t, nil, map[string]string{"test_idle_raises.py": tc.src})
 				if got := hasRule(rep, "T409"); got != tc.wantT409 {
 					t.Errorf("T409 = %v, want %v (groups=%+v)", got, tc.wantT409, rep.Groups)
@@ -791,6 +802,7 @@ def test_known_narrow():
 }
 
 func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name         string
 		src          string
@@ -853,6 +865,7 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			rep := lossScan(t, nil, map[string]string{"test_case.py": tc.src})
 			if got := hasRule(rep, "T307"); got != tc.wantMatch {
 				t.Fatalf("Scan T307 = %v, want %v (groups=%+v)", got, tc.wantMatch, rep.Groups)
@@ -889,6 +902,7 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
 }
 
 func TestT621NonEmptyContainerCardinalityControls(t *testing.T) {
+	t.Parallel()
 	scanCases := []struct {
 		name     string
 		src      string
@@ -1018,6 +1032,7 @@ def test_case():
 
 	for _, tc := range scanCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			rep := lossScan(t, nil, map[string]string{"test_iter.py": tc.src})
 			if got := hasRule(rep, "T621"); got != tc.wantT621 {
 				t.Fatalf("Scan T621 = %v, want %v (groups=%+v)", got, tc.wantT621, rep.Groups)
@@ -1065,6 +1080,7 @@ def test_case():
 	}
 	for _, tc := range cardCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			idx := index.New(nil, frameworks.Builtin())
 			if err := idx.Add("test_card.py", []byte(tc.src)); err != nil {
 				t.Fatal(err)
@@ -1085,6 +1101,7 @@ def test_case():
 }
 
 func TestTypedFailureCompatibilityControls(t *testing.T) {
+	t.Parallel()
 	const helpers = `
 def parse_cfg(x):
     if not x:
@@ -1210,6 +1227,7 @@ def test_case():
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			rep := lossScan(t, nil, map[string]string{
 				"helpers.py":   helpers,
 				"test_case.py": tc.src,
@@ -1241,6 +1259,7 @@ def test_case():
 	}
 
 	t.Run("nested conditional records exactly one failure exit per throw and two for distinct throws", func(t *testing.T) {
+		t.Parallel()
 		idx := index.New(nil, frameworks.Builtin())
 		if err := idx.Add("helpers.py", []byte(helpers)); err != nil {
 			t.Fatalf("Add helpers.py: %v", err)
@@ -1289,6 +1308,7 @@ def test_two(a, b):
 	})
 
 	t.Run("async and generator callees do not truncate subsequent reachable checks", func(t *testing.T) {
+		t.Parallel()
 		for _, tc := range []struct {
 			name string
 			call string
@@ -1297,6 +1317,7 @@ def test_two(a, b):
 			{name: "gen_always_fail", call: `gen_always_fail("x")`},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				rep := lossScan(t, nil, map[string]string{
 					"helpers.py": helpers,
 					"test_case.py": fmt.Sprintf(`from helpers import %s

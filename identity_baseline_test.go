@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
-	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
 // Inert gated policy. The scopes cover every way a finding gets its identity.
@@ -30,26 +30,41 @@ func newIdentityRepo(t *testing.T, files map[string]string) *identityRepo {
 	return identityRepoWithPolicy(t, files, identityPolicy)
 }
 
-func identityRepoWithPolicy(t *testing.T, files map[string]string, rules string) *identityRepo {
+var (
+	identityPlanMu    sync.Mutex
+	identityPlanCache = map[string]*query.Plan{}
+)
+
+func compiledIdentityPlan(t *testing.T, rules string) *query.Plan {
 	t.Helper()
+	identityPlanMu.Lock()
+	plan := identityPlanCache[rules]
+	identityPlanMu.Unlock()
+	if plan != nil {
+		return plan
+	}
 	policy := filepath.Join(t.TempDir(), "policy.yaml")
 	if err := os.WriteFile(policy, []byte(rules), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := compile(policy, false)
+	compiled, err := compile(policy, false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	identityPlanMu.Lock()
+	if existing := identityPlanCache[rules]; existing != nil {
+		compiled = existing
+	} else {
+		identityPlanCache[rules] = compiled
+	}
+	identityPlanMu.Unlock()
+	return compiled
+}
+
+func identityRepoWithPolicy(t *testing.T, files map[string]string, rules string) *identityRepo {
+	t.Helper()
+	plan := compiledIdentityPlan(t, rules)
 	dir := initIdentityRepo(t, files)
-	orig, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(orig) })
-	testgit.IsolateProcess(t)
 	return &identityRepo{t: t, dir: dir, plan: plan}
 }
 
@@ -71,6 +86,7 @@ func (r *identityRepo) replace(files map[string]string) {
 
 func (r *identityRepo) scan(o engine.Options) *engine.Report {
 	r.t.Helper()
+	o.Dir = r.dir
 	o.Severity = "low"
 	return mustScan(r.t, r.plan, o)
 }

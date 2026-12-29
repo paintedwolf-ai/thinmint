@@ -29,6 +29,7 @@ def empty():
 // A summary that omits an unresolved callee or an implicit exception does not
 // prove that a call returns. Only a body with no throwing syntax does.
 func TestCallCompletionNeedsProof(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, stmt string
 		returns    bool
@@ -53,6 +54,7 @@ func TestCallCompletionNeedsProof(t *testing.T) {
 		{"literal binding", "x = 1", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			header := "import pytest\nfrom inputs import a, d, o, decorate, elsewhere\nfrom prod import compute, opaque, index, divide, attribute, add, constant, empty\ndef local():\n    return elsewhere(1)\n@decorate\ndef wrapped():\n    return 1\n"
 			tried := lossScan(t, nil, map[string]string{"prod.py": throwEvidenceProduction, "test_a.py": header +
 				"def test_a():\n    try:\n        " + tc.stmt + "\n        return\n    except Exception:\n        pass\n    assert compute(1) == 2\n"})
@@ -75,6 +77,7 @@ func TestCallCompletionNeedsProof(t *testing.T) {
 }
 
 func TestExpectedFailureContracts(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, manager, raised string
 		reached, known        bool
@@ -94,6 +97,7 @@ func TestExpectedFailureContracts(t *testing.T) {
 		{"warning manager", "pytest.warns(UserWarning)", "ValueError('x')", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			g := lowerSingleForExits(t, "test_a.py", "import pytest\nclass Local(Exception):\n    pass\ndef test_a():\n    with "+tc.manager+":\n        raise "+tc.raised+"\n    assert work() == 2\n")
 			onPath, known := g.OnModeledPath(g.Checks[len(g.Checks)-1])
 			if onPath != tc.reached || known != tc.known {
@@ -102,6 +106,7 @@ func TestExpectedFailureContracts(t *testing.T) {
 		})
 	}
 	t.Run("shadowed local alias does not match canonical", func(t *testing.T) {
+		t.Parallel()
 		g := lowerSingleForExits(t, "test_a.py", "import pytest\nclass IOError(Exception):\n    pass\ndef test_a():\n    with pytest.raises(IOError):\n        raise OSError()\n    assert work() == 2\n")
 		onPath, known := g.OnModeledPath(g.Checks[len(g.Checks)-1])
 		if onPath || !known {
@@ -111,6 +116,7 @@ func TestExpectedFailureContracts(t *testing.T) {
 }
 
 func TestEscapingFailures(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, body, transfer string
 		unresolved           bool
@@ -129,6 +135,7 @@ func TestEscapingFailures(t *testing.T) {
 		{"no failure statement", "def test_a():\n    v = compute(1)\n    if v == 2:\n        x = 1\n", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			g := lowerForExits(t, "test_a.py", map[string]string{
 				"prod.py":   "def compute(x):\n    return x + 1\n",
 				"test_a.py": "import pytest\nfrom prod import compute\n" + tc.body,
@@ -167,6 +174,7 @@ func TestEscapingFailures(t *testing.T) {
 // uncertain routes while keeping a concrete normal path, shared guards, and
 // distinct handler behavior intact without hitting the path limit.
 func TestOpaqueRoutesMergeWithoutLosingUncertainty(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		fallback string
@@ -175,6 +183,7 @@ func TestOpaqueRoutesMergeWithoutLosingUncertainty(t *testing.T) {
 		{"fallback_none", "None"},
 	} {
 		t.Run(tc.name+"_concrete_and_uncertain_survive_without_path_limit", func(t *testing.T) {
+			t.Parallel()
 			calls := ""
 			for range 12 {
 				calls += "    load(source())\n"
@@ -219,6 +228,7 @@ func TestOpaqueRoutesMergeWithoutLosingUncertainty(t *testing.T) {
 	}
 
 	t.Run("distinct handler checks are not over-merged", func(t *testing.T) {
+		t.Parallel()
 		src := `def load_a(v):
     try:
         found = v.entry
@@ -270,6 +280,7 @@ def test_distinct():
 	})
 
 	t.Run("shared guard preserved across merged uncertain routes", func(t *testing.T) {
+		t.Parallel()
 		src := `def touch(v):
     try:
         found = v.entry

@@ -151,6 +151,7 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		{"finding beside a bad path", []string{"weak", "untracked_test.py"}, 1, "not tracked by Git"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			args := append([]string{"scan", "--rules-file", rules, "--format", "json"}, tc.paths...)
 			gated := append([]string{"scan", "--gate"}, args[1:]...)
 			code, out, stderr := runBinary(t, bin, repo, gated...)
@@ -173,6 +174,7 @@ func TestGateReportsNamedPathsWithoutAnalysis(t *testing.T) {
 		{"directory with only broken tests", "broken"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			args := []string{"scan", "--rules-file", rules, "--format", "json", tc.path}
 			code, out, stderr := runBinary(t, bin, repo, append([]string{"scan", "--gate"}, args[1:]...)...)
 			gaps := decodeGateReport(t, out).Run.UnanalyzedPaths
@@ -365,6 +367,7 @@ func TestUnusableBaseAcknowledgementsAreReported(t *testing.T) {
 		{"absent", "", false, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			files := map[string]string{"test_a.py": strongTest}
 			if tc.base != "" {
 				files["acks/list.yaml"] = tc.base
@@ -438,6 +441,7 @@ func TestChangedGateDetectsHelperDrivenDiscoveryLoss(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo, rules := gateRepository(t, map[string]string{
 				"tests/__init__.py":  "",
 				"tests/base.py":      baseModule,
@@ -575,6 +579,7 @@ func TestUnresolvedHelper(t *testing.T) {
 	}
 
 	t.Run("explicit_typescript_file_and_directory", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
@@ -589,6 +594,7 @@ func TestUnresolvedHelper(t *testing.T) {
 	})
 
 	t.Run("changed_last_source_removed", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"pkg/ok_test.go": cleanGoTest,
 			"pkg/notes":      "notes",
@@ -604,6 +610,7 @@ func TestUnresolvedHelper(t *testing.T) {
 	})
 
 	t.Run("changed_last_tracked_file_removed", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{"ok_test.go": cleanGoTest})
 		runGit(t, repo, "rm", "ok_test.go")
 		code, out, stderr := runBinary(t, bin, repo, "scan", "--gate", "--changed", "HEAD", "--rules-file", rules, "--format", "json")
@@ -614,6 +621,7 @@ func TestUnresolvedHelper(t *testing.T) {
 	})
 
 	t.Run("explicit_unsupported_file_blocks_gate", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.unknown": opaque,
@@ -629,6 +637,7 @@ func TestUnresolvedHelper(t *testing.T) {
 	})
 
 	t.Run("explicit_supported_file_with_partial_discovery_failure_blocks_gate", func(t *testing.T) {
+		t.Parallel()
 		const (
 			baseMod = "import unittest\n\nclass SharedBase(unittest.TestCase):\n    pass\n"
 			testMod = `from tests.shared_base import SharedBase
@@ -672,6 +681,7 @@ def test_clean():
 	})
 
 	t.Run("mixed_repo_whole_scan_preserves_useful_default", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":        cleanGoTest,
 			"README.md":         "# demo\n",
@@ -690,6 +700,7 @@ def test_clean():
 	})
 
 	t.Run("sibling_concealment_explicit_unsupported_blocks_gate", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.unknown": opaque,
@@ -705,6 +716,7 @@ def test_clean():
 	})
 
 	t.Run("sibling_concealment_unparsable_supported_file_in_dir_blocks_gate", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"pkg/ok_test.go":     cleanGoTest,
 			"pkg/broken_test.go": brokenGoTest,
@@ -720,6 +732,7 @@ def test_clean():
 	})
 
 	t.Run("changed_scope_in_mixed_repository", func(t *testing.T) {
+		t.Parallel()
 		statuses := map[string]string{}
 		for _, tc := range []struct {
 			name, goFile, tsFile   string
@@ -730,6 +743,7 @@ def test_clean():
 			{"parse_failure_and_unsupported", brokenGoTest, tsTestEdited, 1, 1, 2},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				repo, rules := gateRepository(t, map[string]string{
 					"ok_test.go":      cleanGoTest,
 					"web/app.test.ts": tsTest,
@@ -778,6 +792,7 @@ def test_clean():
 	})
 
 	t.Run("changed_production_only_plus_typescript_in_mixed_repo_passes_gate", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"unused.go":       "package demo\n\nfunc unused() int { return 1 }\n",
@@ -801,6 +816,7 @@ def test_clean():
 	})
 
 	t.Run("changed_readme_only_in_mixed_repo_passes_gate", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"README.md":       "# demo\n",
@@ -823,6 +839,7 @@ def test_clean():
 	})
 
 	t.Run("supported_production_plus_typescript_without_tests_passes_gate", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"prod.go":    "package demo\n\nfunc add(a, b int) int { return a + b }\n",
 			"web/app.ts": "export const result = 3\n",
@@ -840,6 +857,7 @@ def test_clean():
 			{"changed_implicit_root", []string{"scan", "--changed", "HEAD", "--gate", "--rules-file", rules, "--format", "json"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				code, out, stderr := runBinary(t, bin, repo, tc.args...)
 				if code != 0 {
 					t.Fatalf("exit %d, want 0\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
@@ -853,6 +871,7 @@ def test_clean():
 	})
 
 	t.Run("wholly_unsupported_checkout_and_directory_block_gate", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"web/app.unknown": opaque,
 		})
@@ -871,6 +890,7 @@ def test_clean():
 			{"named_unsupported_dir", []string{"scan", "--gate", "--rules-file", rules, "--format", "json", "web"}, "web"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				code, out, stderr := runBinary(t, bin, repo, tc.args...)
 				if code != 2 {
 					t.Fatalf("exit %d, want 2\nstderr:\n%s\nstdout:\n%s", code, stderr, out)
@@ -884,6 +904,7 @@ def test_clean():
 	})
 
 	t.Run("changed_go_with_unchanged_typescript_passes_gate", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":      cleanGoTest,
 			"web/app.test.ts": tsTest,
@@ -902,6 +923,7 @@ def test_clean():
 	})
 
 	t.Run("changed_sibling_unparsable_go_test_blocks_gate", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"ok_test.go":     cleanGoTest,
 			"broken_test.go": strings.Replace(cleanGoTest, "TestClean", "TestOther", 1),
@@ -921,6 +943,7 @@ def test_clean():
 	})
 
 	t.Run("local_value_uncertainty_does_not_invalidate_gate", func(t *testing.T) {
+		t.Parallel()
 		repo, rules := gateRepository(t, map[string]string{
 			"unresolved_test.go": unresolvedGoTest,
 		})
@@ -1000,6 +1023,7 @@ func TestChangedGateTracksOpenRegistrations(t *testing.T) {
 		{"helper move", one, one, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo, rules := gateRepository(t, map[string]string{"go.mod": "module example.org/shop\n", "shop_test.go": shop, "rates_test.go": rates, "steps_test.go": tc.before})
 			writeGateFiles(t, repo, map[string]string{"steps_test.go": tc.after})
 			if tc.helper == "" {
@@ -1048,6 +1072,7 @@ func TestChangedGateLosesTestClassification(t *testing.T) {
 		{"stable discovery", broken, "// layout\n" + bridge, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo, rules := gateRepository(t, map[string]string{
 				"bridge.ts": bridge, "item.ts": src + tc.tail,
 				"sibling.ts": "import {test} from 'vitest'; test('peer', () => {});\n",

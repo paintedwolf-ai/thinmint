@@ -26,6 +26,7 @@ func t621Findings(r *engine.Report) []engine.Finding {
 // nothing, and the witness names it as assumed to return. Passing the
 // iterable or an alias of it, or a nonempty check, defeats the claim.
 func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
+	t.Parallel()
 	type surface struct {
 		path, file                       string
 		opaque, reachIterable, reachElem string
@@ -82,6 +83,7 @@ func TestPathClaimsSurviveUnrelatedUnknownCalls(t *testing.T) {
 // A loop inside an unknown context manager gets no path claim, and a
 // declaration unknown withholds everything.
 func TestWiderUnknownsWithholdPathClaims(t *testing.T) {
+	t.Parallel()
 	head := "import sys\ndef fetch(*args):\n    return sys.argv[1:]\n"
 	weak := head + "def test_rows():\n    rows = fetch()\n    for row in rows:\n        assert row\n"
 	managed := head + "def test_rows():\n    with opened():\n        rows = fetch()\n        for row in rows:\n            assert row\n"
@@ -98,6 +100,7 @@ func TestWiderUnknownsWithholdPathClaims(t *testing.T) {
 }
 
 func TestQuantifierRequiresIndependentSetup(t *testing.T) {
+	t.Parallel()
 	for opaque, want := range map[string]bool{"prepare(1)": true, "prepare(rows)": false} {
 		src := "def test_case():\n    rows = fetch()\n    " + opaque + "\n    assert not any(row < 1 for row in rows)\n"
 		r := lossScan(t, nil, map[string]string{"test_case.py": src})
@@ -112,6 +115,7 @@ func TestQuantifierRequiresIndependentSetup(t *testing.T) {
 // A Testify assertion used as a condition is a check, and its false branch
 // has already failed. A plain condition is still a conditional bypass.
 func TestAssertionGuardIsACheck(t *testing.T) {
+	t.Parallel()
 	const file = `package p
 
 import (

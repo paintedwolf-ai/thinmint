@@ -8,6 +8,7 @@ import (
 // The factory does not change the state. The function it returns changes
 // only the object that the helper can reach.
 func TestCheckAfterCallingFactoryResult(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, prodPath, testPath, prod, test, same, other string
 	}{
@@ -46,6 +47,7 @@ def test_read():
 				given = tc.other
 			}
 			t.Run(tc.name+"/"+given, func(t *testing.T) {
+				t.Parallel()
 				rep := lossScan(t, nil, map[string]string{tc.prodPath: tc.prod, tc.testPath: strings.ReplaceAll(tc.test, "GIVEN", given)})
 				if rep.Run.Tests != 1 || rep.Run.Checks != 1 || rep.Run.Unresolved != 0 {
 					t.Fatalf("unexpected scan: %+v", rep.Run)

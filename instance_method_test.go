@@ -6,6 +6,7 @@ import (
 )
 
 func TestInstanceMethodReceiver(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, call      string
 		idle, mayBeOpen bool
@@ -24,6 +25,7 @@ func TestInstanceMethodReceiver(t *testing.T) {
 		{"spread", "write = Shelf.mark; write(*[shelf, 2])", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			rep := scanAllRules(t, map[string]string{
 				"stock.py": `class Shelf:
     def mark(target, n):

@@ -41,6 +41,7 @@ func exampleReport(private string) *engine.Report {
 }
 
 func TestRemovedFormatsRejected(t *testing.T) {
+	t.Parallel()
 	for _, fmtName := range []string{"html", "jsonl", "diagnostics"} {
 		if err := run([]string{"scan", "--format", fmtName}); err == nil {
 			t.Fatalf("expected invalid format error for %q", fmtName)
@@ -49,6 +50,7 @@ func TestRemovedFormatsRejected(t *testing.T) {
 }
 
 func TestSARIFEvidenceAndIncompleteScan(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	report := exampleReport("bad #1?%.go")
 	if err := writeSARIF(&out, report, nil, false); err != nil {
@@ -332,6 +334,7 @@ func TestGroupedFindingIDsExplainIndividualProofs(t *testing.T) {
 }
 
 func TestFindingPathsRoundTrip(t *testing.T) {
+	t.Parallel()
 	const ordinary = "folder/naïve test #2.py"
 	if display.Path(ordinary) != ordinary {
 		t.Error("ordinary path was altered")
@@ -408,6 +411,7 @@ func TestChangedGateQualifiesUnresolvedPass(t *testing.T) {
 }
 
 func TestIncompleteAdviceScope(t *testing.T) {
+	t.Parallel()
 	f := engine.Finding{Recommendation: "Check the selected value."}
 	_, _, advice := mdFinding(f, false)
 	_, _, held := mdFinding(f, true)
