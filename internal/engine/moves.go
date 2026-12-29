@@ -347,18 +347,6 @@ func (sites registrationSites) inventory() (map[registration]enrollment, map[str
 	return settled, residual
 }
 
-// pairFileTests aligns sites and pairs tests between one prior file and one
-// current file, computing the positional-row inventory when needed.
-func pairFileTests(old, current *snapshot, moves fileMoves, from, path string, before, after []*graph.Test) (registrationSites, map[registration]enrollment, map[string]*graph.Test, map[*graph.Test]*graph.Test) {
-	sites := moves.sitesBetween(old, current, from, path)
-	var settled map[registration]enrollment
-	var residual map[string]*graph.Test
-	if slices.ContainsFunc(after, positional) {
-		settled, residual = sites.inventory()
-	}
-	return sites, settled, residual, pairTests(before, after, sites, settled)
-}
-
 func pairUntouchedTests(before, after []*graph.Test) map[*graph.Test]*graph.Test {
 	type declKey struct {
 		path       string
