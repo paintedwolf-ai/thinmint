@@ -291,4 +291,124 @@ func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
 	if len(repEnv.Groups) != 1 || repEnv.Groups[0].Declaration.Path != "test_target.py" || repEnv.Groups[0].Test != "test_from_dir" || repEnv.Groups[0].Change != "modified" {
 		t.Fatalf("Scan(Options{Dir: repoB, Base: HEAD}) under hostile GIT_COMMON_DIR = %+v, want modified test_target.py::test_from_dir", repEnv.Groups)
 	}
+
+	// Same relative untracked filename in both repoA and repoB (a test in one
+	// and plain code in the other, in both directions), checked under the
+	// hostile foreign GIT_* environment above and then without foreign GIT_*
+	// variables.
+	checkUntrackedIsolation := func(label string) {
+		t.Helper()
+		// Root untracked warning must name repoB's untracked file and never repoA's.
+		repRoot, err := Scan(plan, Options{Dir: repoB, Severity: "low"})
+		if err != nil {
+			t.Fatalf("%s: root scan failed: %v", label, err)
+		}
+		if len(repRoot.Run.Warnings) != 1 || !strings.Contains(repRoot.Run.Warnings[0], "test_untracked_b.py") || strings.Contains(repRoot.Run.Warnings[0], "test_untracked_a.py") {
+			t.Fatalf("%s: root warnings = %v, want only test_untracked_b.py", label, repRoot.Run.Warnings)
+		}
+
+		// Remove mixed/test_mixed_b.py so only shared_candidate.py differentiates A vs B.
+		_ = os.Remove(filepath.Join(repoB, "mixed", "test_mixed_b.py"))
+		_ = os.Remove(filepath.Join(repoA, "mixed", "test_mixed_a.py"))
+
+		// Direction 1: same filename mixed/shared_candidate.py is a unittest file
+		// in repoA and plain code in repoB -> repoB must report no UnanalyzedPaths.
+		const (
+			testBody  = "import unittest\nclass SharedTest(unittest.TestCase):\n    def test_shared(self):\n        self.assertTrue(True)\n"
+			plainBody = "def helper_only():\n    return 1\n"
+		)
+		if err := os.WriteFile(filepath.Join(repoA, "mixed", "shared_candidate.py"), []byte(testBody), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repoB, "mixed", "shared_candidate.py"), []byte(plainBody), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repDir1, err := Scan(plan, Options{Dir: repoB, Paths: []string{"mixed"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("%s: direction 1 scan failed: %v", label, err)
+		}
+		if len(repDir1.Run.UnanalyzedPaths) != 0 {
+			t.Fatalf("%s: direction 1 (A=test, B=plain) reported UnanalyzedPaths=%+v, want none", label, repDir1.Run.UnanalyzedPaths)
+		}
+
+		// Direction 2: same filename mixed/shared_candidate.py is plain code in
+		// repoA and a unittest file in repoB -> repoB must report mixed/shared_candidate.py.
+		if err := os.WriteFile(filepath.Join(repoA, "mixed", "shared_candidate.py"), []byte(plainBody), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repoB, "mixed", "shared_candidate.py"), []byte(testBody), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repDir2, err := Scan(plan, Options{Dir: repoB, Paths: []string{"mixed"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("%s: direction 2 scan failed: %v", label, err)
+		}
+		if len(repDir2.Run.UnanalyzedPaths) != 1 ||
+			repDir2.Run.UnanalyzedPaths[0].Path != "mixed" ||
+			!strings.Contains(repDir2.Run.UnanalyzedPaths[0].Reason, "mixed/shared_candidate.py") {
+			t.Fatalf("%s: direction 2 (A=plain, B=test) UnanalyzedPaths=%+v, want mixed/shared_candidate.py", label, repDir2.Run.UnanalyzedPaths)
+		}
+	}
+
+	// Hostile foreign GIT_* env is active here (pointing to repoA).
+	checkUntrackedIsolation("hostile GIT_* env")
+
+	// Also verify the same-filename both-directions checks with clean process Git env.
+	t.Run("clean process git env", func(t *testing.T) {
+		testgit.IsolateProcess(t)
+		checkUntrackedIsolation("clean env")
+	})
+}
+
+// TestUncommittedTestChangesAcrossObjectFormats verifies that blob OID matching
+// against HEAD and base-revision reuse work in both SHA-1 and SHA-256 Git
+// repositories.
+func TestUncommittedTestChangesAcrossObjectFormats(t *testing.T) {
+	plan, err := query.Compile([]query.Source{{
+		Name: "const.yaml",
+		Data: []byte("schema: thinmint.rules/v1\nrules:\n- id: C1\n  title: Constant\n  scope: test\n  severity: high\n  claim: cannot_fail\n  select: {from: test.checks, as: c, where: {fact: [check_operator, c, constant]}}\n  witness: source_span\n  risk: Constant.\n  advice: Check value.\n"),
+	}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, format := range []string{"sha1", "sha256"} {
+		t.Run(format, func(t *testing.T) {
+			dir := t.TempDir()
+			testgit.Run(t, dir, "init", "-q", "--object-format="+format)
+			testFile := filepath.Join(dir, "test_sample.py")
+			if err := os.WriteFile(testFile, []byte("def test_const():\n    assert True\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			testgit.Run(t, dir, "add", "test_sample.py")
+			testgit.Run(t, dir, "commit", "-qm", "base")
+
+			clean, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+			if err != nil {
+				t.Fatalf("clean %s scan failed: %v", format, err)
+			}
+			if clean.Run.UncommittedTestChanges {
+				t.Fatalf("clean %s checkout reported UncommittedTestChanges=true, want false", format)
+			}
+
+			unchanged, err := Scan(plan, Options{Dir: dir, Base: "HEAD", Severity: "low"})
+			if err != nil {
+				t.Fatalf("unchanged %s Base=HEAD scan failed: %v", format, err)
+			}
+			if len(unchanged.Groups) != 0 {
+				t.Fatalf("unchanged %s Base=HEAD scan reported %+v, want no groups", format, unchanged.Groups)
+			}
+
+			if err := os.WriteFile(testFile, []byte("def test_const():\n    assert 1 == 1\n    assert True\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			dirty, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+			if err != nil {
+				t.Fatalf("changed %s scan failed: %v", format, err)
+			}
+			if !dirty.Run.UncommittedTestChanges {
+				t.Fatalf("changed %s checkout reported UncommittedTestChanges=false, want true", format)
+			}
+		})
+	}
 }

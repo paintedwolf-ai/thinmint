@@ -15,7 +15,7 @@ import (
 // checkout locates the work tree. Every path in a snapshot, identity or report
 // is slash-separated and relative to root. Only command-line arguments resolve
 // from the working directory.
-type checkout struct{ root, prefix, dir string }
+type checkout struct{ root, prefix, dir, objectFormat string }
 
 func openCheckout(dir string) (checkout, error) {
 	root, err := git("rev-parse", dir, "--show-toplevel")
@@ -26,7 +26,16 @@ func openCheckout(dir string) (checkout, error) {
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}
-	c := checkout{root: filepath.FromSlash(strings.TrimSuffix(root, "\n")), prefix: strings.TrimSuffix(strings.TrimSuffix(prefix, "\n"), "/"), dir: dir}
+	format, err := git("rev-parse", dir, "--show-object-format")
+	if err != nil {
+		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
+	}
+	c := checkout{
+		root:         filepath.FromSlash(strings.TrimSuffix(root, "\n")),
+		prefix:       strings.TrimSuffix(strings.TrimSuffix(prefix, "\n"), "/"),
+		dir:          dir,
+		objectFormat: strings.TrimSpace(format),
+	}
 	if resolved, err := filepath.EvalSymlinks(c.root); err == nil {
 		c.root = resolved
 	}

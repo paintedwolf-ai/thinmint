@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"maps"
 	"os"
@@ -72,8 +73,20 @@ func (s *snapshot) completeCoverage(run *Run) bool {
 	return true
 }
 
-func blobOID(b []byte) string {
-	h := sha1.New()
+func oidHexLen(format string) int {
+	if format == "sha256" {
+		return 64
+	}
+	return 40
+}
+
+func blobOID(format string, b []byte) string {
+	var h hash.Hash
+	if format == "sha256" {
+		h = sha256.New()
+	} else {
+		h = sha1.New()
+	}
 	fmt.Fprintf(h, "blob %d\x00", len(b))
 	h.Write(b)
 	return fmt.Sprintf("%x", h.Sum(nil))
@@ -364,7 +377,7 @@ func snapshotOf(dir, rev string, paths []string, workers int, conventions *frame
 				if rev == "" {
 					j.b, e = s.root.workingFile(f.path)
 					if e == nil {
-						f.oid = blobOID(j.b)
+						f.oid = blobOID(s.root.objectFormat, j.b)
 					}
 				}
 				if e == nil {
@@ -401,7 +414,7 @@ func snapshotOf(dir, rev string, paths []string, workers int, conventions *frame
 			if f.warning != "" {
 				continue
 			}
-			if reuse != nil && len(f.oid) == 40 && reuse.oids[f.path] == f.oid && files.Reuse(reuse.index, f.path) {
+			if reuse != nil && len(f.oid) == oidHexLen(s.root.objectFormat) && reuse.oids[f.path] == f.oid && files.Reuse(reuse.index, f.path) {
 				f.hash = reuse.files[f.path]
 				continue
 			}

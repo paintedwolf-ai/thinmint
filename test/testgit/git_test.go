@@ -5,6 +5,7 @@ package testgit_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -189,5 +190,52 @@ func TestSnapshotObjectsDirDetectsObjectsAndPacksWhileIgnoringMaintenanceLock(t 
 	}
 	if !hasPack {
 		t.Fatalf("expected pack/ entries in snapshot after repack, got %v", afterPack.Objects)
+	}
+}
+
+func TestIsolationIgnoresXDGGlobalGitIgnore(t *testing.T) {
+	xdg := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(xdg, "git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(xdg, "git", "ignore"), []byte("test_*.py\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+
+	repo := t.TempDir()
+	testgit.Run(t, repo, "init", "-q")
+	if err := os.WriteFile(filepath.Join(repo, "test_untracked.py"), []byte("def test_x():\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Control: without XDG isolation, Git hides test_untracked.py via $XDG_CONFIG_HOME/git/ignore.
+	ctrl := exec.Command("git", "-C", repo, "ls-files", "--others", "--exclude-standard")
+	ctrl.Env = append(testgit.StripEnv(os.Environ()), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+	ctrlOut, err := ctrl.CombinedOutput()
+	if err != nil {
+		t.Fatalf("control git ls-files failed: %v\n%s", err, ctrlOut)
+	}
+	if strings.TrimSpace(string(ctrlOut)) != "" {
+		t.Fatalf("control failed to reproduce XDG global ignore: got %q, want empty", string(ctrlOut))
+	}
+
+	// testgit.Command (using testgit.Env) must not read $XDG_CONFIG_HOME/git/ignore.
+	envOut, err := testgit.Command(repo, "ls-files", "--others", "--exclude-standard").CombinedOutput()
+	if err != nil {
+		t.Fatalf("testgit.Command ls-files failed: %v\n%s", err, envOut)
+	}
+	if got := strings.TrimSpace(string(envOut)); got != "test_untracked.py" {
+		t.Fatalf("testgit.Env() leaked XDG global git ignore: got %q, want %q", got, "test_untracked.py")
+	}
+
+	// testgit.IsolateProcess must also shield in-process Git calls from $XDG_CONFIG_HOME/git/ignore.
+	testgit.IsolateProcess(t)
+	procOut, err := exec.Command("git", "-C", repo, "ls-files", "--others", "--exclude-standard").CombinedOutput()
+	if err != nil {
+		t.Fatalf("isolated process git ls-files failed: %v\n%s", err, procOut)
+	}
+	if got := strings.TrimSpace(string(procOut)); got != "test_untracked.py" {
+		t.Fatalf("testgit.IsolateProcess() leaked XDG global git ignore: got %q, want %q", got, "test_untracked.py")
 	}
 }

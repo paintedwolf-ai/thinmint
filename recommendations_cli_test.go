@@ -565,35 +565,37 @@ rules:
 		t.Fatal(err)
 	}
 
-	runBin := func(args ...string) (int, string) {
+	runBin := func(args ...string) (int, string, string) {
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = repo
 		cmd.Env = testgit.Env()
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
 		out, err := cmd.Output()
 		if err == nil {
-			return 0, string(out)
+			return 0, string(out), stderr.String()
 		}
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
-			return ee.ExitCode(), string(out)
+			return ee.ExitCode(), string(out), stderr.String()
 		}
 		t.Fatalf("exec %v: %v", args, err)
-		return -1, ""
+		return -1, "", ""
 	}
 
 	// Exit 0: advisory scan without --gate even when gating finding exists.
-	if code, out := runBin("scan", "--rules-file", rulesPath, "--changed", baseSHA, "--direct", "--format", "markdown", "."); code != 0 || !strings.Contains(out, "G405") {
-		t.Fatalf("expected exit 0 with markdown output, got code=%d out=%s", code, out)
+	if code, out, stderr := runBin("scan", "--rules-file", rulesPath, "--changed", baseSHA, "--direct", "--format", "markdown", "."); code != 0 || !strings.Contains(out, "G405") {
+		t.Fatalf("expected exit 0 with markdown output, got code=%d out=%s stderr=%s", code, out, stderr)
 	}
 
 	// Exit 1: --gate fails on new unacknowledged cannot_fail finding, still emitting valid Markdown on stdout.
-	if code, out := runBin("scan", "--rules-file", rulesPath, "--changed", baseSHA, "--direct", "--gate", "--format", "markdown", "."); code != 1 || !strings.Contains(out, "Gate: **failed**") {
-		t.Fatalf("expected exit 1 with failed gate markdown, got code=%d out=%s", code, out)
+	if code, out, stderr := runBin("scan", "--rules-file", rulesPath, "--changed", baseSHA, "--direct", "--gate", "--format", "markdown", "."); code != 1 || !strings.Contains(out, "Gate: **failed**") {
+		t.Fatalf("expected exit 1 with failed gate markdown, got code=%d out=%s stderr=%s", code, out, stderr)
 	}
 
-	// Exit 2: fatal request (unknown revision).
-	if code, _ := runBin("scan", "--changed", "does-not-exist-rev", "--gate", "--format", "markdown", "."); code != 2 {
-		t.Fatalf("expected exit 2 on unknown revision, got code=%d", code)
+	// Exit 2: fatal request (only the revision changed from the passing call above).
+	if code, _, stderr := runBin("scan", "--rules-file", rulesPath, "--changed", "does-not-exist-rev", "--direct", "--gate", "--format", "markdown", "."); code != 2 || !strings.Contains(stderr, "does-not-exist-rev") {
+		t.Fatalf("expected exit 2 naming unknown revision, got code=%d stderr=%s", code, stderr)
 	}
 }
 

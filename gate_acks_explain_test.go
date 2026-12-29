@@ -40,6 +40,7 @@ func TestMain(m *testing.M) {
 	_ = os.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	_ = os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	_ = os.Setenv("GIT_TERMINAL_PROMPT", "0")
+	_ = os.Setenv("XDG_CONFIG_HOME", filepath.Join(os.DevNull, "thinmint-no-xdg"))
 
 	code := m.Run()
 	if built.dir != "" {
