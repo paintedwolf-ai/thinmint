@@ -391,15 +391,20 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 		baseEnt, hasBase := baseTree[rel]
 		headData, headErr := c.workingFile(rel)
 		headOID := ""
+		headMode := "100644"
 		if headErr == nil {
 			headOID = blobOID(c.objectFormat, headData)
+		} else if !errors.Is(headErr, errMissing) {
+			if oid, mode, oidErr := c.workingOID(rel); oidErr == nil {
+				headOID, headMode = oid, mode
+			}
 		}
-		// Unchanged blob OID: skip entirely (no base/head diff for this file).
-		if hasBase && baseEnt.err == nil && headErr == nil && baseEnt.oid == headOID {
+		// Gone at head with absent or unreadable base: nothing to judge (no exit 2 from an unreadable base).
+		if errors.Is(headErr, errMissing) && (!hasBase || baseEnt.err != nil) {
 			continue
 		}
-		// Deleted in working tree and absent in base: skip.
-		if !hasBase && errors.Is(headErr, errMissing) {
+		// Unchanged blob OID and link/file mode: skip whether readable or not.
+		if hasBase && headOID != "" && baseEnt.oid == headOID && (baseEnt.mode == "120000") == (headMode == "120000") {
 			continue
 		}
 		idx := len(items)
