@@ -370,6 +370,22 @@ func TestRevisionPathKeyAndModeledInputs(t *testing.T) {
 	if argUnknown == argA || argUnknown == argB {
 		t.Fatalf("unknown input collided with known value ID: unknown=%q a=%q b=%q", argUnknown, argA, argB)
 	}
+
+	// 5. Plain branch guard: changed value behind same argument name gets a new
+	// ID and breaks acknowledgement, while layout whitespace preserves it.
+	branchBody := func(setup, cond string) string {
+		return "from lib import score, items\ndef test_result():\n" + setup + "    if " + cond + ":\n        return\n    assert score(1) == 2\n"
+	}
+	guardA := scanWithAck(branchBody("    arg = \"a\"\n", `items(arg)`), "", false)
+	guardB := scanWithAck(branchBody("    arg = \"b\"\n", `items(arg)`), guardA, false)
+	if guardB == guardA {
+		t.Fatalf("changed value behind branch guard argument shared ID %q", guardA)
+	}
+	guardCompact := scanWithAck(branchBody("", `items()`), "", false)
+	guardSpaced := scanWithAck(branchBody("", `items( )`), guardCompact, true)
+	if guardSpaced != guardCompact {
+		t.Fatalf("branch guard items() and items( ) got different IDs: %q vs %q", guardCompact, guardSpaced)
+	}
 }
 
 func TestRevisionCompleteLoss(t *testing.T) {

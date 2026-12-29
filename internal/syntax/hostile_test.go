@@ -137,6 +137,12 @@ func opened(s *language.Surface, src string) (*converter, item, error) {
 // codecPanic runs each node and attribute codec on what its entry reads,
 // without its guard.
 func codecPanic(s *language.Surface, src string) error {
+	return visitCodecs(s, src, func(name string, l literal) {
+		codecs[name].read(l)
+	})
+}
+
+func visitCodecs(s *language.Surface, src string, visit func(name string, l literal)) error {
 	c, root, err := opened(s, src)
 	if err != nil {
 		return err
@@ -147,20 +153,63 @@ func codecPanic(s *language.Surface, src string) error {
 				err = fmt.Errorf("the codec %s fails: %v", name, p)
 			}
 		}()
-		codecs[name].read(literal{text: c.text(it), node: it.node, source: c.source})
+		visit(name, literal{text: c.text(it), node: it.node, source: c.source})
 		return nil
 	}
-	for n := root.node; n != nil; n = n.after(root.node, true) {
-		r := c.kinds[kindName(n)]
-		if r == nil || n.depth > maxDepth {
-			continue
+	var checkRule func(it item, r *rule) error
+	checkRule = func(it item, r *rule) error {
+		if r == nil {
+			return nil
 		}
-		it := c.open(n)
 		r = c.resolve(it, r)
-		if r.Decode != "" && r.finds() == 0 {
-			if err := runCodec(r.Decode, item{node: n}); err != nil {
-				return err
+		if r.Decode != "" {
+			if r.finds() == 0 {
+				if err := runCodec(r.Decode, it); err != nil {
+					return err
+				}
+			} else {
+				for _, x := range c.find(it, r) {
+					if err := runCodec(r.Decode, x); err != nil {
+						return err
+					}
+				}
 			}
+		}
+		if r.Every != nil {
+			outer := c.item
+			for _, x := range c.find(it, r.Every) {
+				if x.hole && r.Cases == nil {
+					continue
+				}
+				c.item = &x
+				from := it
+				if x.node == nil {
+					from = x
+				}
+				one := r
+				if r.Cases != nil {
+					one = r.Cases[slices.IndexFunc(r.Cases, func(k *rule) bool { return c.holds(from, k.When) })]
+				}
+				for _, attr := range one.Set {
+					if attr.Decode == "" || attr.From == nil {
+						continue
+					}
+					for _, y := range c.find(from, attr.From) {
+						if err := runCodec(attr.Decode, y); err != nil {
+							c.item = outer
+							return err
+						}
+					}
+				}
+				for _, sub := range one.Parts {
+					if err := checkRule(from, sub); err != nil {
+						c.item = outer
+						return err
+					}
+				}
+			}
+			c.item = outer
+			return nil
 		}
 		for _, attr := range r.Set {
 			if attr.Decode == "" || attr.From == nil {
@@ -172,8 +221,50 @@ func codecPanic(s *language.Surface, src string) error {
 				}
 			}
 		}
+		for _, sub := range r.Parts {
+			if err := checkRule(it, sub); err != nil {
+				return err
+			}
+		}
+		for _, sub := range r.Any {
+			if err := checkRule(it, sub); err != nil {
+				return err
+			}
+		}
+		for _, sub := range r.All {
+			if err := checkRule(it, sub); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for n := root.node; n != nil; n = n.after(root.node, true) {
+		r := c.kinds[kindName(n)]
+		if r == nil || n.depth > maxDepth {
+			continue
+		}
+		if err := checkRule(c.open(n), r); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+func TestCodecPanicReadsNestedListItemAttributes(t *testing.T) {
+	t.Parallel()
+	s, ok := language.ForPath("x.rs")
+	if !ok {
+		t.Fatal("missing rs surface")
+	}
+	counts := map[string]int{}
+	if err := visitCodecs(s, "enum E { Var = 1 }", func(name string, l literal) {
+		counts[name+":"+l.text]++
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if counts["rust_name:Var"] < 2 {
+		t.Fatalf("nested list-item attribute codec rust_name on 'Var' was not exercised (count=%d, want >= 2); counts=%v", counts["rust_name:Var"], counts)
+	}
 }
 
 // A codec that gives up says nothing of the values in its holes.

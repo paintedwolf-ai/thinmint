@@ -13,6 +13,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	graphlower "github.com/paintedwolf-ai/thinmint/internal/graph/lower"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -207,11 +208,27 @@ func (s *snapshot) sameInputs(old *snapshot) bool {
 	return old != nil && s.digest != "" && s.digest == old.digest && len(s.bad)+len(old.bad) == 0
 }
 
+func fileRefusalError(path, prefix string, err error) []Unanalyzed {
+	var stop *graphlower.FileRefusal
+	if errors.As(err, &stop) && stop.FirstDefect != "" {
+		return []Unanalyzed{{Path: path, Reason: prefix + stop.FirstDefect}}
+	}
+	return nil
+}
+
+func fileRefusalReport(path string, err error) *Report {
+	return &Report{Run: Run{
+		UnanalyzedPaths: []Unanalyzed{{Path: path, Reason: stripPathPrefix(path, err.Error())}},
+		Errors:          fileRefusalError(path, "", err),
+	}}
+}
+
 // Combine reports in path order so scheduling never affects output.
 func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, moves fileMoves) error {
 	if current.sameInputs(old) {
-		refused, err := current.coverIdentical()
+		refused, errs, err := current.coverIdentical()
 		r.Run.UnanalyzedPaths = append(r.Run.UnanalyzedPaths, refused...)
+		r.Run.Errors = append(r.Run.Errors, errs...)
 		return err
 	}
 	paths := slices.Sorted(maps.Keys(current.selected))
@@ -242,7 +259,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 		if old == nil {
 			part, lost, err := current.fullFile(path, p, o)
 			if errors.Is(err, graph.ErrFileLimit) {
-				reports[i] = &Report{Run: Run{UnanalyzedPaths: []Unanalyzed{{Path: path, Reason: stripPathPrefix(path, err.Error())}}}}
+				reports[i] = fileRefusalReport(path, err)
 				return nil
 			}
 			reports[i] = part
@@ -253,7 +270,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 		}
 		tests, err := current.lower(path)
 		if errors.Is(err, graph.ErrFileLimit) {
-			reports[i] = &Report{Run: Run{UnanalyzedPaths: []Unanalyzed{{Path: path, Reason: stripPathPrefix(path, err.Error())}}}}
+			reports[i] = fileRefusalReport(path, err)
 			return nil
 		}
 		if err != nil {
@@ -267,6 +284,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 			if part.guardedFile(path, func() {
 				prior.tests, prior.uncertain, err = old.priorTests(from, failed)
 				if errors.Is(err, graph.ErrFileLimit) {
+					part.Run.Errors = append(part.Run.Errors, fileRefusalError(from, inBase, err)...)
 					baseErr, err = err, nil
 					prior.tests, prior.uncertain = nil, true
 				} else if err != nil {
@@ -276,6 +294,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 					return
 				}
 				part.Run.UnanalyzedPaths = append(part.Run.UnanalyzedPaths, prior.refused...)
+				part.Run.Errors = append(part.Run.Errors, prior.errors...)
 				part.compareFile(p, o, current, old, path, tests, prior)
 			}) {
 				reports[i] = part
@@ -307,6 +326,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 			old.unread[from] = reason
 		}
 	}
+	seenBaseErrors := map[Unanalyzed]bool{}
 	for i, part := range reports {
 		if loss != nil && loss[i] != readable {
 			current.parsing[paths[i]] = loss[i]
@@ -327,7 +347,15 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 			a.addCut(limit, c.first, slices.Collect(maps.Keys(c.tests))...)
 		}
 		a.Warnings = append(a.Warnings, b.Warnings...)
-		a.Errors = append(a.Errors, b.Errors...)
+		for _, e := range b.Errors {
+			if strings.HasPrefix(e.Reason, inBase) {
+				if seenBaseErrors[e] {
+					continue
+				}
+				seenBaseErrors[e] = true
+			}
+			a.Errors = append(a.Errors, e)
+		}
 		a.UnanalyzedPaths = append(a.UnanalyzedPaths, b.UnanalyzedPaths...)
 		for k, v := range b.Unknowns.Extents {
 			a.Unknowns.Extents[k] += v

@@ -638,9 +638,11 @@ func TestOpenRangeSignWithComment(t *testing.T) {
 		wantSpan string
 		wantLine int
 	}{
-		"block comment": {"fn f() { let _ = a..- /* comment */ b; }", "- /* comment */ b", 1},
-		"line comment":  {"fn f() { let _ = a..- // comment\nb; }", "- // comment\nb", 1},
-		"parens":        {"fn f() { let _ = a..- /* comment */ (b); }", "- /* comment */ (b)", 1},
+		"block comment":                   {"fn f() { let _ = a..- /* comment */ b; }", "- /* comment */ b", 1},
+		"nested block comment":            {"fn f() { let _ = a..- /* outer /* inner */ still */ b; }", "- /* outer /* inner */ still */ b", 1},
+		"nested block comment with paren": {"fn f() { let _ = a..- /* outer /* (inner) */ )still */ b; }", "- /* outer /* (inner) */ )still */ b", 1},
+		"line comment":                    {"fn f() { let _ = a..- // comment\nb; }", "- // comment\nb", 1},
+		"parens":                          {"fn f() { let _ = a..- /* comment */ (b); }", "- /* comment */ (b)", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -677,5 +679,44 @@ func TestOpenRangeSignWithComment(t *testing.T) {
 				t.Errorf("neg span = %q (line %d), want %q (line %d)", got, sp.Line, tc.wantSpan, tc.wantLine)
 			}
 		})
+	}
+}
+
+func TestBlockCommentNestingInGrouping(t *testing.T) {
+	t.Parallel()
+	rs, ok := language.ForPath("x.rs")
+	if !ok {
+		t.Fatal("missing rs surface")
+	}
+	tsSurf, ok := language.ForPath("x.ts")
+	if !ok {
+		t.Fatal("missing ts surface")
+	}
+
+	// Rust nests block comments, so ')' inside the outer comment does not split '!a.b'.
+	rsTree, err := Parse("x.rs", rs, []byte("fn f() { let _ = !a /* /* ) */ */ .b; }"))
+	if err != nil {
+		t.Fatalf("Parse rs: %v", err)
+	}
+	rsOps := collectKind(rsTree.Root(), OperatorNode)
+	if len(rsOps) != 1 || rsOps[0].Attr(AttrOps) != string(OpNot) {
+		t.Fatalf("rs: got %d operator nodes, want 1 not", len(rsOps))
+	}
+	if opnd := rsOps[0].One(PartOperands); !opnd.Valid() || opnd.Kind() != Member {
+		t.Fatalf("rs: operand of '!' = %v, want Member (nested comment hid ')')", opnd.Kind())
+	}
+
+	// TypeScript does not nest block comments, so '/* /* */' closes at the first '*/'
+	// and the following ')' closes '(!a)' before '.b'.
+	tsTree, err := Parse("x.ts", tsSurf, []byte("const x = (!a /* /* */ ).b;\n"))
+	if err != nil {
+		t.Fatalf("Parse ts: %v", err)
+	}
+	tsMembers := collectKind(tsTree.Root(), Member)
+	if len(tsMembers) != 1 {
+		t.Fatalf("ts: got %d member nodes, want 1", len(tsMembers))
+	}
+	if obj := tsMembers[0].One(PartObject); !obj.Valid() || obj.Kind() != OperatorNode {
+		t.Fatalf("ts: object of '.b' = %v, want OperatorNode ('/* /* */' closed before ')')", obj.Kind())
 	}
 }

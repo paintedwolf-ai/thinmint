@@ -73,11 +73,11 @@ func (s *snapshot) lostTests(path string, tests []*graph.Test) bool {
 
 // Identical revisions skip analysis. If there is syntax damage, establish
 // just one readable owner per requested name, sharing work across overlaps.
-func (s *snapshot) coverIdentical() ([]Unanalyzed, error) {
+func (s *snapshot) coverIdentical() ([]Unanalyzed, []Unanalyzed, error) {
 	if s.parsing == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
-	var refused []Unanalyzed
+	var refused, errs []Unanalyzed
 	for _, name := range s.named.names {
 		for _, file := range s.named.coverage[name].read {
 			if _, seen := s.parsing[file]; !seen {
@@ -85,10 +85,11 @@ func (s *snapshot) coverIdentical() ([]Unanalyzed, error) {
 				if errors.Is(err, graph.ErrFileLimit) {
 					s.parsing[file] = existingLoss
 					refused = append(refused, Unanalyzed{Path: file, Reason: stripPathPrefix(file, err.Error())})
+					errs = append(errs, fileRefusalError(file, "", err)...)
 					continue
 				}
 				if err != nil {
-					return nil, err
+					return nil, nil, err
 				}
 				s.parsing[file] = readable
 				if s.lostTests(file, tests) {
@@ -100,7 +101,7 @@ func (s *snapshot) coverIdentical() ([]Unanalyzed, error) {
 			}
 		}
 	}
-	return refused, nil
+	return refused, errs, nil
 }
 
 // recordSelection says what was asked for and which of it was not analyzed. A

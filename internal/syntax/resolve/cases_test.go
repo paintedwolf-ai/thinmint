@@ -77,6 +77,9 @@ func parseSamples(name string, data []byte) ([]*sample, error) {
 		}
 		for _, file := range strings.Split(rest, "\n--- ") {
 			path, source, _ := strings.Cut(file, "\n")
+			if _, dup := s.files[path]; dup {
+				return nil, fmt.Errorf("%s: %s: duplicate file %q", name, s.name, path)
+			}
 			s.files[path] = strings.TrimRight(source, "\n") + "\n"
 			if m := placeMark.FindStringSubmatch(source); m != nil {
 				s.file, s.text = path, m[1]
@@ -106,9 +109,10 @@ func TestParseSamplesRejectsDamagedFirstLine(t *testing.T) {
 		"truncated header": "== broken\nis: a.py:1 function\n--- a.py\ndef f(): pass\nf() #? f\n",
 		"leading garbage":  "garbage\n" + valid,
 		"empty file":       "   \n",
+		"duplicate file":   "=== dup\nis: a.py:1 function\n--- a.py\ndef f(): pass\n--- a.py\nf() #? f\n",
 	} {
 		if _, err := parseSamples(name+".cases", []byte(bad)); err == nil {
-			t.Errorf("%s: expected error for damaged first line, got nil", name)
+			t.Errorf("%s: expected error for malformed sample file, got nil", name)
 		}
 	}
 }

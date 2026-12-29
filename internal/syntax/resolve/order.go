@@ -121,13 +121,70 @@ func isTypingModule(imp syntax.Node) bool {
 	return name == "typing" || name == "typing_extensions"
 }
 
+// visibleTypingImport finds the single imported declaration of name visible at
+// use site at without consulting f.calls (avoiding recursion into listCalls).
+// Any local shadowing, multiple declarations, wildcard import, conditional
+// import, or post-use import at the same execution level returns nil so the
+// decorator conservatively counts as a call.
+func (f *file) visibleTypingImport(at syntax.Node, name string) *decl {
+	from := at
+	ran, inner, global := false, false, false
+	for s := from.Parent(); s.Valid(); from, s = s, s.Parent() {
+		part := partOf(s, from)
+		if part == syntax.PartAnnotations || global && s.Kind() != syntax.Module {
+			continue
+		}
+		if own := f.scopes[s]; own != nil {
+			if own.moved[name] == language.Module {
+				global, ran = true, true
+				continue
+			}
+			if own.moved[name] == language.Function {
+				if s.Kind() == syntax.Function || s.Kind() == syntax.Lambda {
+					ran = true
+				}
+				continue
+			}
+			if len(own.wilds) > 0 {
+				return nil
+			}
+			sees := true
+			if s.Kind() == syntax.Class {
+				header := part == syntax.PartBases || part == syntax.PartTypeParameters || part == syntax.PartExtends
+				if header || ran || inner {
+					sees = false
+				}
+			}
+			if sees {
+				if ds := own.named(name); len(ds) > 0 {
+					if len(ds) != 1 {
+						return nil
+					}
+					d := ds[0]
+					if d.kind != imported || d.elsewhere() || d.conditional(at) {
+						return nil
+					}
+					if !ran && !d.ranBefore(at, s) {
+						return nil
+					}
+					return d
+				}
+			}
+		}
+		switch s.Kind() {
+		case syntax.Function, syntax.Lambda:
+			ran = true
+		case syntax.Comprehension:
+			clauses := s.All(syntax.PartClauses)
+			inner = inner || len(clauses) == 0 || !within(at, clauses[0].One(syntax.PartOver))
+		}
+	}
+	return nil
+}
+
 func (f *file) isTypingOverload(ann syntax.Node) bool {
 	val := ann.One(syntax.PartValue)
 	if !val.Valid() {
-		return false
-	}
-	scope := f.scopes[f.root]
-	if scope == nil {
 		return false
 	}
 	switch val.Kind() {
@@ -139,20 +196,20 @@ func (f *file) isTypingOverload(ann syntax.Node) bool {
 		if !obj.Valid() || obj.Kind() != syntax.Name {
 			return false
 		}
-		ds := scope.named(obj.Name())
-		return len(ds) == 1 && ds[0].kind == imported && isTypingModule(ds[0].from)
+		d := f.visibleTypingImport(obj, obj.Name())
+		return d != nil && d.from.Attr(syntax.AttrForm) == "whole" && isTypingModule(d.from)
 	case syntax.Name:
-		ds := scope.named(val.Name())
-		if len(ds) != 1 || ds[0].kind != imported || !isTypingModule(ds[0].from) {
+		d := f.visibleTypingImport(val, val.Name())
+		if d == nil || d.from.Attr(syntax.AttrForm) != "named" || !isTypingModule(d.from) {
 			return false
 		}
-		entry := ds[0].said().Parent()
+		entry := d.said().Parent()
 		if entry.Valid() && entry.Kind() == syntax.Entry {
 			if key := entry.One(syntax.PartKey); key.Valid() {
 				return key.Name() == "overload"
 			}
 		}
-		return ds[0].name == "overload"
+		return d.name == "overload"
 	}
 	return false
 }
