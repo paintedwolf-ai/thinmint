@@ -60,6 +60,11 @@ names:
 			want:   "renders runs",
 		},
 		{
+			name:   "skip element is not an invocation",
+			prefix: "const a = <skip/>;\n",
+			want:   "renders runs",
+		},
+		{
 			name:   "module-level skip after fragment",
 			prefix: "<></>;\nskip();\n",
 			want:   "renders never",

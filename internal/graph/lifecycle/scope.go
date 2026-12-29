@@ -243,19 +243,13 @@ func (e *engine) declareAll(items []syntax.Node, s *scope, m mark) {
 			}
 		case syntax.Function, syntax.Field, syntax.Binding:
 			e.declare(n, s, m)
-			if v := valueOf(n); !v.IsElement() {
-				e.stops(v, s, m)
-			}
+			e.stops(valueOf(n), s, m)
 		case syntax.Import:
 			e.adopt(n, s, m)
 		case syntax.Exit:
-			if v := n.One(syntax.PartValue); !v.IsElement() {
-				e.stops(v, s, m)
-			}
+			e.stops(n.One(syntax.PartValue), s, m)
 		case syntax.Call:
-			if !n.IsElement() {
-				e.stops(n, s, m)
-			}
+			e.stops(n, s, m)
 		}
 	}
 }
@@ -342,7 +336,7 @@ func (e *engine) declare(n syntax.Node, s *scope, m mark) {
 // stops reads a skip that a file makes while it is loaded, which m says when it
 // reaches. No test of the file runs then.
 func (e *engine) stops(n syntax.Node, s *scope, m mark) {
-	if s.kind != inFile || !n.Valid() || m.never {
+	if s.kind != inFile || !n.Valid() || n.IsElement() || m.never {
 		return
 	}
 	name := n
