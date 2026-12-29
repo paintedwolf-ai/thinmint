@@ -5,27 +5,24 @@ import (
 )
 
 // extractPythonChecks walks one parsed Python tree and returns all recognized checks
-// with their T405 and T409 facts. When suppressLoss is true (head scans),
-// functions containing a syntax.Loss node emit no findings.
-func extractPythonChecks(tree *syntax.Tree, suppressLoss bool) []Check {
+// with their T405 and T409 facts. Loss suppression is applied uniformly in scan.go.
+func extractPythonChecks(tree *syntax.Tree) []Check {
 	root := tree.Root()
 	env := collectPyEnv(root)
 	var out []Check
 	w := &pyWalker{
-		tree:         tree,
-		env:          env,
-		out:          &out,
-		suppressLoss: suppressLoss,
+		tree: tree,
+		env:  env,
+		out:  &out,
 	}
-	w.walkNode(root, "", "", suppressLoss && tree.ModuleLoss().Valid())
+	w.walkNode(root, "", "")
 	return out
 }
 
 type pyWalker struct {
-	tree         *syntax.Tree
-	env          *pyEnv
-	out          *[]Check
-	suppressLoss bool
+	tree *syntax.Tree
+	env  *pyEnv
+	out  *[]Check
 }
 
 // nodeHasLoss reports whether n or any descendant contains a syntax.Loss node.
@@ -47,7 +44,7 @@ func nodeHasLoss(n syntax.Node) bool {
 // walkNode visits all children of every statement/expression kind so nothing
 // (such as `match` statements) is silently skipped. Only T409 inspects
 // the direct statements of a recognized expected-error `with` / `async with` block.
-func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, fnHasLoss bool) {
+func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string) {
 	if !n.Valid() {
 		return
 	}
@@ -58,14 +55,13 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, fnHasLoss bo
 			lib = w.env.testCaseClasses[clsName]
 		}
 		for _, m := range n.All(syntax.PartMembers) {
-			w.walkNode(m, "", lib, fnHasLoss)
+			w.walkNode(m, "", lib)
 		}
 		return
 	case syntax.Function:
 		name := n.Name()
-		hasLoss := fnHasLoss || (w.suppressLoss && nodeHasLoss(n))
 		if body := n.One(syntax.PartBody); body.Valid() {
-			w.walkNode(body, name, classLib, hasLoss)
+			w.walkNode(body, name, classLib)
 		}
 		return
 	case syntax.Resource:
@@ -83,19 +79,19 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, fnHasLoss bo
 			})
 			if caughtName, _ := w.expectedErrorBinding(n, classLib); caughtName != "" {
 				if body := n.One(syntax.PartBody); body.Valid() {
-					w.walkExpectedErrorBody(body.All(syntax.PartItems), fnName, classLib, caughtName, fnHasLoss)
+					w.walkExpectedErrorBody(body.All(syntax.PartItems), fnName, classLib, caughtName)
 					return
 				}
 			}
 		}
 	case syntax.Call:
-		if c, ok := w.asCheck(n, fnName, classLib, fnHasLoss); ok {
+		if c, ok := w.asCheck(n, fnName, classLib); ok {
 			*w.out = append(*w.out, c)
 			return
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName, classLib, fnHasLoss)
+		w.walkNode(ch, fnName, classLib)
 	}
 }
 
@@ -140,7 +136,7 @@ func (w *pyWalker) expectedErrorBinding(res syntax.Node, classLib string) (strin
 //   - Must be trailing checks with >= 1 non-check statement before them.
 //   - Must read `caughtName`.
 //   - Reassigning `caughtName` anywhere in the block keeps T409 quiet.
-func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, caughtName string, fnHasLoss bool) {
+func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, caughtName string) {
 	reassigned := pyNameAssignedInBlock(stmts, caughtName)
 
 	// Mark which direct statements are recognized checks (for trailing window).
@@ -148,7 +144,7 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 	// statements for T409.
 	isAssertCheck := make([]bool, len(stmts))
 	for i, s := range stmts {
-		_, ok := w.asAssertionCheck(s, fnName, classLib, fnHasLoss)
+		_, ok := w.asAssertionCheck(s, fnName, classLib)
 		isAssertCheck[i] = ok
 	}
 
@@ -164,25 +160,23 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 
 	for i, s := range stmts {
 		if isAssertCheck[i] {
-			c, _ := w.asAssertionCheck(s, fnName, classLib, fnHasLoss)
-			if !fnHasLoss {
-				c.InExpectedErrorBlock = true
-				c.TrailingCheck = i >= trailingStart
-				c.HasPriorStmtInBlock = i > 0 && trailingStart > 0
-				c.ReadsCaughtError = pyReadsName(s, caughtName)
-				c.CaughtErrorReassigned = reassigned
-			}
+			c, _ := w.asAssertionCheck(s, fnName, classLib)
+			c.InExpectedErrorBlock = true
+			c.TrailingCheck = i >= trailingStart
+			c.HasPriorStmtInBlock = i > 0 && trailingStart > 0
+			c.ReadsCaughtError = pyReadsName(s, caughtName)
+			c.CaughtErrorReassigned = reassigned
 			*w.out = append(*w.out, c)
 			continue
 		}
 		// Recurse into nested statements only for T405 (and other nested with blocks),
 		// never granting them T409 facts from this outer block.
-		w.walkNode(s, fnName, classLib, fnHasLoss)
+		w.walkNode(s, fnName, classLib)
 	}
 }
 
-func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string, fnHasLoss bool) (Check, bool) {
-	if c, ok := w.asAssertionCheck(n, fnName, classLib, fnHasLoss); ok {
+func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string) (Check, bool) {
+	if c, ok := w.asAssertionCheck(n, fnName, classLib); ok {
 		return c, true
 	}
 	if !n.Valid() || n.Kind() != syntax.Call {
@@ -220,7 +214,7 @@ func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string, fnHasLoss boo
 	return Check{}, false
 }
 
-func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, fnHasLoss bool) (Check, bool) {
+func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string) (Check, bool) {
 	if !n.Valid() || n.Kind() != syntax.Call {
 		return Check{}, false
 	}
@@ -233,7 +227,7 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, fnHa
 		args := n.All(syntax.PartArguments)
 		constTrue := false
 		constReason := ""
-		if !fnHasLoss && len(args) >= 1 {
+		if len(args) >= 1 {
 			constTrue, constReason = constantTrueForm("py", argValue(args[0]), hasNonLiteralArg(args[1:]))
 		}
 		return Check{
@@ -253,8 +247,9 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, fnHa
 		args := n.All(syntax.PartArguments)
 		constTrue := false
 		constReason := ""
-		if !fnHasLoss && name == "assertTrue" && len(args) >= 1 {
-			constTrue, constReason = constantTrueForm("py", argValue(args[0]), hasNonLiteralArg(args[1:]))
+		if name == "assertTrue" && len(args) >= 1 {
+			cond, rest := pyUnittestAssertTrueArgs(args)
+			constTrue, constReason = constantTrueForm("py", cond, hasNonLiteralArg(rest))
 		}
 		return Check{
 			Path:           w.tree.Path(),
@@ -268,6 +263,20 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, fnHa
 		}, true
 	}
 	return Check{}, false
+}
+
+// pyUnittestAssertTrueArgs extracts the condition and remaining arguments of
+// self.assertTrue(...), honoring keyword `expr=` when present.
+func pyUnittestAssertTrueArgs(args []syntax.Node) (syntax.Node, []syntax.Node) {
+	for i, a := range args {
+		if a.Valid() && a.Kind() == syntax.Argument && a.Attr(syntax.AttrSpread) == "" && a.Attr(syntax.AttrLabel) == "expr" {
+			rest := make([]syntax.Node, 0, len(args)-1)
+			rest = append(rest, args[:i]...)
+			rest = append(rest, args[i+1:]...)
+			return a.One(syntax.PartValue), rest
+		}
+	}
+	return argValue(args[0]), args[1:]
 }
 
 // pyNameAssignedInBlock reports whether targetName is assigned anywhere inside stmts

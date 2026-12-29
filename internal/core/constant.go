@@ -68,7 +68,7 @@ func exprConstantTrueForm(lang string, expr syntax.Node) (bool, string) {
 			return false, ""
 		}
 		for _, e := range entries {
-			if e.Attr(syntax.AttrSpread) == "" {
+			if e.Kind() == syntax.Entry && e.Attr(syntax.AttrSpread) == "" {
 				return true, fmt.Sprintf("a non-empty %s literal is always truthy", form)
 			}
 		}
@@ -184,7 +184,7 @@ func evalLiteral(lang string, n syntax.Node) litVal {
 			return litVal{ok: true, kind: "collection", truth: false}
 		}
 		for _, e := range entries {
-			if e.Attr(syntax.AttrSpread) == "" {
+			if e.Kind() == syntax.Entry && e.Attr(syntax.AttrSpread) == "" {
 				return litVal{ok: true, kind: "collection", truth: true}
 			}
 		}

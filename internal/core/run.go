@@ -122,6 +122,9 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 	}
 
 	if opts.Changed != "" {
+		if len(opts.Paths) > 0 {
+			return RunResult{}, fmt.Errorf("paths cannot be combined with --changed")
+		}
 		return runChanged(plan, absRoot, opts.Changed, opts.Acknowledged, opts.Gate, workers)
 	}
 
@@ -342,6 +345,18 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	for entry := range strings.SplitSeq(list, "\x00") {
 		_, rel, ok := strings.Cut(entry, "\t")
 		if !ok || rel == "" || excluded(rel) || seenPaths[rel] {
+			continue
+		}
+		seenPaths[rel] = true
+		candidates = append(candidates, rel)
+	}
+	// Include untracked, non-ignored files in the working tree.
+	others, err := runGitCmd("ls-files", c.dir, "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
+	if err != nil {
+		return RunResult{}, err
+	}
+	for rel := range strings.SplitSeq(others, "\x00") {
+		if rel == "" || excluded(rel) || seenPaths[rel] {
 			continue
 		}
 		seenPaths[rel] = true
