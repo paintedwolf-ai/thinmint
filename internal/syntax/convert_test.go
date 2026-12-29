@@ -43,7 +43,7 @@ func outline(n Node) string {
 
 // Each entry replaces one of the Go mapping to use what Go itself does not need.
 func TestShared(t *testing.T) {
-	const used = "kinds:\n  go_statement: {is: spawn, parts: {body: {use: what}}}\n"
+	const used = "kinds:\n  go_statement: {is: await, parts: {value: {use: what}}}\n"
 	surface, _ := language.ForPath("x.go")
 	base := "grammar: go\nlike: go\nshared: {what: {child: [_expression]}}\n" + used
 	load := func(files map[string]string) (*mapping, error) {
@@ -62,17 +62,17 @@ func TestShared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := outline(tree.Root().One(PartItems).One(PartBody)); got != "block(spawn(call(name f)))" {
+	if got := outline(tree.Root().One(PartItems).One(PartBody)); got != "block(await(call(name f)))" {
 		t.Errorf("got %s", got)
 	}
-	chosen := strings.Replace(base, "{is: spawn, parts: {body: {use: what}}}", "{cases: [{when: [{has: {child: [index_expression]}}], opaque: an index}, {when: [{has: {child: [call_expression]}}], use: what}, {is: spawn, parts: {body: {use: what}}}]}", 1)
+	chosen := strings.Replace(base, "{is: await, parts: {value: {use: what}}}", "{cases: [{when: [{has: {child: [index_expression]}}], opaque: an index}, {when: [{has: {child: [call_expression]}}], use: what}, {is: await, parts: {value: {use: what}}}]}", 1)
 	if m, err = load(map[string]string{"x.yaml": chosen}); err != nil {
 		t.Fatal(err)
 	}
 	if tree, err = m.parse("x.go", surface, []byte("package p\n\nfunc F() { go f(); go a }\n"), fileBudget(ArrayLimit)); err != nil {
 		t.Fatal(err)
 	}
-	if got := outline(tree.Root().One(PartItems).One(PartBody)); got != "block(call(name f), spawn(name a))" {
+	if got := outline(tree.Root().One(PartItems).One(PartBody)); got != "block(call(name f), await(name a))" {
 		t.Errorf("a case that uses a shared selector: got %s", got)
 	}
 	for name, text := range map[string]string{
@@ -95,9 +95,9 @@ func TestInheritedMentions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const old, more = "{body: {child: [_expression]}}", "{body: {any: [{field: absent}, {child: [macro]}, {child: [_expression]}]}}"
+	const more = "{is: await, parts: {value: {any: [{field: absent}, {child: [macro]}, {child: [_expression]}]}}}"
 	whole := string(src.Data)
-	base := strings.Replace(whole, "  go_statement: {is: spawn, parts: "+old, "  go_statement: {is: spawn, parts: "+more, 1)
+	base := strings.Replace(whole, "  go_statement: {opaque: not modeled}", "  go_statement: "+more, 1)
 	if base == whole {
 		t.Fatal("the entry to replace is gone")
 	}
@@ -113,7 +113,7 @@ func TestInheritedMentions(t *testing.T) {
 	if err := load("  dot: {transparent: none}\n"); err != nil {
 		t.Error(err)
 	}
-	if err := load("  go_statement: {is: spawn, parts: " + more + "}\n"); err == nil {
+	if err := load("  go_statement: " + more + "\n"); err == nil {
 		t.Error("an own mention of what the grammar lacks is accepted")
 	}
 }
@@ -163,31 +163,31 @@ func TestConverter(t *testing.T) {
 			"a; defer f; b; defer g; c", "block(name a, resource(name f, block(name b, resource(name g, block(name c)))))"},
 		"leading": {deferred + "{is: resource, parts: {items: {leading: [expression_statement]}, body: {child: [_expression]}}}",
 			"f(); /* c */ a; defer b", "block(resource(call(name f), name a, name b))"},
-		"condition on what leads": {deferred + "{cases: [{when: [{has: {leading: [expression_statement]}}], is: resource, parts: {items: {leading: [expression_statement]}, body: {child: [_expression]}}}, {is: spawn, parts: {body: {child: [_expression]}}}]}",
+		"condition on what leads": {deferred + "{cases: [{when: [{has: {leading: [expression_statement]}}], is: resource, parts: {items: {leading: [expression_statement]}, body: {child: [_expression]}}}, {is: await, parts: {value: {child: [_expression]}}}]}",
 			"f(); defer b", "block(resource(call(name f), name b))"},
-		"condition when nothing leads": {deferred + "{cases: [{when: [{has: {leading: [expression_statement]}}], is: resource, parts: {items: {leading: [expression_statement]}, body: {child: [_expression]}}}, {is: spawn, parts: {body: {child: [_expression]}}}]}",
-			"defer b", "block(spawn(name b))"},
-		"error inside an attribute": {spawn + "{is: exit, set: {form: return, label: {from: {child: [call_expression]}}}}",
-			"go f(a b)", "block(exit(opaque <unread call_expression>(call(name f, argument(name a), loss(name b)))))"},
-		"fold": {ret + "{is: exit, set: {form: return}, parts: {value: {is: member, fold: {in: [{child: [expression_list]}, {child: [_expression]}]}}}}",
-			"return a, b, c", "block(exit(member(member(name a, name b), name c)))"},
-		"fold of one": {ret + "{is: exit, set: {form: return}, parts: {value: {is: member, fold: {in: [{child: [expression_list]}, {child: [_expression]}]}}}}",
-			"return a", "block(exit(name a))"},
-		"holes": {"  expression_list: {every: {split: \"','\", holes: true}, is: spawn, parts: {body: {child: [_expression]}}}\n" + ret + "{child: [expression_list]}",
-			"return a, b", "block(spawn(name a), spawn(name b))"},
-		"split": {"  expression_list: {every: {split: \"','\"}, is: spawn, parts: {body: {child: [_expression]}}}\n" + ret + "{child: [expression_list]}",
-			"return a, b", "block(spawn(name a), spawn(name b))"},
+		"condition when nothing leads": {deferred + "{cases: [{when: [{has: {leading: [expression_statement]}}], is: resource, parts: {items: {leading: [expression_statement]}, body: {child: [_expression]}}}, {is: await, parts: {value: {child: [_expression]}}}]}",
+			"defer b", "block(await(name b))"},
+		"error inside an attribute": {spawn + "{is: block, set: {label: {from: {child: [call_expression]}}}}",
+			"go f(a b)", "block(block(opaque <unread call_expression>(call(name f, argument(name a), loss(name b)))))"},
+		"fold": {ret + "{is: block, parts: {items: {is: member, fold: {in: [{child: [expression_list]}, {child: [_expression]}]}}}}",
+			"return a, b, c", "block(block(member(member(name a, name b), name c)))"},
+		"fold of one": {ret + "{is: block, parts: {items: {is: member, fold: {in: [{child: [expression_list]}, {child: [_expression]}]}}}}",
+			"return a", "block(block(name a))"},
+		"holes": {"  expression_list: {every: {split: \"','\", holes: true}, is: await, parts: {value: {child: [_expression]}}}\n" + ret + "{child: [expression_list]}",
+			"return a, b", "block(await(name a), await(name b))"},
+		"split": {"  expression_list: {every: {split: \"','\"}, is: await, parts: {value: {child: [_expression]}}}\n" + ret + "{child: [expression_list]}",
+			"return a, b", "block(await(name a), await(name b))"},
 		"set on what is found": {"  var_declaration: {child: [var_spec], set: {removes: true}}", "var a = b", "block(binding removes(name b, name a))"},
-		"unread child":         {spawn + "{is: exit, set: {form: return}}", "go f(a)", "block(exit(opaque <unread call_expression> complete(call(name f, argument(name a)))))"},
-		"ignored child":        {spawn + "{is: exit, set: {form: return}, ignores: {_expression: the test says so}}", "go f(a)", "block(exit)"},
-		"ignored inside": {spawn + "{is: spawn, parts: {body: {in: [{child: [call_expression]}, {field: function}], ignores: {argument_list: the test says so}}}}",
-			"go f(a)", "block(spawn(name f))"},
-		"unread inside": {spawn + "{is: spawn, parts: {body: {in: [{child: [call_expression]}, {field: function}]}}}",
-			"go f(a)", "block(spawn(name f, opaque <unread argument_list> complete(name a)))"},
-		"missing part": {spawn + "{is: spawn, parts: {body: {child: [identifier]}}}", "go f(a)", "block(opaque <missing body>(opaque <unread call_expression> complete(call(name f, argument(name a)))))"},
-		"several":      {ret + "{is: spawn, parts: {body: {in: [{child: [expression_list]}, {child: [_expression]}]}}}", "return a, b", "block(opaque <several body> complete(name a, name b))"},
-		"condition does not read": {spawn + "{cases: [{when: [{has: {child: [call_expression]}}], is: exit, set: {form: return}}, {is: exit}]}",
-			"go f(a)", "block(exit(opaque <unread call_expression> complete(call(name f, argument(name a)))))"},
+		"unread child":         {spawn + "{is: block}", "go f(a)", "block(block(opaque <unread call_expression> complete(call(name f, argument(name a)))))"},
+		"ignored child":        {spawn + "{is: block, ignores: {_expression: the test says so}}", "go f(a)", "block(block)"},
+		"ignored inside": {spawn + "{is: await, parts: {value: {in: [{child: [call_expression]}, {field: function}], ignores: {argument_list: the test says so}}}}",
+			"go f(a)", "block(await(name f))"},
+		"unread inside": {spawn + "{is: await, parts: {value: {in: [{child: [call_expression]}, {field: function}]}}}",
+			"go f(a)", "block(await(name f, opaque <unread argument_list> complete(name a)))"},
+		"missing part": {spawn + "{is: await, parts: {value: {child: [identifier]}}}", "go f(a)", "block(opaque <missing value>(opaque <unread call_expression> complete(call(name f, argument(name a)))))"},
+		"several":      {ret + "{is: await, parts: {value: {in: [{child: [expression_list]}, {child: [_expression]}]}}}", "return a, b", "block(opaque <several value> complete(name a, name b))"},
+		"condition does not read": {spawn + "{cases: [{when: [{has: {child: [call_expression]}}], is: block}, {is: block}]}",
+			"go f(a)", "block(block(opaque <unread call_expression> complete(call(name f, argument(name a)))))"},
 		"value outside the table": {"  unary_expression: {is: operator, set: {ops: {from: {field: operator}, values: {\"-\": neg}}}, parts: {operands: {field: operand}}}",
 			"f(-a, !b)", "block(call(name f, argument(operator(name a)), opaque <token !> complete(operator(name b))))"},
 	} {
@@ -217,24 +217,24 @@ func TestAttributeOrder(t *testing.T) {
 	m := &mapping{}
 	c := &converter{mapping: m}
 	for _, tc := range []struct {
-		binds, form string
-		kept        map[Attr]string
-		kind        Kind
+		form, num string
+		kept      map[Attr]string
+		kind      Kind
 	}{
 		{"unknown", "unknown", nil, Opaque},
-		{"key", "unknown", map[Attr]string{"binds": "key"}, Opaque},
-		{"key", "each", map[Attr]string{"binds": "key", "form": "each", "tests": "before"}, Loop},
+		{"number", "unknown", map[Attr]string{"form": "number"}, Opaque},
+		{"number", "integer", map[Attr]string{"form": "number", "number": "integer", "value": "1"}, Literal},
 	} {
-		r := &rule{Is: Loop, Set: map[string]*with{
-			"tests": {constant: "before"},
-			"form":  {constant: tc.form},
-			"binds": {constant: tc.binds},
+		r := &rule{Is: Literal, Set: map[string]*with{
+			"value":  {constant: "1"},
+			"form":   {constant: tc.form},
+			"number": {constant: tc.num},
 		}}
 		m.prepare(r)
-		d := &Draft{Kind: Loop}
+		d := &Draft{Kind: Literal}
 		got := c.set(item{}, d, r)
 		if got.Kind != tc.kind || !maps.Equal(d.Attrs, tc.kept) || got.Kind == Opaque && !slices.Equal(got.Parts[PartInside], []*Draft{d}) {
-			t.Errorf("binds %q, form %q: got %s with attributes %v", tc.binds, tc.form, got.Kind, d.Attrs)
+			t.Errorf("form %q, number %q: got %s with attributes %v", tc.form, tc.num, got.Kind, d.Attrs)
 		}
 	}
 }

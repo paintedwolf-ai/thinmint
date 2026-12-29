@@ -91,7 +91,7 @@ func TestAttributeTextWidth(t *testing.T) {
 		text := strings.Repeat("a", count)
 		d := &Draft{Kind: Literal, Flags: []Flag{IsComplete, IsComplete}, Attrs: map[Attr]string{AttrValue: text}}
 		tree := sizedTree(t, d, count == 65535)
-		if got := tree.Root().Literal(); !got.Complete || got.Value != text || tree.Root().Has(IsOptional) {
+		if got := tree.Root().Literal(); !got.Complete || got.Value != text || tree.Root().Has(IsJumps) {
 			t.Fatal("text or flags lost at", count)
 		}
 	}
