@@ -638,9 +638,10 @@ func TestOpenRangeSignWithComment(t *testing.T) {
 		wantSpan string
 		wantLine int
 	}{
-		"block comment": {"fn f() { let _ = a..- /* comment */ b; }", "- /* comment */ b", 1},
-		"line comment":  {"fn f() { let _ = a..- // comment\nb; }", "- // comment\nb", 1},
-		"parens":        {"fn f() { let _ = a..- /* comment */ (b); }", "- /* comment */ (b)", 1},
+		"block comment":        {"fn f() { let _ = a..- /* comment */ b; }", "- /* comment */ b", 1},
+		"nested block comment": {"fn f() { let _ = a..- /* outer /* inner */ still */ b; }", "- /* outer /* inner */ still */ b", 1},
+		"line comment":         {"fn f() { let _ = a..- // comment\nb; }", "- // comment\nb", 1},
+		"parens":               {"fn f() { let _ = a..- /* comment */ (b); }", "- /* comment */ (b)", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

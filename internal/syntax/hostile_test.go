@@ -137,6 +137,12 @@ func opened(s *language.Surface, src string) (*converter, item, error) {
 // codecPanic runs each node and attribute codec on what its entry reads,
 // without its guard.
 func codecPanic(s *language.Surface, src string) error {
+	return visitCodecs(s, src, func(name string, l literal) {
+		codecs[name].read(l)
+	})
+}
+
+func visitCodecs(s *language.Surface, src string, visit func(name string, l literal)) error {
 	c, root, err := opened(s, src)
 	if err != nil {
 		return err
@@ -147,7 +153,7 @@ func codecPanic(s *language.Surface, src string) error {
 				err = fmt.Errorf("the codec %s fails: %v", name, p)
 			}
 		}()
-		codecs[name].read(literal{text: c.text(it), node: it.node, source: c.source})
+		visit(name, literal{text: c.text(it), node: it.node, source: c.source})
 		return nil
 	}
 	for n := root.node; n != nil; n = n.after(root.node, true) {
@@ -174,6 +180,23 @@ func codecPanic(s *language.Surface, src string) error {
 		}
 	}
 	return nil
+}
+
+func TestCodecPanicReadsNestedListItemAttributes(t *testing.T) {
+	t.Parallel()
+	s, ok := language.ForPath("x.rs")
+	if !ok {
+		t.Fatal("missing rs surface")
+	}
+	seen := map[string]bool{}
+	if err := visitCodecs(s, "fn f() { let x = 1; }", func(name string, l literal) {
+		seen[name+":"+l.text] = true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !seen["rust_name:x"] {
+		t.Fatalf("nested list-item attribute codec rust_name on 'x' was not exercised; saw %v", seen)
+	}
 }
 
 // A codec that gives up says nothing of the values in its holes.

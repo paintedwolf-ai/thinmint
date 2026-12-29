@@ -106,9 +106,10 @@ func TestParseSamplesRejectsDamagedFirstLine(t *testing.T) {
 		"truncated header": "== broken\nis: a.py:1 function\n--- a.py\ndef f(): pass\nf() #? f\n",
 		"leading garbage":  "garbage\n" + valid,
 		"empty file":       "   \n",
+		"duplicate file":   "=== dup\nis: a.py:1 function\n--- a.py\ndef f(): pass\n--- a.py\nf() #? f\n",
 	} {
 		if _, err := parseSamples(name+".cases", []byte(bad)); err == nil {
-			t.Errorf("%s: expected error for damaged first line, got nil", name)
+			t.Errorf("%s: expected error for malformed sample file, got nil", name)
 		}
 	}
 }
