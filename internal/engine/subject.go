@@ -15,7 +15,7 @@ func revisionCheckKey(c *graph.Check) string {
 		return key
 	}
 	r := c.Relation
-	parts := make([]string, 0, 8+len(r.Compares))
+	parts := make([]string, 0, 9+len(r.Compares))
 	parts = append(parts,
 		c.Kind,
 		c.Variant,
@@ -23,10 +23,14 @@ func revisionCheckKey(c *graph.Check) string {
 		r.Kind,
 		strconv.FormatBool(r.Negated),
 		strconv.FormatBool(r.Opposite),
+		strconv.FormatBool(r.Open),
 		r.View,
 		strconv.Itoa(len(r.Compares)),
 	)
 	parts = append(parts, r.Compares...)
+	if r.Open {
+		parts = append(parts, string(c.ExpressionHash[:]))
+	}
 	key, _ := operandKey(c.Operands, nil, parts...)
 	return key
 }

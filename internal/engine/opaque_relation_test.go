@@ -442,3 +442,51 @@ func TestOpaqueRelationNotUsedForReplayOrConstantProof(t *testing.T) {
 		t.Fatalf("lostObservations emitted %d losses for opaque check", len(losses))
 	}
 }
+
+func TestOpaqueRelationOpenCheck(t *testing.T) {
+	plan := loadRevisionPlan(t)
+	const tpl = `import { test, expect } from 'vitest';
+test('case', () => { const a = read(), b = other(), y = other(); %s });`
+
+	t.Run("changed_unread_option", func(t *testing.T) {
+		_, c, before, after := traceOpaquePair(t, "sample.test.ts", tpl,
+			"expect(a).toBe(b, {flag: true});",
+			"expect(a).toBe(b, {flag: false});",
+		)
+		if !before.Checks[0].Relation.Open || !after.Checks[0].Relation.Open {
+			t.Fatalf("expected Open=true on both checks: before=%+v after=%+v", before.Checks[0].Relation, after.Checks[0].Relation)
+		}
+		if len(c.removed) != 1 || len(c.added) != 1 {
+			t.Fatalf("open checks with changed unread option canceled: removed=%d added=%d", len(c.removed), len(c.added))
+		}
+	})
+
+	t.Run("reworded_message_on_open_check", func(t *testing.T) {
+		_, c, before, after := traceOpaquePair(t, "sample.test.ts", tpl,
+			`expect(a, "old").toBe(b, {flag: true});`,
+			`expect(a, "new").toBe(b, {flag: true});`,
+		)
+		if !before.Checks[0].Relation.Open || !after.Checks[0].Relation.Open {
+			t.Fatalf("expected Open=true on both checks: before=%+v after=%+v", before.Checks[0].Relation, after.Checks[0].Relation)
+		}
+		if len(c.removed) != 1 || len(c.added) != 1 {
+			t.Fatalf("open checks with reworded message canceled: removed=%d added=%d", len(c.removed), len(c.added))
+		}
+	})
+
+	t.Run("unchanged_open_check_with_removed_exact", func(t *testing.T) {
+		a, c, before, after := traceOpaquePair(t, "sample.test.ts", tpl,
+			"expect(a).toBe(b, {flag: true}); expect(y).toBe(2);",
+			"expect(a).toBe(b, {flag: true});",
+		)
+		if !before.Checks[0].Relation.Open || !after.Checks[0].Relation.Open {
+			t.Fatalf("expected Open=true on both open checks: before=%+v after=%+v", before.Checks[0].Relation, after.Checks[0].Relation)
+		}
+		if len(c.removed) != 1 || len(c.added) != 0 {
+			t.Fatalf("expected removed=1 added=0, got removed=%d added=%d", len(c.removed), len(c.added))
+		}
+		if got := ruleTruth(t, plan, "T504", a, c); got != query.True {
+			t.Fatalf("T504 = %v, want true for removed exact check beside unchanged open check", got)
+		}
+	})
+}
