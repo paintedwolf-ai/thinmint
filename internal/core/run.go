@@ -14,7 +14,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Options configures a one-file core scan.
@@ -107,7 +106,7 @@ func effectiveWorkers(n int) (int, error) {
 }
 
 // Run executes a full or changed-file scan using the one-file core.
-func Run(plan *query.Plan, opts Options) (RunResult, error) {
+func Run(opts Options) (RunResult, error) {
 	workers, err := effectiveWorkers(opts.Workers)
 	if err != nil {
 		return RunResult{}, err
@@ -121,14 +120,18 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 		return RunResult{}, err
 	}
 
+	ackPath := opts.Acknowledged
+	if ackPath != "" && !filepath.IsAbs(ackPath) {
+		ackPath = filepath.Join(absRoot, ackPath)
+	}
 	if opts.Changed != "" {
 		if len(opts.Paths) > 0 {
 			return RunResult{}, fmt.Errorf("paths cannot be combined with --changed")
 		}
-		return runChanged(plan, absRoot, opts.Changed, opts.Acknowledged, opts.Gate, workers)
+		return runChanged(absRoot, opts.Changed, ackPath, opts.Gate, workers)
 	}
 
-	acks, err := LoadAcks(opts.Acknowledged)
+	acks, err := LoadAcks(ackPath)
 	if err != nil {
 		return RunResult{}, fmt.Errorf("load acknowledgements: %w", err)
 	}
@@ -138,8 +141,10 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 	}
 	repoSettings := loadRepoSettings(absRoot)
 	var files []FileEntry
+	seenFiles := map[string]bool{}
 	var preUnread []Unread
 	hasUnreadable := false
+	hasWebFile := false
 
 	for _, t := range targets {
 		absT := t
@@ -150,14 +155,14 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 		if err != nil {
 			hasUnreadable = true
 			rel, _ := filepath.Rel(absRoot, absT)
-			preUnread = append(preUnread, Unread{Path: filepath.ToSlash(rel), Reason: fmt.Sprintf("read error: %v", err)})
+			preUnread = append(preUnread, Unread{Path: filepath.ToSlash(rel), Reason: fmt.Sprintf("read error: %v", err), NotJudged: true})
 			continue
 		}
 		if !info.IsDir() {
 			rel, err := filepath.Rel(absRoot, absT)
 			if err != nil || !filepath.IsLocal(rel) {
 				hasUnreadable = true
-				preUnread = append(preUnread, Unread{Path: filepath.ToSlash(t), Reason: "read error: outside root"})
+				preUnread = append(preUnread, Unread{Path: filepath.ToSlash(t), Reason: "read error: outside root", NotJudged: true})
 				continue
 			}
 			relSlash := filepath.ToSlash(rel)
@@ -165,7 +170,13 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 			if !ok {
 				continue
 			}
-			files = append(files, FileEntry{RelPath: relSlash, AbsPath: absT, Surface: surf})
+			if isWebLang(surf.Name) {
+				hasWebFile = true
+			}
+			if !seenFiles[relSlash] {
+				seenFiles[relSlash] = true
+				files = append(files, FileEntry{RelPath: relSlash, AbsPath: absT, Surface: surf})
+			}
 			continue
 		}
 		err = filepath.WalkDir(absT, func(p string, d fs.DirEntry, walkErr error) error {
@@ -187,10 +198,19 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 				return nil
 			}
 			surf, ok := language.ForPath(relSlash)
-			if !ok || !repoSettings.isCollectedByRunner(relSlash, surf) {
+			if !ok {
 				return nil
 			}
-			files = append(files, FileEntry{RelPath: relSlash, AbsPath: p, Surface: surf})
+			if isWebLang(surf.Name) {
+				hasWebFile = true
+			}
+			if !repoSettings.isCollectedByRunner(relSlash, surf) {
+				return nil
+			}
+			if !seenFiles[relSlash] {
+				seenFiles[relSlash] = true
+				files = append(files, FileEntry{RelPath: relSlash, AbsPath: p, Surface: surf})
+			}
 			return nil
 		})
 		if err != nil {
@@ -202,8 +222,8 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 		return strings.Compare(a.RelPath, b.RelPath)
 	})
 	webCfgCache := newWebConfigCache(absRoot)
-	rep := scanFilesParallel(plan, absRoot, files, webCfgCache, repoSettings, workers)
-	if repoSettings.NoWebRunnerNotice != nil {
+	rep := scanFilesParallel(absRoot, files, webCfgCache, repoSettings, workers)
+	if repoSettings.NoWebRunnerNotice != nil && hasWebFile {
 		rep.Unread = append([]Unread{*repoSettings.NoWebRunnerNotice}, rep.Unread...)
 	}
 	if len(repoSettings.Notices) > 0 {
@@ -213,7 +233,7 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 		rep.Unread = append(preUnread, rep.Unread...)
 	}
 	for _, u := range rep.Unread {
-		if strings.HasPrefix(u.Reason, "read error:") {
+		if u.NotJudged {
 			hasUnreadable = true
 		}
 	}
@@ -255,7 +275,7 @@ func (c *webConfigCache) forFile(relPath string) WebConfig {
 	return cfg
 }
 
-func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg *webConfigCache, rs RepoSettings, workers int) Report {
+func scanFilesParallel(root string, files []FileEntry, webCfg *webConfigCache, rs RepoSettings, workers int) Report {
 	results := make([]FileResult, len(files))
 	readErrs := make([]error, len(files))
 	if workers <= 1 || len(files) <= 1 {
@@ -266,10 +286,10 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 				continue
 			}
 			var cfg WebConfig
-			if f.Surface.Name == "js" || f.Surface.Name == "ts" || f.Surface.Name == "tsx" {
+			if isWebLang(f.Surface.Name) {
 				cfg = webCfg.forFile(f.RelPath)
 			}
-			results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
+			results[i] = scanBytesInternal(f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
 		}
 	} else {
 		jobs := make(chan int, len(files))
@@ -290,10 +310,10 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 						continue
 					}
 					var cfg WebConfig
-					if f.Surface.Name == "js" || f.Surface.Name == "ts" || f.Surface.Name == "tsx" {
+					if isWebLang(f.Surface.Name) {
 						cfg = webCfg.forFile(f.RelPath)
 					}
-					results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
+					results[i] = scanBytesInternal(f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
 				}
 			}()
 		}
@@ -304,7 +324,7 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 	rep.FilesScanned = len(files)
 	for i, f := range files {
 		if readErrs[i] != nil {
-			rep.Unread = append(rep.Unread, Unread{Path: f.RelPath, Reason: fmt.Sprintf("read error: %v", readErrs[i])})
+			rep.Unread = append(rep.Unread, Unread{Path: f.RelPath, Reason: fmt.Sprintf("read error: %v", readErrs[i]), NotJudged: true})
 			continue
 		}
 		fr := results[i]
@@ -317,7 +337,7 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 	return rep
 }
 
-func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, workers int) (RunResult, error) {
+func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int) (RunResult, error) {
 	c, err := openCheckout(repoRoot)
 	if err != nil {
 		return RunResult{}, err
@@ -336,7 +356,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	}
 
 	// List all tracked working-tree files with isolated Git (no diff/textconv/filters).
-	list, err := runGitCmd("ls-files", c.dir, "--stage", "--full-name", "-z", "--", ":/")
+	list, err := runGitCmd(gitLsFiles, c.dir, "--stage", "--full-name", "-z", "--", ":/")
 	if err != nil {
 		return RunResult{}, err
 	}
@@ -351,7 +371,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 		candidates = append(candidates, rel)
 	}
 	// Include untracked, non-ignored files in the working tree.
-	others, err := runGitCmd("ls-files", c.dir, "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
+	others, err := runGitCmd(gitLsFiles, c.dir, "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
 	if err != nil {
 		return RunResult{}, err
 	}
@@ -374,14 +394,6 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	webCfgCache := newWebConfigCache(c.root)
 	var baseFindings, headFindings []Finding
 	unread := slices.Clone(repoSettings.Notices)
-	if repoSettings.NoWebRunnerNotice != nil {
-		for _, rel := range candidates {
-			if surf, ok := language.ForPath(rel); ok && (surf.Name == "js" || surf.Name == "ts" || surf.Name == "tsx") {
-				unread = append(unread, *repoSettings.NoWebRunnerNotice)
-				break
-			}
-		}
-	}
 	filesScanned := 0
 	checksRecognized := 0
 	hasUnreadable := false
@@ -397,10 +409,16 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	}
 	var items []changedItem
 	var fetchBase []int
+	hasChangedWebFile := false
 
 	for _, rel := range candidates {
 		surf, ok := language.ForPath(rel)
-		if !ok || !repoSettings.isCollectedByRunner(rel, surf) {
+		if !ok {
+			continue
+		}
+		collected := repoSettings.isCollectedByRunner(rel, surf)
+		wantWebNotice := repoSettings.NoWebRunnerNotice != nil && !hasChangedWebFile && isWebLang(surf.Name)
+		if !collected && !wantWebNotice {
 			continue
 		}
 		baseEnt, hasBase := baseTree[rel]
@@ -420,6 +438,12 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 		}
 		// Unchanged blob OID and link/file mode: skip whether readable or not.
 		if hasBase && headOID != "" && baseEnt.oid == headOID && (baseEnt.mode == "120000") == (headMode == "120000") {
+			continue
+		}
+		if isWebLang(surf.Name) {
+			hasChangedWebFile = true
+		}
+		if !collected {
 			continue
 		}
 		idx := len(items)
@@ -451,23 +475,31 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 		}
 	}
 
+	if repoSettings.NoWebRunnerNotice != nil && hasChangedWebFile {
+		unread = append(unread, *repoSettings.NoWebRunnerNotice)
+	}
 	_ = workers // single-file parsing for changed items is fast; full scans use parallel pool
 	for i, it := range items {
 		filesScanned++
 		var cfg WebConfig
-		if it.surf.Name == "js" || it.surf.Name == "ts" || it.surf.Name == "tsx" {
+		if isWebLang(it.surf.Name) {
 			cfg = webCfgCache.forFile(it.rel)
 		}
+		baseNotJudged := false
 		if it.hasBase {
 			if it.baseEnt.err != nil {
 				hasUnreadable = true
-				unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error (base): %v", it.baseEnt.err)})
+				baseNotJudged = true
+				unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error (base): %v", it.baseEnt.err), NotJudged: true})
 			} else {
 				// On the base side, findings from functions with parse loss DO count
 				// so an old finding does not look new once the syntax becomes readable.
-				bRes := scanBytesInternal(plan, it.rel, it.surf, baseBlobs[i], cfg, false, false)
+				bRes := scanBytesInternal(it.rel, it.surf, baseBlobs[i], cfg, false, false)
 				baseFindings = append(baseFindings, bRes.Findings...)
-				if bRes.Unread != nil && strings.HasPrefix(bRes.Unread.Reason, "parse error:") {
+				if bRes.Unread != nil && bRes.Unread.NotJudged {
+					baseNotJudged = true
+					unread = append(unread, Unread{Path: it.rel, Reason: bRes.Unread.Reason + " (base)", NotJudged: true})
+				} else if bRes.Unread != nil && strings.HasPrefix(bRes.Unread.Reason, "parse error:") {
 					unread = append(unread, Unread{Path: it.rel, Reason: bRes.Unread.Reason + " (base)"})
 				}
 			}
@@ -477,14 +509,17 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 		}
 		if it.headErr != nil {
 			hasUnreadable = true
-			unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error: %v", it.headErr)})
+			unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error: %v", it.headErr), NotJudged: true})
 			continue
 		}
-		hRes := scanBytesInternal(plan, it.rel, it.surf, it.headData, cfg, true, isRunnerCollectedTestFile(repoSettings, it.rel, it.surf))
+		hRes := scanBytesInternal(it.rel, it.surf, it.headData, cfg, true, isRunnerCollectedTestFile(repoSettings, it.rel, it.surf))
 		checksRecognized += len(hRes.Checks)
 		headFindings = append(headFindings, hRes.Findings...)
 		if hRes.Unread != nil {
 			unread = append(unread, *hRes.Unread)
+			if hRes.Unread.NotJudged && !baseNotJudged {
+				hasUnreadable = true
+			}
 		}
 	}
 

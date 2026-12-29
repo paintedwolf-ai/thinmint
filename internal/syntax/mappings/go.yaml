@@ -118,27 +118,27 @@ kinds:
     cases:
       - when: [{has: {field: value}}]
         is: binding
-        set: {declares: true, scope: block, constant: true}
+        set: {declares: true}
         parts:
           type: {field: type}
           values: {in: [{field: value}, {child: [_expression]}]}
           targets: {field: name}
       - is: binding
-        set: {declares: true, scope: block, constant: true}
+        set: {declares: true}
         parts:
           type: {field: type}
           values: {is: opaque, set: {reason: it repeats the expression of the constant before it}}
           targets: {field: name}
   var_spec:
     is: binding
-    set: {declares: true, scope: block}
+    set: {declares: true}
     parts:
       type: {field: type}
       values: {in: [{field: value}, {child: [_expression]}]}
       targets: {field: name}
   short_var_declaration:
     is: binding
-    set: {declares: true, scope: block}
+    set: {declares: true}
     parts:
       values: {in: [{field: right}, {child: [_expression]}]}
       targets: {in: [{field: left}, {child: [_expression]}]}
@@ -200,7 +200,7 @@ kinds:
       body: {field: body}
   method_elem:
     is: function
-    set: {name: {from: {field: name}}, abstract: true}
+    set: {name: {from: {field: name}}}
     parts:
       parameters: {in: [{field: parameters}, {child: [parameter_declaration, variadic_parameter_declaration]}]}
       result:
@@ -491,7 +491,7 @@ kinds:
     cases:
       - when: [{has: {child: [for_clause]}}]
         is: loop
-        set: {form: while, tests: before}
+        set: {form: while}
         parts:
           init: {in: [{child: [for_clause]}, {field: initializer}]}
           test: {in: [{child: [for_clause]}, {field: condition}]}
@@ -530,7 +530,7 @@ kinds:
           body: {field: body}
       - when: [{has: {child: [_expression]}}]
         is: loop
-        set: {form: while, tests: before}
+        set: {form: while}
         parts: {test: {child: [_expression]}, body: {field: body}}
       - is: loop
         set: {form: forever}
@@ -563,19 +563,16 @@ kinds:
           items:
             all:
               - {field: initializer}
-              - {is: branch, set: {breakable: true}, parts: {subject: {field: value}, arms: {child: [expression_case, default_case]}}}
+              - {is: branch, parts: {subject: {field: value}, arms: {child: [expression_case, default_case]}}}
       - is: branch
-        set: {breakable: true}
         parts: {subject: {field: value}, arms: {child: [expression_case, default_case]}}
   expression_case:
     is: arm
-    set: {falls: {has: {in: [{child: [statement_list]}, {child: [fallthrough_statement]}]}}}
     parts:
       patterns: {in: [{field: value}, {child: [_expression]}], as: pattern}
       body: {is: block, parts: {items: {in: [{child: [statement_list]}, {child: [_statement]}]}}}
   default_case:
     is: arm
-    set: {falls: {has: {in: [{child: [statement_list]}, {child: [fallthrough_statement]}]}}}
     parts: {body: {is: block, parts: {items: {in: [{child: [statement_list]}, {child: [_statement]}]}}}}
   # The arm it ends has the flag falls.
   fallthrough_statement: {transparent: none}
@@ -588,24 +585,22 @@ kinds:
             all:
               - {field: initializer}
               - is: branch
-                set: {breakable: true}
                 parts:
                   subject:
                     any:
                       - every: {in: [{field: alias}, {child: [identifier]}]}
                         is: binding
-                        set: {declares: true, scope: block}
+                        set: {declares: true}
                         parts: {values: {field: value}, targets: {item: true}}
                       - {field: value}
                   arms: {child: [type_case, default_case]}
       - is: branch
-        set: {breakable: true}
         parts:
           subject:
             any:
               - every: {in: [{field: alias}, {child: [identifier]}]}
                 is: binding
-                set: {declares: true, scope: block}
+                set: {declares: true}
                 parts: {values: {field: value}, targets: {item: true}}
               - {field: value}
           arms: {child: [type_case, default_case]}
@@ -614,7 +609,7 @@ kinds:
     parts:
       patterns: {every: {field: type}, is: pattern, set: {form: type}, parts: {type: {item: true}}}
       body: {is: block, parts: {items: {in: [{child: [statement_list]}, {child: [_statement]}]}}}
-  select_statement: {is: branch, set: {breakable: true, order: any}, parts: {arms: {child: [communication_case, default_case]}}}
+  select_statement: {is: branch, parts: {arms: {child: [communication_case, default_case]}}}
   communication_case:
     is: arm
     parts:
@@ -624,7 +619,7 @@ kinds:
     cases:
       - when: [{has: {child: ["':='"]}}]
         is: binding
-        set: {declares: true, scope: block}
+        set: {declares: true}
         parts: {values: {field: right}, targets: {in: [{field: left}, {child: [_expression]}]}}
       - when: [{has: {field: left}}]
         is: binding
@@ -658,7 +653,6 @@ kinds:
   index_expression: {is: index, parts: {object: {field: operand}, keys: {field: index}}}
   slice_expression:
     is: index
-    set: {view: range}
     parts:
       object: {field: operand}
       keys: {all: [{is: range, parts: {from: {field: start}, to: {field: end}}}, {field: capacity}]}

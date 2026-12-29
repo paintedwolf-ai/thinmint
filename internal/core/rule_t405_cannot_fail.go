@@ -9,6 +9,24 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// T405 (True constant) finds checks that cannot fail, such as
+// `assert len(items) >= 0`, a truthy constant arm in a conditional, a truthy
+// constant after `or`/`||`, a non-empty list/tuple (or empty `[]` in JS), or a
+// truthy literal followed by a non-literal message argument.
+// Quiet on `assert True`, literal-to-literal comparisons, dicts, sets, and shadowed `len`.
+var ruleT405 = coreRule{
+	id:     "T405",
+	title:  "True constant",
+	risk:   "The check passes without checking the behavior under test (for a conditional expression, always on the branch where the constant stands).",
+	advice: "Replace the constant condition with a check on the computed result.",
+	match: func(c *Check) (bool, string) {
+		if !c.ConstantTrue {
+			return false, ""
+		}
+		return true, c.ConstantReason
+	},
+}
+
 // litVal represents the statically known value of a literal-only expression.
 type litVal struct {
 	ok    bool
@@ -20,7 +38,8 @@ type litVal struct {
 	truth bool
 }
 
-// constantTrueForm implements the four T405 forms:
+// constantTrueForm implements four of the five T405 forms (non-negative len
+// checks are handled separately by isNonNegativeLenComparison/isNegativeLenComparison):
 //  1. Constant arm of a conditional not written as True/true.
 //  2. Truthy constant after a non-constant in `or` / `||`.
 //  3. Filled tuple or list (and empty `[]` in JS/TS/TSX). Dictionaries and sets are quiet.
@@ -46,6 +65,64 @@ func constantTrueForm(lang string, expr syntax.Node, hasNonLiteralFurtherArg boo
 		return false, ""
 	}
 	return exprConstantTrueForm(lang, expr)
+}
+
+// isNonNegativeLenComparison reports whether expr is `len(x) >= 0` or `0 <= len(x)`
+// in Python or Go (caller must verify builtin `len` is not shadowed).
+func isNonNegativeLenComparison(lang string, expr syntax.Node) (bool, string) {
+	if (lang != "py" && lang != "go") || !expr.Valid() || expr.Kind() != syntax.OperatorNode {
+		return false, ""
+	}
+	ops := expr.Ops()
+	args := expr.All(syntax.PartOperands)
+	if len(ops) != 1 || len(args) != 2 {
+		return false, ""
+	}
+	if ops[0] == syntax.OpGe && isBuiltinLenCall(args[0]) && isZeroLiteral(args[1]) {
+		return true, "len(...) is never negative, so >= 0 always passes"
+	}
+	if ops[0] == syntax.OpLe && isZeroLiteral(args[0]) && isBuiltinLenCall(args[1]) {
+		return true, "len(...) is never negative, so 0 <= len(...) always passes"
+	}
+	return false, ""
+}
+
+func isNegativeLenComparison(lang string, expr syntax.Node) (bool, string) {
+	if !expr.Valid() || expr.Kind() != syntax.OperatorNode {
+		return false, ""
+	}
+	ops := expr.Ops()
+	args := expr.All(syntax.PartOperands)
+	if len(ops) != 1 || len(args) != 2 {
+		return false, ""
+	}
+	if ops[0] == syntax.OpLt && isBuiltinLenCall(args[0]) && isZeroLiteral(args[1]) {
+		return true, "len(...) is never negative, so len(...) < 0 can never fail the test"
+	}
+	if ops[0] == syntax.OpGt && isZeroLiteral(args[0]) && isBuiltinLenCall(args[1]) {
+		return true, "len(...) is never negative, so 0 > len(...) can never fail the test"
+	}
+	return false, ""
+}
+
+func isBuiltinLenCall(n syntax.Node) bool {
+	if !n.Valid() || n.Kind() != syntax.Call {
+		return false
+	}
+	callee := n.One(syntax.PartCallee)
+	return callee.Valid() && callee.Kind() == syntax.Name && callee.Name() == "len"
+}
+
+func isZeroLiteral(n syntax.Node) bool {
+	if !n.Valid() || n.Kind() != syntax.Literal {
+		return false
+	}
+	v := n.Literal()
+	if !v.Complete || v.Form != "number" {
+		return false
+	}
+	clean := strings.ReplaceAll(v.Value, "_", "")
+	return clean == "0" || clean == "0.0"
 }
 
 func exprConstantTrueForm(lang string, expr syntax.Node) (bool, string) {

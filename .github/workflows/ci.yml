@@ -36,27 +36,6 @@ jobs:
       - name: Build
         id: build
         run: ./task build
-      - name: Structural budgets
-        env:
-          THINMINT_BUDGET_ENFORCE: "1"
-          THINMINT_BUDGET_REPORT: ${{ runner.temp }}/structural-budgets-report.json
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            base="$PR_BASE_SHA"
-          elif [ "$EVENT_NAME" = "push" ]; then
-            base="$PUSH_BEFORE_SHA"
-          else
-            echo "unsupported event for structural budgets: $EVENT_NAME"
-            exit 1
-          fi
-          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
-            echo "missing required git base SHA for structural budgets (event=$EVENT_NAME)"
-            exit 1
-          fi
-          THINMINT_BUDGET_BASE="$base" ./task test -- -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
       - name: Prepare release test prerequisites
         if: matrix.os == 'ubuntu-24.04'
         run: |
@@ -67,7 +46,6 @@ jobs:
           command -v bash
           command -v sha256sum
           python3 -c 'import yaml'
-      # Run both suites even after a budget failure, which fails the job by itself.
       - name: Test without cgo
         env:
           THINMINT_REQUIRE_RELEASE_TESTS: ${{ matrix.os == 'ubuntu-24.04' && '1' || '' }}

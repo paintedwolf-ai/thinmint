@@ -15,24 +15,18 @@ the relevant source. Treat scanned projects as untrusted input.
 - Split code at real domain boundaries. Keep comments short and explain
   non-obvious constraints. Keep history and task narration out of source.
 
-## One rule language across adapters
+## Rules and adapters
 
-- **Use one query language with YAML and JSON syntax.** Accept either format
-  for predicates and rules, including mixed bundles. Normalize both into one
-  typed plan. Reject invalid input with source locations. Never auto-load
-  policy from a scanned checkout.
-- **Compose named predicates.** Express reusable relationships with typed
-  parameters. Predicates can call other predicates and must preserve unknown
-  results. Only rules emit findings.
-  A new detector over existing facts should require no Go changes.
+- **One file per rule in `internal/core/`.** Each rule lives in its own file
+  (`rule_t405_cannot_fail.go`, `rule_t409_too_late.go`,
+  `rule_t410_only_on_error.go`, `rule_t411_discarded.go`) and is listed openly
+  in `coreRules` in `internal/core/rules.go`. To add a rule: add a new file,
+  one line in `coreRules`, and any needed facts in the adapters. Never
+  auto-load policy from a scanned checkout.
 - **Adapters describe facts.** Parse language syntax and framework semantics
-  into common facts about declarations, values, calls, assertions, branches
-  and effects. Keep matcher names and argument conventions in adapters.
-  Adapters must not emit detector-specific findings.
-- **The engine provides reusable operations.** Add a missing semantic
-  primitive once. Never dispatch on a detector ID or put project-specific
-  exceptions in the engine. Reports present the engine's evidence without
-  reclassifying it.
+  into facts on `Check`. Keep matcher names and argument conventions in
+  adapters. Adapters must not emit findings.
+- **Reports present findings without reclassifying them.**
 - Design and verify every shared feature across the supported language
   surfaces in [docs/analysis.md](docs/analysis.md#supported-surfaces). Record
   unsupported constructs explicitly.
@@ -69,14 +63,14 @@ unsupported case. Never convert a limit or missing evidence into a verdict.
   assertion counts, coverage or suspected authorship. Never use a model to
   decide whether a test is thin.
 - Distinguish unknown from false. Preserve uncertainty from incomplete
-  parsing, aliasing, mutation, callbacks and unresolved helpers. An unmodeled
-  assertion may be the only protection that matters.
+  parsing and unresolved calls. An unmodeled assertion may be the only
+  protection that matters.
 - State the scope of each finding. A weak assertion can coexist with a
   meaningful test. Account for intentional omissions, expected errors,
   interaction contracts and independent checks before escalating.
-- Show the decisive source spans and why a faulty behavior could pass.
-  Validate proposed counterexamples against every constraint they claim to
-  satisfy. Give the reviewer enough information to challenge the finding.
+- Show the decisive source span and one true sentence on why the check
+  protects nothing. Give the reviewer enough information to challenge the
+  finding.
 
 ## Keep analysis read-only
 
@@ -107,13 +101,7 @@ the systemic invariant worth testing.
   Policy and architectural invariants are enforced by
   `./task test -- ./test/invariants/...`; every exemption must state a reason and
   an owning card (or `permanent:`) and is removed in the same change that
-  closes the gap. Structural size budgets for maintained Go code live in
-  [test/invariants/maintainability-budgets.yaml](test/invariants/maintainability-budgets.yaml);
-  before growing a large file, directory, or Go type, inspect its current size
-  and headroom with
-  `THINMINT_BUDGET_INSPECT=<path> ./task test -- -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'`
-  and check a branch against its base with
-  `THINMINT_BUDGET_ENFORCE=1 THINMINT_BUDGET_BASE=origin/main ./task test -- -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'`.
+  closes the gap.
   For prose-only edits inspect the diff, links, consistency
   and `git diff --check`. Verify executable examples separately.
 

@@ -12,11 +12,7 @@ func scanLang(t *testing.T, name, src string, webCfg WebConfig) FileResult {
 	if !ok {
 		t.Fatalf("no surface for %s", name)
 	}
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatalf("DefaultPlan: %v", err)
-	}
-	return ScanBytesWithConfig(plan, name, surf, []byte(src), webCfg)
+	return ScanBytesWithConfig(name, surf, []byte(src), webCfg)
 }
 
 func TestGoChecksAndT405(t *testing.T) {

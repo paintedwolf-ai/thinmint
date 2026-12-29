@@ -6,6 +6,30 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// T411 (Discarded check) finds check expressions whose value is thrown away
+// as a standalone statement:
+//
+//	def test_length():
+//	    items = get_items()
+//	    len(items) > 0
+//
+// Also flags `expect(compute());` in JS/TS, `reflect.DeepEqual(a, b)` in Go,
+// and `matches!(val, Some(_));` in Rust.
+// Quiet when the result is assigned/returned/asserted, when Go passes cmp
+// options, for Chai property assertions, or for Testing Library throwing queries.
+var ruleT411 = coreRule{
+	id:     "T411",
+	title:  "Discarded check",
+	risk:   "The check result is discarded, so its value is never checked.",
+	advice: "Assert the result or complete the matcher chain.",
+	match: func(c *Check) (bool, string) {
+		if !c.DiscardedCheck {
+			return false, ""
+		}
+		return true, c.DiscardedReason
+	},
+}
+
 func newDiscardedCheck(tree *syntax.Tree, fnName string, span syntax.Span, lib, lang, reason string) Check {
 	return Check{
 		Path:            tree.Path(),
@@ -242,45 +266,6 @@ func rustIsMatchesMacroCall(n syntax.Node) bool {
 		}
 		prefix := strings.TrimPrefix(strings.TrimSpace(callee.Tree().Source(obj.Span())), "::")
 		return prefix == "std" || prefix == "core"
-	}
-	return false
-}
-
-func pyRootShadowsName(root syntax.Node, name string) bool {
-	for _, ch := range root.Children() {
-		switch ch.Kind() {
-		case syntax.Binding:
-			for _, t := range ch.All(syntax.PartTargets) {
-				if pyTargetMentionsName(t, name) {
-					return true
-				}
-			}
-		case syntax.Function:
-			if ch.Name() == name {
-				return true
-			}
-		case syntax.Import:
-			for _, entry := range ch.All(syntax.PartNames) {
-				v := entry.One(syntax.PartValue)
-				if !v.Valid() {
-					v = entry.One(syntax.PartKey)
-				}
-				if v.Valid() && v.Kind() == syntax.Name && v.Name() == name {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-func pyParamsContainName(fn syntax.Node, name string) bool {
-	for _, p := range fn.All(syntax.PartParameters) {
-		if p.Kind() == syntax.Parameter {
-			if pyTargetMentionsName(p.One(syntax.PartTarget), name) {
-				return true
-			}
-		}
 	}
 	return false
 }

@@ -7,9 +7,7 @@ import (
 	"sync"
 
 	"github.com/paintedwolf-ai/snib"
-	"github.com/paintedwolf-ai/thinmint/internal/core"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Layout describes thinmint's repository layout (module at repository root)
@@ -80,17 +78,6 @@ func Shared() (*Corpus, error) {
 	return shared.corpus, shared.err
 }
 
-// Registry returns thinmint's fact registry, memoized on c.
-func Registry(c *Corpus) query.Registry {
-	return Part(c, "fact registry", func() (query.Registry, error) {
-		reg := core.Registry()
-		if len(reg.Facts) == 0 {
-			return reg, fmt.Errorf("fact registry has no facts")
-		}
-		return reg, nil
-	})
-}
-
 // Surfaces returns the registered language surfaces, memoized on c.
 func Surfaces(c *Corpus) []string {
 	return Part(c, "language surfaces", func() ([]string, error) {
@@ -102,27 +89,5 @@ func Surfaces(c *Corpus) []string {
 			return nil, fmt.Errorf("no language surface is registered")
 		}
 		return surfaces, nil
-	})
-}
-
-// Catalog loads and compiles the bundled rules from c.Root(),
-// preserving source locations. Memoized on c.
-func Catalog(c *Corpus) *query.Plan {
-	return Part(c, "bundled catalog", func() (*query.Plan, error) {
-		var sources []query.Source
-		for _, f := range c.Tree("rules", ".yaml", ".yml", ".json") {
-			sources = append(sources, query.Source{
-				Name: "rules/" + f.Rel,
-				Data: f.Bytes(),
-			})
-		}
-		plan, err := query.Compile(sources, Registry(c))
-		if err != nil {
-			return nil, err
-		}
-		if len(plan.Rules) == 0 {
-			return nil, fmt.Errorf("compiled catalog has no rules")
-		}
-		return plan, nil
 	})
 }

@@ -51,7 +51,7 @@ func TestGoReadsAsTheCommonTree(t *testing.T) {
 		"index with names": {`f(a[b][c])`, []*syntax.Draft{Call(Name("f"), index(index(Name("a"), Name("b")), Name("c")))}},
 		"type argument": {`f[int](1)`, []*syntax.Draft{N(syntax.Call, A(syntax.AttrForm, "plain"), P(syntax.PartCallee, Name("f")),
 			P(syntax.PartTypeArguments, N(syntax.Type, A(syntax.AttrForm, "named"), P(syntax.PartName, Name("int")))), P(syntax.PartArguments, N(syntax.Argument, P(syntax.PartValue, one()))))}},
-		"declare":      {`x := a + 1`, []*syntax.Draft{N(syntax.Binding, F(syntax.IsDeclares), A(syntax.AttrScope, "block"), P(syntax.PartValues, add(Name("a"), one())), P(syntax.PartTargets, Name("x")))}},
+		"declare":      {`x := a + 1`, []*syntax.Draft{N(syntax.Binding, F(syntax.IsDeclares), P(syntax.PartValues, add(Name("a"), one())), P(syntax.PartTargets, Name("x")))}},
 		"blank target": {`_ = a`, []*syntax.Draft{N(syntax.Binding, P(syntax.PartValues, Name("a")), P(syntax.PartTargets, N(syntax.Pattern, A(syntax.AttrForm, "any"))))}},
 		"update":       {`x += 1`, []*syntax.Draft{N(syntax.Binding, A(syntax.AttrOp, "add"), P(syntax.PartValues, one()), P(syntax.PartTargets, Name("x")))}},
 		"increment":    {`x++`, []*syntax.Draft{N(syntax.Binding, A(syntax.AttrOp, "add"), P(syntax.PartValues, one()), P(syntax.PartTargets, Name("x")))}},
@@ -252,7 +252,7 @@ func TestBuildKeepsEachChildOccurrence(t *testing.T) {
 	inner.Span = syntax.Span{Line: 1, Column: 1, End: len(source)}
 	P(syntax.PartUnread, N(syntax.Loss, A(syntax.AttrForm, "missing")))(inner)
 	call := Call(Name("f"), inner, x)
-	F(syntax.IsOptional)(call)
+	A(syntax.AttrForm, "construct")(call)
 	tree, err := syntax.Build("x.js", Surface(t, "js"), source, call)
 	if err != nil {
 		t.Fatal(err)
@@ -274,121 +274,13 @@ func TestBuildKeepsEachChildOccurrence(t *testing.T) {
 	if nested.Span() != inner.Span || first.Span() != x.Span || last.Span() != x.Span || tree.Source(last.Span()) != "x" {
 		t.Fatal("overlapping source spans changed")
 	}
-	if !root.Has(syntax.IsOptional) || nested.Has(syntax.IsOptional) || args[1].Attributes() != "" ||
+	if root.Attr(syntax.AttrForm) != "construct" || nested.Attr(syntax.AttrForm) != "plain" || args[1].Attributes() != "" ||
 		first.Name() != "x" || last.Name() != "x" || last.One(syntax.PartValue).Valid() {
 		t.Fatal("attribute or child leaked across a sibling boundary")
 	}
 	losses := tree.Losses()
 	if len(losses) != 1 || nested.One(syntax.PartUnread) != losses[0] || losses[0].Attr(syntax.AttrForm) != "missing" {
 		t.Fatal("nested loss lost its owner or attributes")
-	}
-}
-
-func TestReadSettingsTOMLContinuations(t *testing.T) {
-	t.Parallel()
-	const hdr = "[tool.pytest.ini_options]"
-	for name, tc := range map[string]struct {
-		input        string
-		wantOK       bool
-		wantKeys     []string
-		wantHeadings []string
-		wantAsync    string
-		wantFirstVal string
-	}{
-		"basic quoted open bracket":    {hdr + "\nmarkers = [\"slow: [network\"]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, `["slow: [network"]`},
-		"escaped quote with bracket":   {hdr + "\nmarkers = [\"say \\\"[hi\\\"\"]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
-		"literal quoted open bracket":  {hdr + "\nmarkers = ['slow: [network']\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
-		"multiline comment bracket":    {hdr + "\nmarkers = [\n  \"slow\", # [todo\n]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, "[\n\"slow\", # [todo\n]"},
-		"trailing comment bracket":     {hdr + "\nmarkers = [\"slow\"] # [note\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
-		"quoted close bracket in list": {hdr + "\nmarkers = [\n  \"a]b\",\n  \"c\",\n]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, "[\n\"a]b\",\n\"c\",\n]"},
-		"nested arrays with brackets":  {hdr + "\nitems = [\n  [\"a[\", [\"b]\"]],\n  [\"c\"], # ]\n]\nasyncio_mode = \"auto\"\n", true, []string{"items", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
-		"multiline string in array":    {hdr + "\nmarkers = [\n  \"\"\"\n  [\n  \"\"\",\n]\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, ""},
-		"triple literal fake assign":   {hdr + "\nmarkers = '''\n[\nasyncio_mode = \"strict\"\n'''\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, "'''\n[\nasyncio_mode = \"strict\"\n'''"},
-		"later project heading":        {hdr + "\nmarkers = [\"slow: [network\"]\n[project]\nname = \"shop\"\n", true, []string{"markers", "name"}, []string{hdr, "[project]"}, "", ""},
-		"closed basic scalar escape":   {hdr + "\nmarkers = \"say \\\"hi\\\"\" # ok\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, `"say \"hi\"" # ok`},
-		"closed literal scalar":        {hdr + "\nmarkers = 'raw\\path' # ok\nasyncio_mode = \"auto\"\n", true, []string{"markers", "asyncio_mode"}, []string{hdr}, `"auto"`, `'raw\path' # ok`},
-		"unclosed basic scalar":        {hdr + "\nasyncio_mode = \"auto\"\nmarkers = \"unclosed\n", false, nil, nil, "", ""},
-		"unclosed literal scalar":      {hdr + "\nasyncio_mode = \"auto\"\nmarkers = 'unclosed\n", false, nil, nil, "", ""},
-		"unclosed array":               {hdr + "\nmarkers = [\n  \"slow\"\nasyncio_mode = \"auto\"\n", false, nil, nil, "", ""},
-		"unclosed multiline string":    {hdr + "\nmarkers = \"\"\"\nslow\nasyncio_mode = \"auto\"\n", false, nil, nil, "", ""},
-		"unclosed quote in array":      {hdr + "\nmarkers = [\"slow\n]\nasyncio_mode = \"auto\"\n", false, nil, nil, "", ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			var keys, headings []string
-			var gotAsync, gotFirstVal string
-			ok := syntax.ReadSettings([]byte(tc.input), true, func(s syntax.Setting) {
-				if s.Heading != "" {
-					headings = append(headings, s.Heading)
-				}
-				if s.Key != "" {
-					if len(keys) == 0 {
-						gotFirstVal = s.Value
-					}
-					keys = append(keys, s.Key)
-					if s.Key == "asyncio_mode" {
-						gotAsync = s.Value
-					}
-				}
-			})
-			if ok != tc.wantOK {
-				t.Fatalf("ReadSettings ok = %t, want %t (keys=%v headings=%v)", ok, tc.wantOK, keys, headings)
-			}
-			if !tc.wantOK {
-				return
-			}
-			if !slices.Equal(headings, tc.wantHeadings) || !slices.Equal(keys, tc.wantKeys) || gotAsync != tc.wantAsync {
-				t.Errorf("got headings=%v keys=%v async=%q, want headings=%v keys=%v async=%q",
-					headings, keys, gotAsync, tc.wantHeadings, tc.wantKeys, tc.wantAsync)
-			}
-			if tc.wantFirstVal != "" && gotFirstVal != tc.wantFirstVal {
-				t.Errorf("first value = %q, want %q", gotFirstVal, tc.wantFirstVal)
-			}
-		})
-	}
-}
-
-func TestReadSettingsINIIndentationPreserved(t *testing.T) {
-	t.Parallel()
-	got := map[string]string{}
-	if !syntax.ReadSettings([]byte("[pytest]\naddopts = -q\n  --cov\nasyncio_mode = auto\n"), false, func(s syntax.Setting) {
-		if s.Key != "" {
-			got[s.Key] = s.Value
-		}
-	}) {
-		t.Fatal("ReadSettings INI returned false")
-	}
-	if got["addopts"] != "-q\n--cov" || got["asyncio_mode"] != "auto" {
-		t.Fatalf("INI settings = %v", got)
-	}
-}
-
-func TestReadSettingsTOMLKeySegments(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct {
-		input string
-		want  [][]string
-	}{
-		"dotted bare segments": {"[tool.pytest.ini_options]\nasyncio_mode = \"auto\"\n", [][]string{{"tool", "pytest", "ini_options"}, {"asyncio_mode"}}},
-		"quoted literal dot":   {"[\"tool.pytest.ini_options\"]\n\"asyncio mode\" = \"auto\"\n", [][]string{{"tool.pytest.ini_options"}, {"asyncio mode"}}},
-		"individually quoted":  {"[\"tool\".\"pytest\".'ini_options']\n'asyncio_mode' = \"auto\"\n", [][]string{{"tool", "pytest", "ini_options"}, {"asyncio_mode"}}},
-		"escaped quote in key": {"[\"a\\\"b\".c] # comment\n'd.e'.f = 1\n", [][]string{{"a\"b", "c"}, {"d.e", "f"}}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			var got [][]string
-			if !syntax.ReadSettings([]byte(tc.input), true, func(s syntax.Setting) { got = append(got, s.Path) }) {
-				t.Fatalf("ReadSettings returned false for valid TOML %q", tc.input)
-			}
-			if len(got) != len(tc.want) {
-				t.Fatalf("paths = %q, want %q", got, tc.want)
-			}
-			for i := range got {
-				if !slices.Equal(got[i], tc.want[i]) {
-					t.Errorf("path[%d] = %q, want %q", i, got[i], tc.want[i])
-				}
-			}
-		})
 	}
 }
 

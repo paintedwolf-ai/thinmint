@@ -16,6 +16,7 @@ const (
 	goBindObject // assert.New(t) / require.New(t) — condition starts at arg 0
 	goBindReflect
 	goBindCmp
+	goBindErrors
 	goBindShadow
 )
 
@@ -34,6 +35,16 @@ type goBinding struct {
 func extractGoChecks(tree *syntax.Tree) []Check {
 	root := tree.Root()
 	pkgBindings, testingAliases := collectGoImports(root)
+	for _, ch := range root.Children() {
+		if ch.Kind() == syntax.Function {
+			shadowGoName(ch.Name(), pkgBindings)
+		} else if ch.Kind() == syntax.Binding {
+			empty := ""
+			for _, t := range ch.All(syntax.PartTargets) {
+				shadowGoTarget(t, &empty, pkgBindings)
+			}
+		}
+	}
 	var out []Check
 	tracker := newHandlerTracker()
 	w := &goWalker{
@@ -75,6 +86,9 @@ func collectGoImports(root syntax.Node) (map[string]goBinding, map[string]bool) 
 					local = v.Name()
 				}
 			}
+			if local == "len" {
+				shadowGoName(local, aliases)
+			}
 			switch impPath {
 			case "testing":
 				testingAliases[local] = true
@@ -86,6 +100,8 @@ func collectGoImports(root syntax.Node) (map[string]goBinding, map[string]bool) 
 				aliases[local] = goBinding{kind: goBindReflect, lib: "reflect"}
 			case "github.com/google/go-cmp/cmp":
 				aliases[local] = goBinding{kind: goBindCmp, lib: "cmp"}
+			case "errors":
+				aliases[local] = goBinding{kind: goBindErrors, lib: "errors"}
 			}
 			return
 		}
@@ -122,9 +138,7 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				continue
 			}
 			if target := p.One(syntax.PartTarget); target.Valid() && target.Kind() == syntax.Name {
-				if _, exists := fnBindings[target.Name()]; exists {
-					fnBindings[target.Name()] = goBinding{kind: goBindShadow}
-				}
+				shadowGoName(target.Name(), fnBindings)
 				if tp != "" && target.Name() == tp && ownTP != tp {
 					tp = ""
 				}
@@ -197,14 +211,20 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 			outerErrName = goErrNotNilName(arms[0].One(syntax.PartTest))
 		}
 		if tParam != "" && goBranchHasTFail(n, tParam) {
+			constTrue := false
+			constReason := ""
+			if arms := n.All(syntax.PartArms); len(arms) == 1 && !goNameShadowed(bindings, "len") {
+				constTrue, constReason = isNegativeLenComparison("go", arms[0].One(syntax.PartTest))
+			}
 			*w.out = append(*w.out, Check{
-				Path:         w.tree.Path(),
-				Function:     fnName,
-				Span:         n.Span(),
-				Text:         w.tree.Source(n.Span()),
-				Library:      "testing",
-				Language:     "go",
-				ConstantTrue: false,
+				Path:           w.tree.Path(),
+				Function:       fnName,
+				Span:           n.Span(),
+				Text:           w.tree.Source(n.Span()),
+				Library:        "testing",
+				Language:       "go",
+				ConstantTrue:   constTrue,
+				ConstantReason: constReason,
 			})
 			if outerErrName == "" {
 				posErr := tc.innerErrIf || (tc.active != nil && astReadsName(arms[0].One(syntax.PartTest), tc.active.errName))
@@ -264,6 +284,15 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				expr := argValue(args[argOffset])
 				hasNonLitFurther := hasNonLiteralArg(args[argOffset+1:])
 				constTrue, constReason = constantTrueForm("go", expr, hasNonLitFurther)
+				if !constTrue && !goNameShadowed(bindings, "len") {
+					constTrue, constReason = isNonNegativeLenComparison("go", expr)
+				}
+			} else if !goNameShadowed(bindings, "len") && len(args) > argOffset+1 {
+				if method == "GreaterOrEqual" && isBuiltinLenCall(argValue(args[argOffset])) && isZeroLiteral(argValue(args[argOffset+1])) {
+					constTrue, constReason = true, "len(...) is never negative, so GreaterOrEqual(len(...), 0) always passes"
+				} else if method == "LessOrEqual" && isZeroLiteral(argValue(args[argOffset])) && isBuiltinLenCall(argValue(args[argOffset+1])) {
+					constTrue, constReason = true, "len(...) is never negative, so LessOrEqual(0, len(...)) always passes"
+				}
 			}
 			*w.out = append(*w.out, Check{
 				Path:           w.tree.Path(),
@@ -275,9 +304,28 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				ConstantTrue:   constTrue,
 				ConstantReason: constReason,
 			})
+			if tc.active != nil && !tc.active.goErrProven {
+				switch method {
+				case "Error", "ErrorIs", "ErrorAs", "ErrorContains", "EqualError":
+					if len(args) > argOffset && astReadsName(argValue(args[argOffset]), tc.active.errName) {
+						tc.active.goErrProven = true
+					}
+				}
+				if !tc.active.goErrProven {
+					for _, a := range args {
+						if goNodeProvesError(a, tc.active.errName, bindings) {
+							tc.active.goErrProven = true
+							break
+						}
+					}
+				}
+			}
 			posErr := tc.active != nil && goTestifyReadsErrContent(method, args, argOffset, tc.active.errName)
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
+		}
+		if tc.active != nil && !tc.active.goErrProven && goCallProvesError(n, tc.active.errName, bindings) {
+			tc.active.goErrProven = true
 		}
 		if tc.testID != 0 && tParam != "" {
 			if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Member {
@@ -303,6 +351,43 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 	}
 }
 
+func goCallProvesError(n syntax.Node, errName string, bindings map[string]goBinding) bool {
+	if !n.Valid() || n.Kind() != syntax.Call {
+		return false
+	}
+	callee := n.One(syntax.PartCallee)
+	if !callee.Valid() || callee.Kind() != syntax.Member {
+		return false
+	}
+	obj := callee.One(syntax.PartObject)
+	name := callee.One(syntax.PartName)
+	args := n.All(syntax.PartArguments)
+	if obj.Valid() && obj.Kind() == syntax.Name && name.Valid() {
+		if obj.Name() == errName && name.Name() == "Error" && len(args) == 0 {
+			return true
+		}
+		if b, ok := bindings[obj.Name()]; ok && b.kind == goBindErrors && (name.Name() == "Is" || name.Name() == "As") {
+			return len(args) > 0 && astReadsName(argValue(args[0]), errName)
+		}
+	}
+	return false
+}
+
+func goNodeProvesError(n syntax.Node, errName string, bindings map[string]goBinding) bool {
+	if !n.Valid() {
+		return false
+	}
+	if goCallProvesError(n, errName, bindings) {
+		return true
+	}
+	for _, ch := range n.Children() {
+		if goNodeProvesError(ch, errName, bindings) {
+			return true
+		}
+	}
+	return false
+}
+
 func (w *goWalker) applyGoBinding(b syntax.Node, fnName string, tp *string, bindings map[string]goBinding, tc testScope) {
 	// Walk RHS before applying the new binding in this block.
 	for _, v := range b.All(syntax.PartValues) {
@@ -325,6 +410,19 @@ func (w *goWalker) applyGoBinding(b syntax.Node, fnName string, tp *string, bind
 	}
 }
 
+func shadowGoName(name string, bindings map[string]goBinding) {
+	if name == "" {
+		return
+	}
+	if name == "len" {
+		bindings["len"] = goBinding{kind: goBindShadow}
+		return
+	}
+	if _, exists := bindings[name]; exists {
+		bindings[name] = goBinding{kind: goBindShadow}
+	}
+}
+
 func shadowGoTarget(t syntax.Node, tp *string, bindings map[string]goBinding) {
 	if !t.Valid() {
 		return
@@ -334,13 +432,16 @@ func shadowGoTarget(t syntax.Node, tp *string, bindings map[string]goBinding) {
 		if *tp != "" && t.Name() == *tp {
 			*tp = ""
 		}
-		if _, exists := bindings[t.Name()]; exists {
-			bindings[t.Name()] = goBinding{kind: goBindShadow}
-		}
+		shadowGoName(t.Name(), bindings)
 	case syntax.Entry:
 		shadowGoTarget(t.One(syntax.PartKey), tp, bindings)
 		shadowGoTarget(t.One(syntax.PartValue), tp, bindings)
 	}
+}
+
+func goNameShadowed(bindings map[string]goBinding, name string) bool {
+	b, ok := bindings[name]
+	return ok && b.kind == goBindShadow
 }
 
 func goTestifyNewCall(n syntax.Node, bindings map[string]goBinding) string {

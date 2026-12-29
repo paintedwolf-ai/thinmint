@@ -1,4 +1,4 @@
-// Package core analyzes test files one file at a time for T405 and T409.
+// Package core analyzes test files one file at a time for T405, T409, T410, and T411.
 package core
 
 import (
@@ -57,10 +57,11 @@ type Finding struct {
 	Status    string `json:"status,omitempty"` // "", "new", "old", "acknowledged"
 }
 
-// Unread records a file that could not be parsed or had no recognized check.
+// Unread records a file that could not be parsed, was not judged, or had no recognized check.
 type Unread struct {
-	Path   string `json:"path"`
-	Reason string `json:"reason"`
+	Path      string `json:"path"`
+	Reason    string `json:"reason"`
+	NotJudged bool   `json:"not_judged,omitempty"`
 }
 
 // Report is the result of scanning one or more files.

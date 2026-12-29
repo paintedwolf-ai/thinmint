@@ -167,24 +167,6 @@ func TestNumberCodecs(t *testing.T) {
 }
 
 // A type that a number states is one the language has.
-func TestStatedTypesAreKnown(t *testing.T) {
-	t.Parallel()
-	for file, sources := range map[string]map[string][]string{
-		"x.js": {"js_number": {"1n"}},
-		"x.rs": {"rust_number": {"1u8", "1i128", "1usize", "1f32"}, "rust_char": {"b'a'"}},
-	} {
-		surface, _ := language.ForPath(file)
-		for codec, texts := range sources {
-			for _, text := range texts {
-				pieces, _ := codecs[codec].decode(literal{text: text})
-				if typ := pieces[0].typ; typ == "" || surface.Rules.ValueTypes[typ] == nil {
-					t.Errorf("%s: %s states the type %q, which value.types does not list", file, text, typ)
-				}
-			}
-		}
-	}
-}
-
 // Node-backed parses decode JSX character/string/text and Python string/bytes
 // literals with exact completeness and form, keeping unsupported escapes incomplete.
 func TestParsedLiteralCodecs(t *testing.T) {

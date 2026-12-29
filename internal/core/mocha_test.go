@@ -27,11 +27,7 @@ func TestMochaSpecMatching(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := Run(plan, Options{Root: dir})
+	res, err := Run(Options{Root: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,17 +69,26 @@ func TestMochaSegmentMatcherControls(t *testing.T) {
 }
 
 func TestWebRunnerNoticeControls(t *testing.T) {
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
 
-	// ava in devDependencies without jest/vitest/mocha produces the notice.
+	// ava in devDependencies without jest/vitest/mocha produces the notice when JS/TS files exist.
 	avaDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(avaDir, "package.json"), []byte(`{"devDependencies":{"ava":"^6.0.0"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	avaRes, err := Run(plan, Options{Root: avaDir})
+	// Without any JS/TS file, the notice is suppressed on full scans.
+	avaNoJSRes, err := Run(Options{Root: avaDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range avaNoJSRes.Report.Unread {
+		if u.Path == "package.json" {
+			t.Fatalf("did not expect package.json notice with no JS/TS files, got %+v", avaNoJSRes.Report.Unread)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(avaDir, "index.js"), []byte("export const x = 1;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	avaRes, err := Run(Options{Root: avaDir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,12 +105,15 @@ func TestWebRunnerNoticeControls(t *testing.T) {
 		t.Fatalf("expected no-supported-runner notice for ava repo, got %+v", avaRes.Report.Unread)
 	}
 
-	// vitest in devDependencies suppresses the notice.
+	// vitest in devDependencies suppresses the notice even with JS/TS files.
 	vitestDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(vitestDir, "package.json"), []byte(`{"devDependencies":{"vitest":"^2.0.0"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	vitestRes, err := Run(plan, Options{Root: vitestDir})
+	if err := os.WriteFile(filepath.Join(vitestDir, "index.js"), []byte("export const x = 1;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vitestRes, err := Run(Options{Root: vitestDir})
 	if err != nil {
 		t.Fatal(err)
 	}

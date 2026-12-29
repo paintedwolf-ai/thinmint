@@ -2,12 +2,205 @@
 
 A small, fast, read-only static linter for tests in **Python, Go, JavaScript, TypeScript/TSX, and Rust**. It judges **one file at a time** — its text, its file-local imports, and the project's test runner settings — without executing, building, or installing the scanned project.
 
+## Install
+
+Requires **Go 1.26.12** or newer.
+
+Build from a checkout:
+
+```sh
+git clone https://github.com/paintedwolf-ai/thinmint.git
+cd thinmint
+go build -o thinmint .
+```
+
+Or install into your Go bin directory:
+
+```sh
+go install github.com/paintedwolf-ai/thinmint@latest
+```
+
 ## Rules
 
 | Rule | Languages | Reports |
 | --- | --- | --- |
-| **T405** (`True constant`) | Python, Go, JS/TS/TSX, Rust | A check whose own expression always passes in one of four forms: (1) a truthy constant arm of a conditional not written as `True`/`true` (e.g. `assert (x if cond else 4)`), (2) a truthy constant after a non-constant in `or`/`\|\|` (e.g. `assert compute() or "ok"`), (3) a non-empty tuple or list literal (and empty `[]` in JS/TS/TSX; e.g. `assert [a, b]`), or (4) a lone text or number literal followed by a non-literal further argument (e.g. `assert "ok", repr(x)`). Deliberately quiet: `assert True`, comparisons of two constants, dictionaries, and sets. |
-| **T409** (`Check after expected error`) | Python only | Trailing direct checks inside a recognized `with`/`async with` expected-error block (`pytest.raises`, `unittest.TestCase.assertRaises`/`assertRaisesRegex`, `django.test.assertRaisesMessage`, with `as <name>`) that read the caught error name after at least one prior statement. Quiet if the name is reassigned in the block or the class base is unknown from the file. |
+| **T405** (`True constant`) | Python, Go, JS/TS/TSX, Rust | A check that cannot fail. |
+| **T409** (`Check after expected error`) | Python only | A check placed after the line that raises the expected error, so it never runs when the test passes. |
+| **T410** (`Check only runs on error`) | Python, Go, JS/TS/TSX, Rust | A check that only runs inside an error handler, so the test checks nothing when no error occurs. |
+| **T411** (`Discarded check`) | Python, Go, JS/TS/TSX, Rust | A check whose value is thrown away instead of asserted or used. |
+
+See [docs/analysis.md](docs/analysis.md#rule-forms-and-quiet-cases) for the exact forms and quiet cases for each rule.
+
+### T405 — True constant
+
+A length is never negative, so `len(items) >= 0` always passes even when `items` is empty.
+
+Wrong (Python):
+
+```python
+def test_items():
+    items = get_items()
+    assert len(items) >= 0
+```
+
+Corrected:
+
+```python
+def test_items():
+    items = get_items()
+    assert len(items) > 0
+```
+
+### T409 — Check after expected error
+
+Once `parse("bad")` raises `ValueError`, Python exits the `with` block immediately, so the assertion on the next line never runs in a passing test.
+
+Wrong (Python):
+
+```python
+import pytest
+
+def test_parse_error():
+    with pytest.raises(ValueError) as exc:
+        parse("bad")
+        assert "bad" in str(exc.value)
+```
+
+Corrected:
+
+```python
+import pytest
+
+def test_parse_error():
+    with pytest.raises(ValueError) as exc:
+        parse("bad")
+    assert "bad" in str(exc.value)
+```
+
+### T410 — Check only runs on error
+
+If the call succeeds without raising or returning an error, the handler never runs and the test passes without checking anything.
+
+Wrong (Python):
+
+```python
+def test_load():
+    try:
+        load("missing")
+    except FileNotFoundError as exc:
+        assert "missing" in str(exc)
+```
+
+Corrected:
+
+```python
+import pytest
+
+def test_load():
+    with pytest.raises(FileNotFoundError) as exc:
+        load("missing")
+    assert "missing" in str(exc.value)
+```
+
+Wrong (Go):
+
+```go
+package sample
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestOpen(t *testing.T) {
+	err := openFile("missing")
+	if err != nil {
+		assert.Equal(t, "missing", err.Error())
+	}
+}
+```
+
+Corrected:
+
+```go
+package sample
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestOpen(t *testing.T) {
+	err := openFile("missing")
+	assert.ErrorContains(t, err, "missing")
+}
+```
+
+Wrong (JavaScript):
+
+```js
+const assert = require("node:assert");
+
+test("rejects bad input", () => {
+  try {
+    parse("bad");
+  } catch (err) {
+    assert.match(err.message, /bad/);
+  }
+});
+```
+
+Corrected:
+
+```js
+const assert = require("node:assert");
+
+test("rejects bad input", () => {
+  assert.throws(() => parse("bad"), /bad/);
+});
+```
+
+### T411 — Discarded check
+
+The comparison or `expect(...)` call computes a result that is immediately thrown away, so the test never fails.
+
+Wrong (Python):
+
+```python
+def test_length():
+    items = get_items()
+    len(items) > 0
+```
+
+Corrected:
+
+```python
+def test_length():
+    items = get_items()
+    assert len(items) > 0
+```
+
+Wrong (JavaScript):
+
+```js
+import { expect, it } from "vitest";
+
+it("matches", () => {
+  expect(compute());
+});
+```
+
+Corrected:
+
+```js
+import { expect, it } from "vitest";
+
+it("matches", () => {
+  expect(compute()).toBe(42);
+});
+```
 
 ## Usage
 
@@ -25,18 +218,65 @@ tests/test_example.py:4:5: T405 [new] assert "ok", repr(x)
 scanned=1 checks=1 findings=1 unread=0
 ```
 
-- `--changed REV`: compares base commit `REV` against the working tree across all runner-collected test files by blob OID (no `git diff`, no textconv/filters, isolated Git config/env). Old vs new is decided by **multiset counts** of `(rule, normalized check text)` across all changed files together, preferring same `(path, function)` first. Only changed files are judged. After a change to the test runner's settings, run a full scan.
-- `--acknowledged PATH`: explicit YAML/JSON file with `acknowledged: [{rule, path, text}]`. On `--changed`, it is read from the base commit so a PR cannot accept its own findings.
-- `--gate`: exits `1` on any new finding, `2` on any unreadable file or Git error. Partial parse losses are reported in output and do **not** fail the build.
-- `--workers N`: parser workers (`1–6`, `0` for automatic).
+- `--changed REV`: judges only files changed since `REV`. Old findings do not fail the build. After changing your test runner's settings, run a full scan.
+- `--acknowledged PATH`: path to a YAML or JSON acknowledgement file, relative to `--root`. On `--changed`, it is read from the base commit so a pull request cannot accept its own findings.
+- `--gate`: fails the command using the exit codes below.
+- `--workers N`: number of parser workers (`1–6`, or `0` for automatic).
+
+Exit codes with `--gate`:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | No new findings (partial syntax errors may still be reported). |
+| `1` | One or more new findings. |
+| `2` | A file could not be read or judged, or Git returned an error. |
+
+On `--changed`, if a file could not be judged on the base commit either, thinmint reports the notice and keeps exit code `0`.
+
+## When you get a finding
+
+You have two choices:
+
+1. **Correct the test** so the check can fail when the behavior under test is broken (see the examples above).
+2. **Accept the finding** with an explicit acknowledgement file passed via `--acknowledged PATH`:
+
+```yaml
+acknowledged:
+  - rule: T405
+    path: tests/test_example.py
+    text: 'assert "ok", repr(x)'
+```
+
+Each entry accepts **one** matching finding. If the same check appears twice, list two entries. On `--changed`, thinmint reads the acknowledgement file from the **base commit**, not the working tree, so a pull request cannot accept its own new findings.
 
 ## What thinmint does not see
 
-- No cross-file call following, value flow, or helper resolution. Mistakes inside custom helper modules are not reported.
-- Go `if cond { t.Fatal(...) }` guards make a file count as read; `T405` does not judge their condition.
-- Only files collected by each test runner's documented rules and settings are read, judged, and reported as unread. Unrecognized runner configurations (such as Mocha without readable patterns) are noted in output.
+- thinmint reads one file at a time. It does not follow calls or helpers in other files.
+- Go `if cond { t.Fatal(...) }` guards count as checks, and `T405` checks unshadowed `len` non-negative comparisons in their condition, but other conditions are not checked.
+- Directory and `--changed` scans only check files your test runner collects. A file passed directly on the CLI is always checked, and duplicate paths are checked once.
 
 ## Unread reporting
 
-- Files that could not be read or contained syntax errors.
-- Runner-collected test files where no check library was recognized (`no check recognized in this file`).
+- Files that could not be read, files that could not be judged completely, and files with syntax errors.
+- Test files where thinmint did not recognize a check library (`no check recognized in this file`).
+
+## Develop
+
+Run all verification steps from a checkout:
+
+```sh
+./task verify
+```
+
+Individual steps:
+
+```sh
+./task fmt:check
+./task vet
+./task build
+./task test
+./task test:race
+sh test/task.sh
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for commit sign-off and shared runner usage.
