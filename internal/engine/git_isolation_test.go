@@ -293,8 +293,9 @@ func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
 	}
 
 	// Same relative untracked filename in both repoA and repoB (a test in one
-	// and plain code in the other, in both directions), checked both before and
-	// under the hostile foreign GIT_* environment above.
+	// and plain code in the other, in both directions), checked under the
+	// hostile foreign GIT_* environment above and then without foreign GIT_*
+	// variables.
 	checkUntrackedIsolation := func(label string) {
 		t.Helper()
 		// Root untracked warning must name repoB's untracked file and never repoA's.

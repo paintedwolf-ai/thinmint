@@ -9,25 +9,14 @@ package testgit
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 )
 
-var (
-	emptyXDGOnce sync.Once
-	emptyXDGDir  string
-)
-
-func emptyXDGConfigHome() string {
-	emptyXDGOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "thinmint-testgit-xdg-")
-		if err == nil {
-			emptyXDGDir = dir
-		}
-	})
-	return emptyXDGDir
-}
+// disabledXDGConfigHome points XDG_CONFIG_HOME below os.DevNull so Git never
+// falls back to host global ignore files and tests create no temporary dirs.
+var disabledXDGConfigHome = filepath.Join(os.DevNull, "thinmint-no-xdg")
 
 // StripEnv returns a copy of env with all GIT_* variables removed so inherited
 // repository, index, work-tree, and config overrides cannot redirect commands.
@@ -60,10 +49,8 @@ func Env(extra ...string) []string {
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_TERMINAL_PROMPT=0",
+		"XDG_CONFIG_HOME="+disabledXDGConfigHome,
 	)
-	if dir := emptyXDGConfigHome(); dir != "" {
-		out = append(out, "XDG_CONFIG_HOME="+dir)
-	}
 	out = append(out, extra...)
 	return out
 }
@@ -87,7 +74,7 @@ func IsolateProcess(t testing.TB) {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_TERMINAL_PROMPT", "0")
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", disabledXDGConfigHome)
 }
 
 // Command returns an exec.Cmd for git scoped to dir (when non-empty) with an
