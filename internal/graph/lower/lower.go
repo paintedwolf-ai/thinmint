@@ -387,6 +387,20 @@ func (l *fileWalk) runs(t *lifecycle.Test) (own []*graph.Test, ran map[*lifecycl
 		if err := l.effort.require(0); err != nil {
 			return nil, nil, err
 		}
+		// A child read separately is still pending after its parent's
+		// walk. Keep the body's checks, but no start inside this block
+		// establishes that the parent reached the registration.
+		if t.Parent != nil {
+			for _, member := range w.members {
+				member.Record(&graph.Unknown{
+					Reason: "the subtest start was not confirmed in the parent test",
+					Site:   member.Span, Extent: graph.DeclarationExtent, MayExit: true,
+				})
+				for _, path := range member.Paths {
+					path.Unknown = true
+				}
+			}
+		}
 		if !share(w.members, w.perhaps, &l.left) {
 			return nil, nil, graph.ErrFileLimit
 		}
