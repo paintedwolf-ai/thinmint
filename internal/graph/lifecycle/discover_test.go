@@ -73,7 +73,7 @@ func FuzzSample(f *testing.F) {
 	}
 	set := frameworks.Builtin()
 	scan := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
-	tests, _ := scan.Discover(tree)
+	tests, _, _ := scan.Discover(tree)
 	if len(tests) != 2 || tests[0].Name != "FuzzSample" {
 		t.Fatalf("got %d tests %+v, want FuzzSample and its nested fuzz callback", len(tests), tests)
 	}
