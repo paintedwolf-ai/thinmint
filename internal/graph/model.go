@@ -331,48 +331,6 @@ func (t *Test) CheckOrder(c *Check) int {
 	return -1
 }
 
-// BindingMatch compares the names written as check operands.
-type BindingMatch uint8
-
-const (
-	BindingUnknown BindingMatch = iota
-	SameBinding
-	NotSameBinding
-)
-
-// TypeDomain describes the accepted values before negation. A check can
-// assert a type without establishing which concrete values satisfy it.
-type TypeDomain uint8
-
-const (
-	UnknownDomain TypeDomain = iota
-	TextDomain
-	BooleanDomain
-	NumberDomain
-	IntegerOrBoolDomain
-	FloatDomain
-	ListDomain
-	ObjectDomain
-	PendingDomain
-)
-
-type Check struct {
-	Comparison *Value // condition split into operands during lowering
-	CallSite   Span
-	SameType   bool // equality requires the same operand type
-	Fatal      bool
-	Binding    BindingMatch
-	Accepts    TypeDomain
-	Caught     *Value
-	Span
-	Kind, Expr, Variant string
-	ExpressionHash      [32]byte // parsed subject, independent of displayed text
-	ExpectedFailures    []string
-	Operands, Controls  []*Value
-	Message             *Value
-	Original            []string
-}
-
 // NumberKind preserves the numeric category erased by normalization.
 type NumberKind uint8
 
