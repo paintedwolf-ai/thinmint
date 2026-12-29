@@ -3,8 +3,6 @@ package main
 import (
 	"slices"
 	"testing"
-
-	"github.com/paintedwolf-ai/thinmint/internal/engine"
 )
 
 func TestBypassRequiresTwoSuccessfulAlternatives(t *testing.T) {
