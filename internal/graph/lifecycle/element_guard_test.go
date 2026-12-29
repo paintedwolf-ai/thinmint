@@ -105,6 +105,51 @@ names:
 			want:   "renders never",
 		},
 		{
+			name:   "logical AND assignment skip RHS does not skip file",
+			prefix: "let flag = false; const a = <Box v={flag &&= skip()}/>;\n",
+			want:   "renders runs",
+		},
+		{
+			name:   "logical OR assignment skip RHS does not skip file",
+			prefix: "let flag = true; const a = <Box v={flag ||= skip()}/>;\n",
+			want:   "renders runs",
+		},
+		{
+			name:   "nullish assignment skip RHS does not skip file",
+			prefix: "let flag = 1; const a = <Box v={flag ??= skip()}/>;\n",
+			want:   "renders runs",
+		},
+		{
+			name:   "logical assignment skip target still skips file",
+			prefix: "const a = <Box v={obj[skip()] &&= 1}/>;\n",
+			want:   "renders never",
+		},
+		{
+			name:   "plain assignment skip RHS still skips file",
+			prefix: "let x = 0; const a = <Box v={x = skip()}/>;\n",
+			want:   "renders never",
+		},
+		{
+			name:   "ternary condition skip skips file",
+			prefix: "const a = <Box v={skip() ? 1 : 2}/>;\n",
+			want:   "renders never",
+		},
+		{
+			name:   "ternary arm skip does not skip file",
+			prefix: "const a = <Box v={cond ? skip() : 2}/>;\n",
+			want:   "renders runs",
+		},
+		{
+			name:   "parenthesized optional chain callee skips file",
+			prefix: "const a = <Box v={(maybe?.make)(skip())}/>;\n",
+			want:   "renders never",
+		},
+		{
+			name:   "parenthesized optional chain call does not skip file",
+			prefix: "const a = <Box v={(maybe?.make(skip()))}/>;\n",
+			want:   "renders runs",
+		},
+		{
 			name:   "module-level skip after fragment",
 			prefix: "<></>;\nskip();\n",
 			want:   "renders never",
@@ -146,6 +191,14 @@ func TestPythonTopLevelSkipAliasAndBareRaise(t *testing.T) {
 		"bare raise SkipTest still skips file": {
 			source: "import unittest\n\nraise unittest.SkipTest\n\ndef test_a():\n    pass\n",
 			want:   "test_a never",
+		},
+		"called raise SkipTest still skips file": {
+			source: "import unittest\n\nraise unittest.SkipTest('why')\n\ndef test_a():\n    pass\n",
+			want:   "test_a never",
+		},
+		"constructing SkipTest without raise does not skip file": {
+			source: "import unittest\n\nsaved = unittest.SkipTest('why')\n\ndef test_a():\n    pass\n",
+			want:   "test_a runs",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

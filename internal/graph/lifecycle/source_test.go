@@ -646,6 +646,69 @@ func TestUnittestAsyncHooksScope(t *testing.T) {
 	}
 }
 
+func TestUnittestAsyncHookOrder(t *testing.T) {
+	t.Parallel()
+	hookNames := func(hooks []Hook) []string {
+		out := make([]string, len(hooks))
+		for i, h := range hooks {
+			out[i] = h.Body.Parent().Name()
+		}
+		return out
+	}
+	for name, tc := range map[string]struct {
+		source     string
+		wantBefore []string
+		wantAfter  []string
+	}{
+		"sync before async in source": {
+			source: "import unittest\n\nclass A(unittest.IsolatedAsyncioTestCase):\n" +
+				"    def setUp(self): pass\n" +
+				"    async def asyncSetUp(self): pass\n" +
+				"    async def asyncTearDown(self): pass\n" +
+				"    def tearDown(self): pass\n" +
+				"    async def test_a(self): pass\n",
+			wantBefore: []string{"setUp", "asyncSetUp"},
+			wantAfter:  []string{"asyncTearDown", "tearDown"},
+		},
+		"async before sync in source": {
+			source: "import unittest\n\nclass A(unittest.IsolatedAsyncioTestCase):\n" +
+				"    async def asyncSetUp(self): pass\n" +
+				"    def setUp(self): pass\n" +
+				"    def tearDown(self): pass\n" +
+				"    async def asyncTearDown(self): pass\n" +
+				"    async def test_a(self): pass\n",
+			wantBefore: []string{"setUp", "asyncSetUp"},
+			wantAfter:  []string{"asyncTearDown", "tearDown"},
+		},
+		"base class scope hooks stay outside test hooks": {
+			source: "import unittest\n\nclass Base(unittest.IsolatedAsyncioTestCase):\n" +
+				"    @classmethod\n    def setUpClass(cls): pass\n" +
+				"    @classmethod\n    def tearDownClass(cls): pass\n" +
+				"class Child(Base):\n" +
+				"    async def asyncSetUp(self): pass\n" +
+				"    def setUp(self): pass\n" +
+				"    def tearDown(self): pass\n" +
+				"    async def asyncTearDown(self): pass\n" +
+				"    async def test_a(self): pass\n",
+			wantBefore: []string{"setUpClass", "setUp", "asyncSetUp"},
+			wantAfter:  []string{"asyncTearDown", "tearDown", "tearDownClass"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tests := read(t, map[string]string{"test_a.py": tc.source})
+			if len(tests) != 1 {
+				t.Fatalf("got %d tests, want 1", len(tests))
+			}
+			if got := hookNames(tests[0].Before); !slices.Equal(got, tc.wantBefore) {
+				t.Errorf("Before = %v, want %v", got, tc.wantBefore)
+			}
+			if got := hookNames(tests[0].After); !slices.Equal(got, tc.wantAfter) {
+				t.Errorf("After = %v, want %v", got, tc.wantAfter)
+			}
+		})
+	}
+}
+
 // The call that runs a suite can be written as a member or as a name alone, and
 // in another file of the package.
 func TestCallsThatRunASuite(t *testing.T) {
