@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/engine"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 func TestNumericOracleCategories(t *testing.T) {
@@ -103,17 +104,37 @@ func TestAssigned(t *testing.T) { a := 1; var b float64; b = ((1)); require.Equa
     a = 1
     assert a == 1.0`,
 	}
-	r := scanTempFiles(t, files, "T405")
+	initFactTestRepo(t, files)
+	probe, err := query.Compile([]query.Source{{Name: "ml.yaml", Data: []byte(`schema: thinmint.rules/v1
+rules:
+- id: ML
+  title: Matching literals
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: item
+    where:
+      fact: [matching_literals, item]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+`)}}, engine.Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := mustScan(t, probe, engine.Options{Severity: "low", Diagnostics: true})
 	if r.Run.Tests != 9 || r.Run.Checks != 9 || r.Run.Unresolved != 0 {
 		t.Fatalf("tests %d checks %d unresolved %d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
 	}
 	for _, name := range []string{"TestDirect", "TestSameAlias", "TestMath", "test_real"} {
-		if !hasRuleForTest(*r, "T405", name) {
+		if !hasRuleForTest(*r, "ML", name) {
 			t.Errorf("%s: equal scalar literals went unnoticed", name)
 		}
 	}
 	for _, name := range []string{"TestCross", "TestCrossAlias", "TestTyped", "TestParen", "TestAssigned"} {
-		if hasRuleForTest(*r, "T405", name) {
+		if hasRuleForTest(*r, "ML", name) {
 			t.Errorf("%s: unproven scalar literal equivalence", name)
 		}
 	}
