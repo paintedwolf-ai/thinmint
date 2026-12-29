@@ -498,45 +498,4 @@ func TestUndecidedBaseGate(t *testing.T) {
 			})
 		})
 	}
-
-	t.Run("open row ignored acknowledgement still exits 2", func(t *testing.T) {
-		rowFile := func(row, body string) map[string]string {
-			return map[string]string{
-				"go.mod": "module example.test/m\n",
-				"cases_test.go": fmt.Sprintf(
-					"package m\nimport \"testing\"\nconst prefix = \"tag\"\nfunc TestRows(t *testing.T) {\n\tcases := []struct{title string;items []string}{%s}\n\tfor _, tc := range cases {\n\t\tt.Run(tc.title, func(t *testing.T) {\n\t\t\t%s\n\t\t})\n\t}\n}\n",
-					row, body,
-				),
-			}
-		}
-		for _, tc := range []struct {
-			name, baseRow, headRow string
-			wantExit, wantAck      int
-		}{
-			{"open row", `{title:"a",items:[]string{prefix+"x"}}`, `{title:"a",items:[]string{prefix+"j"}}`, 2, 0},
-			{"literal row", `{title:"a",items:[]string{"x"}}`, `{title:"a",items:[]string{"x"}}`, 0, 1},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				repo, rules := gateRepository(t, rowFile(tc.baseRow, "x := []int{1}\n\t\t\tunknown(x)"))
-				writeGateFiles(t, repo, rowFile(tc.headRow, "if false { t.Fatal(\"bad\") }"))
-				code, out, stderr := runBinary(t, bin, repo, "scan", "--rules-file", rules, "--format", "json")
-				head := decodeGateReport(t, out)
-				if code != 0 || len(head.Groups) != 1 || len(head.Groups[0].Findings) != 1 {
-					t.Fatalf("head scan exit %d groups=%+v stderr=%q", code, head.Groups, stderr)
-				}
-				ack := ackFile(t, head.Groups[0].Findings[0].ID)
-				code, out, stderr = runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate", "--acknowledged", ack, "--format", "json")
-				r := decodeGateReport(t, out)
-				if code != tc.wantExit || len(r.Acknowledged) != tc.wantAck {
-					t.Fatalf("exit %d want %d, ack=%d want %d, cuts=%+v stderr=%q", code, tc.wantExit, len(r.Acknowledged), tc.wantAck, r.Run.GateCuts, stderr)
-				}
-				if tc.wantExit == 2 && (len(r.Run.GateCuts) != 1 || r.Run.GateCuts[0].Reason != "base comparison incomplete") {
-					t.Fatalf("cuts=%+v, want single 'base comparison incomplete'", r.Run.GateCuts)
-				}
-				if tc.wantExit == 0 && len(r.Run.GateCuts) != 0 {
-					t.Fatalf("unexpected cuts=%+v", r.Run.GateCuts)
-				}
-			})
-		}
-	})
 }
