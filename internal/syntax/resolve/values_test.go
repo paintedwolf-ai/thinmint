@@ -582,13 +582,22 @@ func run() {
 
 func TestNestedSequenceKeyGrowth(t *testing.T) {
 	cost := func(depth int) float64 {
+		const runs = 5
 		expr := strings.Repeat("[]int{", depth) + "unknown" + strings.Repeat(":1}", depth)
-		p := project(t, nil, map[string]string{"m.go": "package m\nfunc run(){ rows := " + expr + "\n use(rows) } //after\n"})
-		n := at(t, p, "m.go", "//after", "rows")
-		if _, ok := p.Constant(n); ok {
-			t.Fatalf("accepted unresolved key at depth %d", depth)
+		trees, support := parsed(t, map[string]string{"m.go": "package m\nfunc run(){ rows := " + expr + "\n use(rows) } //after\n"})
+		programs := make([]*Program, runs+1)
+		for i := range programs {
+			programs[i] = New(trees, support, nil, nil)
 		}
-		return testing.AllocsPerRun(5, func() { p.Constant(n) })
+		n := at(t, programs[0], "m.go", "//after", "rows")
+		run := 0
+		return testing.AllocsPerRun(runs, func() {
+			p := programs[run]
+			run++
+			if _, ok := p.Constant(n); ok {
+				t.Fatalf("accepted unresolved key at depth %d", depth)
+			}
+		})
 	}
 	if short, long := cost(6), cost(12); long > 4*short {
 		t.Errorf("doubling key depth took %.0f then %.0f allocations", short, long)

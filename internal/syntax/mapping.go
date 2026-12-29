@@ -441,6 +441,9 @@ func (f *mappingFile) link(own []string) error {
 		}
 		used[r.Use] = true
 		if err != nil || r.When == nil {
+			if shared == nil {
+				return r
+			}
 			return shared
 		}
 		chosen := *shared
@@ -458,7 +461,9 @@ func (f *mappingFile) link(own []string) error {
 	}
 	for _, name := range sortedKeys(f.Kinds) {
 		r := link(f.Kinds[name])
-		r.spread()
+		if err == nil {
+			r.spread()
+		}
 		f.Kinds[name] = r
 	}
 	for _, name := range own {

@@ -2,6 +2,7 @@ package resolve
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -139,13 +140,20 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool, opaq
 // not sure if two keys are written differently and may be equal, as 1 and true.
 func slot(keys []Constant, key Constant) (at int, sure bool) {
 	number := func(l syntax.LiteralValue) bool { return l.Form == "number" || l.Form == "bool" }
+	sameZero := func(a, b syntax.LiteralValue) bool {
+		if a.Form != "number" || b.Form != "number" || a.Number != b.Number {
+			return false
+		}
+		av, bv := strings.TrimPrefix(a.Value, "-"), strings.TrimPrefix(b.Value, "-")
+		return (av == "0" || av == "0.0") && (bv == "0" || bv == "0.0")
+	}
 	for i, k := range keys {
 		switch a, b := k.Literal, key.Literal; {
 		case k.Items != nil || key.Items != nil:
 			if k.Items != nil && key.Items != nil {
 				return 0, false
 			}
-		case a.Form == b.Form && a.Number == b.Number && a.Value == b.Value:
+		case a.Form == b.Form && a.Number == b.Number && (a.Value == b.Value || sameZero(a, b)):
 			return i, true
 		case number(a) && number(b) && (a.Form != b.Form || a.Number != b.Number):
 			return 0, false
