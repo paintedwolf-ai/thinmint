@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// 593.1: .mocharc spec patterns are actually matched (eslint tests/lib/**, express test/),
+// .mocharc spec patterns are actually matched (eslint tests/lib/**, express test/),
 // and unsupported patterns keep their unread notice.
 func TestMochaSpecMatching(t *testing.T) {
 	dir := t.TempDir()
@@ -46,5 +46,72 @@ func TestMochaSpecMatching(t *testing.T) {
 	}
 	if !foundUnsupported {
 		t.Fatalf("expected unread notice for unsupported {a,b} pattern, got %+v", res.Report.Unread)
+	}
+}
+
+func TestMochaSegmentMatcherControls(t *testing.T) {
+	if !supportedMochaPattern("**/*.js") || !matchMochaPattern("**/*.js", "a.js") || !matchMochaPattern("**/*.js", "dir/sub/a.js") {
+		t.Fatalf("**/*.js should match at root and nested paths")
+	}
+	pat := "test/**/unit/*.js"
+	if !supportedMochaPattern(pat) {
+		t.Fatalf("%q should be supported", pat)
+	}
+	for _, p := range []string{"test/unit/a.js", "test/x/unit/a.js", "test/x/y/unit/a.js"} {
+		if !matchMochaPattern(pat, p) {
+			t.Fatalf("%q should match %q", pat, p)
+		}
+	}
+	if matchMochaPattern("test/*.js", "test/a/b.js") {
+		t.Fatalf("test/*.js must not match test/a/b.js")
+	}
+	for _, bad := range []string{"src/{a,b}.js", "test/@(a|b).js", "!test/ignore.js", "test/[unclosed.js"} {
+		if supportedMochaPattern(bad) {
+			t.Fatalf("expected %q to be unsupported", bad)
+		}
+	}
+}
+
+func TestWebRunnerNoticeControls(t *testing.T) {
+	plan, err := DefaultPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// ava in devDependencies without jest/vitest/mocha produces the notice.
+	avaDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(avaDir, "package.json"), []byte(`{"devDependencies":{"ava":"^6.0.0"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	avaRes, err := Run(plan, Options{Root: avaDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if avaRes.ExitCode != 0 {
+		t.Fatalf("expected exit 0 for ava repo, got %d", avaRes.ExitCode)
+	}
+	found := false
+	for _, u := range avaRes.Report.Unread {
+		if u.Path == "package.json" && u.Reason == "no supported test runner found, JavaScript and TypeScript tests may be skipped" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected no-supported-runner notice for ava repo, got %+v", avaRes.Report.Unread)
+	}
+
+	// vitest in devDependencies suppresses the notice.
+	vitestDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(vitestDir, "package.json"), []byte(`{"devDependencies":{"vitest":"^2.0.0"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vitestRes, err := Run(plan, Options{Root: vitestDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range vitestRes.Report.Unread {
+		if u.Path == "package.json" {
+			t.Fatalf("did not expect package.json notice for vitest repo, got %+v", vitestRes.Report.Unread)
+		}
 	}
 }

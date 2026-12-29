@@ -20,7 +20,7 @@ func fileReg() Registry {
 	}
 }
 
-// 593.3: Unknown fact, misspelled field, and wrong type are rejected with file and line.
+// Unknown fact, misspelled field, and wrong type are rejected with file and line.
 func TestCompileErrorsIncludeFileAndLine(t *testing.T) {
 	cases := []struct {
 		name string
@@ -89,7 +89,7 @@ rules:
 	}
 }
 
-// 593.3: unknown stays unknown under not, any (with false), and all (with true).
+// Unknown stays unknown under not, any (with false), and all (with true).
 func TestUnknownPreservedUnderLogicalOperators(t *testing.T) {
 	eval := func(where string) Truth {
 		t.Helper()

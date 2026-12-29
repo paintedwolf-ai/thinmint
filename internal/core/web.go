@@ -20,7 +20,7 @@ type WebConfig struct {
 
 // detectWebConfig walks upward from relFile's directory to root (inclusive)
 // and reads the nearest package.json, jest.config.*, vitest.config.*, and
-// tsconfig.json using the protected regular-file reader (584.3).
+// tsconfig.json using the protected regular-file reader.
 // No heuristic substring checks on scripts.
 func detectWebConfig(root string) WebConfig {
 	return detectWebConfigForFile(root, ".")
@@ -51,7 +51,7 @@ func detectWebConfigForFile(root, relFile string) WebConfig {
 				case strings.HasPrefix(name, "vitest.config."):
 					cfg.HasVitest = true
 				case name == "package.json":
-					// 589.C: Keep searching upward until a file that actually names a runner is found.
+					// Keep searching upward until a file that actually names a runner is found.
 					data, err := readRegularFile(root, rel)
 					if err != nil {
 						continue
@@ -176,7 +176,7 @@ func collectWebEnv(root syntax.Node, cfg WebConfig) webEnv {
 				}
 			}
 		case syntax.Binding:
-			// 584.4: CommonJS `const assert = require('assert')` and `const assert = require('chai').assert`.
+			// CommonJS `const assert = require('assert')` and `const assert = require('chai').assert`.
 			collectWebRequireBinding(item, &env)
 		}
 	}
@@ -336,7 +336,7 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 			assertAliases: maps.Clone(env.assertAliases),
 			expectAliases: maps.Clone(env.expectAliases),
 		}
-		// Shadow imported/global names if rebound as a parameter (584.2, 586).
+		// Shadow imported/global names if rebound as a parameter.
 		for _, p := range n.All(syntax.PartParameters) {
 			if p.Kind() != syntax.Parameter {
 				continue
@@ -351,7 +351,7 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 		}
 		return
 	case syntax.Block:
-		// 586: clone bindings per block so bindings apply in order from their
+		// Clone bindings per block so bindings apply in order from their
 		// declaration to the end of the block, and leaving the block restores outer state.
 		blockEnv := webEnv{
 			assertAliases: maps.Clone(env.assertAliases),
@@ -413,7 +413,6 @@ func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string, env webE
 	matcher := matcherNode.Name()
 	constTrue := false
 	constReason := ""
-	// 589.B.5: Literal-to-literal toBe/toEqual/toStrictEqual removed.
 	if matcher == "toBeTruthy" && len(expectArgs) >= 1 {
 		constTrue, constReason = constantTrueForm(w.lang, argValue(expectArgs[0]), false)
 	}
@@ -468,7 +467,7 @@ func (w *webWalker) matchAssertCall(call syntax.Node, fnName string, env webEnv)
 		}
 		constTrue := false
 		constReason := ""
-		// 591.1: Only truth tests (`assert(x)`, `assert.ok(x)`) are judged for T405.
+		// Only truth tests (`assert(x)`, `assert.ok(x)`) are judged for T405.
 		// `chai.assert.isTrue` requires strict `=== true`, not truthiness.
 		if name.Name() == "ok" && len(args) >= 1 {
 			constTrue, constReason = constantTrueForm(w.lang, argValue(args[0]), hasNonLiteralArg(args[1:]))

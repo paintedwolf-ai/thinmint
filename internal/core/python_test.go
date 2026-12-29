@@ -36,7 +36,7 @@ func hasRule(fr FileResult, rule string) bool {
 func assertQuietAndRead(t *testing.T, fr FileResult, rule string) {
 	t.Helper()
 	if len(fr.Checks) == 0 {
-		t.Fatalf("expected check to be recognized (580), got 0 checks (unread=%+v)", fr.Unread)
+		t.Fatalf("expected check to be recognized, got 0 checks (unread=%+v)", fr.Unread)
 	}
 	if hasRule(fr, rule) {
 		t.Fatalf("expected no %s finding, got %+v", rule, fr.Findings)
@@ -50,19 +50,19 @@ func TestPythonT405Controls(t *testing.T) {
 		wantMatch bool
 		wantRead  bool
 	}{
-		// 581.1: failing constants are quiet.
+		// Failing constants are quiet.
 		{"assert_false_quiet", "def test_a():\n    assert False\n", false, true},
 		{"assert_empty_list_quiet", "def test_a():\n    assert []\n", false, true},
 		{"assert_empty_tuple_quiet", "def test_a():\n    assert ()\n", false, true},
 		{"assert_else_false_quiet", "def test_a(x, c):\n    assert x if c else False\n", false, true},
 		{"assert_x_and_true_quiet", "def test_a(x):\n    assert x and True\n", false, true},
 
-		// 581.2: constant arm counts unless written as True.
+		// Constant arm counts unless written as True.
 		{"cond_else_4_match", "def test_a(a, b, c):\n    assert a == b if c else 4\n", true, true},
 		{"cond_else_str_match", "def test_a(a, b, c):\n    assert a == b if c else 'bad'\n", true, true},
 		{"cond_else_true_quiet", "def test_a(a, b, c):\n    assert a == b if c else True\n", false, true},
 
-		// 581.3: lone literal is quiet, EXCEPT lone text/number followed by non-literal further arg.
+		// Lone literal is quiet, EXCEPT lone text/number followed by non-literal further arg.
 		{"lone_true_quiet", "def test_a():\n    assert True\n", false, true},
 		{"lone_text_quiet", "def test_a():\n    assert 'marker'\n", false, true},
 		{"lone_number_quiet", "def test_a():\n    assert 1\n", false, true},
@@ -70,19 +70,19 @@ func TestPythonT405Controls(t *testing.T) {
 		{"lone_text_with_nonlit_msg_match", "def test_a(x):\n    assert 'foo', repr(x)\n", true, true},
 		{"lone_num_with_nonlit_msg_match", "def test_a(x):\n    assert 1, repr(x)\n", true, true},
 
-		// 581.4: `or` counts if truthy constant stands after non-constant. `True or f()` is quiet.
+		// `or` counts if truthy constant stands after non-constant. `True or f()` is quiet.
 		{"or_const_after_expr_num_match", "def test_a(x):\n    assert x == 1 or 2\n", true, true},
 		{"or_const_after_expr_true_match", "def test_a(x):\n    assert x or True\n", true, true},
 		{"or_const_first_quiet", "def test_a(f):\n    assert True or f()\n", false, true},
 
-		// 581.5: literal lists, tuples, and comparisons of literals.
+		// Literal lists, tuples, and comparisons of literals.
 		{"nonempty_list_match", "def test_a():\n    assert [1, 2]\n", true, true},
 		{"nonempty_tuple_match", "def test_a():\n    assert (1, 'msg')\n", true, true},
-		// 589.B.5: literal-to-literal comparisons are now quiet.
+		// Literal-to-literal comparisons are now quiet.
 		{"lit_cmp_true_quiet", "def test_a():\n    assert 1 == 1\n", false, true},
 		{"lit_cmp_false_quiet", "def test_a():\n    assert 1 == 2\n", false, true},
 		{"computed_cmp_quiet", "def test_a(x):\n    assert x == 1\n", false, true},
-		// 589.B.6: dictionaries and sets are quiet.
+		// Dictionaries and sets are quiet.
 		{"nonempty_dict_quiet", "def test_a(x):\n    assert {x: 1}\n", false, true},
 		{"nonempty_set_quiet", "def test_a(x):\n    assert {x}\n", false, true},
 
@@ -95,7 +95,7 @@ func TestPythonT405Controls(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fr := scanPy(t, tc.src)
 			if tc.wantRead && len(fr.Checks) == 0 {
-				t.Fatalf("expected check to be recognized (580), got 0 checks (unread=%+v)", fr.Unread)
+				t.Fatalf("expected check to be recognized, got 0 checks (unread=%+v)", fr.Unread)
 			}
 			got := hasRule(fr, "T405")
 			if got != tc.wantMatch {
@@ -275,7 +275,7 @@ async def test_bad(fn):
 		t.Run(tc.name, func(t *testing.T) {
 			fr := scanPy(t, tc.src)
 			if tc.wantRead && len(fr.Checks) == 0 {
-				t.Fatalf("expected check to be recognized (580), got 0 checks (unread=%+v)", fr.Unread)
+				t.Fatalf("expected check to be recognized, got 0 checks (unread=%+v)", fr.Unread)
 			}
 			got := hasRule(fr, "T409")
 			if got != tc.wantMatch {
@@ -291,7 +291,7 @@ func TestPythonUnreadAndCompareAndAck(t *testing.T) {
 		t.Fatalf("expected unread %q, got %+v", ReasonNoCheckRecognized, fr.Unread)
 	}
 
-	// Count-based comparison (581): 2 on base + 3 on head = 1 new.
+	// Count-based comparison: 2 on base + 3 on head = 1 new.
 	base := []Finding{
 		{RuleID: "T405", Path: "a.py", Function: "test_1", CheckText: "assert [1, 2]"},
 		{RuleID: "T405", Path: "b.py", Function: "test_2", CheckText: "assert [1, 2]"},
@@ -323,7 +323,7 @@ func TestPythonUnreadAndCompareAndAck(t *testing.T) {
 		t.Fatalf("ack on exact (rule,path,text) must accept finding: %+v", cmpRight)
 	}
 
-	// 592: check matching both T405 and T409 emits two findings, each with its own reason.
+	// Check matching both T405 and T409 emits two findings, each with its own reason.
 	both := scanPy(t, `import pytest
 def test_both(fn):
     with pytest.raises(ValueError) as e:

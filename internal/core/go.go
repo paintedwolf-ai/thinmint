@@ -13,7 +13,7 @@ type goBindingKind uint8
 const (
 	goBindNone goBindingKind = iota
 	goBindPackage
-	goBindObject // assert.New(t) / require.New(t) — condition starts at arg 0 (584.1)
+	goBindObject // assert.New(t) / require.New(t) — condition starts at arg 0
 	goBindShadow
 )
 
@@ -23,7 +23,6 @@ type goBinding struct {
 }
 
 // extractGoChecks walks one Go test file.
-// Per 581 & 584:
 //   - Go guards (`if cond { t.Fatal/Error/Fail... }`) only count as recognized checks
 //     so the file is marked read; T405 does NOT judge their condition.
 //   - testify `assert` / `require` (with local import aliases) are recognized and
@@ -103,7 +102,7 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 			tp = tParam
 		}
 		fnBindings := maps.Clone(bindings)
-		// Shadow package/object bindings if a parameter has the same name (584.2, 586).
+		// Shadow package/object bindings if a parameter has the same name.
 		for _, p := range n.All(syntax.PartParameters) {
 			if p.Kind() != syntax.Parameter {
 				continue
@@ -119,7 +118,7 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		}
 		return
 	case syntax.Block:
-		// 586: clone bindings per block so bindings apply in order from their
+		// Clone bindings per block so bindings apply in order from their
 		// declaration to the end of the block, and leaving the block restores outer state.
 		blockBindings := maps.Clone(bindings)
 		for _, ch := range n.Children() {
@@ -169,7 +168,6 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 			if b.kind == goBindObject {
 				argOffset = 0
 			}
-			// 589.B.5: Literal-to-literal Equal/NotEqual removed.
 			if method == "True" && len(args) > argOffset {
 				expr := argValue(args[argOffset])
 				hasNonLitFurther := hasNonLiteralArg(args[argOffset+1:])
