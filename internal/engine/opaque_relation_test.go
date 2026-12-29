@@ -249,6 +249,52 @@ test('case', () => { const a = read(), b = other(); %s });`
 			t.Fatal("absent relation collided with present empty-kind relation")
 		}
 	})
+
+	t.Run("view_only_change_distinct", func(t *testing.T) {
+		base := &graph.Check{
+			Kind: "condition",
+			Relation: graph.CheckRelation{
+				Present:  true,
+				Kind:     "equal",
+				Compares: []string{"value"},
+			},
+		}
+		withView := &graph.Check{
+			Kind: "condition",
+			Relation: graph.CheckRelation{
+				Present:  true,
+				Kind:     "equal",
+				View:     "size",
+				Compares: []string{"value"},
+			},
+		}
+		if revisionCheckKey(base) == revisionCheckKey(withView) {
+			t.Fatal("condition differing only in Relation.View collided")
+		}
+	})
+
+	t.Run("opposite_only_change_distinct", func(t *testing.T) {
+		base := &graph.Check{
+			Kind: "condition",
+			Relation: graph.CheckRelation{
+				Present:  true,
+				Kind:     "equal",
+				Compares: []string{"value"},
+			},
+		}
+		opposite := &graph.Check{
+			Kind: "condition",
+			Relation: graph.CheckRelation{
+				Present:  true,
+				Kind:     "equal",
+				Opposite: true,
+				Compares: []string{"value"},
+			},
+		}
+		if revisionCheckKey(base) == revisionCheckKey(opposite) {
+			t.Fatal("condition differing only in Relation.Opposite collided")
+		}
+	})
 }
 
 func TestOpaqueRelationNeighborsAndSwap(t *testing.T) {

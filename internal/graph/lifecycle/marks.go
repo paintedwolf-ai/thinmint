@@ -112,7 +112,7 @@ func (p *project) declaredMarks(t *syntax.Tree, framework string, by *frameworks
 // constant declares none that is known.
 func (p *project) declaredBy(n syntax.Node, by *frameworks.Declared) []string {
 	var out []string
-	if callee := n.One(syntax.PartCallee); n.Kind() == syntax.Call && callee.Kind() == syntax.Member && callee.One(syntax.PartName).Name() == by.By {
+	if callee := n.One(syntax.PartCallee); n.Kind() == syntax.Call && callee.Valid() && callee.Kind() == syntax.Member && callee.One(syntax.PartName).Name() == by.By {
 		if args := n.All(syntax.PartArguments); len(args) == 2 {
 			option, isOption := p.text(argumentValue(args[0]))
 			line, constant := p.text(argumentValue(args[1]))
