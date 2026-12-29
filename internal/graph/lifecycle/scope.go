@@ -243,7 +243,9 @@ func (e *engine) declareAll(items []syntax.Node, s *scope, m mark) {
 			}
 		case syntax.Function, syntax.Field, syntax.Binding:
 			e.declare(n, s, m)
-			e.stops(valueOf(n), s, m, false)
+			if n.Kind() != syntax.Binding || !isShortCircuitOp(n) {
+				e.stops(valueOf(n), s, m, false)
+			}
 		case syntax.Import:
 			e.adopt(n, s, m)
 		case syntax.Exit:
@@ -367,6 +369,9 @@ func (e *engine) stops(n syntax.Node, s *scope, m mark, allowBare bool) {
 	if r.check == nil || r.check.Effect != "skip" {
 		return
 	}
+	if !allowBare && r.check.Throws != "" && is(id, r.check.Throws) {
+		return
+	}
 	switch {
 	case m.unsure || len(m.when) > 1 || r.check.SkipWhen != "" || len(r.vague) > 0:
 		s.mark.unsure = true
@@ -379,9 +384,12 @@ func (e *engine) stops(n syntax.Node, s *scope, m mark, allowBare bool) {
 }
 
 // hasOptionalChain reports whether n or any step in its receiver/callee chain
-// short-circuits via optional chaining (`?.`).
+// short-circuits via optional chaining (`?.`). Parentheses close the chain.
 func hasOptionalChain(n syntax.Node) bool {
 	for n.Valid() {
+		if n.Has(syntax.IsClosed) {
+			return false
+		}
 		if n.Has(syntax.IsOptional) {
 			return true
 		}
@@ -400,6 +408,11 @@ func hasOptionalChain(n syntax.Node) bool {
 	return false
 }
 
+func isShortCircuitOp(n syntax.Node) bool {
+	ops := n.Ops()
+	return len(ops) > 0 && (ops[0] == syntax.OpAnd || ops[0] == syntax.OpOr || ops[0] == syntax.OpCoalesce)
+}
+
 // stopsInExpr visits values evaluated immediately inside a top-level element
 // without entering deferred callbacks, conditional branches, or optional chains.
 func (e *engine) stopsInExpr(n syntax.Node, s *scope, m mark) {
@@ -407,7 +420,12 @@ func (e *engine) stopsInExpr(n syntax.Node, s *scope, m mark) {
 		return
 	}
 	switch n.Kind() {
-	case syntax.Function, syntax.Lambda, syntax.Class, syntax.Branch, syntax.Loop, syntax.Try, syntax.Comprehension:
+	case syntax.Function, syntax.Lambda, syntax.Class, syntax.Loop, syntax.Try, syntax.Comprehension:
+		return
+	case syntax.Branch:
+		if arms := n.All(syntax.PartArms); len(arms) > 0 {
+			e.stopsInExpr(arms[0].One(syntax.PartTest), s, m)
+		}
 		return
 	case syntax.Call:
 		if n.IsElement() {
@@ -434,8 +452,15 @@ func (e *engine) stopsInExpr(n syntax.Node, s *scope, m mark) {
 			e.stopsInExpr(key, s, m)
 		}
 		return
+	case syntax.Binding:
+		if isShortCircuitOp(n) {
+			for _, target := range n.All(syntax.PartTargets) {
+				e.stopsInExpr(target, s, m)
+			}
+			return
+		}
 	case syntax.OperatorNode:
-		if ops := n.Ops(); len(ops) > 0 && (ops[0] == syntax.OpAnd || ops[0] == syntax.OpOr || ops[0] == syntax.OpCoalesce) {
+		if isShortCircuitOp(n) {
 			if operands := n.All(syntax.PartOperands); len(operands) > 0 {
 				e.stopsInExpr(operands[0], s, m)
 			}

@@ -128,9 +128,29 @@ func (in *inputs) callback(f *found, supplied []syntax.Node) []Input {
 	if !in.test.RowsUnknown {
 		if g, ok := completionGap(f.decl, f.body, r.row, supplied, "test"); ok {
 			in.gap(g.At, g.Reason)
+		} else if r.unknownField("completion_parameter") && hasUnsuppliedParam(f.body, supplied) {
+			in.gap(f.decl, "a callback may control test completion")
 		}
 	}
 	return in.of(f.body, r, supplied)
+}
+
+func hasUnsuppliedParam(c callable, supplied []syntax.Node) bool {
+	if !c.valid() {
+		return false
+	}
+	if c.node.One(syntax.PartUnread).Valid() {
+		return true
+	}
+	for _, p := range c.parameters() {
+		if p.One(syntax.PartDefault).Valid() || variadic(p) {
+			return false
+		}
+		if !slices.Contains(supplied, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // of lists the inputs of the parameters of a function that the framework calls.

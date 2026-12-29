@@ -20,7 +20,7 @@ bind:
 names:
   setUpClass: {registers: hook, by: convention, convention: {kind: member}, when: before, each: scope}
   tearDownClass: {registers: hook, by: convention, convention: {kind: member}, when: after, each: scope}
-  setUp: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
+  setUp: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: first}
   addCleanup: {registers: hook, by: call, when: after, each: test, order: reversed, body: {argument: 0}} # after tearDown
   addClassCleanup: {registers: hook, by: call, when: after, each: scope, order: reversed, body: {argument: 0}}
   tearDown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
