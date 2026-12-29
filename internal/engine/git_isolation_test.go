@@ -986,7 +986,7 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 
 		var live atomic.Int64
 		var delivered atomic.Int64
-		var unreleased bool
+		var releaseErr error
 		trackingReader := func(d string, count int, source func(int) (string, int), emit func(int, []byte) error) error {
 			return blobs(d, count, source, func(i int, b []byte) error {
 				delivered.Add(1)
@@ -999,13 +999,17 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 				err := emit(i, b)
 				b = nil
 				if err == nil && !waitUntilReleased(&live, 1, 2*time.Second) {
-					unreleased = true
+					releaseErr = fmt.Errorf("file index %d (delivered=%d): earlier HEAD blob buffers were not released within deadline (live=%d)", i, delivered.Load(), live.Load())
+					return releaseErr
 				}
 				return err
 			})
 		}
 
 		uncommitted, warnings, err := checkUncommittedTestChangesWithBlobs(Options{Dir: dir, Severity: "low"}, cur, newScanStorage(), trackingReader)
+		if releaseErr != nil {
+			t.Fatal(releaseErr)
+		}
 		if err != nil {
 			t.Fatalf("checkUncommittedTestChangesWithBlobs failed: %v", err)
 		}
@@ -1014,9 +1018,6 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		}
 		if got := delivered.Load(); got != totalFiles {
 			t.Fatalf("delivered = %d, want %d", got, totalFiles)
-		}
-		if unreleased {
-			t.Fatalf("earlier HEAD blob buffers were not released within deadline (live=%d across %d changed files)", live.Load(), totalFiles)
 		}
 
 		// Early-stop check: delete the first test file (keep/suite_a.py sorts before other/mod_00.py)
