@@ -137,18 +137,11 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 		moves = matchFiles(old, current)
 	}
 	if base == "" {
-		if head, err := commitRevision(o.Dir, "HEAD"); err == nil && head != "" {
-			if headOIDs, headBad, err := baseTreeOIDs(o.Dir, head, o.Frameworks); errors.Is(err, ErrIncompleteListing) {
-				return nil, err
-			} else if err == nil {
-				for p := range current.files {
-					if current.code[p].Tests && (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) {
-						r.Run.UncommittedTestChanges = true
-						break
-					}
-				}
-			}
+		uncommitted, err := hasUncommittedTestChanges(o, current, storage, fileLimit)
+		if err != nil {
+			return nil, err
 		}
+		r.Run.UncommittedTestChanges = uncommitted
 	}
 	if err := r.analyzeFiles(p, o, current, old, moves); err != nil {
 		return nil, err
@@ -209,6 +202,49 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 // input, even outside the selection. Unread inputs cannot prove equality.
 func (s *snapshot) sameInputs(old *snapshot) bool {
 	return old != nil && s.digest != "" && s.digest == old.digest && len(s.bad)+len(old.bad) == 0
+}
+
+func hasUncommittedTestChanges(o Options, current *snapshot, storage *syntax.Storage, fileLimit uint64) (bool, error) {
+	head, err := commitRevision(o.Dir, "HEAD")
+	if err != nil || head == "" {
+		return false, nil
+	}
+	headOIDs, headBad, err := baseTreeOIDs(o.Dir, head, o.Frameworks)
+	if errors.Is(err, ErrIncompleteListing) {
+		return false, err
+	}
+	if err != nil {
+		return false, nil
+	}
+	for p := range current.files {
+		if current.selected[p] && current.code[p].Tests && (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) {
+			return true, nil
+		}
+	}
+	var headChanged []string
+	for p, oid := range headOIDs {
+		if (oid != current.oids[p] || headBad[p] != current.bad[p]) && current.named.covering(p, func(*coverage) {}) {
+			headChanged = append(headChanged, p)
+		}
+	}
+	if len(headChanged) == 0 {
+		return false, nil
+	}
+	headSnap, err := snapshotOf(o.Dir, head, nil, o.Workers, o.Frameworks, current, storage)
+	if err != nil {
+		if errors.Is(err, ErrIncompleteListing) {
+			return false, err
+		}
+		return false, nil
+	}
+	headRev := headSnap.index.Open()
+	headSnap.discover(headRev, fileLimit, true)
+	for _, p := range headChanged {
+		if headSnap.code[p].Tests {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func fileRefusalError(path, prefix string, err error) []Unanalyzed {
