@@ -31,11 +31,10 @@ func validReport(version string, ids ...string) *engine.Report {
 	var findings []engine.Finding
 	for _, id := range ids {
 		findings = append(findings, engine.Finding{
-			ID:          id,
-			Rule:        query.Rule{ID: "T621", Severity: "medium", Claim: "cannot_fail"},
-			Span:        graph.Span{Path: "a_test.go", Line: 10},
-			ReplayScope: "expression",
-			Witness:     &engine.Witness{Type: "feasible_path", Value: "empty", Assumptions: "none"},
+			ID:      id,
+			Rule:    query.Rule{ID: "T621", Severity: "medium", Claim: "cannot_fail"},
+			Span:    graph.Span{Path: "a_test.go", Line: 10},
+			Witness: &engine.Witness{Type: "feasible_path", Value: "empty", Assumptions: "none"},
 		})
 	}
 	groups := []*engine.Group{}

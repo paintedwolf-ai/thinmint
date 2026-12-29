@@ -19,11 +19,10 @@ func makeReport(line int, ids ...string) *engine.Report {
 	var findings []engine.Finding
 	for _, id := range ids {
 		findings = append(findings, engine.Finding{
-			ID:          id,
-			Rule:        query.Rule{ID: "T621", Severity: "medium", Claim: "cannot_fail"},
-			Span:        graph.Span{Path: "a_test.go", Line: line},
-			ReplayScope: "expression",
-			Witness:     &engine.Witness{Type: "feasible_path", Value: "empty", Assumptions: "none"},
+			ID:      id,
+			Rule:    query.Rule{ID: "T621", Severity: "medium", Claim: "cannot_fail"},
+			Span:    graph.Span{Path: "a_test.go", Line: line},
+			Witness: &engine.Witness{Type: "feasible_path", Value: "empty", Assumptions: "none"},
 		})
 	}
 	groups := []*engine.Group{}
@@ -185,17 +184,6 @@ func TestCompareIdenticalLineMoveAndWitnessFidelity(t *testing.T) {
 	}
 	if len(typeDiff.Changed) != 1 || typeDiff.Changed[0].After.WitnessType != "substitution" {
 		t.Fatalf("changed Witness.Type must report Changed, got %+v", typeDiff)
-	}
-
-	// Changed ReplayScope must report Changed.
-	scopeChanged := makeReport(10, "id-1")
-	scopeChanged.Groups[0].Findings[0].ReplayScope = "function"
-	scopeDiff, err := compareScans(before, scopeChanged)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(scopeDiff.Changed) != 1 || scopeDiff.Changed[0].After.ReplayScope != "function" {
-		t.Fatalf("changed ReplayScope must report Changed, got %+v", scopeDiff)
 	}
 }
 

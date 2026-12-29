@@ -393,11 +393,6 @@ func (g *Group) collectMatch(a *arena, m query.Match, transfers *calleeTransfers
 	}
 	if path, ok := data.(*graph.Path); ok && caught == nil {
 		if len(path.Visits) > 0 {
-			for _, visit := range path.Visits {
-				if visit.Iterations == 0 && a.nodes[visit.Loop] != nil {
-					f.loopKeys = append(f.loopKeys, a.nodes[visit.Loop].ID)
-				}
-			}
 			f.Witness.Assumptions = "Modeled path. A dynamic iterable may be empty unless an independent invariant rules that out."
 		}
 	}

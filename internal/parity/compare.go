@@ -34,7 +34,6 @@ type Entry struct {
 	Recommendation        string `json:"recommendation,omitempty"`
 	RecommendedCheck      string `json:"recommended_check,omitempty"`
 	AdviceVariant         string `json:"advice_variant,omitempty"`
-	ReplayScope           string `json:"replay_scope,omitempty"`
 	WitnessType           string `json:"witness_type,omitempty"`
 	Witness               string `json:"witness,omitempty"`
 	WitnessValidated      bool   `json:"witness_validated,omitempty"`
@@ -498,7 +497,6 @@ func indexEntries(rep *engine.Report) (map[string]Entry, error) {
 				Recommendation:        f.Recommendation,
 				RecommendedCheck:      f.RecommendedCheck,
 				AdviceVariant:         f.AdviceVariant,
-				ReplayScope:           f.ReplayScope,
 				WitnessType:           witnessType,
 				Witness:               witness,
 				WitnessValidated:      witnessValidated,
