@@ -91,10 +91,21 @@ rules:
 			if idx < 0 {
 				t.Fatalf("%s workers=%d: missing test_big.py refusal (inBase=%v) in %+v", name, workers, wantInBase, r.Run.UnanalyzedPaths)
 			}
-			var sawGood bool
+			var sawGood, sawRefusedBase bool
 			for _, g := range r.Groups {
 				if g.Declaration.Path == "test_big.py" {
-					t.Fatalf("%s workers=%d: refused file leaked group %+v", name, workers, g)
+					if !wantInBase {
+						t.Fatalf("%s workers=%d: refused current file leaked group %+v", name, workers, g)
+					}
+					if !g.AmbiguousBase || len(g.Findings) == 0 {
+						t.Fatalf("%s workers=%d: base-refused file should keep current finding as ambiguous, got %+v", name, workers, g)
+					}
+					for _, f := range g.Findings {
+						if !f.BaseUnknown {
+							t.Fatalf("%s workers=%d: base-refused finding must have BaseUnknown=true, got %+v", name, workers, f)
+						}
+					}
+					sawRefusedBase = true
 				}
 				if g.Declaration.Path == "test_good.py" && len(g.Findings) > 0 {
 					sawGood = true
@@ -103,11 +114,20 @@ rules:
 			if !sawGood {
 				t.Fatalf("%s workers=%d: missing finding in test_good.py; groups=%+v", name, workers, r.Groups)
 			}
+			if wantInBase && !sawRefusedBase {
+				t.Fatalf("%s workers=%d: expected current finding in base-refused test_big.py; groups=%+v", name, workers, r.Groups)
+			}
 			if r.Run.Incomplete(false) || !r.Run.Incomplete(true) {
 				t.Fatalf("%s workers=%d: incomplete(false)=%v incomplete(true)=%v", name, workers, r.Run.Incomplete(false), r.Run.Incomplete(true))
 			}
-			if len(r.GateFindings(base != "")) == 0 {
+			gated := r.GateFindings(base != "")
+			if len(gated) == 0 {
 				t.Fatalf("%s workers=%d: expected proven blocker in test_good.py", name, workers)
+			}
+			for _, f := range gated {
+				if f.Span.Path == "test_big.py" {
+					t.Fatalf("%s workers=%d: base-refused finding must not gate as new: %+v", name, workers, f)
+				}
 			}
 			if first == nil {
 				first = r
@@ -127,10 +147,11 @@ rules:
 	check("full", "", false)
 	check("changed-current-refused", "HEAD", false)
 
-	// Commit the large test_big.py, then shrink it to a single empty test in
-	// the working tree so only the base revision hits the per-file limit.
+	// Commit the large test_big.py, then shrink it to a single test with
+	// assert True so only the base revision hits the per-file limit while the
+	// current readable finding stays visible as unknown against the base.
 	commit("large base")
-	write("test_big.py", "def test_0(): pass\n")
+	write("test_big.py", "def test_0(): assert True\n")
 	write("test_good.py", "def test_ok(): assert 1 == 2\ndef test_weak(): assert True\ndef test_weak2(): assert True\n")
 	check("changed-base-refused", "HEAD", true)
 
@@ -173,9 +194,13 @@ func TestPerFileBaseRefusalRecordsOnOldSnapshot(t *testing.T) {
 	if err := r.analyzeFiles(plan, Options{Severity: "low", Workers: 1}, current, old, moves); err != nil {
 		t.Fatal(err)
 	}
-	// analyzeFiles records the refusal on old without adding a duplicate inBase entry.
-	if len(r.Run.UnanalyzedPaths) != 0 || len(r.Groups) != 0 || len(r.Run.Errors) != 0 {
-		t.Fatalf("unexpected direct output: unanalyzed=%+v groups=%+v errors=%+v", r.Run.UnanalyzedPaths, r.Groups, r.Run.Errors)
+	// analyzeFiles records the refusal on old without adding a duplicate inBase entry,
+	// while keeping the current readable test marked ambiguous against the base.
+	if len(r.Run.UnanalyzedPaths) != 0 || len(r.Run.Errors) != 0 {
+		t.Fatalf("unexpected direct output: unanalyzed=%+v errors=%+v", r.Run.UnanalyzedPaths, r.Run.Errors)
+	}
+	if len(r.Groups) != 1 || r.Groups[0].Declaration.Path != "test_moved.py" || !r.Groups[0].AmbiguousBase {
+		t.Fatalf("expected ambiguous group for current readable test_moved.py, got %+v", r.Groups)
 	}
 	if !old.bad["test_big.py"] || !strings.Contains(old.unread["test_big.py"], "test_big.py") || strings.HasPrefix(old.unread["test_big.py"], inBase) {
 		t.Fatalf("unexpected old refusal state: bad=%v unread=%q", old.bad["test_big.py"], old.unread["test_big.py"])
@@ -201,6 +226,46 @@ func TestPerFileBaseRefusalRecordsOnOldSnapshot(t *testing.T) {
 		!strings.HasPrefix(r.Run.UnanalyzedPaths[0].Reason, inBase) ||
 		strings.Count(r.Run.UnanalyzedPaths[0].Reason, inBase) != 1 {
 		t.Fatalf("unexpected unanalyzed_paths: %+v", r.Run.UnanalyzedPaths)
+	}
+}
+
+func TestPriorCandidatesRefusedDeletedBaseFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	testgit.IsolateProcess(t)
+
+	var big strings.Builder
+	for i := range 24 {
+		fmt.Fprintf(&big, "def test_%d(): assert True\n", i)
+	}
+	if err := os.WriteFile("test_deleted.py", []byte(big.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("suite.test.js", []byte("test('a', () => { expect(true).toBe(true); });\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	testgit.Run(t, dir, "init", "-q")
+	testgit.Run(t, dir, "add", ".")
+	testgit.Run(t, dir, "commit", "-qm", "base")
+
+	// Delete the oversized Python base file and edit the JS file to hold two
+	// equal tests so prior.pair invokes priorCandidates.
+	testgit.Run(t, dir, "rm", "-fq", "test_deleted.py")
+	if err := os.WriteFile("suite.test.js", []byte("test('a', () => { expect(true).toBe(true); });\ntest('b', () => { expect(true).toBe(true); });\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := scan(&query.Plan{}, Options{Severity: "low", Workers: 1, Base: "HEAD"}, newScanStorage(), 8<<10)
+	if err != nil || r == nil {
+		t.Fatalf("scan aborted on deleted base refusal: report=%t err=%v", r != nil, err)
+	}
+	if len(r.Run.Errors) != 0 {
+		t.Fatalf("unexpected errors: %+v", r.Run.Errors)
+	}
+	if r.Run.Tests == 0 {
+		t.Fatalf("expected JS tests in suite.test.js to remain analyzed, got run=%+v", r.Run)
+	}
+	if len(r.Run.UnanalyzedPaths) != 0 {
+		t.Fatalf("deleted unselected base file should not leak into UnanalyzedPaths: %+v", r.Run.UnanalyzedPaths)
 	}
 }
 

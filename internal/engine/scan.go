@@ -273,9 +273,8 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 				prior.tests, prior.uncertain, err = old.priorTests(from, failed)
 				if errors.Is(err, graph.ErrFileLimit) {
 					baseErr, err = err, nil
-					return
-				}
-				if err != nil {
+					prior.tests, prior.uncertain = nil, true
+				} else if err != nil {
 					return
 				}
 				if err = prior.pair(old, current, moves, from, path, tests, others); err != nil {
@@ -288,9 +287,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 				reports[i] = &Report{Run: Run{Errors: part.Run.Errors}}
 			}
 			if baseErr != nil {
-				reports[i] = nil
 				baseRefused[i] = baseErr.Error()
-				return nil
 			}
 			if err != nil {
 				return fmt.Errorf(inBase+"%w", err)
