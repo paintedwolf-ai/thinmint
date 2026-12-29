@@ -152,7 +152,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, tc testScope
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
 			if caughtName, _ := w.expectedErrorBinding(n, classLib); caughtName != "" {
 				if body := n.One(syntax.PartBody); body.Valid() {
-					w.walkExpectedErrorBody(body.All(syntax.PartItems), fnName, classLib, caughtName)
+					w.walkExpectedErrorBody(body.All(syntax.PartItems), fnName, classLib, caughtName, tc.lenShadowed)
 					return
 				}
 			}
@@ -164,7 +164,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, tc testScope
 		}
 		return
 	case syntax.Call:
-		if c, ok := w.asCheck(n, fnName, classLib); ok {
+		if c, ok := w.asCheck(n, fnName, classLib, tc.lenShadowed); ok {
 			*w.out = append(*w.out, c)
 			posErr := false
 			if tc.active != nil {
@@ -268,7 +268,7 @@ func (w *pyWalker) expectedErrorBinding(res syntax.Node, classLib string) (strin
 //   - Must be trailing checks with >= 1 non-check statement before them.
 //   - Must read `caughtName`.
 //   - Reassigning `caughtName` anywhere in the block keeps T409 quiet.
-func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, caughtName string) {
+func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, caughtName string, lenShadowed bool) {
 	reassigned := pyNameAssignedInBlock(stmts, caughtName)
 
 	// Mark which direct statements are recognized checks (for trailing window).
@@ -276,7 +276,7 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 	// statements for T409.
 	isAssertCheck := make([]bool, len(stmts))
 	for i, s := range stmts {
-		_, ok := w.asAssertionCheck(s, fnName, classLib)
+		_, ok := w.asAssertionCheck(s, fnName, classLib, lenShadowed)
 		isAssertCheck[i] = ok
 	}
 
@@ -292,7 +292,7 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 
 	for i, s := range stmts {
 		if isAssertCheck[i] {
-			c, _ := w.asAssertionCheck(s, fnName, classLib)
+			c, _ := w.asAssertionCheck(s, fnName, classLib, lenShadowed)
 			c.InExpectedErrorBlock = true
 			c.TrailingCheck = i >= trailingStart
 			c.HasPriorStmtInBlock = i > 0 && trailingStart > 0
@@ -303,12 +303,12 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 		}
 		// Recurse into nested statements only for T405 (and other nested with blocks),
 		// never granting them T409 facts from this outer block.
-		w.walkNode(s, fnName, classLib, testScope{inSuppressed: true})
+		w.walkNode(s, fnName, classLib, testScope{inSuppressed: true, lenShadowed: lenShadowed})
 	}
 }
 
-func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string) (Check, bool) {
-	if c, ok := w.asAssertionCheck(n, fnName, classLib); ok {
+func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string, lenShadowed bool) (Check, bool) {
+	if c, ok := w.asAssertionCheck(n, fnName, classLib, lenShadowed); ok {
 		return c, true
 	}
 	if !n.Valid() || n.Kind() != syntax.Call {
@@ -346,7 +346,7 @@ func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string) (Check, bool)
 	return Check{}, false
 }
 
-func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string) (Check, bool) {
+func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, lenShadowed bool) (Check, bool) {
 	if !n.Valid() || n.Kind() != syntax.Call {
 		return Check{}, false
 	}
@@ -360,7 +360,11 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string) (Che
 		constTrue := false
 		constReason := ""
 		if len(args) >= 1 {
-			constTrue, constReason = constantTrueForm("py", argValue(args[0]), hasNonLiteralArg(args[1:]))
+			expr := argValue(args[0])
+			constTrue, constReason = constantTrueForm("py", expr, hasNonLiteralArg(args[1:]))
+			if !constTrue && !lenShadowed {
+				constTrue, constReason = isNonNegativeLenComparison("py", expr)
+			}
 		}
 		return Check{
 			Path:           w.tree.Path(),
@@ -382,6 +386,15 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string) (Che
 		if name == "assertTrue" && len(args) >= 1 {
 			cond, rest := pyUnittestAssertTrueArgs(args)
 			constTrue, constReason = constantTrueForm("py", cond, hasNonLiteralArg(rest))
+			if !constTrue && !lenShadowed {
+				constTrue, constReason = isNonNegativeLenComparison("py", cond)
+			}
+		} else if !lenShadowed && len(args) >= 2 {
+			if name == "assertGreaterEqual" && isBuiltinLenCall(argValue(args[0])) && isZeroLiteral(argValue(args[1])) {
+				constTrue, constReason = true, "len(...) is never negative, so assertGreaterEqual(len(...), 0) always passes"
+			} else if name == "assertLessEqual" && isZeroLiteral(argValue(args[0])) && isBuiltinLenCall(argValue(args[1])) {
+				constTrue, constReason = true, "len(...) is never negative, so assertLessEqual(0, len(...)) always passes"
+			}
 		}
 		return Check{
 			Path:           w.tree.Path(),
