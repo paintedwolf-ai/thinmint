@@ -1,0 +1,285 @@
+package lifecycle
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+)
+
+// TestTableRowCellDoubt verifies the split between table-spine stability and
+// per-cell mutation doubt across JS/TS, Python, and Go.
+//
+// Rust is intentionally omitted for table-registration controls because
+// thinmint's built-in frameworks define no Rust parameterized row runner
+// (only single #[test] functions); Rust's value.copies is [record, collection].
+func TestTableRowCellDoubt(t *testing.T) {
+	t.Parallel()
+
+	t.Run("js", func(t *testing.T) {
+		t.Parallel()
+		const imp = "import {test} from 'vitest'\n"
+
+		// 1. Scalar cells: rows known, no cell doubted.
+		rows := checkTable(t, "scalars", map[string]string{
+			"a.test.ts": imp + "const cases = [[1, 'a'], [2, 'b']]\ntest.each(cases)('s', (n, s) => {})\n",
+		}, "a.test.ts", 2)
+		assertNoDoubt(t, "scalars", rows)
+
+		// 2. One passed reference cell: rows known, ref cell doubted, sibling scalar clean.
+		rows = checkTable(t, "one passed ref", map[string]string{
+			"a.test.ts": imp + "const cases = [['ok', {v: 1}], ['two', {v: 2}]]\nmutate(cases[0][1])\ntest.each(cases)('s', (name, obj) => {})\n",
+		}, "a.test.ts", 2)
+		assertCellDoubt(t, "one passed ref row0 name", rows[0].Cells[0], false)
+		assertCellDoubt(t, "one passed ref row0 obj", rows[0].Cells[1], true)
+		assertCellDoubt(t, "one passed ref row1 name", rows[1].Cells[0], false)
+		assertCellDoubt(t, "one passed ref row1 obj", rows[1].Cells[1], false)
+
+		// 3. Row itself passed: JS shares row object so all cells of row 0 are doubted.
+		rows = checkTable(t, "row passed", map[string]string{
+			"a.test.ts": imp + "const cases = [['ok', 1], ['two', 2]]\nmutate(cases[0])\ntest.each(cases)('s', (name, n) => {})\n",
+		}, "a.test.ts", 2)
+		assertCellDoubt(t, "row passed row0 name", rows[0].Cells[0], true)
+		assertCellDoubt(t, "row passed row0 n", rows[0].Cells[1], true)
+		assertCellDoubt(t, "row passed row1 name", rows[1].Cells[0], false)
+		if rows[0].Cells[0].Doubt[0].Part.Valid() {
+			t.Errorf("js row passed: expected whole-cell doubt (invalid Part), got %v", rows[0].Cells[0].Doubt[0].Part)
+		}
+
+		// 4. List passed: must stay unknown.
+		checkTable(t, "list passed", map[string]string{
+			"a.test.ts": imp + "const cases = [[1], [2]]\nmutate(cases)\ntest.each(cases)('s', (x) => {})\n",
+		}, "a.test.ts", 0)
+
+		// 5. Cell pointing back into the list: must stay unknown.
+		checkTable(t, "back-pointer", map[string]string{
+			"a.test.ts": imp + "const cases = [{v: 1}]\ncases[0].self = cases\ntest.for(cases)('s', (tc) => {})\n",
+		}, "a.test.ts", 0)
+
+		// 6. Shared variable cell across two rows: table NOT dropped, both rows doubted.
+		rows = checkTable(t, "shared cell", map[string]string{
+			"a.test.ts": imp + "const shared = {v: 1}\nconst cases = [['a', shared], ['b', shared]]\nmutate(cases[0][1])\ntest.each(cases)('s', (name, obj) => {})\n",
+		}, "a.test.ts", 2)
+		assertCellDoubt(t, "shared row0 name", rows[0].Cells[0], false)
+		assertCellDoubt(t, "shared row0 obj", rows[0].Cells[1], true)
+		assertCellDoubt(t, "shared row1 name", rows[1].Cells[0], false)
+		assertCellDoubt(t, "shared row1 obj", rows[1].Cells[1], true)
+
+		// 7. Module-level table with passed cell: doubt kept at row start.
+		rows = checkTable(t, "module table", map[string]string{
+			"a.test.ts": imp + "const cases = [{name: 'a', obj: {v: 1}}]\nfor (const tc of cases) {\n  test(tc.name, () => { mutate(tc.obj) })\n}\n",
+		}, "a.test.ts", 1)
+		assertCellDoubt(t, "module table row0", rows[0].Cells[0], true)
+
+		// 8. Writes to table: replace, push, sort all stay unknown.
+		for name, write := range map[string]string{
+			"replace": "cases[0] = [3]",
+			"push":    "cases.push([3])",
+			"sort":    "cases.sort()",
+		} {
+			checkTable(t, "write "+name, map[string]string{
+				"a.test.ts": imp + "const cases = [[1], [2]]\n" + write + "\ntest.each(cases)('s', (x) => {})\n",
+			}, "a.test.ts", 0)
+		}
+
+		// 9. mutate(tc) before test(tc.name, ...) vs inside test body.
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "a.test.ts", map[string]string{
+			"a.test.ts": imp + "const cases = [{name: 'a', obj: {v: 1}}]\nfor (const tc of cases) {\n  mutate(tc)\n  test(tc.name, () => {})\n}\n",
+		})
+		if err != nil || len(tests) == 0 || !tests[0].RowsUnknown {
+			t.Fatalf("mutate before register: expected unknown rows, got err=%v tests=%v", err, tests)
+		}
+		if !slices.ContainsFunc(tests[0].Gaps, func(g Gap) bool { return strings.Contains(g.Reason, "unsupported") }) {
+			t.Errorf("mutate before register: expected unsupported gap, got %q", gaps(tests[0]))
+		}
+		checkTable(t, "mutate inside body", map[string]string{
+			"a.test.ts": imp + "const cases = [{name: 'a', obj: {v: 1}}]\nfor (const tc of cases) {\n  test(tc.name, () => { mutate(tc) })\n}\n",
+		}, "a.test.ts", 1)
+
+		// 10. Fresh local cell only touched in its own row body: no doubt at row start.
+		tests, _, err = discoverIn(t, frameworks.Builtin(), "a.test.ts", map[string]string{
+			"a.test.ts": imp + "test('wrap', () => {\n  const cases = [{name: 'a', obj: {v: 1}}]\n  for (const tc of cases) {\n    test(tc.name, () => {\n      const before = tc.obj.v\n      mutate(tc.obj)\n      const after = tc.obj.v\n    })\n  }\n})\n",
+		})
+		if err != nil {
+			t.Fatalf("fresh local cell: err=%v", err)
+		}
+		var inner *Test
+		for _, x := range tests {
+			if x.Parent != nil {
+				inner = x
+				break
+			}
+		}
+		if inner == nil || len(inner.Rows) != 1 {
+			t.Fatalf("fresh local cell: expected 1 inner row, got %v", inner)
+		}
+		assertNoDoubt(t, "fresh local cell", inner.Rows)
+	})
+
+	t.Run("python", func(t *testing.T) {
+		t.Parallel()
+		const imp = "import pytest\n"
+
+		// 1. Scalar cells.
+		rows := checkTable(t, "scalars", map[string]string{
+			"test_a.py": imp + "cases = [('ok', 1), ('two', 2)]\n@pytest.mark.parametrize('name,n', cases)\ndef test_s(name, n): pass\n",
+		}, "test_a.py", 2)
+		assertNoDoubt(t, "scalars", rows)
+
+		// 2. One passed reference cell: ref cell doubted, sibling scalar clean.
+		rows = checkTable(t, "one passed ref", map[string]string{
+			"test_a.py": imp + "cases = [['ok', {'v': 1}], ['two', {'v': 2}]]\nmutate(cases[0][1])\n@pytest.mark.parametrize('name,obj', cases)\ndef test_s(name, obj): pass\n",
+		}, "test_a.py", 2)
+		assertCellDoubt(t, "py ref row0 name", rows[0].Cells[0], false)
+		assertCellDoubt(t, "py ref row0 obj", rows[0].Cells[1], true)
+		assertCellDoubt(t, "py ref row1 obj", rows[1].Cells[1], false)
+
+		// 3. Row itself passed: Python shares list/dict so all cells doubted.
+		rows = checkTable(t, "row passed", map[string]string{
+			"test_a.py": imp + "cases = [['ok', 1], ['two', 2]]\nmutate(cases[0])\n@pytest.mark.parametrize('name,n', cases)\ndef test_s(name, n): pass\n",
+		}, "test_a.py", 2)
+		assertCellDoubt(t, "py row passed row0 name", rows[0].Cells[0], true)
+		assertCellDoubt(t, "py row passed row0 n", rows[0].Cells[1], true)
+		assertCellDoubt(t, "py row passed row1 name", rows[1].Cells[0], false)
+
+		// 4. List passed: unknown.
+		checkTable(t, "list passed", map[string]string{
+			"test_a.py": imp + "cases = [(1,), (2,)]\nmutate(cases)\n@pytest.mark.parametrize('x', cases)\ndef test_s(x): pass\n",
+		}, "test_a.py", 0)
+
+		// 6. Shared variable cell across two rows.
+		rows = checkTable(t, "shared cell", map[string]string{
+			"test_a.py": imp + "shared = {'v': 1}\ncases = [('a', shared), ('b', shared)]\nmutate(cases[0][1])\n@pytest.mark.parametrize('name,obj', cases)\ndef test_s(name, obj): pass\n",
+		}, "test_a.py", 2)
+		assertCellDoubt(t, "py shared row0 name", rows[0].Cells[0], false)
+		assertCellDoubt(t, "py shared row0 obj", rows[0].Cells[1], true)
+		assertCellDoubt(t, "py shared row1 obj", rows[1].Cells[1], true)
+
+		// 8. Writes to table: append, sort, replace.
+		for name, write := range map[string]string{
+			"replace": "cases[0] = (3,)",
+			"append":  "cases.append((3,))",
+			"sort":    "cases.sort()",
+		} {
+			checkTable(t, "py write "+name, map[string]string{
+				"test_a.py": imp + "cases = [(1,), (2,)]\n" + write + "\n@pytest.mark.parametrize('x', cases)\ndef test_s(x): pass\n",
+			}, "test_a.py", 0)
+		}
+	})
+
+	t.Run("go", func(t *testing.T) {
+		t.Parallel()
+		const head = "package p\nimport \"testing\"\ntype item struct{ v int }\ntype tc struct{ name string; obj *item }\n"
+
+		subtest := func(name, src string) *Test {
+			t.Helper()
+			tests, _, err := discoverIn(t, frameworks.Builtin(), "a_test.go", map[string]string{"a_test.go": head + src})
+			if err != nil {
+				t.Fatalf("%s: err=%v", name, err)
+			}
+			for _, x := range tests {
+				if x.Parent != nil {
+					return x
+				}
+			}
+			t.Fatalf("%s: no subtest found in %v", name, tests)
+			return nil
+		}
+
+		// 1. Scalar cells in local table.
+		sub := subtest("scalars", `func TestS(t *testing.T) {
+	cases := []struct{ name string; want int }{{name: "a", want: 1}, {name: "b", want: 2}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { _ = c.want })
+	}
+}`)
+		if len(sub.Rows) != 2 {
+			t.Fatalf("go scalars: got %d rows", len(sub.Rows))
+		}
+		assertNoDoubt(t, "go scalars", sub.Rows)
+
+		// 3. Row struct passed in Go: value-copied record stays known for scalars.
+		sub = subtest("row passed", `var pkgCases = []tc{{name: "a", obj: &item{v: 1}}, {name: "b", obj: &item{v: 2}}}
+func TestS(t *testing.T) {
+	for _, c := range pkgCases {
+		mutate(c)
+		t.Run(c.name, func(t *testing.T) { _ = c.obj })
+	}
+}`)
+		if len(sub.Rows) != 2 {
+			t.Fatalf("go row passed: expected 2 rows (struct copied), got %d unknown=%v gaps=%q", len(sub.Rows), sub.RowsUnknown, gaps(sub))
+		}
+		assertCellDoubt(t, "go row passed row0", sub.Rows[0].Cells[0], true)
+
+		// 4. Slice passed: stays unknown.
+		sub = subtest("slice passed", `func TestS(t *testing.T) {
+	cases := []tc{{name: "a", obj: &item{v: 1}}}
+	mutate(cases)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { _ = c.obj })
+	}
+}`)
+		if !sub.RowsUnknown {
+			t.Errorf("go slice passed: expected unknown rows, got %d", len(sub.Rows))
+		}
+
+		// 7. Package-level table with passed cell: doubt kept at row start.
+		sub = subtest("pkg table", `var cases = []tc{{name: "a", obj: &item{v: 1}}}
+func TestS(t *testing.T) {
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { mutate(c.obj) })
+	}
+}`)
+		if len(sub.Rows) != 1 {
+			t.Fatalf("go pkg table: expected 1 row, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go pkg table row0", sub.Rows[0].Cells[0], true)
+
+		// 8. Writes to table: index write, append, sort.
+		for name, write := range map[string]string{
+			"replace": "cases[0].obj = nil",
+			"append":  "cases = append(cases, tc{name: \"b\"})",
+			"sort":    "sort(cases)",
+		} {
+			sub = subtest("write "+name, "func TestS(t *testing.T) {\n\tcases := []tc{{name: \"a\", obj: &item{v: 1}}}\n\t"+write+"\n\tfor _, c := range cases {\n\t\tt.Run(c.name, func(t *testing.T) { _ = c.obj })\n\t}\n}")
+			if !sub.RowsUnknown {
+				t.Errorf("go write %s: expected unknown rows, got %d", name, len(sub.Rows))
+			}
+		}
+
+		// 10. Fresh local cell only mutated inside its own row body: no doubt at row start.
+		sub = subtest("fresh local", `func TestS(t *testing.T) {
+	cases := []tc{{name: "a", obj: &item{v: 1}}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_ = c.obj.v
+			mutate(c.obj)
+			_ = c.obj.v
+		})
+	}
+}`)
+		if len(sub.Rows) != 1 {
+			t.Fatalf("go fresh local: expected 1 row, got %d", len(sub.Rows))
+		}
+		assertNoDoubt(t, "go fresh local", sub.Rows)
+	})
+}
+
+func assertNoDoubt(t *testing.T, label string, rows []Row) {
+	t.Helper()
+	for i, r := range rows {
+		for j, c := range r.Cells {
+			if len(c.Doubt) > 0 {
+				t.Errorf("%s row %d cell %d: expected no doubt, got %v", label, i, j, c.Doubt)
+			}
+		}
+	}
+}
+
+func assertCellDoubt(t *testing.T, label string, c Cell, want bool) {
+	t.Helper()
+	if (len(c.Doubt) > 0) != want {
+		t.Errorf("%s: got doubt=%v (%d entries), want %v", label, len(c.Doubt) > 0, len(c.Doubt), want)
+	}
+}
