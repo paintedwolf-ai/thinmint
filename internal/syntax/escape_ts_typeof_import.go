@@ -44,7 +44,7 @@ func countTreeErrors(n *node) int {
 }
 
 func tsCollectTokens(n *node, out *[]*node) {
-	if n == nil || n.IsExtra() {
+	if n == nil || (n.IsExtra() && !n.IsError()) {
 		return
 	}
 	if kindName(n) == "string" || n.ChildCount() == 0 {
@@ -57,24 +57,10 @@ func tsCollectTokens(n *node, out *[]*node) {
 }
 
 func tsConsumeString(toks []*node, i int) int {
-	if i >= len(toks) {
+	if i >= len(toks) || kindName(toks[i]) != "string" {
 		return -1
 	}
-	if kindName(toks[i]) == "string" {
-		return i + 1
-	}
-	q := kindName(toks[i])
-	if q != "\"" && q != "'" {
-		return -1
-	}
-	j := i + 1
-	if j < len(toks) && kindName(toks[j]) == "string_fragment" {
-		j++
-	}
-	if j < len(toks) && kindName(toks[j]) == q {
-		return j + 1
-	}
-	return -1
+	return i + 1
 }
 
 func tsReplaceTypeofImportTypeArgs(root *node, source []byte) []byte {
@@ -85,19 +71,19 @@ func tsReplaceTypeofImportTypeArgs(root *node, source []byte) []byte {
 	tsCollectTokens(root, &toks)
 	var out []byte
 	for i := 0; i+4 < len(toks); i++ {
-		if k := kindName(toks[i]); k != "<" && k != "," {
+		if k := kindName(toks[i]); k != "'<'" && k != "','" {
 			continue
 		}
-		if kindName(toks[i+1]) != "typeof" || kindName(toks[i+2]) != "import" || kindName(toks[i+3]) != "(" {
+		if kindName(toks[i+1]) != "'typeof'" || kindName(toks[i+2]) != "'import'" || kindName(toks[i+3]) != "'('" {
 			continue
 		}
 		j := tsConsumeString(toks, i+4)
-		if j < 0 || j >= len(toks) || kindName(toks[j]) != ")" {
+		if j < 0 || j >= len(toks) || kindName(toks[j]) != "')'" {
 			continue
 		}
 		end := toks[j].EndByte()
 		j++
-		for j+1 < len(toks) && kindName(toks[j]) == "." {
+		for j+1 < len(toks) && kindName(toks[j]) == "'.'" {
 			nm := kindName(toks[j+1])
 			if nm != "identifier" && nm != "property_identifier" {
 				break
