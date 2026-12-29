@@ -358,15 +358,25 @@ func TestExtendedDottedAmbientCollisionsAndControls(t *testing.T) {
 			t.Fatalf("Extended(ambiguous like vitest) = %v, want disambiguation error", err)
 		}
 
-		// Invalid in both directions: a name wrong in both check and lifecycle tables must report both errors.
+		// Invalid in both directions: a name wrong in both check and lifecycle tables must report both distinct errors.
 		bothInvalidDir := directory(t, map[string]string{
-			"custom_bad.yaml": "framework: custom_bad\nsurfaces: [js, ts, tsx]\nbind:\n- {import: custom-bad}\nlike: vitest\nnames:\n  bogus_entry: invalid_kind\n",
+			"custom_bad.yaml": "framework: custom_bad\nsurfaces: [js, ts, tsx]\nbind:\n- {import: custom-bad}\nlike: vitest\nnames:\n  bogus_entry: {effect: bogus}\n",
 		})
-		if _, err := Extended(bothInvalidDir); err == nil ||
-			!strings.Contains(err.Error(), "invalid as both") ||
-			!strings.Contains(err.Error(), "checks:") ||
-			!strings.Contains(err.Error(), "lifecycle:") {
-			t.Fatalf("Extended(invalid as both) = %v, want error reporting both checks and lifecycle failures", err)
+		_, err = Extended(bothInvalidDir)
+		if err == nil || !strings.Contains(err.Error(), "invalid as both") {
+			t.Fatalf("Extended(invalid as both) = %v, want invalid-as-both error", err)
+		}
+		var checksCause, lifeCause string
+		for _, line := range strings.Split(err.Error(), "\n") {
+			if c, ok := strings.CutPrefix(strings.TrimSpace(line), "checks:"); ok {
+				checksCause = strings.TrimSpace(c)
+			}
+			if c, ok := strings.CutPrefix(strings.TrimSpace(line), "lifecycle:"); ok {
+				lifeCause = strings.TrimSpace(c)
+			}
+		}
+		if checksCause == "" || lifeCause == "" || checksCause == lifeCause {
+			t.Fatalf("Extended(invalid as both) must report distinct non-empty causes; checks=%q lifecycle=%q full=%v", checksCause, lifeCause, err)
 		}
 	})
 
