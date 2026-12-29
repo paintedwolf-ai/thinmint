@@ -20,25 +20,8 @@ const StorageLimit = 512 << 20
 
 var ErrStorageLimit = errors.New("indexing stopped: scan syntax and source storage limit exceeded")
 
-func NewStorage(limit uint64) *Storage { return &Storage{limit: limit, arrayLimit: arrayLimit} }
-
-func (s *Storage) SetArrayLimit(bytes uintptr) {
-	s.mu.Lock()
-	s.arrayLimit = bytes
-	s.mu.Unlock()
-}
-
-func (s *Storage) perFileLimit() uintptr {
-	if s == nil {
-		return arrayLimit
-	}
-	s.mu.Lock()
-	limit := s.arrayLimit
-	s.mu.Unlock()
-	if limit == 0 {
-		return arrayLimit
-	}
-	return limit
+func NewStorage(limit uint64, perFile uintptr) *Storage {
+	return &Storage{limit: limit, arrayLimit: perFile}
 }
 
 // Reserve charges each new allocation once. Reused trees need no new storage.

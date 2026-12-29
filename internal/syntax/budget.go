@@ -8,7 +8,7 @@ import (
 // ErrArrayLimit leaves the file unanalyzed when its syntax arrays exceed the per-file limit.
 var ErrArrayLimit = errors.New("per-file syntax array limit exceeded")
 
-const arrayLimit = 128 << 20
+const ArrayLimit = 128 << 20
 
 // All attempts at reading one file share a budget. Escapes can discard a
 // failed interpretation, but cannot discard a refusal or refund a copy.

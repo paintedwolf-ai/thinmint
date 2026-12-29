@@ -48,7 +48,7 @@ func TestNilFrameworksIgnoresPlantedWorkingTreeFiles(t *testing.T) {
 
 	for name, idx := range map[string]*Index{
 		"New":            New(tracked, nil),
-		"NewWithStorage": NewWithStorage(tracked, nil, syntax.NewStorage(syntax.StorageLimit)),
+		"NewWithStorage": NewWithStorage(tracked, nil, syntax.NewStorage(syntax.StorageLimit, syntax.ArrayLimit)),
 	} {
 		if err := idx.Add("shop_test.go", []byte(src)); err != nil {
 			t.Fatalf("%s.Add: %v", name, err)
@@ -62,7 +62,7 @@ func TestNilFrameworksIgnoresPlantedWorkingTreeFiles(t *testing.T) {
 		}
 	}
 
-	explicitIdx := NewWithStorage(tracked, explicitSet, syntax.NewStorage(syntax.StorageLimit))
+	explicitIdx := NewWithStorage(tracked, explicitSet, syntax.NewStorage(syntax.StorageLimit, syntax.ArrayLimit))
 	if err := explicitIdx.Add("shop_test.go", []byte(src)); err != nil {
 		t.Fatalf("explicitIdx.Add: %v", err)
 	}

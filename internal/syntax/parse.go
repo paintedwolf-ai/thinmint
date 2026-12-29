@@ -13,15 +13,14 @@ import (
 // Parse reads a file into the common tree. Source that does not parse gives a
 // tree with losses and no error.
 func Parse(path string, s *language.Surface, src []byte) (*Tree, error) {
-	return NewStorage(StorageLimit).Parse(path, s, src)
+	return NewStorage(StorageLimit, ArrayLimit).Parse(path, s, src)
 }
 
 func (storage *Storage) Parse(path string, s *language.Surface, src []byte) (*Tree, error) {
-	perFile := storage.perFileLimit()
-	budget := &parseBudget{bytes: perFile, storage: storage}
+	budget := &parseBudget{bytes: storage.arrayLimit, storage: storage}
 	t, err := guarded(path, func() (*Tree, error) { return parse(path, s, src, budget) })
 	if budget.stopped == ErrArrayLimit {
-		return nil, fmt.Errorf("%s: %w (%d MiB)", path, ErrArrayLimit, perFile>>20)
+		return nil, fmt.Errorf("%s: %w (%d MiB)", path, ErrArrayLimit, storage.arrayLimit>>20)
 	}
 	if budget.stopped != nil {
 		return nil, fmt.Errorf("%s: %w", path, budget.stopped)

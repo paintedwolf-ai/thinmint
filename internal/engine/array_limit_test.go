@@ -26,8 +26,7 @@ func arrayLimitBetween(t *testing.T, path, small, large string) uintptr {
 		t.Fatalf("no language for %s", path)
 	}
 	fits := func(src string, limit int) bool {
-		st := syntax.NewStorage(syntax.StorageLimit)
-		st.SetArrayLimit(uintptr(limit))
+		st := syntax.NewStorage(syntax.StorageLimit, uintptr(limit))
 		_, err := st.Parse(path, s, []byte(src))
 		if err != nil && !errors.Is(err, syntax.ErrArrayLimit) {
 			t.Fatalf("unexpected parse error at limit %d: %v", limit, err)
@@ -73,7 +72,7 @@ func TestPerFileArrayLimitDependencyAndUnknownImport(t *testing.T) {
 	testgit.Run(t, dir, "commit", "-qm", "base")
 
 	opts := Options{Frameworks: frameworks.Builtin(), Severity: "low", Workers: 1}
-	full, err := scan(plan, opts, syntax.NewStorage(syntax.StorageLimit), graph.FileLimit)
+	full, err := scan(plan, opts, syntax.NewStorage(syntax.StorageLimit, syntax.ArrayLimit), graph.FileLimit)
 	if err != nil {
 		t.Fatalf("full scan failed: %v", err)
 	}
@@ -82,9 +81,7 @@ func TestPerFileArrayLimitDependencyAndUnknownImport(t *testing.T) {
 	}
 
 	limit := arrayLimitBetween(t, "dep.py", testSrc, depSrc)
-	st := syntax.NewStorage(syntax.StorageLimit)
-	st.SetArrayLimit(limit)
-	rep, err := scan(plan, opts, st, graph.FileLimit)
+	rep, err := scan(plan, opts, syntax.NewStorage(syntax.StorageLimit, limit), graph.FileLimit)
 	if err != nil {
 		t.Fatalf("scan aborted on dependency array limit: %v", err)
 	}
@@ -101,9 +98,6 @@ func TestPerFileArrayLimitDependencyAndUnknownImport(t *testing.T) {
 	}
 	if rep.Run.Unresolved == 0 {
 		t.Fatalf("refused dependency import was resolved instead of staying unknown: unresolved=%d", rep.Run.Unresolved)
-	}
-	if rep.Run.Unresolved == 0 {
-		t.Fatalf("expected unresolved count > 0 for import from refused dependency, got %+v", rep.Run)
 	}
 }
 
@@ -126,9 +120,7 @@ func TestPerFileArrayLimitTestFile(t *testing.T) {
 
 	limit := arrayLimitBetween(t, "test_big.py", smallSrc, bigSrc)
 	opts := Options{Frameworks: frameworks.Builtin(), Severity: "low", Workers: 1}
-	st := syntax.NewStorage(syntax.StorageLimit)
-	st.SetArrayLimit(limit)
-	rep, err := scan(&query.Plan{}, opts, st, graph.FileLimit)
+	rep, err := scan(&query.Plan{}, opts, syntax.NewStorage(syntax.StorageLimit, limit), graph.FileLimit)
 	if err != nil {
 		t.Fatalf("scan aborted on test file array limit: %v", err)
 	}
@@ -150,11 +142,12 @@ func TestPerFileArrayLimitTestFile(t *testing.T) {
 
 func TestPerFileArrayLimitBaseOnlyTestFile(t *testing.T) {
 	testgit.IsolateProcess(t)
+	plan := compileBuiltinPlan(t)
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	const smallSrc = "def test_case():\n    assert True\n"
-	bigSrc := paddedPython("def test_case():\n    assert True\n", 120)
+	const smallSrc = "def test_case():\n    assert compute() == 2\n"
+	bigSrc := paddedPython("def test_case():\n    assert compute() == 2\n", 120)
 	if err := os.WriteFile("test_case.py", []byte(bigSrc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -167,9 +160,7 @@ func TestPerFileArrayLimitBaseOnlyTestFile(t *testing.T) {
 
 	limit := arrayLimitBetween(t, "test_case.py", smallSrc, bigSrc)
 	opts := Options{Frameworks: frameworks.Builtin(), Severity: "low", Workers: 1, Base: "HEAD"}
-	st := syntax.NewStorage(syntax.StorageLimit)
-	st.SetArrayLimit(limit)
-	rep, err := scan(&query.Plan{}, opts, st, graph.FileLimit)
+	rep, err := scan(plan, opts, syntax.NewStorage(syntax.StorageLimit, limit), graph.FileLimit)
 	if err != nil {
 		t.Fatalf("changed scan aborted on base-only array limit: %v", err)
 	}
@@ -185,5 +176,98 @@ func TestPerFileArrayLimitBaseOnlyTestFile(t *testing.T) {
 		return strings.Contains(w, "test_case.py") && strings.Contains(w, "no unique comparable base")
 	}) {
 		t.Fatalf("expected ambiguous base warning for test_case.py, got %+v", rep.Run.Warnings)
+	}
+	if !slices.ContainsFunc(rep.Run.UnanalyzedPaths, func(u Unanalyzed) bool {
+		return u.Path == "test_case.py" && strings.HasPrefix(u.Reason, inBase) && strings.Contains(u.Reason, syntax.ErrArrayLimit.Error())
+	}) {
+		t.Fatalf("expected test_case.py in UnanalyzedPaths with base array-limit reason, got %+v", rep.Run.UnanalyzedPaths)
+	}
+	if !rep.Run.Incomplete(true) {
+		t.Fatalf("expected gate scan to be marked incomplete for base-only refused test file")
+	}
+	for _, g := range rep.Groups {
+		for _, f := range g.Findings {
+			if f.Rule.Scope == "change" {
+				t.Fatalf("unexpected change finding from base-only refused test file: %+v", f)
+			}
+		}
+	}
+}
+
+func TestPerFileArrayLimitBaseOnlyNonTestFile(t *testing.T) {
+	testgit.IsolateProcess(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	const smallDep = "VALUE = 1\n"
+	bigDep := paddedPython("VALUE = 1\n", 120)
+	const testSrc = "def test_small():\n    assert True\n"
+	if err := os.WriteFile("dep.py", []byte(bigDep), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("test_small.py", []byte(testSrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testgit.Run(t, dir, "init", "-q")
+	testgit.Run(t, dir, "add", "dep.py", "test_small.py")
+	testgit.Run(t, dir, "commit", "-qm", "base")
+	if err := os.WriteFile("dep.py", []byte(smallDep), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	limit := arrayLimitBetween(t, "dep.py", testSrc, bigDep)
+	opts := Options{Frameworks: frameworks.Builtin(), Severity: "low", Workers: 1, Base: "HEAD"}
+	rep, err := scan(&query.Plan{}, opts, syntax.NewStorage(syntax.StorageLimit, limit), graph.FileLimit)
+	if err != nil {
+		t.Fatalf("changed scan aborted on base-only non-test array limit: %v", err)
+	}
+	if len(rep.Run.Errors) != 0 {
+		t.Fatalf("unexpected scanner errors: %+v", rep.Run.Errors)
+	}
+	if len(rep.Run.UnanalyzedPaths) != 0 {
+		t.Fatalf("expected non-test base refusal to stay out of UnanalyzedPaths, got %+v", rep.Run.UnanalyzedPaths)
+	}
+	if rep.Run.Incomplete(true) {
+		t.Fatalf("expected gate scan to stay complete for base-only non-test refusal")
+	}
+}
+
+func TestPerFileArrayLimitBaseOnlyUnselectedTestFile(t *testing.T) {
+	testgit.IsolateProcess(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	const smallSrc = "def test_small():\n    assert True\n"
+	bigSrc := paddedPython("def test_other():\n    assert True\n", 120)
+	if err := os.WriteFile("test_small.py", []byte(smallSrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("test_other.py", []byte(bigSrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testgit.Run(t, dir, "init", "-q")
+	testgit.Run(t, dir, "add", "test_small.py", "test_other.py")
+	testgit.Run(t, dir, "commit", "-qm", "base")
+	if err := os.WriteFile("test_other.py", []byte(smallSrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("test_small.py", []byte(smallSrc+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	limit := arrayLimitBetween(t, "test_other.py", smallSrc, bigSrc)
+	opts := Options{Frameworks: frameworks.Builtin(), Severity: "low", Workers: 1, Base: "HEAD", Paths: []string{"test_small.py"}}
+	rep, err := scan(&query.Plan{}, opts, syntax.NewStorage(syntax.StorageLimit, limit), graph.FileLimit)
+	if err != nil {
+		t.Fatalf("changed scan aborted on unselected base-only array limit: %v", err)
+	}
+	if len(rep.Run.Errors) != 0 {
+		t.Fatalf("unexpected scanner errors: %+v", rep.Run.Errors)
+	}
+	if len(rep.Run.UnanalyzedPaths) != 0 {
+		t.Fatalf("expected unselected test base refusal to stay out of UnanalyzedPaths, got %+v", rep.Run.UnanalyzedPaths)
+	}
+	if rep.Run.Incomplete(true) {
+		t.Fatalf("expected gate scan to stay complete for unselected base-only test refusal")
 	}
 }
