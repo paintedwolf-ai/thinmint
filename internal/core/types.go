@@ -54,7 +54,7 @@ type Finding struct {
 	CheckText string `json:"check"`
 	Reason    string `json:"reason,omitempty"`
 	Function  string `json:"function,omitempty"`
-	Status    string `json:"status,omitempty"` // "", "new", "old", "acknowledged"
+	Status    string `json:"status,omitempty"` // "", "new", "old", "acknowledged", "allowed"
 }
 
 // Unread records a file that could not be parsed, was not judged, or had no recognized check.

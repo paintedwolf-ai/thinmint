@@ -93,5 +93,10 @@ func (c *converter) finish(s *language.Surface, root item) (*Tree, error) {
 	if err := budget.storage.Reserve(uint64(before-budget.bytes) + uint64(len(c.source))); err != nil {
 		return nil, err
 	}
-	return size.build(c.path, s, string(c.source), out[0])
+	tree, err := size.build(c.path, s, string(c.source), out[0])
+	if err != nil {
+		return nil, err
+	}
+	tree.comments = c.comments
+	return tree, nil
 }

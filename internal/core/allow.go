@@ -1,0 +1,333 @@
+package core
+
+import (
+	"bytes"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+type allowDirective struct {
+	line       int
+	standalone bool
+	ruleIDs    []string
+	used       map[string]bool
+	target     *testRange // non-nil when attached to a test header/first line
+}
+
+type testRange struct {
+	headerStart int   // earliest line including decorators/attributes
+	annStarts   []int // start line of each decorator/attribute on the test
+	startLine   int   // first line of the test function / call
+	endLine     int   // last line of the test
+}
+
+// applyAllowComments parses real comment tokens from tree for `thinmint: allow`
+// directives, marks covered findings as Status="allowed", and returns notices for
+// malformed directives, unknown rule IDs, or directives that cover no finding.
+func applyAllowComments(tree *syntax.Tree, src []byte, checks []Check, findings []Finding, path string, disabled map[string]bool, emitNotices bool) []Unread {
+	comments := tree.Comments()
+	if len(comments) == 0 {
+		return nil
+	}
+	lang := tree.Surface().Name
+	prefix := "//"
+	if lang == "py" {
+		prefix = "#"
+	}
+	var directives []*allowDirective
+	var notices []Unread
+	for _, sp := range comments {
+		raw := tree.Source(sp)
+		ids, state := parseAllowDirective(raw, prefix)
+		switch state {
+		case allowIgnore:
+			continue
+		case allowMalformed:
+			if emitNotices {
+				notices = append(notices, Unread{
+					Path:   path,
+					Reason: fmt.Sprintf("line %d: invalid thinmint: directive (expected %s thinmint: allow <ID[,ID...]> <reason>)", sp.Line, prefix),
+				})
+			}
+			continue
+		}
+		var valid []string
+		for _, id := range ids {
+			if !IsKnownRuleID(id) {
+				if emitNotices {
+					notices = append(notices, Unread{
+						Path:   path,
+						Reason: fmt.Sprintf("line %d: unknown rule ID %s in thinmint: allow", sp.Line, id),
+					})
+				}
+				continue
+			}
+			valid = append(valid, id)
+		}
+		if len(valid) == 0 {
+			continue
+		}
+		directives = append(directives, &allowDirective{
+			line:       sp.Line,
+			standalone: isStandaloneComment(src, sp.Start),
+			ruleIDs:    valid,
+			used:       map[string]bool{},
+		})
+	}
+	if len(directives) == 0 {
+		return notices
+	}
+
+	lineOf := makeLineOf(src)
+	tests := collectTestRanges(tree, lineOf, lang)
+	for _, d := range directives {
+		for i := range tests {
+			tr := &tests[i]
+			if d.standalone && (d.line == tr.headerStart-1 || d.line == tr.startLine-1 || slices.Contains(tr.annStarts, d.line+1)) {
+				d.target = tr
+				break
+			}
+			if !d.standalone && d.line == tr.startLine {
+				d.target = tr
+				break
+			}
+		}
+	}
+
+	// Build end-line lookup for checks so inline comments at the end of a
+	// multi-line check's first OR last line both cover it.
+	type posKey struct{ line, col int }
+	checkEnd := make(map[posKey]int, len(checks))
+	for _, ch := range checks {
+		checkEnd[posKey{ch.Span.Line, ch.Span.Column}] = lineOf(ch.Span.End)
+	}
+
+	// Match findings against directives (test-level first, then check-level).
+	for i := range findings {
+		f := &findings[i]
+		endLine := f.Line
+		if el, ok := checkEnd[posKey{f.Line, f.Column}]; ok && el > endLine {
+			endLine = el
+		}
+		for _, d := range directives {
+			if !containsRule(d.ruleIDs, f.RuleID) {
+				continue
+			}
+			covered := false
+			if d.target != nil {
+				covered = f.Line >= d.target.startLine && f.Line <= d.target.endLine
+			} else if d.standalone {
+				covered = d.line == f.Line-1
+			} else {
+				covered = d.line == f.Line || d.line == endLine
+			}
+			if covered {
+				f.Status = "allowed"
+				d.used[f.RuleID] = true
+			}
+		}
+	}
+
+	if emitNotices {
+		for _, d := range directives {
+			for _, id := range d.ruleIDs {
+				if disabled[id] {
+					continue
+				}
+				if !d.used[id] {
+					notices = append(notices, Unread{
+						Path:   path,
+						Reason: fmt.Sprintf("line %d: thinmint: allow %s covers no finding", d.line, id),
+					})
+				}
+			}
+		}
+	}
+	return notices
+}
+
+func isStandaloneComment(src []byte, start int) bool {
+	if start < 0 {
+		return true
+	}
+	if start > len(src) {
+		start = len(src)
+	}
+	for i := start - 1; i >= 0; i-- {
+		switch src[i] {
+		case '\n', '\r':
+			return true
+		case ' ', '\t':
+			continue
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func containsRule(ids []string, id string) bool {
+	for _, x := range ids {
+		if x == id {
+			return true
+		}
+	}
+	return false
+}
+
+type allowParseState uint8
+
+const (
+	allowIgnore allowParseState = iota
+	allowOK
+	allowMalformed
+)
+
+// parseAllowDirective parses `<prefix> thinmint: allow ID[,ID...] reason`.
+// Ordinary comments return allowIgnore; comments starting with `thinmint:`
+// (including block comments) or missing rule IDs or a reason return allowMalformed.
+func parseAllowDirective(raw, prefix string) (ids []string, state allowParseState) {
+	s := strings.TrimSpace(raw)
+	if !strings.HasPrefix(s, prefix) {
+		// Detect block comments like /* thinmint: ... */.
+		if prefix == "//" && strings.HasPrefix(s, "/*") {
+			body := strings.TrimPrefix(s, "/*")
+			body = strings.TrimLeft(body, " \t\r\n*")
+			if strings.HasPrefix(body, "thinmint:") {
+				return nil, allowMalformed
+			}
+		}
+		return nil, allowIgnore
+	}
+	s = strings.TrimSpace(strings.TrimPrefix(s, prefix))
+	if !strings.HasPrefix(s, "thinmint:") {
+		return nil, allowIgnore
+	}
+	s = strings.TrimSpace(strings.TrimPrefix(s, "thinmint:"))
+	if !strings.HasPrefix(s, "allow") {
+		return nil, allowMalformed
+	}
+	rest := strings.TrimPrefix(s, "allow")
+	if rest == "" || (rest[0] != ' ' && rest[0] != '\t') {
+		return nil, allowMalformed
+	}
+	rest = strings.TrimSpace(rest)
+	if rest == "" {
+		return nil, allowMalformed
+	}
+	// Collect one or more comma-separated rule IDs (allowing optional space after comma).
+	fields := strings.Fields(rest)
+	idx := 0
+	for idx < len(fields) {
+		tok := fields[idx]
+		parts := strings.Split(tok, ",")
+		trailingComma := strings.HasSuffix(tok, ",")
+		for _, p := range parts {
+			p = strings.TrimSpace(p)
+			if p != "" {
+				ids = append(ids, p)
+			}
+		}
+		idx++
+		if !trailingComma {
+			break
+		}
+	}
+	if len(ids) == 0 || idx >= len(fields) {
+		return nil, allowMalformed
+	}
+	return ids, allowOK
+}
+
+func makeLineOf(src []byte) func(int) int {
+	return func(offset int) int {
+		if offset > len(src) {
+			offset = len(src)
+		}
+		if offset < 0 {
+			offset = 0
+		}
+		return 1 + bytes.Count(src[:offset], []byte{'\n'})
+	}
+}
+
+func collectTestRanges(tree *syntax.Tree, lineOf func(int) int, lang string) []testRange {
+	var out []testRange
+	var visit func(syntax.Node)
+	visit = func(n syntax.Node) {
+		if !n.Valid() {
+			return
+		}
+		switch n.Kind() {
+		case syntax.Function:
+			sp := n.Span()
+			if sp.Line > 0 {
+				headerStart := sp.Line
+				var annStarts []int
+				for _, ann := range n.All(syntax.PartAnnotations) {
+					if asp := ann.Span(); asp.Line > 0 {
+						annStarts = append(annStarts, asp.Line)
+						if asp.Line < headerStart {
+							headerStart = asp.Line
+						}
+					}
+				}
+				out = append(out, testRange{
+					headerStart: headerStart,
+					annStarts:   annStarts,
+					startLine:   sp.Line,
+					endLine:     lineOf(sp.End),
+				})
+			}
+		case syntax.Call:
+			if (isWebLang(lang) && isWebTestCall(n)) || (lang == "go" && isGoSubtestCall(n)) {
+				sp := n.Span()
+				if sp.Line > 0 {
+					out = append(out, testRange{
+						headerStart: sp.Line,
+						startLine:   sp.Line,
+						endLine:     lineOf(sp.End),
+					})
+				}
+			}
+		}
+		for _, ch := range n.Children() {
+			visit(ch)
+		}
+	}
+	visit(tree.Root())
+	return out
+}
+
+func isGoSubtestCall(n syntax.Node) bool {
+	callee := n.One(syntax.PartCallee)
+	if !callee.Valid() || callee.Kind() != syntax.Member {
+		return false
+	}
+	name := callee.One(syntax.PartName)
+	return name.Valid() && name.Name() == "Run"
+}
+
+func isWebTestCall(n syntax.Node) bool {
+	return isWebTestCallee(n.One(syntax.PartCallee))
+}
+
+func isWebTestCallee(callee syntax.Node) bool {
+	for callee.Valid() {
+		switch callee.Kind() {
+		case syntax.Name:
+			name := callee.Name()
+			return name == "test" || name == "it"
+		case syntax.Member:
+			callee = callee.One(syntax.PartObject)
+		case syntax.Call:
+			callee = callee.One(syntax.PartCallee)
+		default:
+			return false
+		}
+	}
+	return false
+}
