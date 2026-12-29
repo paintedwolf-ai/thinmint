@@ -17,20 +17,14 @@ the relevant source. Treat scanned projects as untrusted input.
 
 ## One rule language across adapters
 
-- **Use one query language with YAML and JSON syntax.** Accept either format
-  for predicates and rules, including mixed bundles. Normalize both into one
-  typed plan. Reject invalid input with source locations. Never auto-load
-  policy from a scanned checkout.
-- **Compose named predicates.** Express reusable relationships with typed
-  parameters. Predicates can call other predicates and must preserve unknown
-  results. Only rules emit findings.
-  A new detector over existing facts should require no Go changes.
+- **Rules live in `rules/core.yaml`.** The four bundled YAML rules are
+  compiled into one typed plan using the operators the code provides. Reject
+  invalid input with source locations. Never auto-load policy from a scanned
+  checkout.
 - **Adapters describe facts.** Parse language syntax and framework semantics
-  into common facts about declarations, values, calls, assertions, branches
-  and effects. Keep matcher names and argument conventions in adapters.
+  into common facts. Keep matcher names and argument conventions in adapters.
   Adapters must not emit detector-specific findings.
-- **The engine provides reusable operations.** Add a missing semantic
-  primitive once. Never dispatch on a detector ID or put project-specific
+- **The engine never dispatches on a rule ID.** Never put project-specific
   exceptions in the engine. Reports present the engine's evidence without
   reclassifying it.
 - Design and verify every shared feature across the supported language
@@ -69,14 +63,14 @@ unsupported case. Never convert a limit or missing evidence into a verdict.
   assertion counts, coverage or suspected authorship. Never use a model to
   decide whether a test is thin.
 - Distinguish unknown from false. Preserve uncertainty from incomplete
-  parsing, aliasing, mutation, callbacks and unresolved helpers. An unmodeled
-  assertion may be the only protection that matters.
+  parsing and unresolved calls. An unmodeled assertion may be the only
+  protection that matters.
 - State the scope of each finding. A weak assertion can coexist with a
   meaningful test. Account for intentional omissions, expected errors,
   interaction contracts and independent checks before escalating.
-- Show the decisive source spans and why a faulty behavior could pass.
-  Validate proposed counterexamples against every constraint they claim to
-  satisfy. Give the reviewer enough information to challenge the finding.
+- Show the decisive source span and one true sentence on why the check
+  protects nothing. Give the reviewer enough information to challenge the
+  finding.
 
 ## Keep analysis read-only
 
