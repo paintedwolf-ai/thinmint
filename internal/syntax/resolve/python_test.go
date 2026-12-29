@@ -881,8 +881,114 @@ def f(x):
 			t.Fatalf("got %d defs of f, want 3", len(defs))
 		}
 		id := p.Identity(at(t, p, "reader.py", "#1", "f"))
-		if id.Outcome != Definite || id.Decl != defs[2] {
-			t.Errorf("got %s (%s), want last def", said(id), id.Reason)
+		if id.Outcome != Unknown || id.Reason != several || !slices.Equal(id.Candidates, defs) {
+			t.Errorf("got %s (%s, %d candidates), want unknown (%s, 3 candidates)", said(id), id.Reason, len(id.Candidates), several)
+		}
+	})
+
+	t.Run("bare type annotation after function keeps function for value and annotation for type", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"mod.py":    "def f():\n    return 1\nf: object\n",
+			"direct.py": "from mod import f\nf()  #1\nx: f  #2\n",
+			"star.py":   "from mod import *\nf()  #1\nx: f  #2\n",
+		})
+		defs := funcDefs(t, p, "mod.py", "f")
+		if len(defs) != 1 {
+			t.Fatalf("got %d defs of f, want 1", len(defs))
+		}
+		for _, file := range []string{"direct.py", "star.py"} {
+			val := p.Identity(at(t, p, file, "#1", "f"))
+			if val.Outcome != Definite || val.Decl != defs[0] {
+				t.Errorf("%s value: got %s (%s), want mod.py:1 function", file, said(val), val.Reason)
+			}
+			typ := p.Identity(at(t, p, file, "#2", "f"))
+			if got := said(typ); got != "mod.py:3 name" {
+				t.Errorf("%s type: got %s (%s), want mod.py:3 name", file, got, typ.Reason)
+			}
+		}
+	})
+
+	t.Run("bare type annotation after intervening call keeps function", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"b.py":      "def run():\n    from a import f\n    f()\n",
+			"a.py":      "import b\ndef f():\n    return 1\ndef f():\n    return 2\nb.run()\nf: object\n",
+			"direct.py": "from a import f\nf()  #1\n",
+			"star.py":   "from a import *\nf()  #1\n",
+		})
+		defs := funcDefs(t, p, "a.py", "f")
+		if len(defs) != 2 {
+			t.Fatalf("got %d defs of f, want 2", len(defs))
+		}
+		for _, file := range []string{"direct.py", "star.py"} {
+			id := p.Identity(at(t, p, file, "#1", "f"))
+			if id.Outcome != Definite || id.Decl != defs[1] {
+				t.Errorf("%s: got %s (%s), want a.py:4 function", file, said(id), id.Reason)
+			}
+		}
+	})
+
+	t.Run("typed assignment and plain reassignment replace function", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name, stmt string
+		}{
+			{"annotated with value", "f: object = k"},
+			{"plain assignment", "f = k"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				p := project(t, nil, map[string]string{
+					"mod.py":    "def k():\n    return 2\ndef f():\n    return 1\n" + tc.stmt + "\n",
+					"direct.py": "from mod import f\nf()  #1\n",
+					"star.py":   "from mod import *\nf()  #1\n",
+				})
+				ks := funcDefs(t, p, "mod.py", "k")
+				if len(ks) != 1 {
+					t.Fatalf("got %d defs of k, want 1", len(ks))
+				}
+				for _, file := range []string{"direct.py", "star.py"} {
+					id := p.Identity(at(t, p, file, "#1", "f"))
+					if id.Outcome != Definite || id.Decl != ks[0] {
+						t.Errorf("%s: got %s (%s), want mod.py:1 function", file, said(id), id.Reason)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("parameter default call between definitions", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"b.py":      "def run():\n    from a import f\n    f()\n",
+			"a.py":      "import b\ndef f():\n    return 1\ndef g(x=b.run()):\n    return x\ndef f():\n    return 2\n",
+			"reader.py": "from a import f\nf()  #1\n",
+		})
+		defs := funcDefs(t, p, "a.py", "f")
+		if len(defs) != 2 {
+			t.Fatalf("got %d defs of f, want 2", len(defs))
+		}
+		id := p.Identity(at(t, p, "reader.py", "#1", "f"))
+		if id.Outcome != Unknown || id.Reason != several || !slices.Equal(id.Candidates, defs) {
+			t.Errorf("got %s (%s, %d candidates), want unknown (%s, 2 candidates)", said(id), id.Reason, len(id.Candidates), several)
+		}
+	})
+
+	t.Run("decorator call between definitions", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"b.py":      "def dec():\n    from a import f\n    f()\n    return lambda fn: fn\n",
+			"a.py":      "import b\ndef f():\n    return 1\n@b.dec()\ndef g():\n    pass\ndef f():\n    return 2\n",
+			"reader.py": "from a import f\nf()  #1\n",
+		})
+		defs := funcDefs(t, p, "a.py", "f")
+		if len(defs) != 2 {
+			t.Fatalf("got %d defs of f, want 2", len(defs))
+		}
+		id := p.Identity(at(t, p, "reader.py", "#1", "f"))
+		if id.Outcome != Unknown || id.Reason != several || !slices.Equal(id.Candidates, defs) {
+			t.Errorf("got %s (%s, %d candidates), want unknown (%s, 2 candidates)", said(id), id.Reason, len(id.Candidates), several)
 		}
 	})
 }

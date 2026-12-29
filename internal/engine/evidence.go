@@ -490,6 +490,9 @@ func bindingKey(data any, f Finding, path string) string {
 		}
 		for _, visit := range v.Visits {
 			parts = append(parts, fmt.Sprintf("iter:%d", visit.Iterations))
+			if visit.Loop != nil && visit.Loop.Guard != nil {
+				parts = append(parts, "loop:"+canonicalBinding(visit.Loop.Guard.Raw))
+			}
 		}
 		for _, op := range v.Assumptions {
 			parts = append(parts, "assume:"+canonicalBinding(op.Name))
