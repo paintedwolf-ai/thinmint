@@ -70,8 +70,8 @@ func TestPerFileArrayLimitDependencyAndUnknownImport(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	const testSrc = "from dep import helper\n\ndef test_app():\n    assert helper()\n"
-	depSrc := paddedPython("def helper():\n    return True\n", 120)
+	const testSrc = "from dep import helper\n\ndef test_app():\n    s = helper()\n    assert s.startswith(\"\")\n"
+	depSrc := paddedPython("def helper():\n    return \"ok\"\n", 120)
 	if err := os.WriteFile("test_app.py", []byte(testSrc), 0o600); err != nil {
 		t.Fatal(err)
 	}
