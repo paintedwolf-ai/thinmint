@@ -4,7 +4,6 @@ import (
 	"embed"
 	"encoding/json"
 	"path"
-	"slices"
 	"strings"
 	"sync"
 
@@ -64,26 +63,17 @@ func loadRunners() map[string]RunnerTable {
 type RepoSettings struct {
 	PytestPatterns    []string
 	MochaPatterns     []string
-	HasJest           bool
-	HasVitest         bool
-	HasMocha          bool
 	Notices           []Unread
 	NoWebRunnerNotice *Unread
 }
 
+// loadRepoSettings reads runner configuration files from root using the
+// protected regular-file reader.
 func loadRepoSettings(root string) RepoSettings {
-	return loadRepoSettingsWithReader(func(name string) ([]byte, error) {
-		return readRegularFile(root, name)
-	}, func() WebConfig {
-		return detectWebConfig(root)
-	})
-}
-
-func loadRepoSettingsWithReader(readFile func(string) ([]byte, error), webCfgFn func() WebConfig) RepoSettings {
 	var rs RepoSettings
 	// Python: pytest.ini, pyproject.toml, setup.cfg, tox.ini in pytest's documented order.
 	for _, cfgName := range []string{"pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini"} {
-		data, err := readFile(cfgName)
+		data, err := readRegularFile(root, cfgName)
 		if err != nil {
 			continue
 		}
@@ -93,27 +83,23 @@ func loadRepoSettingsWithReader(readFile func(string) ([]byte, error), webCfgFn 
 			break
 		}
 	}
-	mochaPats, webNotices, noWebRunner, webCfg, hasMocha := loadWebRunnerNoticesWithReader(readFile, webCfgFn)
+	mochaPats, webNotices, noWebRunner := loadWebRunnerNotices(root)
 	rs.MochaPatterns = mochaPats
-	rs.HasJest = webCfg.HasJest
-	rs.HasVitest = webCfg.HasVitest
-	rs.HasMocha = hasMocha
 	rs.Notices = append(rs.Notices, webNotices...)
 	rs.NoWebRunnerNotice = noWebRunner
 	return rs
 }
 
 // loadWebRunnerNotices inspects Mocha configuration and package.json using the
-// provided file reader, returning supported Mocha spec patterns, any Mocha
-// notices, an optional notice when package.json exists without any supported
-// JS/TS runner configured (jest, vitest, or mocha), the web config flags, and
-// whether mocha is present.
-func loadWebRunnerNoticesWithReader(readFile func(string) ([]byte, error), webCfgFn func() WebConfig) ([]string, []Unread, *Unread, WebConfig, bool) {
+// protected regular-file reader, returning supported Mocha spec patterns, any
+// Mocha notices, and an optional notice when package.json exists without any
+// supported JS/TS runner configured (jest, vitest, or mocha).
+func loadWebRunnerNotices(root string) ([]string, []Unread, *Unread) {
 	var mochaPatterns []string
 	var notices []Unread
 	mochaKnown := false
 	for _, name := range []string{".mocharc.json", ".mocharc.yaml", ".mocharc.yml"} {
-		data, err := readFile(name)
+		data, err := readRegularFile(root, name)
 		if err != nil {
 			continue
 		}
@@ -132,10 +118,9 @@ func loadWebRunnerNoticesWithReader(readFile func(string) ([]byte, error), webCf
 			break
 		}
 	}
-	webCfg := webCfgFn()
-	data, err := readFile("package.json")
+	data, err := readRegularFile(root, "package.json")
 	if err != nil {
-		return mochaPatterns, notices, nil, webCfg, mochaKnown
+		return mochaPatterns, notices, nil
 	}
 	var pkg struct {
 		Jest            any               `json:"jest"`
@@ -143,11 +128,10 @@ func loadWebRunnerNoticesWithReader(readFile func(string) ([]byte, error), webCf
 		DevDependencies map[string]string `json:"devDependencies"`
 	}
 	if json.Unmarshal(data, &pkg) != nil {
-		return mochaPatterns, notices, nil, webCfg, mochaKnown
+		return mochaPatterns, notices, nil
 	}
 	_, hasMochaDep := pkg.Dependencies["mocha"]
 	_, hasMochaDev := pkg.DevDependencies["mocha"]
-	hasMocha := mochaKnown || hasMochaDep || hasMochaDev
 	if hasMochaDep || hasMochaDev {
 		if !mochaKnown {
 			notices = append(notices, Unread{
@@ -155,99 +139,19 @@ func loadWebRunnerNoticesWithReader(readFile func(string) ([]byte, error), webCf
 				Reason: "mocha test runner patterns are not modeled; tests without .test./.spec. in their name may be skipped",
 			})
 		}
-		return mochaPatterns, notices, nil, webCfg, hasMocha
+		return mochaPatterns, notices, nil
 	}
-	if mochaKnown || webCfg.HasJest || webCfg.HasVitest {
-		return mochaPatterns, notices, nil, webCfg, hasMocha
+	if mochaKnown {
+		return mochaPatterns, notices, nil
+	}
+	webCfg := detectWebConfig(root)
+	if webCfg.HasJest || webCfg.HasVitest {
+		return mochaPatterns, notices, nil
 	}
 	return mochaPatterns, notices, &Unread{
 		Path:   "package.json",
 		Reason: "no supported test runner found, JavaScript and TypeScript tests may be skipped",
-	}, webCfg, false
-}
-
-// runnerSettingsChanged reports the first root runner config path if the
-// effective runner settings (pytest patterns, mocha patterns, jest/vitest/mocha
-// presence) differ between baseTree and head.
-func runnerSettingsChanged(c checkout, baseTree map[string]treeEntry, head RepoSettings) string {
-	cfgNames := []string{
-		"pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini",
-		"package.json",
-		".mocharc.json", ".mocharc.yaml", ".mocharc.yml",
-		"jest.config.js", "jest.config.ts", "jest.config.cjs", "jest.config.mjs", "jest.config.json",
-		"vitest.config.js", "vitest.config.ts", "vitest.config.cjs", "vitest.config.mjs",
 	}
-	changedPath := ""
-	for _, name := range cfgNames {
-		baseEnt, hasBase := baseTree[name]
-		headData, headErr := c.workingFile(name)
-		headOID := ""
-		if headErr == nil {
-			headOID = blobOID(c.objectFormat, headData)
-		}
-		if hasBase != (headErr == nil) || (hasBase && headErr == nil && baseEnt.oid != headOID) {
-			if changedPath == "" {
-				changedPath = name
-			}
-		}
-	}
-	if changedPath == "" {
-		return ""
-	}
-	readBase := func(name string) ([]byte, error) {
-		ent, ok := baseTree[name]
-		if !ok || ent.err != nil {
-			return nil, errMissing
-		}
-		var data []byte
-		err := readBlobs(c.dir, 1, func(int) (string, int) { return ent.oid, ent.size }, func(_ int, b []byte) error {
-			data = b
-			return nil
-		})
-		return data, err
-	}
-	baseWebCfg := func() WebConfig {
-		var cfg WebConfig
-		for name := range baseTree {
-			low := strings.ToLower(name)
-			if strings.HasPrefix(low, "jest.config.") {
-				cfg.HasJest = true
-			}
-			if strings.HasPrefix(low, "vitest.config.") {
-				cfg.HasVitest = true
-			}
-		}
-		if data, err := readBase("package.json"); err == nil {
-			var pkg struct {
-				Jest            any               `json:"jest"`
-				Dependencies    map[string]string `json:"dependencies"`
-				DevDependencies map[string]string `json:"devDependencies"`
-			}
-			if json.Unmarshal(data, &pkg) == nil {
-				if pkg.Jest != nil {
-					cfg.HasJest = true
-				}
-				for _, m := range []map[string]string{pkg.Dependencies, pkg.DevDependencies} {
-					if _, ok := m["jest"]; ok {
-						cfg.HasJest = true
-					}
-					if _, ok := m["vitest"]; ok {
-						cfg.HasVitest = true
-					}
-				}
-			}
-		}
-		return cfg
-	}
-	base := loadRepoSettingsWithReader(readBase, baseWebCfg)
-	if !slices.Equal(base.PytestPatterns, head.PytestPatterns) ||
-		!slices.Equal(base.MochaPatterns, head.MochaPatterns) ||
-		base.HasJest != head.HasJest ||
-		base.HasVitest != head.HasVitest ||
-		base.HasMocha != head.HasMocha {
-		return changedPath
-	}
-	return ""
 }
 
 func parseMochaSpec(name string, data []byte) []string {

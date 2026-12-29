@@ -374,12 +374,6 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	webCfgCache := newWebConfigCache(c.root)
 	var baseFindings, headFindings []Finding
 	unread := slices.Clone(repoSettings.Notices)
-	if cfgPath := runnerSettingsChanged(c, baseTree, repoSettings); cfgPath != "" {
-		unread = append(unread, Unread{
-			Path:   cfgPath,
-			Reason: "test runner settings changed, run a full scan to read tests that are collected now",
-		})
-	}
 	if repoSettings.NoWebRunnerNotice != nil {
 		for _, rel := range candidates {
 			if surf, ok := language.ForPath(rel); ok && (surf.Name == "js" || surf.Name == "ts" || surf.Name == "tsx") {

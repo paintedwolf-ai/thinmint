@@ -3,7 +3,6 @@ package core
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -85,53 +84,5 @@ func TestChangedIncludesUntrackedAndRejectsPaths(t *testing.T) {
 	}
 	if untrackedRes.ExitCode != 1 || len(untrackedRes.Report.Findings) != 1 {
 		t.Fatalf("untracked test file must fail gate with 1 finding, got exit=%d findings=%+v", untrackedRes.ExitCode, untrackedRes.Report.Findings)
-	}
-}
-
-func TestRunnerSettingsChangedNotice(t *testing.T) {
-	dir := t.TempDir()
-	runGit(t, dir, "init", "-b", "main")
-	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"app","version":"1.0.0"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, dir, "add", ".")
-	runGit(t, dir, "commit", "-m", "base")
-
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	hasNotice := func(rep Report) bool {
-		for _, u := range rep.Unread {
-			if strings.Contains(u.Reason, "test runner settings changed") {
-				return true
-			}
-		}
-		return false
-	}
-
-	// Unrelated edit to package.json -> no notice.
-	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"app","version":"1.0.1"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	quietRes, err := Run(plan, Options{Root: dir, Changed: "HEAD"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if hasNotice(quietRes.Report) {
-		t.Fatalf("did not expect settings-changed notice for version bump, got %+v", quietRes.Report.Unread)
-	}
-
-	// Adding vitest -> emits notice.
-	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"app","version":"1.0.1","devDependencies":{"vitest":"^2.0.0"}}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	noticeRes, err := Run(plan, Options{Root: dir, Changed: "HEAD"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !hasNotice(noticeRes.Report) {
-		t.Fatalf("expected settings-changed notice when vitest added, got %+v", noticeRes.Report.Unread)
 	}
 }
