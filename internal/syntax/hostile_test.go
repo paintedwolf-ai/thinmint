@@ -89,9 +89,12 @@ func TestEverySourceHasATree(t *testing.T) {
 			failed := map[string]bool{}
 			for range 1500 {
 				src := mutated(rng, all)
-				_, err := guarded("a"+s.Extensions[0], func() (*Tree, error) {
+				tree, err := guarded("a"+s.Extensions[0], func() (*Tree, error) {
 					return parse("a"+s.Extensions[0], s, []byte(src), fileBudget(ArrayLimit))
 				})
+				if err == nil && (tree == nil || !tree.Root().Valid()) {
+					err = fmt.Errorf("missing tree root")
+				}
 				if err == nil {
 					err = codecPanic(s, src)
 				}
@@ -131,30 +134,43 @@ func opened(s *language.Surface, src string) (*converter, item, error) {
 	return c, root, err
 }
 
-// codecPanic runs each codec on what its entry reads, without its guard.
+// codecPanic runs each node and attribute codec on what its entry reads,
+// without its guard.
 func codecPanic(s *language.Surface, src string) error {
 	c, root, err := opened(s, src)
 	if err != nil {
 		return err
+	}
+	runCodec := func(name string, it item) (err error) {
+		defer func() {
+			if p := recover(); p != nil {
+				err = fmt.Errorf("the codec %s fails: %v", name, p)
+			}
+		}()
+		codecs[name].read(literal{text: c.text(it), node: it.node, source: c.source})
+		return nil
 	}
 	for n := root.node; n != nil; n = n.after(root.node, true) {
 		r := c.kinds[kindName(n)]
 		if r == nil || n.depth > maxDepth {
 			continue
 		}
-		if r = c.resolve(c.open(n), r); r.Decode == "" || r.finds() > 0 {
-			continue
+		it := c.open(n)
+		r = c.resolve(it, r)
+		if r.Decode != "" && r.finds() == 0 {
+			if err := runCodec(r.Decode, item{node: n}); err != nil {
+				return err
+			}
 		}
-		if err := func() (err error) {
-			defer func() {
-				if p := recover(); p != nil {
-					err = fmt.Errorf("the codec %s fails: %v", r.Decode, p)
+		for _, attr := range r.Set {
+			if attr.Decode == "" || attr.From == nil {
+				continue
+			}
+			for _, x := range c.find(it, attr.From) {
+				if err := runCodec(attr.Decode, x); err != nil {
+					return err
 				}
-			}()
-			codecs[r.Decode].read(literal{text: c.text(item{node: n}), node: n, source: c.source})
-			return nil
-		}(); err != nil {
-			return err
+			}
 		}
 	}
 	return nil

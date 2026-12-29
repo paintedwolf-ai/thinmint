@@ -201,10 +201,23 @@ func TestGoCollectionForms(t *testing.T) {
 	}
 }
 
-// What does not parse is kept, and what holds it is not complete.
+// What does not parse is kept, and valid parts beside it remain in the tree.
 func TestLossIsKept(t *testing.T) {
-	if losses := parse(t, "package p\n\nfunc F() {\n\tf(1\n}\n").Losses(); len(losses) == 0 {
+	damaged := parse(t, "package p\n\nfunc Broken() {\n\tf(1\n}\n\nfunc Valid() {\n\tok(2)\n}\n")
+	if losses := damaged.Losses(); len(losses) == 0 {
 		t.Error("the missing parenthesis is not reported")
+	}
+	var sawValidFn, sawValidCall bool
+	walk(damaged.Root(), func(n syntax.Node) {
+		if n.Kind() == syntax.Function && n.Name() == "Valid" {
+			sawValidFn = true
+		}
+		if n.Kind() == syntax.Call && n.One(syntax.PartCallee).Name() == "ok" {
+			sawValidCall = true
+		}
+	})
+	if !sawValidFn || !sawValidCall {
+		t.Errorf("damaged code lost valid parts: validFn=%v validCall=%v", sawValidFn, sawValidCall)
 	}
 	if losses := parse(t, "package p\n\nfunc F() {\n\tf(1)\n}\n").Losses(); len(losses) != 0 {
 		t.Errorf("got %d losses in a file that parses", len(losses))

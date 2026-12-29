@@ -65,6 +65,46 @@ names:
 			want:   "renders runs",
 		},
 		{
+			name:   "aliased component Skip element is not an invocation",
+			prefix: "const a = <Skip/>;\n",
+			want:   "renders runs",
+		},
+		{
+			name:   "aliased Skip call skips file",
+			prefix: "Skip();\n",
+			want:   "renders never",
+		},
+		{
+			name:   "aliasing skip in binding does not skip file",
+			prefix: "const f = skip;\n",
+			want:   "renders runs",
+		},
+		{
+			name:   "immediate skip call inside element prop skips file",
+			prefix: "const a = <Box value={skip()}/>;\n",
+			want:   "renders never",
+		},
+		{
+			name:   "immediate skip call inside top-level element child skips file",
+			prefix: "<Box>{skip()}</Box>;\n",
+			want:   "renders never",
+		},
+		{
+			name:   "deferred skip callback inside element prop does not skip file",
+			prefix: "const a = <Box onClick={() => skip()}/>;\n",
+			want:   "renders runs",
+		},
+		{
+			name:   "optional-chained skip argument inside element prop does not skip file",
+			prefix: "const a = <Box v={maybe?.make(skip())}/>;\n",
+			want:   "renders runs",
+		},
+		{
+			name:   "direct call skip argument inside element prop skips file",
+			prefix: "const a = <Box v={maybe.make(skip())}/>;\n",
+			want:   "renders never",
+		},
+		{
 			name:   "module-level skip after fragment",
 			prefix: "<></>;\nskip();\n",
 			want:   "renders never",
@@ -74,7 +114,7 @@ names:
 	for _, ext := range []string{".jsx", ".tsx"} {
 		for _, tc := range cases {
 			t.Run(ext+"/"+tc.name, func(t *testing.T) {
-				source := "import { test, skip } from 'runner';\n" + tc.prefix + "test('renders', () => {});\n"
+				source := "import { test, skip, skip as Skip } from 'runner';\n" + tc.prefix + "test('renders', () => {});\n"
 				file := "shop.test" + ext
 				scan, trees := scanOf(t, set, map[string]string{file: source})
 				tests, open, err := scan.Discover(trees[0])
@@ -86,5 +126,33 @@ names:
 				}
 			})
 		}
+	}
+}
+
+func TestPythonTopLevelSkipAliasAndBareRaise(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		source string
+		want   string
+	}{
+		"binding alias does not skip file": {
+			source: "import pytest\n\nlater = pytest.skip\n\ndef test_a():\n    pass\n",
+			want:   "test_a runs",
+		},
+		"binding call result skips file": {
+			source: "import pytest\n\nval = pytest.skip('done')\n\ndef test_a():\n    pass\n",
+			want:   "test_a never",
+		},
+		"bare raise SkipTest still skips file": {
+			source: "import unittest\n\nraise unittest.SkipTest\n\ndef test_a():\n    pass\n",
+			want:   "test_a never",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := summary(read(t, map[string]string{"test_a.py": tc.source})); got != tc.want {
+				t.Errorf("%s: got %q, want %q", name, got, tc.want)
+			}
+		})
 	}
 }

@@ -243,13 +243,13 @@ func (e *engine) declareAll(items []syntax.Node, s *scope, m mark) {
 			}
 		case syntax.Function, syntax.Field, syntax.Binding:
 			e.declare(n, s, m)
-			e.stops(valueOf(n), s, m)
+			e.stops(valueOf(n), s, m, false)
 		case syntax.Import:
 			e.adopt(n, s, m)
 		case syntax.Exit:
-			e.stops(n.One(syntax.PartValue), s, m)
+			e.stops(n.One(syntax.PartValue), s, m, true)
 		case syntax.Call:
-			e.stops(n, s, m)
+			e.stops(n, s, m, false)
 		}
 	}
 }
@@ -334,14 +334,26 @@ func (e *engine) declare(n syntax.Node, s *scope, m mark) {
 }
 
 // stops reads a skip that a file makes while it is loaded, which m says when it
-// reaches. No test of the file runs then.
-func (e *engine) stops(n syntax.Node, s *scope, m mark) {
-	if s.kind != inFile || !n.Valid() || n.IsElement() || m.never {
+// reaches. No test of the file runs then. Bare names are only accepted for
+// exits (such as `raise SkipTest`), never for value bindings like `f = skip`.
+func (e *engine) stops(n syntax.Node, s *scope, m mark, allowBare bool) {
+	if s.kind != inFile || !n.Valid() || m.never {
 		return
 	}
-	name := n
-	if n.Kind() == syntax.Call {
+	if n.IsElement() {
+		for _, arg := range n.All(syntax.PartArguments) {
+			e.stopsInExpr(arg.One(syntax.PartValue), s, m)
+		}
+		return
+	}
+	var name syntax.Node
+	switch {
+	case n.Kind() == syntax.Call:
 		name = n.One(syntax.PartCallee)
+	case allowBare:
+		name = n
+	default:
+		return
 	}
 	if !name.Valid() || name.Kind() != syntax.Name && name.Kind() != syntax.Member {
 		return
@@ -363,6 +375,75 @@ func (e *engine) stops(n syntax.Node, s *scope, m mark) {
 		s.mark = s.mark.and(mark{when: []Condition{{At: m.when[0].At, Is: !m.when[0].Is}}})
 	default:
 		s.mark.never = true
+	}
+}
+
+// hasOptionalChain reports whether n or any step in its receiver/callee chain
+// short-circuits via optional chaining (`?.`).
+func hasOptionalChain(n syntax.Node) bool {
+	for n.Valid() {
+		if n.Has(syntax.IsOptional) {
+			return true
+		}
+		switch n.Kind() {
+		case syntax.Member, syntax.Index:
+			n = n.One(syntax.PartObject)
+		case syntax.Call:
+			if n.IsElement() {
+				return false
+			}
+			n = n.One(syntax.PartCallee)
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+// stopsInExpr visits values evaluated immediately inside a top-level element
+// without entering deferred callbacks, conditional branches, or optional chains.
+func (e *engine) stopsInExpr(n syntax.Node, s *scope, m mark) {
+	if !n.Valid() || m.never || s.mark.never {
+		return
+	}
+	switch n.Kind() {
+	case syntax.Function, syntax.Lambda, syntax.Class, syntax.Branch, syntax.Loop, syntax.Try, syntax.Comprehension:
+		return
+	case syntax.Call:
+		if n.IsElement() {
+			e.stops(n, s, m, false)
+			return
+		}
+		callee := n.One(syntax.PartCallee)
+		e.stopsInExpr(callee, s, m)
+		if n.Has(syntax.IsOptional) || hasOptionalChain(callee) {
+			return
+		}
+		e.stops(n, s, m, false)
+		for _, arg := range n.All(syntax.PartArguments) {
+			e.stopsInExpr(arg.One(syntax.PartValue), s, m)
+		}
+		return
+	case syntax.Index:
+		obj := n.One(syntax.PartObject)
+		e.stopsInExpr(obj, s, m)
+		if n.Has(syntax.IsOptional) || hasOptionalChain(obj) {
+			return
+		}
+		for _, key := range n.All(syntax.PartKeys) {
+			e.stopsInExpr(key, s, m)
+		}
+		return
+	case syntax.OperatorNode:
+		if ops := n.Ops(); len(ops) > 0 && (ops[0] == syntax.OpAnd || ops[0] == syntax.OpOr || ops[0] == syntax.OpCoalesce) {
+			if operands := n.All(syntax.PartOperands); len(operands) > 0 {
+				e.stopsInExpr(operands[0], s, m)
+			}
+			return
+		}
+	}
+	for _, c := range n.Children() {
+		e.stopsInExpr(c, s, m)
 	}
 }
 

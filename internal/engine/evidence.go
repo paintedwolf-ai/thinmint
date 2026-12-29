@@ -397,8 +397,9 @@ func (g *Group) collectMatch(a *arena, m query.Match, transfers *calleeTransfers
 		}
 	}
 	var subjectKey string
+	var revisionInputs []*graph.Value
 	if a.comparison != nil {
-		subjectKey = a.revisionEvidence(&f, m)
+		subjectKey, revisionInputs = a.revisionEvidence(&f, m)
 	}
 	if m.Rule.Witness == "typed_value" && f.Witness == nil {
 		return "no value is confirmed to pass every check", nil
@@ -435,6 +436,8 @@ func (g *Group) collectMatch(a *arena, m query.Match, transfers *calleeTransfers
 		case *constraintObservation:
 			f.unkeyed = v.check != nil && v.check.ExpressionHash == [32]byte{}
 		}
+	} else {
+		inputs = revisionInputs
 	}
 	key := findingKey{subject: subjectKey}
 	if len(inputs) > 0 {
@@ -469,8 +472,51 @@ func (k findingKey) apply(owner string, f *Finding) {
 	}
 }
 
+func isWordByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '$' || b >= 0x80
+}
+
 func canonicalBinding(s string) string {
-	return strings.Join(strings.Fields(s), " ")
+	var out strings.Builder
+	out.Grow(len(s))
+	var last byte
+	space := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+			if out.Len() > 0 {
+				space = true
+			}
+			continue
+		}
+		if space {
+			if (isWordByte(last) && isWordByte(c)) || (last == c && (c == '+' || c == '-')) {
+				out.WriteByte(' ')
+			}
+			space = false
+		}
+		if c == '"' || c == '\'' || c == '`' {
+			quote := c
+			out.WriteByte(c)
+			for i++; i < len(s); i++ {
+				ch := s[i]
+				out.WriteByte(ch)
+				if ch == '\\' && quote != '`' && i+1 < len(s) {
+					i++
+					out.WriteByte(s[i])
+					continue
+				}
+				if ch == quote {
+					break
+				}
+			}
+			last = quote
+			continue
+		}
+		out.WriteByte(c)
+		last = c
+	}
+	return out.String()
 }
 
 // bindingKey identifies a claim's subject within its owner, without line

@@ -28,7 +28,10 @@ func TestTouchesBesideManyUses(t *testing.T) {
 			if name != "own" && (len(got.Writes) != 1 || got.Writes[0].Name != "table") || name == "own" && len(got.Writes) != 0 {
 				t.Errorf("%s writes %v", name, got.Writes)
 			}
-			return testing.AllocsPerRun(5, func() { p.Touches(fn) })
+			return testing.AllocsPerRun(5, func() {
+				p.touches.Delete(fn)
+				p.Touches(fn)
+			})
 		}
 		return ask("a.go", "set"), ask("b.go", "own")
 	}

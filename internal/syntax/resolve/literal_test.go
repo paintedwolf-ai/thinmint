@@ -88,3 +88,32 @@ function fetchText() {
 		}
 	}
 }
+
+func TestPythonEqualZeroDictKeys(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		expr     string
+		wantKeys int
+		wantLast string
+	}{
+		"zero and negative zero":       {`{0: "old", -0: "new"}`, 1, "new"},
+		"negative zero and zero":       {`{-0: "old", 0: "new"}`, 1, "new"},
+		"float zero and negative zero": {`{0.0: "old", -0.0: "new"}`, 1, "new"},
+		"distinct integer keys":        {`{0: "old", 1: "new"}`, 2, "new"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := project(t, nil, map[string]string{"t.py": "d = " + tc.expr + "\nd  #1\n"})
+			c, ok := p.Constant(at(t, p, "t.py", "#1", "d"))
+			if !ok {
+				t.Fatalf("%s: expected constant dict, got !ok", tc.expr)
+			}
+			if len(c.Keys) != tc.wantKeys || len(c.Items) != tc.wantKeys {
+				t.Fatalf("%s: got %d keys / %d items, want %d", tc.expr, len(c.Keys), len(c.Items), tc.wantKeys)
+			}
+			if got := c.Items[len(c.Items)-1].Literal.Value; got != tc.wantLast {
+				t.Errorf("%s: last item = %q, want %q", tc.expr, got, tc.wantLast)
+			}
+		})
+	}
+}

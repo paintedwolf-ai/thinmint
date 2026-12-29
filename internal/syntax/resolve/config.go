@@ -28,6 +28,7 @@ type config struct {
 	cyclic   bool      // an inherited configuration depends on itself
 	extends  []string  // the configurations that it starts from, the last one first
 	base     string    // the directory where such paths are looked up as well
+	hasPaths bool      // whether compilerOptions.paths was present
 	mappings []mapping // the longest start first
 	from     string    // where their targets start without a base
 }
@@ -92,6 +93,7 @@ func (ps *paths) configured(name string, data []byte) {
 	if url := says.CompilerOptions.BaseURL; url != nil {
 		c.base = path.Join(dir, *url)
 	}
+	c.hasPaths = says.CompilerOptions.Paths != nil
 	for pattern, targets := range says.CompilerOptions.Paths {
 		c.mappings = append(c.mappings, mapping{pattern, targets})
 	}
@@ -130,8 +132,8 @@ func (ps *paths) whole(name string) config {
 		if c.base == "" {
 			c.base = from.base
 		}
-		if len(c.mappings) == 0 {
-			c.mappings, c.from = from.mappings, from.from
+		if !c.hasPaths && from.hasPaths {
+			c.hasPaths, c.mappings, c.from = true, from.mappings, from.from
 		}
 	}
 	c.cyclic = false
