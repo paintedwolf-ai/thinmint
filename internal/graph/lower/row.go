@@ -328,14 +328,32 @@ func findPartValue(w *walker, v *graph.Value, at syntax.Node) *graph.Value {
 	if v == nil || !at.Valid() {
 		return nil
 	}
-	if v.Span == spanOf(at) {
-		return v
-	}
-	parts, _ := w.parts(v)
-	for _, p := range parts {
-		if got := findPartValue(w, p.value, at); got != nil {
-			return got
+	want := spanOf(at)
+	seen := map[*graph.Value]bool{}
+	var walk func(cur *graph.Value, root bool) *graph.Value
+	walk = func(cur *graph.Value, root bool) *graph.Value {
+		if cur == nil || seen[cur] {
+			return nil
 		}
+		seen[cur] = true
+		if cur.Span == want {
+			return cur
+		}
+		parts, _ := w.parts(cur)
+		for _, p := range parts {
+			if got := walk(p.value, false); got != nil {
+				return got
+			}
+		}
+		for _, s := range w.byObject[cur] {
+			if got := walk(w.now.env.get(s), false); got != nil {
+				return got
+			}
+		}
+		if !root && cur.Unknown && cur.Span.Path == want.Path && cur.Span.Start <= want.Start && want.End <= cur.Span.End {
+			return cur
+		}
+		return nil
 	}
-	return nil
+	return walk(v, true)
 }

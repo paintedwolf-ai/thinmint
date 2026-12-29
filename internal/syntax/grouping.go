@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -52,9 +51,10 @@ func (c *converter) chain(root *node, kinds []string) {
 // tight holds how tight the operators of a language bind, by their names in the
 // tree and by their tokens.
 type tight struct {
-	source []byte
-	ranks  map[string]int
-	right  map[string]bool
+	source         []byte
+	ranks          map[string]int
+	right          map[string]bool
+	nestedComments bool
 }
 
 const (
@@ -75,7 +75,7 @@ func (c *converter) tight(given groups) tight {
 	if c.tights == nil {
 		c.tights = map[uintptr]tight{}
 	}
-	t := tight{source: c.source, ranks: map[string]int{}, right: map[string]bool{}}
+	t := tight{source: c.source, ranks: map[string]int{}, right: map[string]bool{}, nestedComments: c.grammar.name == "rust"}
 	var operators []table
 	for _, name := range given["kinds"] {
 		kinds := c.groups[name]
@@ -322,15 +322,49 @@ func (g *grouping) ends(l link) *Draft {
 // signs has the operator that a token is without an operand before it.
 var signs = map[string]string{string(OpSub): string(OpNeg), string(OpAdd): string(OpPos), string(OpMul): string(OpDereference), string(OpBitAnd): string(OpAddress)}
 
+// blankComments overwrites line comments and block comments with spaces,
+// preserving byte offsets. Languages with nested block comments (Rust) track
+// nesting depth; others close at the first "*/".
+func blankComments(raw []byte, nested bool) {
+	for i := 0; i < len(raw); {
+		if i+1 < len(raw) && raw[i] == '/' && raw[i+1] == '/' {
+			for i < len(raw) && raw[i] != '\n' {
+				raw[i] = ' '
+				i++
+			}
+			continue
+		}
+		if i+1 < len(raw) && raw[i] == '/' && raw[i+1] == '*' {
+			depth := 1
+			raw[i], raw[i+1] = ' ', ' '
+			i += 2
+			for i < len(raw) && depth > 0 {
+				if nested && i+1 < len(raw) && raw[i] == '/' && raw[i+1] == '*' {
+					depth++
+					raw[i], raw[i+1] = ' ', ' '
+					i += 2
+					continue
+				}
+				if i+1 < len(raw) && raw[i] == '*' && raw[i+1] == '/' {
+					depth--
+					raw[i], raw[i+1] = ' ', ' '
+					i += 2
+					continue
+				}
+				raw[i] = ' '
+				i++
+			}
+			continue
+		}
+		i++
+	}
+}
+
 // tokenBefore returns the place of the last token between from and an operand,
 // where only parentheses may follow it.
 func (t tight) tokenBefore(from int, operand Span) Span {
 	raw := slices.Clone(t.source[from:operand.Start])
-	for _, m := range comments.FindAllIndex(raw, -1) {
-		for i := m[0]; i < m[1]; i++ {
-			raw[i] = ' '
-		}
-	}
+	blankComments(raw, t.nestedComments)
 	text := strings.TrimRight(string(raw), "( \t\r\n")
 	at := from + max(len(text)-1, 0)
 	s := t.place(at, operand)
@@ -362,9 +396,9 @@ func (t tight) has(from, to int, text string) bool {
 	return strings.Contains(t.code(from, to), text)
 }
 
-var comments = regexp.MustCompile(`//[^\n]*|(?s:/\*.*?\*/)`)
-
 // code is the source between two operands without its comments.
 func (t tight) code(from, to int) string {
-	return comments.ReplaceAllString(string(t.source[from:max(from, to)]), "")
+	raw := slices.Clone(t.source[from:max(from, to)])
+	blankComments(raw, t.nestedComments)
+	return string(raw)
 }

@@ -38,6 +38,7 @@ func init() {
 
 // grammar is a compiled grammar with the names it can produce.
 type grammar struct {
+	name     string
 	language *ts.Language
 	kinds    map[string]bool // named nodes
 	tokens   map[string]bool // unnamed nodes
@@ -71,7 +72,7 @@ func grammarOf(name string) func() (*grammar, error) {
 		if len(l.ExternalSymbols) != 0 && l.ExternalScanner == nil {
 			return nil, fmt.Errorf("no external scanner for %s", name)
 		}
-		g := &grammar{language: l, kinds: map[string]bool{}, tokens: map[string]bool{}, fields: map[string]bool{}, symbols: []symbol{{}}, fieldNames: []string{""}}
+		g := &grammar{name: name, language: l, kinds: map[string]bool{}, tokens: map[string]bool{}, fields: map[string]bool{}, symbols: []symbol{{}}, fieldNames: []string{""}}
 		for id := 1; id < len(l.SymbolNames); id++ { // 0 ends the file
 			meta := l.SymbolMetadata[id]
 			// Match Node.Type: the table escapes each question mark,
