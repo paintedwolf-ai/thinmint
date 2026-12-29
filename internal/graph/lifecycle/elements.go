@@ -12,6 +12,8 @@ import (
 // to check ownership before taking a key from the surrounding syntax.
 type entrySource struct {
 	sequence, other syntax.Node
+	at              syntax.Node        // root node of the resolved table
+	consts          []resolve.Constant // resolved item constants parallel to items, when read via Entries
 }
 
 // elements lists the items of a list that is written out, through a variable
@@ -50,13 +52,15 @@ func (e *reader) elements(n syntax.Node, accept func(syntax.Node) bool) (items [
 		return nil, table, false
 	}
 	e.relied = append(e.relied, c.Assumed...)
-	if c.Items == nil || len(c.Items) > maxRows || e.mayChange(c) {
+	if c.Items == nil || len(c.Items) > maxRows || spineMayChange(e, c) {
 		return nil, table, false
 	}
 	sequence, complete := c.Iteration(e.entryIdentity, e.Constant)
 	if !complete {
 		return nil, table, false
 	}
+	table.at = c.At
+	table.consts = c.Items
 	if sequence {
 		table.sequence = c.At
 	} else {
@@ -72,16 +76,6 @@ func (e *reader) entryIdentity(at syntax.Node) resolve.Identity {
 	id := e.Identity(at)
 	e.relied = append(e.relied, id.Assumed...)
 	return id
-}
-
-// Passing a row or part of one can change a table just as passing it whole can.
-func (e *reader) mayChange(c resolve.Constant) bool {
-	for _, use := range c.Shared {
-		if e.mayWrite(use, c) {
-			return true
-		}
-	}
-	return slices.ContainsFunc(c.Keys, e.mayChange) || slices.ContainsFunc(c.Items, e.mayChange)
 }
 
 // A row may also read a sequence of labels. A callback at that place can run.
