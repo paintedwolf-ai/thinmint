@@ -427,3 +427,99 @@ func TestSample(t *testing.T) {
 		}
 	}
 }
+
+func TestRevisionGuardedCheckCoverage(t *testing.T) {
+	read := func(body string) *graph.Test {
+		idx := index.New(nil, nil)
+		if err := idx.Add("score.py", []byte("import sys\ndef score(n):\n    return n + 1\ndef items():\n    return sys.argv[1:]\n")); err != nil {
+			t.Fatal(err)
+		}
+		src := "from sys import flags\nfrom score import score, items\ndef test_case():\n    res = score(1)\n" + body
+		if err := idx.Add("test_score.py", []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+		lowered, readErr := idx.Open().Tests("test_score.py", graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		return lowered[0]
+	}
+
+	for _, tc := range []struct {
+		name          string
+		before        string
+		after         string
+		wantUncertain bool
+	}{
+		{
+			name:          "guarded_with_sibling",
+			before:        "    assert res != 0\n    assert res == 2\n",
+			after:         "    assert res != 0\n    if flags.quiet:\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "duplicated_both_branches",
+			before:        "    assert res == 2\n",
+			after:         "    if flags.quiet:\n        assert res == 2\n    else:\n        assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "always_true_guard",
+			before:        "    assert res == 2\n",
+			after:         "    if True:\n        assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "dead_bypass_guard",
+			before:        "    assert res == 2\n",
+			after:         "    if False:\n        return\n    assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "renamed_guard",
+			before:        "    if flags.quiet:\n        assert res == 2\n",
+			after:         "    if flags.optimize:\n        assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "unchanged_guard",
+			before:        "    if flags.quiet:\n        assert res == 2\n",
+			after:         "    if flags.quiet:\n        assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "removed_guard",
+			before:        "    if flags.quiet:\n        assert res == 2\n",
+			after:         "    assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "loop_empty_input",
+			before:        "    assert res == 2\n",
+			after:         "    for _item in items():\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "loop_empty_input_with_sibling",
+			before:        "    assert res != 0\n    assert res == 2\n",
+			after:         "    assert res != 0\n    for _item in items():\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newArena()
+			before := read(tc.before)
+			after := read(tc.after)
+			c, known := a.delta(before, after)
+			if !known || c == nil || c.uncertainChecks {
+				t.Fatalf("expected known closed revision delta, got known=%v change=%+v", known, c)
+			}
+			if len(c.removed) != 0 {
+				t.Fatalf("expected no removed checks, got %d", len(c.removed))
+			}
+			if c.uncertainValues != tc.wantUncertain {
+				t.Fatalf("uncertainValues=%v, want %v", c.uncertainValues, tc.wantUncertain)
+			}
+		})
+	}
+}

@@ -31,7 +31,19 @@ func (a *arena) revisionEvidence(f *Finding, m query.Match) string {
 	var route *graph.Path
 	switch subject := m.Subject.Data.(type) {
 	case *casePair:
-		route = matchedItem(a, m.Proof, c.after.Paths)
+		if bypass := a.uncheckedRoute(m, c.after); bypass != nil {
+			route = bypass
+			pair := f.Evidence
+			f.addPath(bypass, c.after.Span, bypass, nil)
+			f.addSite(c.after.Span)
+			if pair != "" && f.Evidence != "" {
+				f.Evidence = pair + ": " + f.Evidence
+			} else if pair != "" {
+				f.Evidence = pair
+			}
+		} else {
+			route = matchedItem(a, m.Proof, c.after.Paths)
+		}
 		removed = matchedItem(a, m.Proof, c.removed)
 		added = matchedItem(a, m.Proof, c.added)
 	case *graph.Value:
@@ -67,6 +79,23 @@ func (a *arena) revisionEvidence(f *Finding, m query.Match) string {
 		return digest(c.key(), bindingKey(route, *f, c.after.Path))
 	}
 	return c.key()
+}
+
+func (a *arena) uncheckedRoute(m query.Match, test *graph.Test) *graph.Path {
+	for _, step := range m.Proof {
+		if step.Op != "checks_nothing_on" || step.Truth != query.True || len(step.Args) != 2 {
+			continue
+		}
+		if tNode := a.byID[step.Args[0]]; tNode == nil || tNode.Data != test {
+			continue
+		}
+		if pNode := a.byID[step.Args[1]]; pNode != nil {
+			if route, ok := pNode.Data.(*graph.Path); ok && slices.Contains(test.Paths, route) {
+				return route
+			}
+		}
+	}
+	return nil
 }
 
 func matchedItem[T any](a *arena, proof []query.Step, choices []*T) *T {
