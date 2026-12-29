@@ -49,10 +49,11 @@ lowering work, graph turnover or evaluation visit allowance leaves that file
 in `run.unanalyzed_paths` with its resource and limit, discarding any groups,
 findings, counts, reasons or acknowledgements from earlier blocks of that file.
 Other files continue. Without `--gate`, the report is written and the scan
-exits 0; with `--gate`, the gate is marked incomplete and exits 2 unless a
-proven blocker in another file exits 1. Exceeding the cumulative 512 MiB
-storage limit, a Git listing limit, or an interrupted parse still stops the
-scan with exit 2 before it writes a report.
+exits 0; with `--gate`, if the refused file is part of the selected scan, the
+gate is marked incomplete and exits 2 unless a proven blocker in another file
+exits 1. Exceeding the cumulative 512 MiB storage limit, a Git listing limit,
+or an interrupted parse still stops the scan with exit 2 before it writes a
+report.
 These allowances cover specific allocation requests. Peak process memory also
 depends on parser memory, temporary structures, interned text,
 parse losses, resolver answers, evaluation and output.

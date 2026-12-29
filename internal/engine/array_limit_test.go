@@ -426,6 +426,9 @@ func TestPerFileArrayLimitInspectDiffAndExplain(t *testing.T) {
 			if err == nil {
 				t.Fatalf("%s unexpectedly succeeded on file over array limit", tc.name)
 			}
+			if !strings.Contains(err.Error(), "test_big.py") || strings.Contains(err.Error(), "test_small.py") {
+				t.Fatalf("%s error = %q, want it to name test_big.py (and not test_small.py)", tc.name, err.Error())
+			}
 			if !strings.Contains(err.Error(), syntax.ErrArrayLimit.Error()) {
 				t.Fatalf("%s error = %q, want array-limit reason", tc.name, err.Error())
 			}
@@ -496,5 +499,54 @@ func TestMayHoldTestsDoesNotReparseReadRefusal(t *testing.T) {
 	}
 	if len(got) != 0 {
 		t.Fatalf("expected unread file without recorded hash to probe via mayHoldTestsInBlob, got %+v", got)
+	}
+}
+
+func TestInspectDiffBuildsIndexOnceWithinStorageLimit(t *testing.T) {
+	testgit.IsolateProcess(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	src := paddedPython("def test_one():\n    assert 1 == 1\n\ndef test_two():\n    assert 2 == 2\n", 80)
+	if err := os.WriteFile("test_pair.py", []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testgit.Run(t, dir, "init", "-q")
+	testgit.Run(t, dir, "add", "test_pair.py")
+	testgit.Run(t, dir, "commit", "-qm", "base")
+
+	// Find the smallest storage limit that fits indexing the repository once.
+	opts := Options{Frameworks: frameworks.Builtin(), Workers: 1}
+	fitsOnce := func(limit uint64) bool {
+		_, err := inspectFactsWithStorage(opts, "test_pair.py::test_one", "", "", syntax.NewStorage(limit, syntax.ArrayLimit))
+		return err == nil
+	}
+	if !fitsOnce(syntax.StorageLimit) {
+		t.Fatal("probe inspect failed at default storage limit")
+	}
+	lo, hi := uint64(1), uint64(syntax.StorageLimit)
+	for lo+1 < hi {
+		mid := lo + (hi-lo)/2
+		if fitsOnce(mid) {
+			hi = mid
+		} else {
+			lo = mid
+		}
+	}
+	oneIndexBytes := hi
+
+	// A limit enough for one index (but well below two) must pass diff.
+	fitLimit := oneIndexBytes + oneIndexBytes/4
+	diff, err := inspectFactsDiffWithStorage(opts, "test_pair.py::test_one", "test_pair.py::test_two", "", "", syntax.NewStorage(fitLimit, syntax.ArrayLimit))
+	if err != nil {
+		t.Fatalf("inspectFactsDiff failed with one-index storage limit %d (oneIndex=%d): %v", fitLimit, oneIndexBytes, err)
+	}
+	if diff.Left.Target != "test_pair.py::test_one" || diff.Right.Target != "test_pair.py::test_two" {
+		t.Fatalf("unexpected diff sides: %+v", diff)
+	}
+
+	// Control: a limit too small for even one index must stop with an error.
+	if _, err := inspectFactsDiffWithStorage(opts, "test_pair.py::test_one", "test_pair.py::test_two", "", "", syntax.NewStorage(lo, syntax.ArrayLimit)); err == nil {
+		t.Fatalf("inspectFactsDiff unexpectedly succeeded with too-small storage limit %d (oneIndex=%d)", lo, oneIndexBytes)
 	}
 }

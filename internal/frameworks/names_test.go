@@ -1,7 +1,7 @@
 package frameworks
 
 import (
-	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -34,31 +34,37 @@ func TestNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantFiles := []string{
-		"go-cmp.yaml",
-		"hypothesis.yaml",
-		"jest-matchers.yaml",
-		"numpy-testing.yaml",
-		"pytest-mock.yaml",
-		"pytest.yaml",
-		"testify-methods.yaml",
-		"testify-mock-values.yaml",
-		"testify-mock.yaml",
-		"testify-suite.yaml",
-		"testify.yaml",
-		"unittest-mock.yaml",
-		"vitest-doubles.yaml",
-		"vitest-matchers.yaml",
+	wantTables := map[string][]string{
+		"go-cmp.yaml":              {"go-cmp"},
+		"hypothesis.yaml":          {"hypothesis"},
+		"jest-matchers.yaml":       {"jest-matchers"},
+		"numpy-testing.yaml":       {"numpy-testing"},
+		"pytest-mock.yaml":         {"pytest-mock"},
+		"pytest.yaml":              {"pytest", "pytest-approx", "pytest-monkeypatch", "pytest-raises"},
+		"testify-methods.yaml":     {"testify-methods"},
+		"testify-mock-values.yaml": {"testify_mock_values"},
+		"testify-mock.yaml":        {"testify_expected", "testify_mock", "testify_mock_arguments", "testify_mock_package"},
+		"testify-suite.yaml":       {"testify_suite"},
+		"testify.yaml":             {"testify"},
+		"unittest-mock.yaml":       {"unittest-mock", "unittest-mock-any", "unittest-mock-checks", "unittest-mock-patch", "unittest-patch"},
+		"vitest-doubles.yaml":      {"vitest-doubles"},
+		"vitest-matchers.yaml":     {"vitest-matchers"},
 	}
 	var gotFiles []string
 	for _, src := range sources {
-		gotFiles = append(gotFiles, path.Base(src.Name))
+		gotFiles = append(gotFiles, filepath.Base(src.Name))
 	}
 	slices.Sort(gotFiles)
+	wantFiles := make([]string, 0, len(wantTables))
+	for f := range wantTables {
+		wantFiles = append(wantFiles, f)
+	}
+	slices.Sort(wantFiles)
 	if !slices.Equal(gotFiles, wantFiles) {
 		t.Fatalf("bundled name files = %v, want %v", gotFiles, wantFiles)
 	}
 	for _, src := range sources {
+		base := filepath.Base(src.Name)
 		doc, err := docload.Decode(src)
 		if err != nil {
 			t.Fatal(err)
@@ -68,10 +74,16 @@ func TestNames(t *testing.T) {
 			t.Error(err)
 			continue
 		}
+		var listedTables []string
 		for _, o := range l.Lists {
+			listedTables = append(listedTables, o.Tables...)
 			for _, fault := range o.faults(l.Framework, Builtin().Tables()) {
-				t.Errorf("%s, %s %s: %s", path.Base(src.Name), l.Framework, l.Version, fault)
+				t.Errorf("%s, %s %s: %s", base, l.Framework, l.Version, fault)
 			}
+		}
+		slices.Sort(listedTables)
+		if !slices.Equal(listedTables, wantTables[base]) {
+			t.Errorf("%s tables = %v, want %v", base, listedTables, wantTables[base])
 		}
 	}
 }

@@ -119,18 +119,27 @@ func inspectFactsWithStorage(o Options, target, entityFilter, factFilter string,
 	return s.inspect(o, target, nil, storage)
 }
 
-func (s *factSelection) inspect(o Options, target string, observe func(FactBucket, FactRef), storage *syntax.Storage) (*FactReport, error) {
+func parseInspectTarget(target string) (string, string, error) {
 	filePath, testName, ok := strings.Cut(target, "::")
 	if !ok || filePath == "" || testName == "" {
-		return nil, fmt.Errorf("expected PATH::TEST, got %q", target)
+		return "", "", fmt.Errorf("expected PATH::TEST, got %q", target)
 	}
-	filePath = filepath.ToSlash(filepath.Clean(filePath))
+	return filepath.ToSlash(filepath.Clean(filePath)), testName, nil
+}
 
+func (s *factSelection) inspect(o Options, target string, observe func(FactBucket, FactRef), storage *syntax.Storage) (*FactReport, error) {
+	filePath, testName, err := parseInspectTarget(target)
+	if err != nil {
+		return nil, err
+	}
 	match, _, err := inspectedTestWithStorage(o, filePath, testName, storage)
 	if err != nil {
 		return nil, err
 	}
+	return s.inspectMatch(filePath, testName, match, observe), nil
+}
 
+func (s *factSelection) inspectMatch(filePath, testName string, match *graph.Test, observe func(FactBucket, FactRef)) *FactReport {
 	a := newArena()
 	testNode := a.wrap(match)
 
@@ -261,7 +270,7 @@ func (s *factSelection) inspect(o Options, target string, observe func(FactBucke
 			}
 		}
 	}
-	return rep, nil
+	return rep
 }
 
 func (item inspectItem) describe(a *arena, t *graph.Test, values map[*graph.Value]string) EntityFacts {
@@ -304,32 +313,42 @@ func inspectedTest(o Options, filePath, testName string) (*graph.Test, []*graph.
 	return inspectedTestWithStorage(o, filePath, testName, newScanStorage())
 }
 
-func inspectedTestWithStorage(o Options, filePath, testName string, storage *syntax.Storage) (*graph.Test, []*graph.Test, error) {
+func inspectedSnapshot(o Options, paths []string, storage *syntax.Storage) (*snapshot, error) {
 	conventions := o.Frameworks
 	if conventions == nil {
 		conventions = frameworks.Builtin()
 	}
-	snap, err := snapshotOf("", []string{filePath}, o.Workers, conventions, nil, storage)
+	snap, err := snapshotOf("", paths, o.Workers, conventions, nil, storage)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	snap.discover(snap.index.Open(), graph.FileLimit, false)
+	return snap, nil
+}
+
+func inspectedTestInSnapshot(snap *snapshot, lowered map[string][]*graph.Test, filePath, testName string) (*graph.Test, []*graph.Test, error) {
 	if _, exists := snap.files[filePath]; !exists {
 		return nil, nil, fmt.Errorf("file %q not found in tracked sources", filePath)
 	}
 	if reason := snap.unread[filePath]; reason != "" {
 		return nil, nil, notAnalyzed(filePath, reason)
 	}
-
-	tests, err := snap.lower(filePath)
-	if errors.Is(err, graph.ErrFileLimit) {
-		return nil, nil, notAnalyzed(filePath, err.Error())
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := scannerFailure(snap.failed()); err != nil {
-		return nil, nil, err
+	tests, ok := lowered[filePath]
+	if !ok {
+		var err error
+		tests, err = snap.lower(filePath)
+		if errors.Is(err, graph.ErrFileLimit) {
+			return nil, nil, notAnalyzed(filePath, err.Error())
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := scannerFailure(snap.failed()); err != nil {
+			return nil, nil, err
+		}
+		if lowered != nil {
+			lowered[filePath] = tests
+		}
 	}
 	match, err := findTestByName(tests, testName)
 	if err != nil {
@@ -339,6 +358,14 @@ func inspectedTestWithStorage(o Options, filePath, testName string, storage *syn
 		return nil, nil, fmt.Errorf("test %q not found in %s", testName, filePath)
 	}
 	return match, tests, nil
+}
+
+func inspectedTestWithStorage(o Options, filePath, testName string, storage *syntax.Storage) (*graph.Test, []*graph.Test, error) {
+	snap, err := inspectedSnapshot(o, []string{filePath}, storage)
+	if err != nil {
+		return nil, nil, err
+	}
+	return inspectedTestInSnapshot(snap, nil, filePath, testName)
 }
 
 func notAnalyzed(filePath, reason string) error {

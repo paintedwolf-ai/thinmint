@@ -322,6 +322,43 @@ func TestExtendedDottedAmbientCollisionsAndControls(t *testing.T) {
 		}
 	})
 
+	t.Run("like-dual-kind-disambiguates-by-content", func(t *testing.T) {
+		t.Parallel()
+		// Lifecycle direction: like: vitest with lifecycle alias registers tests.
+		lifeDir := directory(t, map[string]string{
+			"custom_runner.yaml": "framework: custom_runner\nsurfaces: [js, ts, tsx]\nbind:\n- {import: custom-vitest}\nlike: vitest\nnames:\n  spec: test\n",
+		})
+		lifeSet, err := Extended(lifeDir)
+		if err != nil {
+			t.Fatalf("Extended(like vitest lifecycle alias) failed: %v", err)
+		}
+		m, ok := lifeSet.Row("ts", resolve.Identity{Outcome: resolve.External, Module: "custom-vitest", Members: []string{"spec"}})
+		if !ok || len(m.lifecycle[0]) == 0 {
+			t.Fatalf("expected custom-vitest.spec to load as lifecycle registration, got ok=%v match=%+v", ok, m)
+		}
+
+		// Checks direction: like: vitest with check override loads as check table.
+		checkDir := directory(t, map[string]string{
+			"custom_expect.yaml": "framework: custom_expect\nsurfaces: [js, ts, tsx]\nbind:\n- {import: custom-expect}\nlike: vitest\nnames:\n  expect.unreachable: {failure: record}\n",
+		})
+		checkSet, err := Extended(checkDir)
+		if err != nil {
+			t.Fatalf("Extended(like vitest check override) failed: %v", err)
+		}
+		cm, ok := checkSet.Row("ts", resolve.Identity{Outcome: resolve.External, Module: "custom-expect", Members: []string{"expect", "unreachable"}})
+		if !ok || len(cm.checks[0]) == 0 || cm.checks[0][0].Failure != "record" {
+			t.Fatalf("expected custom-expect.expect.unreachable to load as check row, got ok=%v match=%+v", ok, cm)
+		}
+
+		// Ambiguous direction: like: vitest valid as both kinds must fail with disambiguation guidance.
+		ambigDir := directory(t, map[string]string{
+			"custom_ambig.yaml": "framework: custom_ambig\nsurfaces: [js, ts, tsx]\nbind:\n- {import: custom-ambig}\nlike: vitest\n",
+		})
+		if _, err := Extended(ambigDir); err == nil || !strings.Contains(err.Error(), "both a check table and a lifecycle table") {
+			t.Fatalf("Extended(ambiguous like vitest) = %v, want disambiguation error", err)
+		}
+	})
+
 	t.Run("legal-controls-and-real-resolution-across-js-ts-tsx", func(t *testing.T) {
 		t.Parallel()
 		legal := directory(t, map[string]string{

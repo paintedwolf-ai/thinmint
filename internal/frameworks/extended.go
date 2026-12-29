@@ -32,9 +32,9 @@ func Extended(path string) (*Set, error) {
 		if err != nil {
 			return nil, err
 		}
-		kind := "lifecycle"
-		if aboutChecks(doc, sources["checks"]) {
-			kind = "checks"
+		kind, err := tableKind(src, doc, sources)
+		if err != nil {
+			return nil, err
 		}
 		sources[kind] = append(sources[kind], src)
 	}
@@ -138,16 +138,52 @@ func (t *Table) reached() []reachedRow {
 	return out
 }
 
-// aboutChecks reports whether a table holds check rows. A table that inherits
-// from a check table via like is always a check table, even when its own names
-// override only fields other than effect.
-func aboutChecks(doc *docload.Node, checks []docload.Source) bool {
+// tableKind decides whether an added table defines check rows or lifecycle
+// rows. When like names a table present in both built-in kinds (such as
+// vitest, jest, pytest, or tape), it tests the file against each kind and
+// picks the one that is valid, failing with a disambiguation message if both
+// are valid.
+func tableKind(src docload.Source, doc *docload.Node, sources map[string][]docload.Source) (string, error) {
 	if n := doc.Object["like"]; n != nil {
 		like, _ := n.Text()
-		if slices.ContainsFunc(checks, func(src docload.Source) bool { return named(src) == like }) {
-			return true
+		inChecks := slices.ContainsFunc(sources["checks"], func(s docload.Source) bool { return named(s) == like })
+		inLifecycle := slices.ContainsFunc(sources["lifecycle"], func(s docload.Source) bool { return named(s) == like })
+		switch {
+		case inChecks && !inLifecycle:
+			return "checks", nil
+		case inLifecycle && !inChecks:
+			return "lifecycle", nil
+		case inChecks && inLifecycle:
+			_, checksErr := table(src, "checks", knownBodies("checks", sources["checks"]))
+			_, lifeErr := table(src, "lifecycle", knownBodies("lifecycle", sources["lifecycle"]))
+			switch {
+			case checksErr == nil && lifeErr != nil:
+				return "checks", nil
+			case lifeErr == nil && checksErr != nil:
+				return "lifecycle", nil
+			case checksErr == nil && lifeErr == nil:
+				return "", fmt.Errorf("%s: like %q matches both a check table and a lifecycle table; add a check field (such as effect) or a lifecycle field (such as registers) to make the kind clear", src.Name, like)
+			default:
+				return "", fmt.Errorf("%s: like %q matches both a check table and a lifecycle table and is invalid as both:\n  checks: %w\n  lifecycle: %w", src.Name, like, checksErr, lifeErr)
+			}
 		}
 	}
+	if aboutChecks(doc) {
+		return "checks", nil
+	}
+	return "lifecycle", nil
+}
+
+func knownBodies(kind string, srcs []docload.Source) map[string]body {
+	known := map[string]body{}
+	for _, s := range srcs {
+		_, _ = table(s, kind, known)
+	}
+	return known
+}
+
+// aboutChecks reports whether a table's own names declare check rows.
+func aboutChecks(doc *docload.Node) bool {
 	names := doc.Object["names"]
 	if names == nil {
 		return false
