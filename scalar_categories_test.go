@@ -17,8 +17,8 @@ export const a = 2
 export const b = 2n`,
 				"source.test." + ext: `import { test, expect } from "vitest"
 import { calc, big, same, a, b } from "./source"
-test("typed", () => { const x = 2n; expect(big(x)).toStrictEqual(x * 3n + 1n) })
-test("hex", () => { expect(calc(2)).toStrictEqual(0x2 * 3 + 1) })
+test("typed", () => { expect(2n).toStrictEqual(2n) })
+test("hex", () => { expect(2).toStrictEqual(0x2) })
 test("cross", () => { expect(calc(2)).toStrictEqual(2n * 3n + 1n) })
 test("reverse", () => { expect(2 * 3 + 1).toStrictEqual(big(2n)) })
 test("another", () => { expect(calc(2)).toStrictEqual(2 + 5) })
@@ -37,7 +37,7 @@ test("disjoint", () => { const x = 2; calc(x); expect(x).toStrictEqual(2n) })`,
 			if r.Run.Tests != 14 || r.Run.Checks != 14 || r.Run.Unresolved != 0 {
 				t.Fatalf("tests %d checks %d unresolved %d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
 			}
-			want := map[string]string{"direct": "T405", "copy": "T605"}
+			want := map[string]string{"direct": "T405", "typed": "T405", "hex": "T405", "copy": "T605"}
 			for _, g := range r.Groups {
 				if len(g.Findings) != 1 || want[g.Test] != g.Findings[0].Rule.ID {
 					t.Errorf("unexpected oracle finding for %s", g.Test)
@@ -84,6 +84,38 @@ import { same } from "./source"
 				}
 			}
 		})
+	}
+}
+
+func TestNumericInputEquality(t *testing.T) {
+	files := map[string]string{
+		"input_test.go": `package demo
+import ("testing"; "github.com/stretchr/testify/require")
+func TestDirect(t *testing.T) { a := 1; require.Equal(t, 1, a) }
+func TestSameAlias(t *testing.T) { a := 1; b := 1; require.Equal(t, b, a) }
+func TestCross(t *testing.T) { a := 1; require.Equal(t, 1.0, a) }
+func TestCrossAlias(t *testing.T) { a := 1; b := 1.0; require.Equal(t, b, a) }
+func TestMath(t *testing.T) { a := 1; if a != 1.0 { t.Fatal() } }
+func TestTyped(t *testing.T) { a := 1; var b float64 = 1; require.Equal(t, b, a) }
+func TestParen(t *testing.T) { a := 1; var b float64 = ((1)); require.Equal(t, b, a) }
+func TestAssigned(t *testing.T) { a := 1; var b float64; b = ((1)); require.Equal(t, b, a) }`,
+		"test_input.py": `def test_real():
+    a = 1
+    assert a == 1.0`,
+	}
+	r := scanTempFiles(t, files, "T405")
+	if r.Run.Tests != 9 || r.Run.Checks != 9 || r.Run.Unresolved != 0 {
+		t.Fatalf("tests %d checks %d unresolved %d", r.Run.Tests, r.Run.Checks, r.Run.Unresolved)
+	}
+	for _, name := range []string{"TestDirect", "TestSameAlias", "TestMath", "test_real"} {
+		if !hasRuleForTest(*r, "T405", name) {
+			t.Errorf("%s: equal scalar literals went unnoticed", name)
+		}
+	}
+	for _, name := range []string{"TestCross", "TestCrossAlias", "TestTyped", "TestParen", "TestAssigned"} {
+		if hasRuleForTest(*r, "T405", name) {
+			t.Errorf("%s: unproven scalar literal equivalence", name)
+		}
 	}
 }
 

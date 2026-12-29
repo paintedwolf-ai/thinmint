@@ -110,7 +110,7 @@ func TestTF14Guards(t *testing.T) {
 			want: false,
 		},
 		{
-			name: "T622 early return on a result is left to T623",
+			name: "T622 early return on a result is excluded",
 			rule: "T622",
 			files: map[string]string{
 				"app.py":    "def ready():\n    return True\n\ndef work(n):\n    return n + 1\n",
@@ -128,6 +128,43 @@ func TestTF14Guards(t *testing.T) {
 			}
 			if got := hasRule(r, tc.rule); got != tc.want {
 				t.Fatalf("hasRule(%s) = %v, want %v (groups=%d, warnings=%v)", tc.rule, got, tc.want, len(r.Groups), r.Run.Warnings)
+			}
+		})
+	}
+}
+
+func TestTemplateTagEarlyReturn(t *testing.T) {
+	for _, ext := range []string{"js", "ts", "tsx"} {
+		t.Run(ext, func(t *testing.T) {
+			source := "import {test, expect} from 'vitest'; import {next} from './source';\n" +
+				"function verify(_, value) { expect(value).toBe(2) }\n" +
+				"function stop(_) { throw new Error('invalid') }\n" +
+				"function helper() { stop`invalid` }\n" +
+				"function get() { expect(1+1).toBe(2); return String.raw }\n"
+			cases := []struct {
+				name, body string
+				checks     int
+				open       bool
+			}{
+				{"plain", "`value ${x}`", 1, false},
+				{"checked", "verify`value ${x}`", 1, true},
+				{"throws", "stop`invalid`", 1, true},
+				{"wrapped", "helper()", 1, true},
+				{"explicit", "stop(['invalid'])", 2, false},
+				{"both", "get()`value ${expect(x).toBe(2)}`", 3, true},
+			}
+			for _, tc := range cases {
+				source += "test('" + tc.name + "',()=>{const x=next(1); if(x===0){" + tc.body + "; return} expect(x).toBe(2)})\n"
+			}
+			r := scanAllRules(t, map[string]string{
+				"source." + ext:    "export function next(n) {return n+1}",
+				"case.test." + ext: source,
+			})
+			for _, tc := range cases {
+				d := requireDiagnostic(t, r, tc.name)
+				if d.Checks != tc.checks || d.Unresolved != tc.open {
+					t.Errorf("%s: unexpected early return evidence %+v", tc.name, d)
+				}
 			}
 		})
 	}
