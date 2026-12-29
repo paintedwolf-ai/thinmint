@@ -83,6 +83,9 @@ func (e *engine) assemble(f *found) *Test {
 		t.Inputs = append(t.Inputs, Input{Target: p, Name: parameterName(p), Through: "parameter"})
 	}
 	t.Inputs = append(t.Inputs, in.callback(f, supplied)...)
+	if g, ok := completionGap(f.decl, f.body, f.row, "test"); ok {
+		t.Gaps = append(t.Gaps, g)
+	}
 	in.rowGaps(f)
 	t.Before = slices.Concat(hooks.before[:]...)
 	t.After = slices.Concat(hooks.after[forTest], hooks.after[forScope])

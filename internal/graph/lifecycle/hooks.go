@@ -196,11 +196,23 @@ func (d declared) hook() Hook {
 	return h
 }
 
+// completionGap reports when a callback parameter or unread signature may
+// control completion of a hook or test.
+func completionGap(at syntax.Node, c callable, row *frameworks.LifecycleRow, what string) (Gap, bool) {
+	if row == nil || row.Completion == nil || !c.valid() {
+		return Gap{}, false
+	}
+	if len(c.parameters()) > *row.Completion || c.node.One(syntax.PartUnread).Valid() {
+		return Gap{At: at, Reason: "a callback may control " + what + " completion"}, true
+	}
+	return Gap{}, false
+}
+
 func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
 	h := d.hook()
-	if at := d.row.Completion; at != nil && (len(d.body.parameters()) > *at || d.body.node.One(syntax.PartUnread).Valid()) {
+	if g, ok := completionGap(d.decl, d.body, d.row, "hook"); ok {
 		h.Result = ResultIgnored
-		*gaps = append(*gaps, Gap{At: d.decl, Reason: "a callback may control hook completion"})
+		*gaps = append(*gaps, g)
 	}
 	from := in.within(s)
 	if d.registers("provider") {

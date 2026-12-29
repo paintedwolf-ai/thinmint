@@ -137,7 +137,7 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 	}
 	provided := false
 	open := slices.ContainsFunc([]string{"through", "matched", "provides"}, r.unknownField)
-	for _, p := range c.parameters() {
+	for i, p := range c.parameters() {
 		if slices.Contains(supplied, p) {
 			continue
 		}
@@ -159,6 +159,7 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 		case p.One(syntax.PartDefault).Valid():
 		case unplaced:
 			in.gap(p, unsupplied)
+		case r.row != nil && r.row.Completion != nil && i == *r.row.Completion:
 		case matched == "name":
 			out = append(out, in.named(p, r))
 		case matched == "type":
