@@ -15,7 +15,7 @@ import (
 // checkout locates the work tree. Every path in a snapshot, identity or report
 // is slash-separated and relative to root. Only command-line arguments resolve
 // from the working directory.
-type checkout struct{ root, prefix string }
+type checkout struct{ root, prefix, dir string }
 
 func openCheckout(dir string) (checkout, error) {
 	root, err := git("rev-parse", dir, "--show-toplevel")
@@ -26,7 +26,7 @@ func openCheckout(dir string) (checkout, error) {
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}
-	c := checkout{root: filepath.FromSlash(strings.TrimSuffix(root, "\n")), prefix: strings.TrimSuffix(strings.TrimSuffix(prefix, "\n"), "/")}
+	c := checkout{root: filepath.FromSlash(strings.TrimSuffix(root, "\n")), prefix: strings.TrimSuffix(strings.TrimSuffix(prefix, "\n"), "/"), dir: dir}
 	if resolved, err := filepath.EvalSymlinks(c.root); err == nil {
 		c.root = resolved
 	}
@@ -124,7 +124,7 @@ func ReadBaseModules(rev, arg string) ([]query.Source, BaseFileStatus, error) {
 	if !ok {
 		return nil, BaseFileExternal, nil
 	}
-	commit, err := commitRevision(c.root, rev)
+	commit, err := commitRevision(c.dir, rev)
 	if err != nil {
 		return nil, BaseFileUnreadable, err
 	}
@@ -165,7 +165,7 @@ func ReadBaseModules(rev, arg string) ([]query.Source, BaseFileStatus, error) {
 		sizes[i] = size
 	}
 	out := make([]query.Source, len(entries))
-	err = blobs(c.root, len(entries), func(i int) (string, int) {
+	err = blobs(c.dir, len(entries), func(i int) (string, int) {
 		return entries[i].oid, sizes[i]
 	}, func(i int, data []byte) error {
 		out[i] = query.Source{Name: entries[i].path, Data: data}

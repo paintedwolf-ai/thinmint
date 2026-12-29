@@ -47,6 +47,12 @@ func mustScan(t *testing.T, plan *query.Plan, opts engine.Options) *engine.Repor
 // report with per-declaration diagnostics. One and six workers must agree.
 func lossScan(t *testing.T, base, working map[string]string) *engine.Report {
 	t.Helper()
+	r, _ := lossScanDir(t, base, working)
+	return r
+}
+
+func lossScanDir(t *testing.T, base, working map[string]string) (*engine.Report, string) {
+	t.Helper()
 	dir, id := stageFixtureDir(t, base, working)
 	p := bundledPlanForTests(t)
 	var reports []*engine.Report
@@ -64,7 +70,7 @@ func lossScan(t *testing.T, base, working map[string]string) *engine.Report {
 	if !reflect.DeepEqual(reports[0].Groups, reports[1].Groups) || !reflect.DeepEqual(reports[0].Diagnostics, reports[1].Diagnostics) || !reflect.DeepEqual(reports[0].Run, reports[1].Run) {
 		t.Fatal("report changed with worker count")
 	}
-	return reports[1]
+	return reports[1], dir
 }
 
 func diagnosticsByTest(r *engine.Report) map[string]engine.Diagnostic {

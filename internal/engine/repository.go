@@ -213,12 +213,12 @@ func snapshotOf(dir, rev string, paths []string, workers int, conventions *frame
 	}
 	var list string
 	if rev != "" {
-		list, err = git("ls-tree", s.root.root, "-rlz", "--full-tree", rev)
+		list, err = git("ls-tree", s.root.dir, "-rlz", "--full-tree", rev)
 	} else {
 		s.oids = map[string]string{}
 		s.selected = map[string]bool{}
 		s.named = newSelection(paths, conventions, storage)
-		list, err = git("ls-files", s.root.root, "--stage", "--full-name", "-z", "--", ":/")
+		list, err = git("ls-files", s.root.dir, "--stage", "--full-name", "-z", "--", ":/")
 	}
 	if err != nil {
 		return nil, err
@@ -283,7 +283,7 @@ func snapshotOf(dir, rev string, paths []string, workers int, conventions *frame
 		if err := s.named.missing(root); err != nil {
 			return nil, err
 		}
-		warning, err := untrackedSource(s.root.root, conventions)
+		warning, err := untrackedSource(s.root.dir, conventions)
 		if err != nil {
 			return nil, err
 		}
@@ -389,7 +389,7 @@ func snapshotOf(dir, rev string, paths []string, workers int, conventions *frame
 			fetch = append(fetch, i)
 		}
 		if len(fetch) > 0 {
-			err = blobs(s.root.root, len(fetch), func(k int) (string, int) { return inputs[fetch[k]].oid, inputs[fetch[k]].size }, func(k int, b []byte) error { return send(job{fetch[k], b}) })
+			err = blobs(s.root.dir, len(fetch), func(k int) (string, int) { return inputs[fetch[k]].oid, inputs[fetch[k]].size }, func(k int, b []byte) error { return send(job{fetch[k], b}) })
 		}
 	}
 	close(jobs)

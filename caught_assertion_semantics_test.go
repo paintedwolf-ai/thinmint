@@ -28,9 +28,10 @@ func lowerSingleTest(t *testing.T, path, src string) *graph.Test {
 
 func scanBundledForCaught(t *testing.T, files map[string]string) *engine.Report {
 	t.Helper()
-	stageFixture(t, nil, files)
+	dir, _ := stageFixtureDir(t, nil, files)
 	plan := bundledPlanForTests(t)
 	rep := mustScan(t, plan, engine.Options{
+		Dir:         dir,
 		Severity:    "low",
 		Workers:     1,
 		Diagnostics: true,

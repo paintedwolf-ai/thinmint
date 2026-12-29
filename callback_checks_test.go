@@ -103,7 +103,7 @@ func TestCallbackAndResultGaps(t *testing.T) {
 		{"specific", "from prod import each", "item > 0", "result == 2", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rep := lossScan(t, nil, map[string]string{
+			rep, dir := lossScanDir(t, nil, map[string]string{
 				"prod.py":        "def each(cb):\n    cb(1)\n    return 2\n",
 				"test_sample.py": tc.importLine + "\nimport sys\ndef test_sample():\n    values=sys.argv\n    def check(item): assert " + tc.argument + "\n    result=each(check)\n    assert " + tc.assertion + "\n",
 			})
@@ -111,7 +111,7 @@ func TestCallbackAndResultGaps(t *testing.T) {
 			if hasRule(rep, "T703") {
 				t.Fatal("unproven shape-only observation")
 			}
-			e, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T703", "test_sample.py::test_sample")
+			e, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Dir: dir, Severity: "low", Workers: 1}, "T703", "test_sample.py::test_sample")
 			if err != nil {
 				t.Fatal(err)
 			}
