@@ -25,6 +25,134 @@ func (edit *change) residual(left, right []*graph.Check) []*graph.Check {
 	return out
 }
 
+// coveredOnEverySuccess computes, in one pass over t.Paths, the revision keys
+// that run non-doubted on every successful modeled path of t.
+func coveredOnEverySuccess(t *graph.Test, keys map[*graph.Check]string) (map[string]bool, bool) {
+	if t == nil || len(t.Paths) == 0 {
+		return nil, false
+	}
+	var covered map[string]bool
+	for _, route := range t.Paths {
+		if route == nil || route.Unknown {
+			return nil, false
+		}
+		if !t.IsPathSuccessful(route) {
+			continue
+		}
+		if covered == nil {
+			covered = make(map[string]bool, len(route.Checks))
+			for _, ck := range route.Checks {
+				if !slices.Contains(route.Doubted, ck) {
+					covered[keys[ck]] = true
+				}
+			}
+			continue
+		}
+		onRoute := make(map[string]bool, len(route.Checks))
+		for _, ck := range route.Checks {
+			if !slices.Contains(route.Doubted, ck) {
+				onRoute[keys[ck]] = true
+			}
+		}
+		for key := range covered {
+			if !onRoute[key] {
+				delete(covered, key)
+			}
+		}
+		if len(covered) == 0 {
+			return covered, true
+		}
+	}
+	if covered == nil {
+		return nil, false
+	}
+	return covered, true
+}
+
+func sameControlValue(a, b *graph.Value, written revisionWrites) bool {
+	if written.open || a == nil || b == nil || a.Unknown || b.Unknown || a.Killed || b.Killed || a.Kind != b.Kind {
+		return false
+	}
+	if a.Origin != nil || b.Origin != nil {
+		return sameSubject(a, b, written)
+	}
+	left, ok := operandKey([]*graph.Value{a}, written.on)
+	right, valid := operandKey([]*graph.Value{b}, written.on)
+	return ok && valid && left == right
+}
+
+func bypassPaths(t *graph.Test, key string, keys map[*graph.Check]string) ([]*graph.Path, bool) {
+	if t == nil || len(t.Paths) == 0 {
+		return nil, false
+	}
+	var out []*graph.Path
+	for _, route := range t.Paths {
+		if route == nil || route.Unknown {
+			return nil, false
+		}
+		if !t.IsPathSuccessful(route) {
+			continue
+		}
+		if !slices.ContainsFunc(route.Checks, func(ck *graph.Check) bool {
+			return keys[ck] == key && !slices.Contains(route.Doubted, ck)
+		}) {
+			out = append(out, route)
+		}
+	}
+	return out, true
+}
+
+func sameBypassPath(a, b *graph.Path, written revisionWrites) bool {
+	if a == nil || b == nil || !completeTurns(a) || !completeTurns(b) {
+		return false
+	}
+	if len(a.Visits) != 0 || len(b.Visits) != 0 {
+		return false
+	}
+	if a.HasExit("return") != b.HasExit("return") {
+		return false
+	}
+	ga, ta := branchSide(a.Guard, a.TookThen)
+	gb, tb := branchSide(b.Guard, b.TookThen)
+	return ta == tb && sameControlValue(ga, gb, written)
+}
+
+func sameCheckConditions(before, after *graph.Test, key string, keys map[*graph.Check]string, written revisionWrites) bool {
+	oldBypasses, ok1 := bypassPaths(before, key, keys)
+	newBypasses, ok2 := bypassPaths(after, key, keys)
+	if !ok1 || !ok2 || len(oldBypasses) == 0 || len(oldBypasses) != len(newBypasses) {
+		return false
+	}
+	for i := range oldBypasses {
+		if !sameBypassPath(oldBypasses[i], newBypasses[i], written) {
+			return false
+		}
+	}
+	return true
+}
+
+// lostCheckCoverage reports whether any check in before is not guaranteed to
+// run on every successful path in after and cannot be shown to keep the same
+// governing conditions across revisions.
+func lostCheckCoverage(before, after *graph.Test, keys map[*graph.Check]string, written revisionWrites) bool {
+	afterCovered, afterOK := coveredOnEverySuccess(after, keys)
+	checked := make(map[string]bool, len(before.Checks))
+	for _, ck := range before.Checks {
+		key := keys[ck]
+		if checked[key] {
+			continue
+		}
+		checked[key] = true
+		if afterOK && afterCovered[key] {
+			continue
+		}
+		if !sameCheckConditions(before, after, key, keys, written) {
+			return true
+		}
+	}
+	return false
+}
+
 // A summarized write may leave an input reachable through another name.
 // Only follow explicit containment, not arbitrary value dependencies.
 type revisionWrites struct {
@@ -294,19 +422,20 @@ func (proof *arena) replayChange(c *change, value *graph.Value, before bool) que
 	return proof.checkedReplay(c.after, b.subject, x, b.replay(x))
 }
 
-// A narrow gap can hide a change to the checks without hiding a change to
-// the declaration itself, such as an explicit skip.
-func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
+// matchRevisionChecks pairs the checks of two revisions and records whether
+// any lost check coverage remains unproved. done is true when no value replay
+// is needed.
+func matchRevisionChecks(before, after *graph.Test) (c *change, written revisionWrites, done, known bool) {
 	if before.Skipped || before.Lang != after.Lang {
-		return nil, true
+		return nil, written, true, true
 	}
 	if before.Failed() || after.Failed() || before.Widest() > graph.VariableExtent || after.Widest() > graph.VariableExtent {
-		return nil, false
+		return nil, written, true, false
 	}
 	if !before.ChecksClosed() || !after.ChecksClosed() {
-		return &change{before: before, after: after, uncertainChecks: true, uncertainValues: true}, true
+		return &change{before: before, after: after, uncertainChecks: true, uncertainValues: true}, written, true, true
 	}
-	proof.written = writtenInputs(before, after)
+	written = writtenInputs(before, after)
 	c = &change{before: before, after: after, keys: map[*graph.Check]string{}}
 	for _, test := range []*graph.Test{before, after} {
 		for _, check := range test.Checks {
@@ -320,15 +449,32 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 					c.removed, c.added = before.Checks, after.Checks
 				}
 				c.uncertainValues = !after.Skipped && len(before.Checks) > 0
-				return c, true
+				return c, written, true, true
 			}
 			c.keys[check] = key
 		}
 	}
 	c.removed = c.residual(before.Checks, after.Checks)
 	c.added = c.residual(after.Checks, before.Checks)
-	if after.Skipped || len(c.removed) == 0 {
-		return c, true
+	if after.Skipped {
+		return c, written, true, true
+	}
+	if len(c.removed) == 0 {
+		c.uncertainValues = lostCheckCoverage(before, after, c.keys, written)
+		return c, written, true, true
+	}
+	return c, written, false, true
+}
+
+// A narrow gap can hide a change to the checks without hiding a change to
+// the declaration itself, such as an explicit skip.
+func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
+	var written revisionWrites
+	var done bool
+	c, written, done, known = matchRevisionChecks(before, after)
+	proof.written = written
+	if done || !known {
+		return c, known
 	}
 	c.uncertainValues = true
 	a, ok := requirements(before, "", revisionConstraint)
