@@ -122,6 +122,8 @@ func TestMappingErrors(t *testing.T) {
 		"unreserved word":        {"reserved: [\"_\", nil,", "reserved: [\"_\","},
 		"kind twice in a group":  {"    - binary_expression\n", "    - binary_expression\n    - binary_expression\n"},
 		"group in itself":        {"  _type: [_simple_type,", "  _type: [_simple_type, _type,"},
+		"unknown shared selector": {deferred, "  defer_statement: {use: missing}\n"},
+		"unknown shared in case":  {deferred, "  defer_statement: {cases: [{when: [{has: {child: [_expression]}}], use: missing}, {is: defer, parts: {body: {child: [_expression]}}}]}\n"},
 	} {
 		if strings.Count(whole, c.old) != 1 {
 			t.Fatalf("%s: the text to replace occurs %d times", name, strings.Count(whole, c.old))

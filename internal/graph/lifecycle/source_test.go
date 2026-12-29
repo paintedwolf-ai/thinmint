@@ -624,6 +624,28 @@ func TestAsyncTests(t *testing.T) {
 	}
 }
 
+func TestUnittestAsyncHooksScope(t *testing.T) {
+	t.Parallel()
+	const body = "    async def asyncSetUp(self): pass\n    async def asyncTearDown(self): pass\n    def setUp(self): pass\n    def tearDown(self): pass\n    def test_a(self): pass\n"
+	for name, tc := range map[string]struct {
+		head        string
+		wantBefore  int
+		wantAfter   int
+	}{
+		"IsolatedAsyncioTestCase": {"import unittest\n\nclass A(unittest.IsolatedAsyncioTestCase):\n", 2, 2},
+		"TestCase":                {"import unittest\n\nclass A(unittest.TestCase):\n", 1, 1},
+		"Django TestCase":         {"from django.test import TestCase\n\nclass A(TestCase):\n", 1, 1},
+	} {
+		tests := read(t, map[string]string{"test_a.py": tc.head + body})
+		if len(tests) != 1 {
+			t.Fatalf("%s: got %d tests, want 1", name, len(tests))
+		}
+		if len(tests[0].Before) != tc.wantBefore || len(tests[0].After) != tc.wantAfter {
+			t.Errorf("%s: got before=%d after=%d, want before=%d after=%d", name, len(tests[0].Before), len(tests[0].After), tc.wantBefore, tc.wantAfter)
+		}
+	}
+}
+
 // The call that runs a suite can be written as a member or as a name alone, and
 // in another file of the package.
 func TestCallsThatRunASuite(t *testing.T) {

@@ -38,6 +38,68 @@ func TestCodecs(t *testing.T) {
 	}
 }
 
+func TestJSTemplateCarriageReturn(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		codec, source, want string
+	}{
+		{"js_template", "`a\rb`", "a\nb"},
+		{"js_template", "`a\r\nb`", "a\nb"},
+		{"js_template", "`a\\rb`", "a\rb"},
+		{"js_text", "a\rb", "a\nb"},
+		{"js_text", "a\\rb", "a\rb"},
+	} {
+		pieces, ok := codecs[c.codec].read(literal{text: c.source})
+		if !ok || len(pieces) != 1 || pieces[0].text != c.want {
+			t.Errorf("%s(%q): got %+v ok=%v, want %q", c.codec, c.source, pieces, ok, c.want)
+		}
+	}
+	surface, ok := language.ForPath("a.js")
+	if !ok {
+		t.Fatal("missing js surface")
+	}
+	for name, tc := range map[string]struct {
+		src  string
+		want []string
+	}{
+		"bare cr template":        {"const x = `a\rb`;", []string{"a\nb"}},
+		"escaped cr template":     {"const x = `a\\rb`;", []string{"a\rb"}},
+		"bare cr with hole":       {"const x = `a\rb${y}c\rd`;", []string{"a\nb", "c\nd"}},
+		"escaped cr with hole":    {"const x = `a\\rb${y}c\\rd`;", []string{"a\rb", "c\rd"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tree, err := Parse("a.js", surface, []byte(tc.src))
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			var got []string
+			var walk func(Node)
+			walk = func(n Node) {
+				if n.Kind() == Literal {
+					lv := n.Literal()
+					if !lv.Complete {
+						t.Fatalf("incomplete literal %+v", lv)
+					}
+					got = append(got, lv.Value)
+				}
+				for _, ch := range n.Children() {
+					walk(ch)
+				}
+			}
+			walk(tree.Root())
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+			for i := range tc.want {
+				if got[i] != tc.want[i] {
+					t.Errorf("part[%d] = %q, want %q", i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}
+
 // Two numbers are only equal if their value, kind and stated type are.
 func TestNumberCodecs(t *testing.T) {
 	t.Parallel()
