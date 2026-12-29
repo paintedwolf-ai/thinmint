@@ -78,6 +78,10 @@ func (q evaluation) constantItems(n syntax.Node, busy map[syntax.Node]bool, opaq
 				return Constant{At: v, opaque: true}, true
 			case syntax.Collection:
 				return q.read(v, busy, true)
+			case syntax.OperatorNode:
+				if ops := v.Ops(); len(ops) == 1 && ops[0] == syntax.OpAddress {
+					return Constant{At: v, opaque: true}, true
+				}
 			}
 		}
 		return q.constant(v, busy)
@@ -274,7 +278,7 @@ func (q evaluation) constantName(n syntax.Node, busy map[syntax.Node]bool, entri
 	}
 	q.relied.Add(assumed...)
 	value := ds[0].value()
-	c, ok := q.read(value, busy, entries && ds[0].kind == constant && value.Valid() && value.Kind() == syntax.Collection)
+	c, ok := q.read(value, busy, entries && value.Valid() && value.Kind() == syntax.Collection)
 	if !ok || ds[0].kind != constant && q.addressed(ds[0]) {
 		return Constant{}, false
 	}
