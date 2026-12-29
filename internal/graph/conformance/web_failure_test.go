@@ -67,9 +67,11 @@ func TestCompletionRequiresRunnerIdentity(t *testing.T) {
 
 func TestGuardedCompletion(t *testing.T) {
 	plan := *pairPlan(t)
+	// completion_parameter marks callback-completed tests incomplete until
+	// finish()/done() calls themselves are modeled.
 	for _, tc := range []struct{ mismatch, want string }{
-		{"throw new Error('x')", "match"},
-		{"finish()", "clear"},
+		{"throw new Error('x')", "unknown"},
+		{"finish()", "unknown"},
 	} {
 		files := map[string]string{
 			"prod.js": "export function compute(x) { return x + 1 }",

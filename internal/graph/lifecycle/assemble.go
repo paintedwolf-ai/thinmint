@@ -33,7 +33,7 @@ func (e *engine) assemble(f *found) *Test {
 	if t.Name == "" {
 		t.Name = f.origin.Name // a registration that gives no title
 	}
-	t.Gaps = append(t.Gaps, f.role.open("through", "matched", "provides")...)
+	t.Gaps = append(t.Gaps, f.role.open("through", "matched", "provides", "completion_parameter")...)
 	for _, r := range f.others {
 		t.Gaps = append(t.Gaps, r.open()...)
 	}
