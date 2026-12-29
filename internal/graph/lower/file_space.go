@@ -120,7 +120,7 @@ func (e *effort) require(n int) error {
 	return stop
 }
 
-// FileRefusal invalidates the entire scan, including previously read blocks.
+// FileRefusal rejects one file, discarding any previously read blocks from it.
 type FileRefusal struct {
 	Path, Resource, Unit string
 	FirstDefect          string

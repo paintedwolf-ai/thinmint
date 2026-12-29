@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -45,6 +46,11 @@ func sortedSet(items []string) []string {
 	return slices.Compact(out)
 }
 
+func stripPathPrefix(path, reason string) string {
+	reason = strings.TrimPrefix(reason, path+": ")
+	return strings.TrimPrefix(reason, display.Path(path)+": ")
+}
+
 const noReadableTests = "syntax errors left no readable tests"
 
 type parseCoverage uint8
@@ -67,16 +73,22 @@ func (s *snapshot) lostTests(path string, tests []*graph.Test) bool {
 
 // Identical revisions skip analysis. If there is syntax damage, establish
 // just one readable owner per requested name, sharing work across overlaps.
-func (s *snapshot) coverIdentical() error {
+func (s *snapshot) coverIdentical() ([]Unanalyzed, error) {
 	if s.parsing == nil {
-		return nil
+		return nil, nil
 	}
+	var refused []Unanalyzed
 	for _, name := range s.named.names {
 		for _, file := range s.named.coverage[name].read {
 			if _, seen := s.parsing[file]; !seen {
 				tests, err := s.lower(file)
+				if errors.Is(err, graph.ErrFileLimit) {
+					s.parsing[file] = existingLoss
+					refused = append(refused, Unanalyzed{Path: file, Reason: stripPathPrefix(file, err.Error())})
+					continue
+				}
 				if err != nil {
-					return err
+					return nil, err
 				}
 				s.parsing[file] = readable
 				if s.lostTests(file, tests) {
@@ -88,7 +100,7 @@ func (s *snapshot) coverIdentical() error {
 			}
 		}
 	}
-	return nil
+	return refused, nil
 }
 
 // recordSelection says what was asked for and which of it was not analyzed. A
@@ -98,12 +110,19 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fil
 	if err := s.named.settle(s.root, parsed); err != nil {
 		return err
 	}
+	refused := run.UnanalyzedPaths
 	run.Request = &Request{Paths: sortedSet(o.Paths), Severity: o.Severity, Rules: sortedSet(o.Rules), Explain: o.Explain, Direct: o.Direct}
-	run.UnanalyzedPaths = append([]Unanalyzed{}, s.named.unanalyzed...)
+	run.UnanalyzedPaths = append([]Unanalyzed{}, refused...)
 	run.SelectionNotices.WithoutTests = s.named.empty
-	seen := make(map[string]bool, len(run.UnanalyzedPaths))
-	for _, u := range run.UnanalyzedPaths {
+	seen := make(map[string]bool, len(run.UnanalyzedPaths)+len(s.named.unanalyzed))
+	for _, u := range refused {
 		seen[u.Path] = true
+	}
+	for _, u := range s.named.unanalyzed {
+		if !seen[u.Path] {
+			seen[u.Path] = true
+			run.UnanalyzedPaths = append(run.UnanalyzedPaths, u)
+		}
 	}
 	for _, path := range slices.Sorted(maps.Keys(s.parsing)) {
 		if !seen[path] && s.parsing[path] == newLoss {
@@ -134,7 +153,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fil
 				continue
 			}
 			seen[path] = true
-			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: inBase + reason})
+			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: inBase + stripPathPrefix(path, reason)})
 		}
 		var excluded []string
 		for path := range s.selected {
@@ -171,6 +190,10 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fil
 		}
 		run.Warnings = append(run.Warnings, fmt.Sprintf("%d files may hold tests that were not recognized: %s", n, strings.Join(first, "; ")))
 	}
+	slices.SortFunc(run.UnanalyzedPaths, func(a, b Unanalyzed) int {
+		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Reason, b.Reason))
+	})
+	run.UnanalyzedPaths = slices.Compact(run.UnanalyzedPaths)
 	return nil
 }
 
@@ -266,9 +289,9 @@ func (s *selection) read(file string, code index.Code, read bool) {
 		if code.Tests && read {
 			c.read = append(c.read, file)
 		} else if c.failure == "" {
-			c.failure = code.Why
+			c.failure = stripPathPrefix(file, code.Why)
 			if read {
-				c.failure = "may hold tests, " + code.Why
+				c.failure = "may hold tests, " + c.failure
 			}
 		}
 	})

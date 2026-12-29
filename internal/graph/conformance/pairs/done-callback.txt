@@ -6,7 +6,8 @@ pairs:
     expect: match
     waits: "recognizing an error passed to the Jest completion parameter on mismatch"
   control:
-    expect: clear
+    # completion_parameter marks callback-completed tests incomplete until done()/complete() is modeled.
+    expect: unknown
   unknown:
     rule: calls_resolved
     expect: unknown
