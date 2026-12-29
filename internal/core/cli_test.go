@@ -27,7 +27,11 @@ func TestRunChangedGateAndAck(t *testing.T) {
 	if err := os.WriteFile(testFile, []byte("def test_old():\n    assert 1 == 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, dir, "add", "test_sample.py")
+	ackFile := filepath.Join(dir, "acks.yaml")
+	if err := os.WriteFile(ackFile, []byte("acknowledged:\n- rule: T405\n  path: test_sample.py\n  text: assert 1 == 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "add", "test_sample.py", "acks.yaml")
 	runGit(t, dir, "commit", "-m", "base")
 
 	plan, err := DefaultPlan()
@@ -56,11 +60,7 @@ func TestRunChangedGateAndAck(t *testing.T) {
 		t.Fatalf("expected exit 1 on new duplicate finding (581), got %d (%+v)", res.ExitCode, res.Report)
 	}
 
-	// Acknowledge on exact (rule, path, text) -> gate passes (exit 0).
-	ackFile := filepath.Join(dir, "acks.yaml")
-	if err := os.WriteFile(ackFile, []byte("acknowledged:\n- rule: T405\n  path: test_sample.py\n  text: assert 1 == 1\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	// Acknowledge on exact (rule, path, text) from base revision (582.3) -> gate passes (exit 0).
 	res, err = Run(plan, Options{Root: dir, Changed: "HEAD", Acknowledged: ackFile, Gate: true})
 	if err != nil {
 		t.Fatal(err)

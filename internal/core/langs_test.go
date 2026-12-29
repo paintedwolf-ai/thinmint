@@ -95,6 +95,14 @@ test("arr", () => {
 `, WebConfig{HasVitest: true})
 	assertQuietAndRead(t, ctrl, "T405")
 
+	// 583: mixed kinds (expect(true).toBe(1)) must be quiet and read.
+	mixed := scanLang(t, "a.test.js", `import { expect } from "vitest";
+test("mixed", () => {
+  expect(true).toBe(1);
+});
+`, WebConfig{})
+	assertQuietAndRead(t, mixed, "T405")
+
 	// Ternary: `x ? a : 4` matches, `x ? a : true` is quiet (581.2).
 	ternMatch := scanLang(t, "a.test.js", `import { expect } from "vitest";
 test("t", () => {

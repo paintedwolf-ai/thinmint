@@ -1,7 +1,7 @@
 package core
 
 import (
-	"math/big"
+	"math"
 	"strconv"
 	"strings"
 
@@ -11,32 +11,32 @@ import (
 // litVal represents the statically known value of a literal-only expression.
 type litVal struct {
 	ok    bool
-	kind  string // "bool", "null", "int", "float", "text", "collection"
+	kind  string // "bool", "null", "int", "float", "text"
 	b     bool
-	i     *big.Int
+	i     int64
 	f     float64
 	s     string
 	truth bool // truthiness in the expression's language
 }
 
-// pyIsConstantTrue implements T405 per 574 and 581 for Python.
+// pyIsConstantTrue implements T405 per 574, 581, 582.9, and 583 for Python.
 func pyIsConstantTrue(expr syntax.Node, hasNonLiteralFurtherArg bool) bool {
 	return isConstantTrue("py", expr, hasNonLiteralFurtherArg)
 }
 
-// isConstantTrue implements T405 per 574 and 581 across all five languages:
+// isConstantTrue implements T405 per 574, 581, 582.9, and 583 across all five languages:
 //  1. Only constants that make the check pass. Truth follows the language
 //     (empty [] / {} are truthy in JS/TS/TSX, falsy in Python).
 //  2. Conditional expression constant arm counts unless written as `True`/`true`.
 //  3. Lone scalar literal is quiet (`assert True`, `assert "msg"`, `assert 1`),
 //     EXCEPT lone text/number followed by a non-literal further argument.
 //  4. `or` / `||` counts if a truthy constant stands after something that is not constant.
-//  5. Non-empty literal collections and true comparisons of literals match.
+//  5. Any collection literal written out with at least one non-spread entry is true (582.9).
+//  6. Literal comparisons match only when both sides have the same kind and are equal/not-equal (583).
 func isConstantTrue(lang string, expr syntax.Node, hasNonLiteralFurtherArg bool) bool {
 	if !expr.Valid() {
 		return false
 	}
-	// Lone scalar literal rule (581.3).
 	if expr.Kind() == syntax.Literal {
 		lv := expr.Literal()
 		if !lv.Complete {
@@ -53,25 +53,25 @@ func isConstantTrue(lang string, expr syntax.Node, hasNonLiteralFurtherArg bool)
 	return exprConstantTrue(lang, expr)
 }
 
-// literalEqual reports whether two literal expressions are definitely equal in lang.
+// literalEqual reports whether two literals of the same kind are equal (583).
 func literalEqual(lang string, a, b syntax.Node) bool {
 	la := evalLiteral(lang, a)
 	lb := evalLiteral(lang, b)
-	if !la.ok || !lb.ok {
+	if !la.ok || !lb.ok || la.kind != lb.kind {
 		return false
 	}
-	eq, ok := pyLitEqual(la, lb)
+	eq, ok := sameKindEqual(la, lb)
 	return ok && eq
 }
 
-// literalNotEqual reports whether two literal expressions are definitely unequal in lang.
+// literalNotEqual reports whether two literals of the same kind are unequal (583).
 func literalNotEqual(lang string, a, b syntax.Node) bool {
 	la := evalLiteral(lang, a)
 	lb := evalLiteral(lang, b)
-	if !la.ok || !lb.ok {
+	if !la.ok || !lb.ok || la.kind != lb.kind {
 		return false
 	}
-	eq, ok := pyLitEqual(la, lb)
+	eq, ok := sameKindEqual(la, lb)
 	return ok && !eq
 }
 
@@ -87,21 +87,11 @@ func exprConstantTrue(lang string, expr syntax.Node) bool {
 			return emptyTruthy
 		}
 		for _, e := range entries {
-			if e.Attr(syntax.AttrSpread) != "" {
-				return false
-			}
-			if e.Kind() == syntax.Entry {
-				if k := e.One(syntax.PartKey); k.Valid() && !evalLiteral(lang, k).ok {
-					return false
-				}
-				if v := e.One(syntax.PartValue); !v.Valid() || !evalLiteral(lang, v).ok {
-					return false
-				}
-			} else if !evalLiteral(lang, e).ok {
-				return false
+			if e.Attr(syntax.AttrSpread) == "" {
+				return true
 			}
 		}
-		return true
+		return false
 
 	case syntax.Branch:
 		arms := expr.All(syntax.PartArms)
@@ -116,10 +106,7 @@ func exprConstantTrue(lang string, expr syntax.Node) bool {
 					body = items[0]
 				}
 			}
-			if !body.Valid() {
-				continue
-			}
-			if isBoolTrueLiteral(body) {
+			if !body.Valid() || isBoolTrueLiteral(body) {
 				continue
 			}
 			if lv := evalLiteral(lang, body); lv.ok && lv.truth {
@@ -154,79 +141,6 @@ func exprConstantTrue(lang string, expr syntax.Node) bool {
 	return false
 }
 
-func literalTruthy(lang string, n syntax.Node) bool {
-	lv := evalLiteral(lang, n)
-	return lv.ok && lv.truth
-}
-
-func evalLiteral(lang string, n syntax.Node) litVal {
-	if !n.Valid() {
-		return litVal{}
-	}
-	if n.Kind() == syntax.Collection {
-		emptyTruthy := lang == "js" || lang == "ts" || lang == "tsx"
-		entries := n.All(syntax.PartEntries)
-		for _, e := range entries {
-			if e.Attr(syntax.AttrSpread) != "" {
-				return litVal{}
-			}
-			if e.Kind() == syntax.Entry {
-				if k := e.One(syntax.PartKey); k.Valid() && !evalLiteral(lang, k).ok {
-					return litVal{}
-				}
-				if v := e.One(syntax.PartValue); !v.Valid() || !evalLiteral(lang, v).ok {
-					return litVal{}
-				}
-			} else if !evalLiteral(lang, e).ok {
-				return litVal{}
-			}
-		}
-		return litVal{ok: true, kind: "collection", truth: len(entries) > 0 || emptyTruthy}
-	}
-	if n.Kind() == syntax.OperatorNode {
-		ops := n.Ops()
-		args := n.All(syntax.PartOperands)
-		if len(ops) == 1 && len(args) == 1 && ops[0] == syntax.OpNot {
-			a := evalLiteral(lang, args[0])
-			if !a.ok {
-				return litVal{}
-			}
-			b := !a.truth
-			return litVal{ok: true, kind: "bool", b: b, truth: b}
-		}
-		if len(ops) >= 1 && len(args) == len(ops)+1 && isComparisonOps(ops) {
-			allTrue := true
-			prev := evalLiteral(lang, args[0])
-			if !prev.ok {
-				return litVal{}
-			}
-			for idx, op := range ops {
-				cur := evalLiteral(lang, args[idx+1])
-				if !cur.ok {
-					return litVal{}
-				}
-				normOp := op
-				switch op {
-				case syntax.OpSame, syntax.OpLooseEq:
-					normOp = syntax.OpEq
-				case syntax.OpNotSame, syntax.OpLooseNe:
-					normOp = syntax.OpNe
-				}
-				ok, cmpRes := evalPyCmp(normOp, prev, cur)
-				if !ok {
-					return litVal{}
-				}
-				if !cmpRes {
-					allTrue = false
-				}
-				prev = cur
-			}
-			return litVal{ok: true, kind: "bool", b: allTrue, truth: allTrue}
-		}
-	}
-	return pyEvalLiteral(n)
-}
-
 func isBoolTrueLiteral(n syntax.Node) bool {
 	if !n.Valid() || n.Kind() != syntax.Literal {
 		return false
@@ -235,12 +149,12 @@ func isBoolTrueLiteral(n syntax.Node) bool {
 	return lv.Complete && lv.Form == "bool" && lv.Value == "true"
 }
 
-func pyLiteralTruthy(n syntax.Node) bool {
-	lv := pyEvalLiteral(n)
+func literalTruthy(lang string, n syntax.Node) bool {
+	lv := evalLiteral(lang, n)
 	return lv.ok && lv.truth
 }
 
-func pyEvalLiteral(n syntax.Node) litVal {
+func evalLiteral(lang string, n syntax.Node) litVal {
 	if !n.Valid() {
 		return litVal{}
 	}
@@ -259,211 +173,107 @@ func pyEvalLiteral(n syntax.Node) litVal {
 		case "text":
 			return litVal{ok: true, kind: "text", s: v.Value, truth: v.Value != ""}
 		case "number":
-			if v.Number == "float" || strings.ContainsAny(v.Value, ".eE") {
-				f, err := strconv.ParseFloat(v.Value, 64)
-				if err != nil {
+			clean := strings.ReplaceAll(v.Value, "_", "")
+			if v.Number == "float" || strings.ContainsAny(clean, ".eE") {
+				f, err := strconv.ParseFloat(clean, 64)
+				if err != nil || math.IsNaN(f) {
 					return litVal{}
 				}
 				return litVal{ok: true, kind: "float", f: f, truth: f != 0}
 			}
-			i, ok := parseBigInt(v.Value)
-			if !ok {
+			i, err := strconv.ParseInt(clean, 0, 64)
+			if err != nil {
 				return litVal{}
 			}
-			return litVal{ok: true, kind: "int", i: i, truth: i.Sign() != 0}
+			return litVal{ok: true, kind: "int", i: i, truth: i != 0}
 		}
 	case syntax.Collection:
+		emptyTruthy := lang == "js" || lang == "ts" || lang == "tsx"
 		entries := n.All(syntax.PartEntries)
+		if len(entries) == 0 {
+			return litVal{ok: true, kind: "collection", truth: emptyTruthy}
+		}
 		for _, e := range entries {
-			if e.Attr(syntax.AttrSpread) != "" {
-				return litVal{}
-			}
-			if e.Kind() == syntax.Entry {
-				if k := e.One(syntax.PartKey); k.Valid() && !pyEvalLiteral(k).ok {
-					return litVal{}
-				}
-				if v := e.One(syntax.PartValue); !v.Valid() || !pyEvalLiteral(v).ok {
-					return litVal{}
-				}
-			} else if !pyEvalLiteral(e).ok {
-				return litVal{}
+			if e.Attr(syntax.AttrSpread) == "" {
+				return litVal{ok: true, kind: "collection", truth: true}
 			}
 		}
-		return litVal{ok: true, kind: "collection", truth: len(entries) > 0}
+		return litVal{}
 	case syntax.OperatorNode:
 		ops := n.Ops()
 		args := n.All(syntax.PartOperands)
+		// Unary plain minus on a literal number, or unary not on a literal (583).
 		if len(ops) == 1 && len(args) == 1 {
-			a := pyEvalLiteral(args[0])
-			if !a.ok {
-				return litVal{}
-			}
 			switch ops[0] {
 			case syntax.OpNot:
+				a := evalLiteral(lang, args[0])
+				if !a.ok {
+					return litVal{}
+				}
 				b := !a.truth
 				return litVal{ok: true, kind: "bool", b: b, truth: b}
 			case syntax.OpNeg:
-				if a.kind == "int" {
-					neg := new(big.Int).Neg(a.i)
-					return litVal{ok: true, kind: "int", i: neg, truth: neg.Sign() != 0}
+				a := evalLiteral(lang, args[0])
+				if !a.ok {
+					return litVal{}
 				}
-				if a.kind == "float" {
-					f := -a.f
-					return litVal{ok: true, kind: "float", f: f, truth: f != 0}
+				if a.kind == "int" && a.i != math.MinInt64 {
+					return litVal{ok: true, kind: "int", i: -a.i, truth: a.i != 0}
 				}
-			case syntax.OpPos:
-				if a.kind == "int" || a.kind == "float" {
-					return a
+				if a.kind == "float" && !math.IsNaN(a.f) {
+					return litVal{ok: true, kind: "float", f: -a.f, truth: a.f != 0}
 				}
 			}
 			return litVal{}
 		}
-		if len(ops) >= 1 && len(args) == len(ops)+1 && isComparisonOps(ops) {
-			allTrue := true
-			prev := pyEvalLiteral(args[0])
-			if !prev.ok {
+		// 583: Only binary equal or not-equal between two literals of the same kind.
+		if len(ops) == 1 && len(args) == 2 {
+			isNe := false
+			switch ops[0] {
+			case syntax.OpEq, syntax.OpSame, syntax.OpLooseEq:
+			case syntax.OpNe, syntax.OpNotSame, syntax.OpLooseNe:
+				isNe = true
+			default:
 				return litVal{}
 			}
-			for idx, op := range ops {
-				cur := pyEvalLiteral(args[idx+1])
-				if !cur.ok {
-					return litVal{}
-				}
-				ok, cmpRes := evalPyCmp(op, prev, cur)
-				if !ok {
-					return litVal{}
-				}
-				if !cmpRes {
-					allTrue = false
-				}
-				prev = cur
+			a := evalLiteral(lang, args[0])
+			b := evalLiteral(lang, args[1])
+			if !a.ok || !b.ok || a.kind != b.kind || a.kind == "collection" {
+				return litVal{}
 			}
-			return litVal{ok: true, kind: "bool", b: allTrue, truth: allTrue}
+			eq, ok := sameKindEqual(a, b)
+			if !ok {
+				return litVal{}
+			}
+			res := eq
+			if isNe {
+				res = !eq
+			}
+			return litVal{ok: true, kind: "bool", b: res, truth: res}
 		}
 	}
 	return litVal{}
 }
 
-func isComparisonOps(ops []syntax.Operator) bool {
-	for _, op := range ops {
-		switch op {
-		case syntax.OpEq, syntax.OpNe, syntax.OpSame, syntax.OpNotSame, syntax.OpLooseEq, syntax.OpLooseNe,
-			syntax.OpLt, syntax.OpLe, syntax.OpGt, syntax.OpGe,
-			syntax.OpIdentity, syntax.OpNotIdentity:
-		default:
-			return false
-		}
-	}
-	return true
-}
-
-func evalPyCmp(op syntax.Operator, a, b litVal) (bool, bool) {
-	// Reject collection equality/ordering here unless needed; keep simple scalars exact.
-	if a.kind == "collection" || b.kind == "collection" {
+func sameKindEqual(a, b litVal) (bool, bool) {
+	if a.kind != b.kind {
 		return false, false
 	}
-	switch op {
-	case syntax.OpEq:
-		eq, ok := pyLitEqual(a, b)
-		return ok, eq
-	case syntax.OpNe:
-		eq, ok := pyLitEqual(a, b)
-		return ok, !eq
-	case syntax.OpIdentity:
-		eq, ok := pyLitIdentical(a, b)
-		return ok, eq
-	case syntax.OpNotIdentity:
-		eq, ok := pyLitIdentical(a, b)
-		return ok, !eq
-	case syntax.OpLt, syntax.OpLe, syntax.OpGt, syntax.OpGe:
-		ord, ok := pyLitCompare(a, b)
-		if !ok {
+	switch a.kind {
+	case "bool":
+		return a.b == b.b, true
+	case "null":
+		return true, true
+	case "text":
+		return a.s == b.s, true
+	case "int":
+		return a.i == b.i, true
+	case "float":
+		if math.IsNaN(a.f) || math.IsNaN(b.f) {
 			return false, false
 		}
-		switch op {
-		case syntax.OpLt:
-			return true, ord < 0
-		case syntax.OpLe:
-			return true, ord <= 0
-		case syntax.OpGt:
-			return true, ord > 0
-		case syntax.OpGe:
-			return true, ord >= 0
-		}
-	}
-	return false, false
-}
-
-func pyLitEqual(a, b litVal) (bool, bool) {
-	if a.kind == "null" && b.kind == "null" {
-		return true, true
-	}
-	if a.kind == "null" || b.kind == "null" {
-		return false, true
-	}
-	if a.kind == "text" && b.kind == "text" {
-		return a.s == b.s, true
-	}
-	if a.kind == "text" || b.kind == "text" {
-		return false, true
-	}
-	ord, ok := pyLitCompare(a, b)
-	return ord == 0, ok
-}
-
-func pyLitIdentical(a, b litVal) (bool, bool) {
-	if a.kind == "null" && b.kind == "null" {
-		return true, true
-	}
-	if a.kind == "bool" && b.kind == "bool" {
-		return a.b == b.b, true
-	}
-	if a.kind != b.kind {
-		return false, true
-	}
-	// Do not claim `is` for arbitrary ints/floats/strings due to interning rules.
-	return false, false
-}
-
-func pyLitCompare(a, b litVal) (int, bool) {
-	if a.kind == "text" && b.kind == "text" {
-		return strings.Compare(a.s, b.s), true
-	}
-	toFloat := func(v litVal) (float64, bool) {
-		switch v.kind {
-		case "int":
-			f, _ := new(big.Float).SetInt(v.i).Float64()
-			return f, true
-		case "float":
-			return v.f, true
-		case "bool":
-			if v.b {
-				return 1, true
-			}
-			return 0, true
-		}
-		return 0, false
-	}
-	if a.kind == "int" && b.kind == "int" {
-		return a.i.Cmp(b.i), true
-	}
-	af, okA := toFloat(a)
-	bf, okB := toFloat(b)
-	if !okA || !okB {
-		return 0, false
-	}
-	switch {
-	case af < bf:
-		return -1, true
-	case af > bf:
-		return 1, true
+		return a.f == b.f, true
 	default:
-		return 0, true
+		return false, false
 	}
-}
-
-func parseBigInt(s string) (*big.Int, bool) {
-	clean := strings.ReplaceAll(s, "_", "")
-	i, ok := new(big.Int).SetString(clean, 0)
-	return i, ok
 }

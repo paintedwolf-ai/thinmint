@@ -20,6 +20,7 @@ func main() {
 	gate := fs.Bool("gate", false, "exit 1 on any new finding; exit 2 on any unreadable changed file")
 	format := fs.String("format", "text", "output format: text or json")
 	root := fs.String("root", ".", "repository root")
+	workers := fs.Int("workers", 0, "parser workers (1-6, zero for automatic)")
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		os.Exit(2)
 	}
@@ -35,6 +36,7 @@ func main() {
 		Changed:      *changed,
 		Acknowledged: *acked,
 		Gate:         *gate,
+		Workers:      *workers,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
