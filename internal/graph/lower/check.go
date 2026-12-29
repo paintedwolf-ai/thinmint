@@ -34,8 +34,6 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	c.Fatal = failing(s.Row)
 	c.Message = r.message(s)
 	r.states(c, s, subject, operands, false)
-	// readTypeTag may rewrite s.Kind, s.Negated, and s.Compares before states runs.
-	recordRelation(c, orig, false)
 	if c.Kind == "type" && c.Variant == "" && c.Accepts == graph.PendingDomain && !r.replaced &&
 		subject != nil && subject.Kind == "pending" && !subject.Unknown && !subject.Mutated && !subject.Killed {
 		if o := r.about[subject].later; o != nil && o.eager {
@@ -49,17 +47,22 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 	switch {
 	case !known:
 		condition = nil
+		recordRelation(c, orig, false)
 	case fixed && decides(subject):
 		r.compared(c, condition)
+		recordRelation(c, orig, false)
 	case s.Kind != frameworks.Truthy && s.Kind != frameworks.Falsy:
+		recordRelation(c, orig, false)
 	case of != nil && len(of.checks) == 0:
 		c.Comparison = condition
 		r.states(c, of.step, of.subject, of.operands, !held)
+		recordRelation(c, of.step, !held)
 		if of.op != nil {
 			of.op.VerdictChecks = append(of.op.VerdictChecks, c)
 		}
 	default:
 		r.compared(c, condition)
+		recordRelation(c, orig, false)
 	}
 	r.lastCheck = verdictCheck{check: c, condition: condition}
 	r.decide(s, c, condition)
@@ -399,6 +402,7 @@ func (w *state) assertion(arm syntax.Node, guard *graph.Value, from int, recorde
 		if of, held := w.verdict(p.holds); of != nil && len(of.checks) == 0 {
 			c.Comparison = p.written
 			w.states(c, of.step, of.subject, of.operands, !held)
+			recordRelation(c, of.step, !held)
 			if of.op != nil {
 				of.op.VerdictChecks = append(of.op.VerdictChecks, c)
 			}
