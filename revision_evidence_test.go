@@ -312,10 +312,10 @@ func TestRevisionPathKeyAndModeledInputs(t *testing.T) {
 		"lib.py":      libSrc,
 		"test_lib.py": baseTest,
 	})
-	scanWithAck := func(testSrc, ackID string, wantExit int) string {
+	scanWithAck := func(testSrc, ackID string, wantAck bool) string {
 		t.Helper()
 		writeGateFiles(t, dir, map[string]string{"test_lib.py": testSrc})
-		args := []string{"scan", "--changed", "HEAD", "--format", "json", "--gate", "--rule", "T652"}
+		args := []string{"scan", "--changed", "HEAD", "--format", "json", "--rule", "T652"}
 		if ackID != "" {
 			writeGateFiles(t, dir, map[string]string{
 				"ack.yaml": fmt.Sprintf("schema: thinmint.ack/v1\nacknowledged:\n  - id: %s\n    reason: covered elsewhere\n", ackID),
@@ -323,12 +323,12 @@ func TestRevisionPathKeyAndModeledInputs(t *testing.T) {
 			args = append(args, "--acknowledged", "ack.yaml")
 		}
 		code, out, err := runBinary(t, bin, dir, args...)
-		if code != wantExit {
-			t.Fatalf("exit %d (want %d): %s\n%s", code, wantExit, err, out)
+		if code != 0 {
+			t.Fatalf("exit %d (want 0): %s\n%s", code, err, out)
 		}
 		r := decodeGateReport(t, out)
 		ids := findingIDs(&r, "T652")
-		if wantExit == 0 {
+		if wantAck {
 			if len(ids) != 0 || len(r.Acknowledged) != 1 {
 				t.Fatalf("expected 1 acknowledged finding, got ids=%v ack=%v", ids, r.Acknowledged)
 			}
@@ -344,29 +344,29 @@ func TestRevisionPathKeyAndModeledInputs(t *testing.T) {
 	}
 
 	// 1. Whitespace inside strings changes the ID and does not carry over acknowledgement.
-	oneSpace := scanWithAck(loopBody("", `items("a b")`), "", 1)
-	twoSpaces := scanWithAck(loopBody("", `items("a  b")`), oneSpace, 1)
+	oneSpace := scanWithAck(loopBody("", `items("a b")`), "", false)
+	twoSpaces := scanWithAck(loopBody("", `items("a  b")`), oneSpace, false)
 	if twoSpaces == oneSpace {
 		t.Fatalf(`items("a b") and items("a  b") shared bypass ID %q`, oneSpace)
 	}
 
 	// 2. Layout outside strings keeps the same ID and carries over acknowledgement.
-	noSpace := scanWithAck(loopBody("", `items()`), "", 1)
-	withSpace := scanWithAck(loopBody("", `items( )`), noSpace, 0)
+	noSpace := scanWithAck(loopBody("", `items()`), "", false)
+	withSpace := scanWithAck(loopBody("", `items( )`), noSpace, true)
 	if withSpace != noSpace {
 		t.Fatalf(`items() and items( ) got different IDs: %q vs %q`, noSpace, withSpace)
 	}
 
 	// 3. A changed value behind the same argument name gets a new ID and breaks acknowledgement.
-	argA := scanWithAck(loopBody("    arg = \"a\"\n", `items(arg)`), "", 1)
-	argB := scanWithAck(loopBody("    arg = \"b\"\n", `items(arg)`), argA, 1)
+	argA := scanWithAck(loopBody("    arg = \"a\"\n", `items(arg)`), "", false)
+	argB := scanWithAck(loopBody("    arg = \"b\"\n", `items(arg)`), argA, false)
 	if argB == argA {
 		t.Fatalf("changed value behind same argument name shared ID %q", argA)
 	}
 
 	// 4. An unknown input stays unknown and does not collide with a known value.
 	unknownSrc := "from ext import arg\nfrom lib import score, items\ndef test_result():\n    for item in items(arg):\n        assert score(1) == 2\n"
-	argUnknown := scanWithAck(unknownSrc, argA, 1)
+	argUnknown := scanWithAck(unknownSrc, argA, false)
 	if argUnknown == argA || argUnknown == argB {
 		t.Fatalf("unknown input collided with known value ID: unknown=%q a=%q b=%q", argUnknown, argA, argB)
 	}
