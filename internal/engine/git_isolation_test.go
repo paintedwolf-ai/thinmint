@@ -1,10 +1,13 @@
 package engine
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -731,24 +734,188 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		testgit.Run(t, dir, "add", ".")
 		testgit.Run(t, dir, "commit", "-qm", "add inherited test class")
 
-		if err := os.Remove(filepath.Join(dir, "keep", "derived_case.py")); err != nil {
-			t.Fatal(err)
-		}
+		testgit.Run(t, dir, "rm", "-q", "keep/derived_case.py")
 		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
 		if err != nil {
 			t.Fatalf("Scan after deleting inherited test file failed: %v", err)
 		}
 		if !rep.Run.UncommittedTestChanges {
+			const wantWarn = "could not determine whether it held tests at HEAD"
 			foundWarning := false
 			for _, w := range rep.Run.Warnings {
-				if strings.Contains(w, "keep/derived_case.py") {
+				if strings.Contains(w, "keep/derived_case.py") && strings.Contains(w, wantWarn) {
 					foundWarning = true
 					break
 				}
 			}
 			if !foundWarning {
-				t.Fatalf("UncommittedTestChanges = false and Warnings = %v, want warning naming keep/derived_case.py or flag true", rep.Run.Warnings)
+				t.Fatalf("UncommittedTestChanges = false and Warnings = %v, want warning naming keep/derived_case.py with %q or flag true", rep.Run.Warnings, wantWarn)
 			}
+		}
+	})
+
+	t.Run("unstaged deleted pytest.ini leaves governed untracked test_api.py unknown and incomplete", func(t *testing.T) {
+		dir := newRepo(t)
+		const (
+			pytestIni = "[pytest]\npython_files = check_*.py\n"
+			testAPI   = "def test_api():\n    assert 1 + 1 == 2\n"
+		)
+		if err := os.MkdirAll(filepath.Join(dir, "pkg"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "pytest.ini"), []byte(pytestIni), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "pkg", "helper.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add pytest.ini and pkg/helper.py")
+
+		if err := os.WriteFile(filepath.Join(dir, "pkg", "test_api.py"), []byte(testAPI), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		// Control 1: with pytest.ini still present, test_api.py does not match check_*.py
+		// and is rightly left out of UnanalyzedPaths.
+		repPresent, err := Scan(plan, Options{Dir: dir, Paths: []string{"pkg"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan with pytest.ini present failed: %v", err)
+		}
+		for _, u := range repPresent.Run.UnanalyzedPaths {
+			if strings.Contains(u.Reason, "pkg/test_api.py") {
+				t.Fatalf("with pytest.ini present, pkg/test_api.py was unexpectedly reported: %+v", repPresent.Run.UnanalyzedPaths)
+			}
+		}
+
+		// Control 2 (step-back case): delete pytest.ini from working tree without staging.
+		// Working settings must NOT fall back to the index; pkg/test_api.py must be reported
+		// in UnanalyzedPaths and the run must count as incomplete.
+		if err := os.Remove(filepath.Join(dir, "pytest.ini")); err != nil {
+			t.Fatal(err)
+		}
+		repUnstaged, err := Scan(plan, Options{Dir: dir, Paths: []string{"pkg"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after unstaged deletion of pytest.ini failed: %v", err)
+		}
+		foundUnstaged := false
+		for _, u := range repUnstaged.Run.UnanalyzedPaths {
+			if strings.Contains(u.Reason, "pkg/test_api.py") {
+				foundUnstaged = true
+				break
+			}
+		}
+		if !foundUnstaged {
+			t.Fatalf("after unstaged deletion of pytest.ini, pkg/test_api.py was not reported in UnanalyzedPaths: %+v", repUnstaged.Run.UnanalyzedPaths)
+		}
+		if !repUnstaged.Run.Incomplete(true) {
+			t.Fatalf("after unstaged deletion of pytest.ini, Run.Incomplete(true) = false, want true")
+		}
+
+		// Control 3: stage the deletion of pytest.ini -> defaults apply and pkg/test_api.py is reported.
+		testgit.Run(t, dir, "rm", "-q", "pytest.ini")
+		repStaged, err := Scan(plan, Options{Dir: dir, Paths: []string{"pkg"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after staged deletion of pytest.ini failed: %v", err)
+		}
+		foundStaged := false
+		for _, u := range repStaged.Run.UnanalyzedPaths {
+			if strings.Contains(u.Reason, "pkg/test_api.py") {
+				foundStaged = true
+				break
+			}
+		}
+		if !foundStaged {
+			t.Fatalf("after staged deletion of pytest.ini, pkg/test_api.py was not reported in UnanalyzedPaths: %+v", repStaged.Run.UnanalyzedPaths)
+		}
+		if !repStaged.Run.Incomplete(true) {
+			t.Fatalf("after staged deletion of pytest.ini, Run.Incomplete(true) = false, want true")
+		}
+	})
+
+	t.Run("HEAD blob check streams without holding all changed files and stops on first test", func(t *testing.T) {
+		dir := newRepo(t)
+		const totalFiles = 40
+		pad := strings.Repeat("x", 16<<10)
+		for i := range totalFiles {
+			name := fmt.Sprintf("mod_%02d.py", i)
+			content := fmt.Sprintf("VALUE_%d = %q\n", i, pad)
+			if err := os.WriteFile(filepath.Join(dir, "other", name), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add 40 plain files")
+
+		// Modify all 40 files so all 40 are changed HEAD candidates.
+		for i := range totalFiles {
+			name := fmt.Sprintf("mod_%02d.py", i)
+			if err := os.WriteFile(filepath.Join(dir, "other", name), []byte("VALUE = 1\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		cur, err := snapshotOf(dir, "", nil, 1, nil, nil, newScanStorage())
+		if err != nil {
+			t.Fatalf("snapshotOf failed: %v", err)
+		}
+
+		// Measure peak simultaneously live blob buffers delivered by blobs().
+		var live atomic.Int64
+		var peak atomic.Int64
+		var delivered atomic.Int64
+		trackingReader := func(d string, count int, source func(int) (string, int), emit func(int, []byte) error) error {
+			return blobs(d, count, source, func(i int, b []byte) error {
+				delivered.Add(1)
+				if len(b) > 0 {
+					n := live.Add(1)
+					for {
+						prev := peak.Load()
+						if n <= prev || peak.CompareAndSwap(prev, n) {
+							break
+						}
+					}
+					runtime.AddCleanup(&b[0], func(_ struct{}) {
+						live.Add(-1)
+					}, struct{}{})
+				}
+				err := emit(i, b)
+				runtime.GC()
+				return err
+			})
+		}
+
+		uncommitted, warnings, err := checkUncommittedTestChangesWithBlobs(Options{Dir: dir, Severity: "low"}, cur, newScanStorage(), trackingReader)
+		if err != nil {
+			t.Fatalf("checkUncommittedTestChangesWithBlobs failed: %v", err)
+		}
+		if uncommitted || len(warnings) != 0 {
+			t.Fatalf("got uncommitted=%v warnings=%v, want false and no warnings", uncommitted, warnings)
+		}
+		if got := delivered.Load(); got != totalFiles {
+			t.Fatalf("delivered = %d, want %d", got, totalFiles)
+		}
+		if gotPeak := peak.Load(); gotPeak > 4 {
+			t.Fatalf("peak simultaneously held HEAD blob contents = %d across %d changed files, want <= 4 (O(1) streaming)", gotPeak, totalFiles)
+		}
+
+		// Early-stop check: delete the first test file (keep/suite_a.py sorts before other/mod_00.py)
+		// and verify streaming stops after judging keep/suite_a.py without reading all 40 other/mod_* files.
+		testgit.Run(t, dir, "rm", "-q", "keep/suite_a.py")
+		cur2, err := snapshotOf(dir, "", nil, 1, nil, nil, newScanStorage())
+		if err != nil {
+			t.Fatalf("snapshotOf after deleting suite_a.py failed: %v", err)
+		}
+		delivered.Store(0)
+		uncommitted2, _, err := checkUncommittedTestChangesWithBlobs(Options{Dir: dir, Severity: "low"}, cur2, newScanStorage(), trackingReader)
+		if err != nil {
+			t.Fatalf("checkUncommittedTestChangesWithBlobs early-stop failed: %v", err)
+		}
+		if !uncommitted2 {
+			t.Fatal("uncommitted = false after deleting keep/suite_a.py, want true")
+		}
+		if got := delivered.Load(); got != 1 {
+			t.Fatalf("delivered = %d after first candidate held tests, want 1 (early stop)", got)
 		}
 	})
 
