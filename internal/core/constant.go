@@ -29,7 +29,7 @@ type litVal struct {
 // Literal-to-literal comparisons are intentionally quiet.
 // Returns (true, reason) when the expression matches T405.
 func constantTrueForm(lang string, expr syntax.Node, hasNonLiteralFurtherArg bool) (bool, string) {
-	if !expr.Valid() {
+	if !expr.Valid() || expr.Kind() == syntax.Opaque || expr.Kind() == syntax.Loss || nodeHasLoss(expr) {
 		return false, ""
 	}
 	if expr.Kind() == syntax.Literal {
