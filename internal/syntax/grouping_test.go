@@ -63,13 +63,13 @@ const (
 )
 
 type lossSummary struct {
-	hasOpaque   bool
-	hasLoss     bool
 	opaqueSpans []Span
 	lossSpans   []Span
 }
 
-func (s lossSummary) ok() bool { return !s.hasOpaque && !s.hasLoss }
+func (s lossSummary) hasOpaque() bool { return len(s.opaqueSpans) > 0 }
+func (s lossSummary) hasLoss() bool   { return len(s.lossSpans) > 0 }
+func (s lossSummary) ok() bool        { return !s.hasOpaque() && !s.hasLoss() }
 
 func summarizeLoss(n Node, base int) lossSummary {
 	var out lossSummary
@@ -79,10 +79,8 @@ func summarizeLoss(n Node, base int) lossSummary {
 		rel := Span{Start: sp.Start - base, End: sp.End - base}
 		switch cur.Kind() {
 		case Opaque:
-			out.hasOpaque = true
 			out.opaqueSpans = append(out.opaqueSpans, rel)
 		case Loss:
-			out.hasLoss = true
 			out.lossSpans = append(out.lossSpans, rel)
 		}
 		for _, ch := range cur.Children() {
@@ -105,22 +103,19 @@ func (r lossRule) matches(src string, summary lossSummary) bool {
 	}
 	switch r.kind {
 	case lossOpaqueOnly:
-		if !summary.hasOpaque || summary.hasLoss {
+		if !summary.hasOpaque() || summary.hasLoss() {
 			return false
 		}
 	case lossSyntaxOnly:
-		if !summary.hasLoss || summary.hasOpaque {
+		if !summary.hasLoss() || summary.hasOpaque() {
 			return false
 		}
 	default:
-		if !summary.hasOpaque && !summary.hasLoss {
+		if summary.ok() {
 			return false
 		}
 	}
 	all := append(append([]Span(nil), summary.opaqueSpans...), summary.lossSpans...)
-	if len(all) == 0 {
-		return true
-	}
 	for _, sp := range all {
 		inside := false
 		for _, m := range matches {
@@ -456,54 +451,58 @@ func TestGroupingLossClassifier(t *testing.T) {
 	goRules := surfaces["go"].allowLoss
 
 	okLoss := lossSummary{}
-	syntaxLoss := lossSummary{hasLoss: true}
-	opaqueLoss := lossSummary{hasOpaque: true}
+	syntaxAt := func(start, end int) lossSummary {
+		return lossSummary{lossSpans: []Span{{Start: start, End: end}}}
+	}
+	opaqueAt := func(start, end int) lossSummary {
+		return lossSummary{opaqueSpans: []Span{{Start: start, End: end}}}
+	}
 
 	// Full-only allowed loss: full matches < (-1) while short succeeds.
-	if got := classifyPairLoss("a < -1", okLoss, "a < (-1)", syntaxLoss, tsRules); got != lossAllowedFullOnly {
+	if got := classifyPairLoss("a < -1", okLoss, "a < (-1)", syntaxAt(2, 8), tsRules); got != lossAllowedFullOnly {
 		t.Fatalf("full-only allowed TS loss = %v, want lossAllowedFullOnly", got)
 	}
 	// Asymmetric direction guard: short failing when only full matches < (-1) must NOT be excused.
-	if got := classifyPairLoss("a < -1", syntaxLoss, "a < (-1)", okLoss, tsRules); got != lossUnexpectedShortOnly {
+	if got := classifyPairLoss("a < -1", syntaxAt(2, 6), "a < (-1)", okLoss, tsRules); got != lossUnexpectedShortOnly {
 		t.Fatalf("short-only TS loss excused by full = %v, want lossUnexpectedShortOnly", got)
 	}
 	// Unrelated paired loss stays unexpected even after allowed ones.
-	if got := classifyPairLoss("a < -a", syntaxLoss, "a < (-a)", syntaxLoss, tsRules); got != lossUnexpectedBoth {
+	if got := classifyPairLoss("a < -a", syntaxAt(2, 6), "a < (-a)", syntaxAt(2, 8), tsRules); got != lossUnexpectedBoth {
 		t.Fatalf("unqualified paired loss = %v, want lossUnexpectedBoth", got)
 	}
 	// Python await ** allowed only for direct await/power, not broad await ... + ... **.
-	if got := classifyPairLoss("await a ** a", opaqueLoss, "(await a) ** a", okLoss, pyRules); got != lossAllowedShortOnly {
+	if got := classifyPairLoss("await a ** a", opaqueAt(0, 10), "(await a) ** a", okLoss, pyRules); got != lossAllowedShortOnly {
 		t.Fatalf("direct py await ** short loss = %v, want lossAllowedShortOnly", got)
 	}
-	// Unparenthesized call operand before ** matches the same grammar limit (T534).
-	if got := classifyPairLoss("await f(d) ** a", opaqueLoss, "(await f(d)) ** a", okLoss, pyRules); got != lossAllowedShortOnly {
+	// Unparenthesized call operand before ** matches the same grammar limit.
+	if got := classifyPairLoss("await f(d) ** a", opaqueAt(0, 13), "(await f(d)) ** a", okLoss, pyRules); got != lossAllowedShortOnly {
 		t.Fatalf("py await f(d) ** short loss = %v, want lossAllowedShortOnly", got)
 	}
-	if got := classifyPairLoss("await g[T](d) ** a", opaqueLoss, "(await g[T](d)) ** a", okLoss, pyRules); got != lossAllowedShortOnly {
+	if got := classifyPairLoss("await g[T](d) ** a", opaqueAt(0, 16), "(await g[T](d)) ** a", okLoss, pyRules); got != lossAllowedShortOnly {
 		t.Fatalf("py await g[T](d) ** short loss = %v, want lossAllowedShortOnly", got)
 	}
-	// Loss outside the matched await ** operand (on `+ c`) must not be excused (T533).
-	outsideLoss := lossSummary{hasOpaque: true, opaqueSpans: []Span{{Start: 0, End: 12}, {Start: 15, End: 16}}}
+	// Loss outside the matched await ** operand (on `+ c`) must not be excused.
+	outsideLoss := lossSummary{opaqueSpans: []Span{{Start: 0, End: 12}, {Start: 15, End: 16}}}
 	if got := classifyPairLoss("await a ** b + c", outsideLoss, "(await a) ** b + c", okLoss, pyRules); got != lossUnexpectedShortOnly {
 		t.Fatalf("loss outside await ** region must not be excused = %v, want lossUnexpectedShortOnly", got)
 	}
-	if got := classifyPairLoss("await a + a ** a", opaqueLoss, "(await a) + (a ** a)", okLoss, pyRules); got != lossUnexpectedShortOnly {
+	if got := classifyPairLoss("await a + a ** a", opaqueAt(0, 14), "(await a) + (a ** a)", okLoss, pyRules); got != lossUnexpectedShortOnly {
 		t.Fatalf("broad py await + ** must not be excused = %v, want lossUnexpectedShortOnly", got)
 	}
-	if got := classifyPairLoss("await a and b ** a", opaqueLoss, "(await a) and (b ** a)", okLoss, pyRules); got != lossUnexpectedShortOnly {
+	if got := classifyPairLoss("await a and b ** a", opaqueAt(0, 16), "(await a) and (b ** a)", okLoss, pyRules); got != lossUnexpectedShortOnly {
 		t.Fatalf("keyword-operator py await and ** must not be excused = %v, want lossUnexpectedShortOnly", got)
 	}
-	if got := classifyPairLoss("await a ** a", opaqueLoss, "(await a) ** a", opaqueLoss, pyRules); got != lossUnexpectedBoth {
+	if got := classifyPairLoss("await a ** a", opaqueAt(0, 10), "(await a) ** a", opaqueAt(0, 12), pyRules); got != lossUnexpectedBoth {
 		t.Fatalf("both-fail with only short qualifying must not be excused = %v, want lossUnexpectedBoth", got)
 	}
 	// Category guard: Go *g[int, T](d) allows opaque only, not syntax loss or mixed loss.
-	if got := classifyPairLoss("*g[int, T](d)", opaqueLoss, "*(g[int, T](d))", okLoss, goRules); got != lossAllowedShortOnly {
+	if got := classifyPairLoss("*g[int, T](d)", opaqueAt(0, 13), "*(g[int, T](d))", okLoss, goRules); got != lossAllowedShortOnly {
 		t.Fatalf("go opaque *g[int, T](d) = %v, want lossAllowedShortOnly", got)
 	}
-	if got := classifyPairLoss("*g[int, T](d)", syntaxLoss, "*(g[int, T](d))", okLoss, goRules); got != lossUnexpectedShortOnly {
+	if got := classifyPairLoss("*g[int, T](d)", syntaxAt(0, 13), "*(g[int, T](d))", okLoss, goRules); got != lossUnexpectedShortOnly {
 		t.Fatalf("go syntax loss on *g[int, T](d) must not be excused = %v, want lossUnexpectedShortOnly", got)
 	}
-	if got := classifyPairLoss("*g[int, T](d)", lossSummary{hasOpaque: true, hasLoss: true}, "*(g[int, T](d))", okLoss, goRules); got != lossUnexpectedShortOnly {
+	if got := classifyPairLoss("*g[int, T](d)", lossSummary{opaqueSpans: []Span{{Start: 0, End: 13}}, lossSpans: []Span{{Start: 0, End: 13}}}, "*(g[int, T](d))", okLoss, goRules); got != lossUnexpectedShortOnly {
 		t.Fatalf("go mixed opaque+syntax loss on *g[int, T](d) must not be excused = %v, want lossUnexpectedShortOnly", got)
 	}
 }

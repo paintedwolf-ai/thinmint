@@ -199,9 +199,9 @@ func TestSpanOrigins(t *testing.T) {
 	}{
 		{3, 0, 0, false, false}, // saving two narrow pairs would only pay for the mask and base
 		{4, 0, 0, false, true},
-		{2, 65536, 0x100000, false, false}, // wide coordinates: 2 nodes (1 non-root) are not indexed
-		{3, 65536, 0x100000, false, false}, // neighbour: 3 nodes with 1 origin still fit unindexed
-		{4, 65536, 0x100000, false, true},  // wide coordinates: 4 nodes with 1 origin are indexed
+		{2, 65536, 0x100000, false, false}, // wide coordinates: root + 1 origin leaves 0 entries saved (not indexed)
+		{3, 65536, 0x100000, false, false}, // neighbour: 2 origins leave 1 entry saved, too few to beat the block index
+		{4, 65536, 0x100000, false, true},  // wide coordinates: 2 origins leave 2 entries saved, enough to index
 		{67, 1, 0, true, false},
 		{67, 65536, 0, true, false},
 		{67, 3, 65530, false, true},
