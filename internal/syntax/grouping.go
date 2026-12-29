@@ -75,7 +75,7 @@ func (c *converter) tight(given groups) tight {
 	if c.tights == nil {
 		c.tights = map[uintptr]tight{}
 	}
-	t := tight{source: c.source, ranks: map[string]int{}, right: map[string]bool{}, nestedComments: c.grammar.name == "rust"}
+	t := tight{source: c.source, ranks: map[string]int{}, right: map[string]bool{}, nestedComments: c.nestedComments}
 	var operators []table
 	for _, name := range given["kinds"] {
 		kinds := c.groups[name]
