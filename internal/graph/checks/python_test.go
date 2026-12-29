@@ -232,16 +232,27 @@ func TestMonkeypatch(t *testing.T) {
 	t.Parallel()
 	of := Held{Identity: resolve.Identity{Outcome: resolve.External, Module: "pytest.MonkeyPatch"}, PerTest: true}
 	for source, want := range map[string]string{
-		`m.setattr(x, "price", f)`:                  "double for x.price sets binding f",
-		`m.setattr(x, "price", f, raising=False)`:   "double for x.price sets binding f",
-		`m.setattr("shop.price", 3)`:                "double for shop.price sets binding 3",
-		`m.setattr("shop.price", 3, raising=False)`: "double for shop.price.3 sets binding ?",
-		`m.setenv("A", "1")`:                        "scoped_state",
-		`m.undo()`:                                  "double ends all",
-		`m.context()`:                               "scoped_state gives pytest-monkeypatch-context",
+		`m.setattr(x, "price", f)`:                     "double for x.price sets binding f",
+		`m.setattr(x, "price", None)`:                  "double for x.price sets binding ",
+		`m.setattr(x, "price", f, raising=False)`:      "double for x.price sets binding f",
+		`m.setattr("shop.price", 3)`:                   "double for shop.price sets binding 3",
+		`m.setattr("shop.price", 3, raising=False)`:    "double for shop.price sets binding 3",
+		`m.setattr("shop.price", None, raising=False)`: "double for shop.price sets binding ",
+		`m.setenv("A", "1")`:                           "scoped_state",
+		`m.undo()`:                                     "double ends all",
+		`m.context()`:                                  "scoped_state gives pytest-monkeypatch-context",
 	} {
 		if got := heldReads(t, source, of); got != want {
 			t.Errorf("%s\ngot  %s\nwant %s", source, got, want)
+		}
+	}
+	ctx := Held{Chain: Chain{name: "pytest-monkeypatch-context"}}
+	for source, want := range map[string]string{
+		`m.setattr(x, "price", None)`:               "double for x.price sets binding ",
+		`m.setattr("shop.price", 3, raising=False)`: "double for shop.price sets binding 3",
+	} {
+		if got := heldReads(t, source, ctx); got != want {
+			t.Errorf("context %s\ngot  %s\nwant %s", source, got, want)
 		}
 	}
 }

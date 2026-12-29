@@ -31,6 +31,7 @@ names:
   - {takes: {count: [0]}, effect: step, yields: chai-deep-include}
   - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}], compares: [deep]}
   - {takes: {types: [real]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}], compares: [deep]}
+  - {takes: {types: [bool]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}], compares: [deep]}
   - {takes: {types: [object]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}], compares: [deep]}
   - {takes: {types: [object]}, effect: check, kind: superset, operands: [{expected: 0}, {message: 1}], compares: [deep]}
   includes: include

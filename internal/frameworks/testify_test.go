@@ -18,6 +18,9 @@ func TestTestifyMethods(t *testing.T) {
 	if len(functions) == 0 || len(methods) == 0 {
 		t.Fatal("a table is missing")
 	}
+	if _, ok := functions["WithinDuration"]; !ok {
+		t.Fatal("testify table is missing WithinDuration")
+	}
 	for name, row := range functions {
 		if name == "New" {
 			continue // it makes the object that has the methods
@@ -26,6 +29,19 @@ func TestTestifyMethods(t *testing.T) {
 		if !ok || len(row) != 1 || len(method) != 1 {
 			t.Errorf("%s has %d rows as a function and %d as a method", name, len(row), len(method))
 			continue
+		}
+		handles := 0
+		for _, op := range row[0].Operands {
+			if op.Role != AsHandle {
+				continue
+			}
+			handles++
+			if !reflect.DeepEqual(op.At, []Source{{From: "argument", Position: 0}}) {
+				t.Errorf("%s handle operand is at %+v, want argument 0", name, op.At)
+			}
+		}
+		if handles != 1 {
+			t.Errorf("%s has %d handle operands, want exactly 1", name, handles)
 		}
 		if want := withoutHandle(*row[0]); !reflect.DeepEqual(want, *method[0]) {
 			t.Errorf("%s as a method is\n%+v\nand as a function without the handle\n%+v", name, *method[0], want)
