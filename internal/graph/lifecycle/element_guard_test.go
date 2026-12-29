@@ -95,6 +95,16 @@ names:
 			want:   "renders runs",
 		},
 		{
+			name:   "optional-chained skip argument inside element prop does not skip file",
+			prefix: "const a = <Box v={maybe?.make(skip())}/>;\n",
+			want:   "renders runs",
+		},
+		{
+			name:   "direct call skip argument inside element prop skips file",
+			prefix: "const a = <Box v={maybe.make(skip())}/>;\n",
+			want:   "renders never",
+		},
+		{
 			name:   "module-level skip after fragment",
 			prefix: "<></>;\nskip();\n",
 			want:   "renders never",
