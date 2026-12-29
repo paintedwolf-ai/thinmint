@@ -13,7 +13,6 @@ import (
 type arena struct {
 	comparison       *change
 	written          revisionWrites
-	iterations       map[*graph.Loop]iterationProof
 	indexed          map[*graph.Test]map[*graph.Operation]*operationInsight
 	open             map[*graph.Test][]*graph.Unknown
 	observationLimit bool

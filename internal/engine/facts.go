@@ -256,16 +256,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 			subject := other.(*graph.Value)
 			key := name + ":" + x[1].(*node).ID + ":" + x[2].(*node).ID
 			return a.recordScalar(key, v, subject, ans, a.consistent(v, subject, ans))
-		case "accepts_iteration":
-			l := other.(*graph.Loop)
-			if proof, ok := a.constantIteration(v, l); ok {
-				if a.iterations == nil {
-					a.iterations = map[*graph.Loop]iterationProof{}
-				}
-				a.iterations[l] = proof
-				return query.True
-			}
-			return query.Unknown
 		case "accepts_empty_collection":
 			ans, res := acceptsEmptyCollection(a.depends, v, other.(*graph.Value))
 			if res == query.True {
@@ -387,8 +377,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return query.True
-		case "iterated_membership":
-			return iteratedMembership(v, other.(*graph.Loop))
 		case "fallible":
 			return truth(!v.Total && !v.Setup)
 		case "compatible_failure":
@@ -522,17 +510,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 				return query.Unknown
 			}
 			return query.True
-		case "equality_branch":
-			if v.Guard == nil || v.Guard.Unknown {
-				return query.Unknown
-			}
-			switch v.Guard.Name {
-			case "==", "===":
-				return truth(v.TookThen)
-			case "!=", "!==":
-				return truth(!v.TookThen)
-			}
-			return query.Unknown
 		}
 	case *change:
 		return a.replayChange(v, other.(*graph.Value), name == "accepts_before")

@@ -385,7 +385,7 @@ def pick(k): return COLORS[k]
 	scan := binaryScanner(t, buildThinmintBinary(t))
 	var skip strings.Builder
 	skip.WriteString("schema: thinmint.ack/v1\nacknowledged:\n")
-	args := []string{"--rule", "T309", "--rule", "T621"}
+	args := []string{"--rule", "T621"}
 	ids := map[string]string{}
 	for _, g := range scan(dir, args...).Groups {
 		for _, f := range g.Findings {
@@ -393,13 +393,13 @@ def pick(k): return COLORS[k]
 			fmt.Fprintf(&skip, "  - id: %s\n    reason: deliberate\n", f.ID)
 		}
 	}
-	if ids["T309"] == "" || ids["T621"] == "" {
-		t.Fatalf("missing loop or zero-iteration path: %v", ids)
+	if ids["T621"] == "" {
+		t.Fatalf("missing zero-iteration path: %v", ids)
 	}
 	writeGateFiles(t, dir, map[string]string{"ack.yaml": skip.String()})
 	args = append(args, "--acknowledged", "ack.yaml")
-	if got := scan(dir, args...).Acknowledged; len(got) != 2 {
-		t.Fatalf("expected two acknowledged subjects, got %v", got)
+	if got := scan(dir, args...).Acknowledged; len(got) != 1 {
+		t.Fatalf("expected one acknowledged subject, got %v", got)
 	}
 	writeGateFiles(t, dir, map[string]string{"test_flow.py": render(true)})
 	rep := scan(dir, args...)

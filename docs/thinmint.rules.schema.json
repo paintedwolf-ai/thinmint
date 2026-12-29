@@ -184,22 +184,6 @@
               "minItems": 3,
               "prefixItems": [
                 {
-                  "const": "accepts_iteration"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
                   "const": "accepts_literal"
                 },
                 {
@@ -525,19 +509,6 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "equality_branch"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "error_result"
                 },
                 {
@@ -778,22 +749,6 @@
               "prefixItems": [
                 {
                   "const": "item_iteration"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "const": "iterated_membership"
-                },
-                {
-                  "$ref": "#/$defs/path"
                 },
                 {
                   "$ref": "#/$defs/path"

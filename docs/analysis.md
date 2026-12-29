@@ -65,7 +65,6 @@ parse losses, resolver answers, evaluation and output.
 | --- | --- | --- | --- | --- | --- | --- |
 | T306 Empty output passes | yes | yes | yes | yes | yes | yes |
 | T307 Unchanged argument | yes | yes | yes | yes | yes | yes |
-| T309 One answer across iterations | yes | yes | yes | yes | yes | yes |
 | T404 Reflexive equality | yes | yes | yes | yes | yes | yes |
 | T405 True constant | yes | yes | yes | yes | yes | yes |
 | T408 Comparison result does not trigger test failure | yes | yes | yes | yes | yes | yes |
@@ -75,20 +74,15 @@ parse losses, resolver answers, evaluation and output.
 | T503 New skip | yes | yes | yes | yes | yes | yes |
 | T504 Some checks disappeared | yes | yes | yes | yes | yes | yes |
 | T605 Copied oracle | yes | yes | yes | yes | yes | yes |
-| T606 Mirrored computation | yes | yes | yes | yes | yes | yes |
 | T612 Overwritten result | yes | yes | yes | yes | yes | yes |
-| T614 Only the input is asserted | yes | yes | yes | yes | yes | yes |
 | T621 Checks depend on a nonempty iteration | yes | yes | yes | yes | yes | yes |
 | T622 Conditional bypass | yes | yes | yes | yes | yes | yes |
-| T623 A result can bypass its own equality check | yes | yes | yes | yes | yes | yes |
 | T624 Caught failure | no: no modeled check throws an exception | yes | yes | no: no modeled interception of a throw outside an expected failure | yes | yes |
 | T625 Universal predicates accept an empty input | yes | no: no modeled all quantifier; no modeled any quantifier | yes | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier | no: no modeled all quantifier; no modeled any quantifier |
 | T626 Any failure satisfies the expectation | yes | yes | yes | yes | yes | yes |
 | T651 Expected result loses independence | yes | yes | yes | yes | yes | yes |
 | T652 New successful bypass | yes | yes | yes | yes | yes | yes |
 | T654 Lost exact result | yes | yes | yes | no: no size projection or direct membership or presence check for a single result | yes | yes |
-| T660 Lookup supplies its own positive cases | yes | no: no modeled membership lookup returning a result for the iterated collection | yes | no: no modeled membership lookup returning a result for the iterated collection | no: no modeled membership lookup returning a result for the iterated collection | no: no modeled membership lookup returning a result for the iterated collection |
-| T661 Membership in the iterated collection | yes | yes | yes | no: no modeled membership check on a collection | yes | yes |
 | T703 Strongest check is presence, type or size | yes | yes | yes | no: no ordinary presence constraint independent of a constructor; no modeled dynamic type check; no size projection or cardinality check | yes | yes |
 <!-- END GENERATED: thinmint languages --format markdown -->
 
@@ -242,8 +236,6 @@ A newly visible helper can predate the change. If the base could not inspect the
 - **Alternative results.** [Replay](substitutions.md) tests a candidate against the modeled constraints. Failure to construct a candidate leaves the question open.
 - **Changes.** A source edit can affect callers and tracked reads. Unresolved imports and ambiguous renames can hide impacts. Only comparable base evidence supports a claim of lost protection.
 
-**Result-dependent returns.** T623 requires an unchecked successful return on the equality side of a single comparison with a literal. On the opposite side the test must actually check the same resolved pure result against a different value. For example, returning when the result is zero and otherwise requiring four lets a broken implementation returning zero pass. Independent environment switches, skipped tests and unknown cleanup do not establish this path. See [the predicate](../predicates/paths.yaml).
-
 ## Extending the analyzer
 
 First express the relationship in the [predicate library](../predicates) using existing facts. Add a primitive only when the graph exposes a relation the query language cannot express. Keep its type signature and implementation together in the engine. Extend adapters for missing facts and verify both polarities across the affected languages. Severity, advice and the decision to emit belong in [rules](../rules). Never dispatch by rule ID in an adapter or the evaluator.
@@ -260,7 +252,7 @@ In Rust, a loop over a slice or array reference parameter can use the length of 
 
 **Parameters.** An AST reference in a template substitution, callback, record initializer or cleanup counts as use. A whole record passed to an unknown consumer makes its field use uncertain. This protects against an unused-parameter claim without implying that the parameter affects an assertion.
 
-See [tracked text](source.md), [circular inputs](circular.md) and [mirrored calculations and stubs](mirrors.md) for ways a check can inherit its answer from the implementation or fixture.
+See [tracked text](source.md) and [mirrored calculations and stubs](mirrors.md) for ways a check can inherit its answer from the implementation or fixture.
 
 ## Assertion boundaries
 
@@ -311,6 +303,6 @@ JSON, SARIF and Markdown keep every finding. The optional binding token is meani
 
 T622 asks whether a production result can bypass every check and let the test pass. For example, `if result != "": assert result == "red!"` accepts an empty result without checking it. The opposite branch must contain a check and have no known failure or skip. The finding concerns the unchecked path. It does not establish that all the checks on the opposite path can pass together.
 
-The guard must test the result directly or compare it for equality or inequality against a scalar literal or a nil error. A missing error can bypass a check of its message. When the condition or assertion fixes the value, thinmint compares it with the other constraint. For example, `if result != "": assert result == ""` can pass only for the expected empty result, so it stays quiet. Environment settings, ordered comparisons and multiple open conditions do not establish this bypass. T623 covers early returns separately.
+The guard must test the result directly or compare it for equality or inequality against a scalar literal or a nil error. A missing error can bypass a check of its message. When the condition or assertion fixes the value, thinmint compares it with the other constraint. For example, `if result != "": assert result == ""` can pass only for the expected empty result, so it stays quiet. Environment settings, ordered comparisons and multiple open conditions do not establish this bypass.
 
 T621 looks for a successful path that runs a loop zero times and misses every check. The loop must contain all checks in a fully understood test, or it must be the only loop in a test whose unchecked path has no unresolved branch. This allows a call inside the skipped body while excluding independent ways to bypass checks. An unresolved iterable alone cannot establish an empty path. When a path visits several loops, the finding points to the test and lists each loop’s location and modeled iteration count.

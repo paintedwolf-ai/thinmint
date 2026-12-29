@@ -85,7 +85,6 @@ def test_opaque():
 	}
 	for name, expect := range map[string]string{
 		"TestFragments": "T307", "TestExact": "!T307", "TestSeparate": "T307", "TestComplement": "!T622", "TestUnrelated": "T622", "TestAppend": "!T621",
-		"test_guard": "!T614", "test_expected": "!T614", "test_alias": "!T614", "test_discard": "T614", "test_opaque": "!T614",
 	} {
 		hits, ok := units[name]
 		if !ok {
