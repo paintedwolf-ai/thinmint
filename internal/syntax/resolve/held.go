@@ -62,7 +62,11 @@ func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Co
 }
 
 func (q evaluation) held(b Binding, d *decl, c Constant) receipt {
-	h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[receiptKey]syntax.Node{}, map[Binding]map[seenKey]bool{}}
+	h := holding{
+		query: q.query,
+		calls: map[syntax.Node][]syntax.Node{},
+		seen:  map[Binding]map[seenKey]bool{},
+	}
 	held := []Constant{c}
 	// An assignment can be a value itself, as in a = b = [] and f(b := []).
 	ok := h.name(b, d.node(), held, useRoute{}) && (d.from.Kind() != syntax.Binding || h.use(d.from, held, useRoute{}))
@@ -269,7 +273,7 @@ func (h holding) shared(c Constant) Constant {
 }
 
 // name checks every use of a variable that holds one of several lists.
-func (h holding) name(b Binding, decl syntax.Node, held []Constant, r useRoute) bool {
+func (h *holding) name(b Binding, decl syntax.Node, held []Constant, r useRoute) bool {
 	seen := h.seen[b]
 	if seen == nil {
 		seen = map[seenKey]bool{}
@@ -317,7 +321,7 @@ func (h holding) means(n syntax.Node, b Binding, decl syntax.Node) bool {
 
 // use follows one value outwards from the place that reads it, for as long as
 // it can be the list or a part of it.
-func (h holding) use(at syntax.Node, held []Constant, r useRoute) bool {
+func (h *holding) use(at syntax.Node, held []Constant, r useRoute) bool {
 	for {
 		if by, _ := target(at); by.Valid() {
 			return false
@@ -434,7 +438,7 @@ func (h holding) use(at syntax.Node, held []Constant, r useRoute) bool {
 
 // given follows a list into the names that a target or an import binds.
 // inLoop is true only for the loop's own iteration target.
-func (h holding) given(t syntax.Node, held []Constant, r useRoute, inLoop bool) bool {
+func (h *holding) given(t syntax.Node, held []Constant, r useRoute, inLoop bool) bool {
 	if !t.Valid() || !h.anyShares(held) {
 		return true
 	}
@@ -477,12 +481,15 @@ func (h holding) given(t syntax.Node, held []Constant, r useRoute, inLoop bool) 
 	return false
 }
 
-func (h holding) received(call syntax.Node, held []Constant, r useRoute) {
+func (h *holding) received(call syntax.Node, held []Constant, r useRoute) {
 	for _, c := range held {
 		k := receiptKey{c.At, call}
 		if !slices.Contains(h.calls[c.At], call) {
 			h.calls[c.At] = append(h.calls[c.At], call)
 			if r.loop.Valid() && !r.mixed {
+				if h.routes == nil {
+					h.routes = map[receiptKey]syntax.Node{}
+				}
 				h.routes[k] = r.loop
 			}
 		} else if h.routes[k] != r.loop || r.mixed {
