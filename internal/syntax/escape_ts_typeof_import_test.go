@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -47,6 +48,73 @@ func TestTypeScriptTypeofImportTypeArgs(t *testing.T) {
 				}
 			})
 		}
+
+		// Regex, nested template, and (in TSX) JSX text before the construct.
+		t.Run(langName+"/after_regex", func(t *testing.T) {
+			t.Parallel()
+			src := `const r = /"/; const a = importOriginal<typeof import("./api")>();`
+			got, err := Parse("x."+langName, surf, []byte(src))
+			if err != nil || got.HasLoss() {
+				t.Fatalf("after regex: err=%v losses=%v", err, got.Losses())
+			}
+		})
+		t.Run(langName+"/after_nested_template", func(t *testing.T) {
+			t.Parallel()
+			src := "const s = `a ${`b`} c`; const a = importOriginal<typeof import(\"./api\")>();"
+			got, err := Parse("x."+langName, surf, []byte(src))
+			if err != nil || got.HasLoss() {
+				t.Fatalf("after nested template: err=%v losses=%v", err, got.Losses())
+			}
+		})
+		if langName == "tsx" {
+			t.Run("tsx/after_jsx_apostrophe", func(t *testing.T) {
+				t.Parallel()
+				src := `const el = <p>don't</p>; const a = importOriginal<typeof import("./api")>();`
+				got, err := Parse("x.tsx", surf, []byte(src))
+				if err != nil || got.HasLoss() {
+					t.Fatalf("after JSX apostrophe: err=%v losses=%v", err, got.Losses())
+				}
+			})
+		}
+
+		// Same construct inside a string literal and comment alongside a real one:
+		// string value must stay verbatim.
+		t.Run(langName+"/string_and_comment_preserved", func(t *testing.T) {
+			t.Parallel()
+			litVal := `importOriginal<typeof import("./fake")>()`
+			src := "// " + litVal + "\nconst s = `" + litVal + "`;\nconst a = importOriginal<typeof import(\"./api\")>();\n"
+			got, err := Parse("x."+langName, surf, []byte(src))
+			if err != nil || got.HasLoss() {
+				t.Fatalf("string+comment: err=%v losses=%v", err, got.Losses())
+			}
+			found := false
+			var walk func(Node)
+			walk = func(n Node) {
+				if n.Kind() == Literal && strings.Contains(n.Literal().Value, litVal) {
+					found = true
+				}
+				for _, ch := range n.Children() {
+					walk(ch)
+				}
+			}
+			walk(got.Root())
+			if !found {
+				t.Fatalf("string literal value was not preserved verbatim")
+			}
+		})
+
+		// Unrelated syntax error in the same file stays unread.
+		t.Run(langName+"/unrelated_error_kept", func(t *testing.T) {
+			t.Parallel()
+			src := `const a = importOriginal<typeof import("./api")>(); const bad = (1 + ;`
+			got, err := Parse("x."+langName, surf, []byte(src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !got.HasLoss() {
+				t.Fatalf("unrelated syntax error must remain unread")
+			}
+		})
 	}
 
 	// JS must stay unread.

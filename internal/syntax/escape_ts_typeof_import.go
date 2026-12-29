@@ -5,16 +5,17 @@ import (
 	"slices"
 )
 
-// tsTypeofImport reads TypeScript/TSX calls whose type argument list starts
-// with `typeof import("...")` (for example `importOriginal<typeof import("./api")>()`),
+// tsTypeofImport reads TypeScript/TSX calls whose type argument list contains
+// `typeof import("...")` (for example `importOriginal<typeof import("./api")>()`),
 // where tree-sitter-typescript mis-parses `<typeof ...>` as a comparison.
-// Only called after the initial parse reports an error; files without both
-// `typeof` and `import` skip the scan immediately.
+// Only called after the initial parse reports an error; it reads the token
+// sequence from the parsed tree itself (including inside ERROR nodes) and
+// keeps the re-parse only when it strictly reduces the error count.
 func tsTypeofImport(c *converter, it item, rest *rule) []*Draft {
 	if c.top != nil && (c.grammar.name == "ts" || c.grammar.name == "tsx" || c.grammar.name == "typescript") {
 		c.top = nil // only once
 		if source := tsReplaceTypeofImportTypeArgs(it.node, c.source); source != nil {
-			if again, err := c.parse(source); err == nil {
+			if again, err := c.parse(source); err == nil && countTreeErrors(again.node) < countTreeErrors(it.node) {
 				for _, k := range it.kids {
 					k.node.read = true
 				}
@@ -28,187 +29,91 @@ func tsTypeofImport(c *converter, it item, rest *rule) []*Draft {
 	return c.plain(it, rest)
 }
 
+func countTreeErrors(n *node) int {
+	if n == nil {
+		return 0
+	}
+	total := 0
+	if n.IsError() || n.IsMissing() {
+		total++
+	}
+	for i := range n.ChildCount() {
+		total += countTreeErrors(n.Child(i))
+	}
+	return total
+}
+
+func tsCollectTokens(n *node, out *[]*node) {
+	if n == nil || n.IsExtra() {
+		return
+	}
+	if kindName(n) == "string" || n.ChildCount() == 0 {
+		*out = append(*out, n)
+		return
+	}
+	for i := range n.ChildCount() {
+		tsCollectTokens(n.Child(i), out)
+	}
+}
+
+func tsConsumeString(toks []*node, i int) int {
+	if i >= len(toks) {
+		return -1
+	}
+	if kindName(toks[i]) == "string" {
+		return i + 1
+	}
+	q := kindName(toks[i])
+	if q != "\"" && q != "'" {
+		return -1
+	}
+	j := i + 1
+	if j < len(toks) && kindName(toks[j]) == "string_fragment" {
+		j++
+	}
+	if j < len(toks) && kindName(toks[j]) == q {
+		return j + 1
+	}
+	return -1
+}
+
 func tsReplaceTypeofImportTypeArgs(root *node, source []byte) []byte {
 	if !root.HasError() || !bytes.Contains(source, []byte("typeof")) || !bytes.Contains(source, []byte("import")) {
 		return nil
 	}
+	var toks []*node
+	tsCollectTokens(root, &toks)
 	var out []byte
-	n := len(source)
-	for i := 0; i < n; i++ {
-		ch := source[i]
-		// Skip comments and string/template literals.
-		if ch == '/' && i+1 < n && source[i+1] == '/' {
-			for i += 2; i < n && source[i] != '\n'; i++ {
-			}
+	for i := 0; i+4 < len(toks); i++ {
+		if k := kindName(toks[i]); k != "<" && k != "," {
 			continue
 		}
-		if ch == '/' && i+1 < n && source[i+1] == '*' {
-			for i += 2; i+1 < n && !(source[i] == '*' && source[i+1] == '/'); i++ {
-			}
-			i++
+		if kindName(toks[i+1]) != "typeof" || kindName(toks[i+2]) != "import" || kindName(toks[i+3]) != "(" {
 			continue
 		}
-		if ch == '"' || ch == '\'' || ch == '`' {
-			i = tsSkipQuoted(source, i, ch)
+		j := tsConsumeString(toks, i+4)
+		if j < 0 || j >= len(toks) || kindName(toks[j]) != ")" {
 			continue
 		}
-		if ch != '<' {
-			continue
-		}
-		// Require `<` followed by optional whitespace + `typeof` + whitespace + `import` + optional whitespace + `(`.
-		j := tsSkipSpace(source, i+1)
-		typeStart := j
-		if !tsMatchWord(source, j, "typeof") {
-			continue
-		}
-		j = tsSkipSpace(source, j+len("typeof"))
-		if !tsMatchWord(source, j, "import") {
-			continue
-		}
-		j = tsSkipSpace(source, j+len("import"))
-		if j >= n || source[j] != '(' {
-			continue
-		}
-		closeParen := tsMatchBalanced(source, j, '(', ')')
-		if closeParen < 0 {
-			continue
-		}
-		typeEnd := closeParen + 1
-		// Allow optional member chain like `.default` or `.foo.bar`.
-		for {
-			k := tsSkipSpace(source, typeEnd)
-			if k >= n || source[k] != '.' {
+		end := toks[j].EndByte()
+		j++
+		for j+1 < len(toks) && kindName(toks[j]) == "." {
+			nm := kindName(toks[j+1])
+			if nm != "identifier" && nm != "property_identifier" {
 				break
 			}
-			k = tsSkipSpace(source, k+1)
-			idEnd := tsScanIdentEnd(source, k)
-			if idEnd == k {
-				break
-			}
-			typeEnd = idEnd
+			end = toks[j+1].EndByte()
+			j += 2
 		}
-		// Find matching `>` for the enclosing type argument list.
-		gt := tsFindClosingAngle(source, typeEnd)
-		if gt < 0 {
-			continue
-		}
-		// Must be a call's type argument list: `>` followed by optional whitespace and `(`.
-		after := tsSkipSpace(source, gt+1)
-		if after >= n || source[after] != '(' {
-			continue
-		}
+		start := toks[i+1].StartByte()
 		if out == nil {
 			out = slices.Clone(source)
 		}
-		// Equal-length placeholder keeps every byte offset, line, and column intact.
-		for k := typeStart; k < typeEnd; k++ {
+		for k := start; k < end; k++ {
 			out[k] = ' '
 		}
-		out[typeStart] = 'T'
-		i = gt
+		out[start] = 'T'
+		i = j - 1
 	}
 	return out
-}
-
-func tsSkipSpace(s []byte, i int) int {
-	for i < len(s) {
-		switch s[i] {
-		case ' ', '\t', '\r', '\n':
-			i++
-		default:
-			return i
-		}
-	}
-	return i
-}
-
-func tsSkipQuoted(s []byte, i int, quote byte) int {
-	for i++; i < len(s); i++ {
-		if s[i] == '\\' {
-			i++
-			continue
-		}
-		if s[i] == quote {
-			return i
-		}
-	}
-	return len(s) - 1
-}
-
-func tsIsIdentChar(b byte) bool {
-	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '$'
-}
-
-func tsScanIdentEnd(s []byte, i int) int {
-	for i < len(s) && tsIsIdentChar(s[i]) {
-		i++
-	}
-	return i
-}
-
-func tsMatchWord(s []byte, i int, word string) bool {
-	end := i + len(word)
-	if end > len(s) || string(s[i:end]) != word {
-		return false
-	}
-	if end < len(s) && tsIsIdentChar(s[end]) {
-		return false
-	}
-	return true
-}
-
-func tsMatchBalanced(s []byte, start int, open, closeCh byte) int {
-	depth := 0
-	for i := start; i < len(s); i++ {
-		ch := s[i]
-		if ch == '"' || ch == '\'' || ch == '`' {
-			i = tsSkipQuoted(s, i, ch)
-			continue
-		}
-		if ch == open {
-			depth++
-		} else if ch == closeCh {
-			depth--
-			if depth == 0 {
-				return i
-			}
-		}
-	}
-	return -1
-}
-
-func tsFindClosingAngle(s []byte, start int) int {
-	depth := 1
-	for i := start; i < len(s); i++ {
-		ch := s[i]
-		switch ch {
-		case '"', '\'', '`':
-			i = tsSkipQuoted(s, i, ch)
-		case '(', '[', '{':
-			var closeCh byte
-			switch ch {
-			case '(':
-				closeCh = ')'
-			case '[':
-				closeCh = ']'
-			case '{':
-				closeCh = '}'
-			}
-			end := tsMatchBalanced(s, i, ch, closeCh)
-			if end < 0 {
-				return -1
-			}
-			i = end
-		case '<':
-			depth++
-		case '>':
-			depth--
-			if depth == 0 {
-				return i
-			}
-		case ';':
-			return -1
-		}
-	}
-	return -1
 }
