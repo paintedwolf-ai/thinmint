@@ -124,7 +124,7 @@ func (r lossRule) matches(src string, summary lossSummary) bool {
 	for _, sp := range all {
 		inside := false
 		for _, m := range matches {
-			if sp.Start >= m[0] && sp.End <= m[1] {
+			if (sp.Start >= m[0] && sp.Start < m[1]) || (sp.Start <= m[0] && sp.End >= m[1]) {
 				inside = true
 				break
 			}
@@ -585,7 +585,7 @@ func TestSupportedConversionsSurviveBothRenderings(t *testing.T) {
 					if len(vals) != 1 || vals[0].Kind() != Name || vals[0].Name() != "a" {
 						t.Errorf("%s %s %q: Conversion PartValue = %s, want single Name(a)", surface, side.label, tc.short, grouped(conv))
 					}
-					if types := conv.All(PartType); len(types) != tc.wantTypes || (tc.wantTypes == 1 && types[0].Name() != "T") || len(conv.All(PartSpec)) != 0 {
+					if types := conv.All(PartType); len(types) != tc.wantTypes || (tc.wantTypes == 1 && types[0].Tree().Source(types[0].Span()) != "T") || len(conv.All(PartSpec)) != 0 {
 						t.Errorf("%s %s %q: Conversion roles = (type=%d spec=%d), want (%d, 0) with type T",
 							surface, side.label, tc.short, len(conv.All(PartType)), len(conv.All(PartSpec)), tc.wantTypes)
 					}

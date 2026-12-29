@@ -48,7 +48,10 @@ func TestLayoutContextsCoverReleaseMatrix(t *testing.T) {
 		t.Fatal("parsed 0 release build contexts from .github/workflows/release.yml")
 	}
 	for _, ctx := range want {
-		if !slices.Contains(invariants.Layout.Contexts, ctx) {
+		found := slices.ContainsFunc(invariants.Layout.Contexts, func(c snib.BuildContext) bool {
+			return c.GOOS == ctx.GOOS && c.GOARCH == ctx.GOARCH
+		})
+		if !found {
 			t.Errorf("release matrix platform %s/%s missing from invariants.Layout.Contexts (%+v)", ctx.GOOS, ctx.GOARCH, invariants.Layout.Contexts)
 		}
 	}

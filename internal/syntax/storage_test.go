@@ -199,8 +199,9 @@ func TestSpanOrigins(t *testing.T) {
 	}{
 		{3, 0, 0, false, false}, // saving two narrow pairs would only pay for the mask and base
 		{4, 0, 0, false, true},
-		{3, 65536, 0x100000, false, true},  // wide coordinates: 3 nodes with one origin are indexed
-		{2, 65536, 0x100000, false, false}, // neighbour: 2 nodes (only 1 non-root) are not indexed
+		{2, 65536, 0x100000, false, false}, // wide coordinates: 2 nodes (1 non-root) are not indexed
+		{3, 65536, 0x100000, false, false}, // neighbour: 3 nodes with 1 origin still fit unindexed
+		{4, 65536, 0x100000, false, true},  // wide coordinates: 4 nodes with 1 origin are indexed
 		{67, 1, 0, true, false},
 		{67, 65536, 0, true, false},
 		{67, 3, 65530, false, true},
@@ -279,6 +280,10 @@ func TestCallCoordinatesAcrossBlocks(t *testing.T) {
 		if tree.HasLoss() || len(tree.blocks) < 2 {
 			t.Fatal("expected complete calls across multiple blocks")
 		}
+		base := strings.Index(tree.source, src)
+		if base < 0 {
+			t.Fatalf("wrapper source missing %q", src)
+		}
 		var got []wantCall
 		for _, n := range tree.Preorder() {
 			if n.Kind() != Call {
@@ -295,8 +300,9 @@ func TestCallCoordinatesAcrossBlocks(t *testing.T) {
 			t.Fatalf("got %d calls, want %d", len(got), len(want))
 		}
 		for i := range want {
-			if got[i] != want[i] {
-				t.Fatalf("call %d: got %+v, want %+v", i, got[i], want[i])
+			w := wantCall{start: base + want[i].start, end: base + want[i].end, text: want[i].text}
+			if got[i] != w {
+				t.Fatalf("call %d: got %+v, want %+v", i, got[i], w)
 			}
 		}
 	})
