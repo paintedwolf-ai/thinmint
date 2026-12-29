@@ -29,8 +29,8 @@ func scanProbes(t *testing.T, files map[string]string, rules ...string) map[stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	initFactTestRepo(t, files)
-	rep := mustScan(t, plan, engine.Options{Severity: "low"})
+	dir, _ := stageFixtureDir(t, nil, files)
+	rep := mustScan(t, plan, engine.Options{Dir: dir, Severity: "low"})
 	if rep.Run.Truncated != 0 {
 		t.Fatalf("truncated: %v", rep.Run.Warnings)
 	}
