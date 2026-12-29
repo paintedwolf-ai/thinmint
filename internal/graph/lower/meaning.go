@@ -118,6 +118,27 @@ func (w *knowledge) listBound(subject *graph.Value, operands []*graph.Value) boo
 	return listValue(of) != nil && len(operands) == 1 && operands[0].Kind == "number" && operands[0].NumberKind == graph.DefaultNumber && w.comparable(subject, operands[0])
 }
 
+// recordRelation is the single writer of Check.Relation. It captures the
+// original row relation stated by s without normalizing or negating it.
+func recordRelation(c *graph.Check, s checks.Step, opposite bool) {
+	var compares []string
+	if len(s.Compares) > 0 {
+		compares = make([]string, len(s.Compares))
+		for i, by := range s.Compares {
+			compares[i] = string(by)
+		}
+		slices.Sort(compares)
+	}
+	c.Relation = graph.CheckRelation{
+		Present:  true,
+		Kind:     string(s.Kind),
+		Negated:  s.Negated,
+		Opposite: opposite,
+		View:     s.Subject.View,
+		Compares: compares,
+	}
+}
+
 // states writes the meaning of a step into a check, or its opposite.
 func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, operands []*graph.Value, opposite bool) {
 	kind, negated := s.Kind, s.Negated

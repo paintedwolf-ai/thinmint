@@ -10,6 +10,7 @@ import (
 // without requiring a throw, so this is not an expected-failure region.
 func (r *reading) rejectFailure(s checks.Step, operands []*graph.Value, base *env, run func()) {
 	c := r.newCheck(s.At, string(frameworks.Predicate), operands...)
+	recordRelation(c, s, false)
 	c.Variant, c.Fatal = "negated", failing(s.Row)
 	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
 		c.Kind = "condition"
