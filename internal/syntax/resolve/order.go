@@ -108,10 +108,17 @@ func isTypingModule(imp syntax.Node) bool {
 		return false
 	}
 	at := imp.One(syntax.PartPath)
-	if !at.Valid() || at.Kind() != syntax.Name {
+	if !at.Valid() {
 		return false
 	}
-	return at.Name() == "typing" || at.Name() == "typing_extensions"
+	var name string
+	switch at.Kind() {
+	case syntax.Literal:
+		name = at.Literal().Value
+	case syntax.Name:
+		name = at.Name()
+	}
+	return name == "typing" || name == "typing_extensions"
 }
 
 func (f *file) isTypingOverload(ann syntax.Node) bool {
@@ -139,7 +146,7 @@ func (f *file) isTypingOverload(ann syntax.Node) bool {
 		if len(ds) != 1 || ds[0].kind != imported || !isTypingModule(ds[0].from) {
 			return false
 		}
-		entry := ds[0].node()
+		entry := ds[0].said().Parent()
 		if entry.Valid() && entry.Kind() == syntax.Entry {
 			if key := entry.One(syntax.PartKey); key.Valid() {
 				return key.Name() == "overload"
