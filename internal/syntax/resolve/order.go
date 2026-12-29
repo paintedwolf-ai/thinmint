@@ -110,7 +110,16 @@ func listCalls(root syntax.Node, rules *language.Rules) callList {
 		span := n.Span()
 		switch n.Kind() {
 		case syntax.Function, syntax.Lambda:
-			in = n
+			for _, part := range n.Parts() {
+				scope := in
+				if part == syntax.PartBody {
+					scope = n
+				}
+				for _, c := range n.All(part) {
+					walk(c, scope)
+				}
+			}
+			return
 		case syntax.Call:
 			name := lastName(n.One(syntax.PartCallee))
 			if !slices.Contains(rules.ImportCalls, name) {
@@ -268,6 +277,7 @@ func (f *file) lastWilds(wilds, seen []*decl) []*decl {
 // runsBetween reports whether a module-level import or call runs between an
 // earlier declaration and the last one at module level.
 func (f *file) runsBetween(ds []*decl) bool {
+	ds = runtimeBindings(ds)
 	if len(ds) < 2 {
 		return false
 	}
@@ -316,6 +326,11 @@ func (f *file) final(n syntax.Node, name string, r role) sight {
 	}
 	if len(ds) == 0 || !f.ordered() {
 		return sight{ds: ds}
+	}
+	if r != typeSpace {
+		if kept := runtimeBindings(ds); len(kept) > 0 {
+			ds = kept
+		}
 	}
 	return f.reaching(ds, syntax.Node{}, n, true)
 }

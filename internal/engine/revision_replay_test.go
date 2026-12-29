@@ -1,6 +1,10 @@
 package engine
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -712,6 +716,107 @@ func TestRevisionGuardedCheckCoverage(t *testing.T) {
 			if c.uncertainValues != tc.wantUncertain {
 				t.Fatalf("uncertainValues=%v, want %v", c.uncertainValues, tc.wantUncertain)
 			}
+			if len(after.Paths) == 0 {
+				t.Fatalf("expected at least one path in after test")
+			}
 		})
 	}
+
+	t.Run("path_check_counts_and_t501_report", func(t *testing.T) {
+		pathCounts := func(paths []*graph.Path) []int {
+			out := make([]int, len(paths))
+			for i, p := range paths {
+				out[i] = len(p.Checks)
+			}
+			slices.Sort(out)
+			return out
+		}
+		for _, tc := range []struct {
+			name       string
+			before     string
+			after      string
+			wantBefore []int
+			wantAfter  []int
+		}{
+			{
+				name:       "guarded_with_sibling",
+				before:     "    assert res != 0\n    assert res == 2\n",
+				after:      "    assert res != 0\n    if flags.quiet:\n        assert res == 2\n",
+				wantBefore: []int{2},
+				wantAfter:  []int{1, 2},
+			},
+			{
+				name:       "duplicated_both_branches",
+				before:     "    assert res == 2\n",
+				after:      "    if flags.quiet:\n        assert res == 2\n    else:\n        assert res == 2\n",
+				wantBefore: []int{1},
+				wantAfter:  []int{1, 1},
+			},
+			{
+				name:       "loop_empty_input",
+				before:     "    assert res == 2\n",
+				after:      "    for _item in items():\n        assert res == 2\n",
+				wantBefore: []int{1},
+				wantAfter:  []int{0, 1},
+			},
+		} {
+			before := read(pyFiles(tc.before), "test_score.py")
+			after := read(pyFiles(tc.after), "test_score.py")
+			if got := pathCounts(before.Paths); !slices.Equal(got, tc.wantBefore) {
+				t.Errorf("%s before path check counts = %v, want %v", tc.name, got, tc.wantBefore)
+			}
+			if got := pathCounts(after.Paths); !slices.Equal(got, tc.wantAfter) {
+				t.Errorf("%s after path check counts = %v, want %v", tc.name, got, tc.wantAfter)
+			}
+		}
+
+		// Carry the guarded case through to the T501 report and verify T501 does not
+		// fire when a check moves under a guard beside a sibling assertion.
+		plan := loadRevisionPlan(t)
+		dir := t.TempDir()
+		t.Chdir(dir)
+		t.Setenv("GIT_DIR", filepath.Join(dir, ".git"))
+		t.Setenv("GIT_WORK_TREE", dir)
+		t.Setenv("GIT_INDEX_FILE", filepath.Join(dir, ".git", "index"))
+		t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+		t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+		writeFiles := func(files map[string]string) {
+			t.Helper()
+			for name, body := range files {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		git := func(args ...string) {
+			t.Helper()
+			cmd := exec.Command("git", args...)
+			cmd.Dir = dir
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, out)
+			}
+		}
+		writeFiles(pyFiles("    assert res != 0\n    assert res == 2\n"))
+		git("init", "-q")
+		git("config", "user.email", "test@example.com")
+		git("config", "user.name", "Test")
+		git("add", ".")
+		git("commit", "-qm", "base")
+
+		writeFiles(pyFiles("    assert res != 0\n    if flags.quiet:\n        assert res == 2\n"))
+		report, err := Scan(plan, Options{Base: "HEAD", Severity: "low", Rules: []string{"T501"}})
+		if err != nil {
+			t.Fatalf("Scan(T501) on guarded case: %v", err)
+		}
+		if report.Run.Tests != 1 || report.Run.Checks != 2 || report.Run.Unresolved != 0 {
+			t.Fatalf("guarded T501 report run = %+v, want 1 test, 2 checks, 0 unresolved", report.Run)
+		}
+		for _, g := range report.Groups {
+			for _, f := range g.Findings {
+				if f.Rule.ID == "T501" {
+					t.Fatalf("unexpected T501 finding on guarded case: %+v", f)
+				}
+			}
+		}
+	})
 }
