@@ -79,3 +79,24 @@ func TestSourceIntegrityBeforeReuse(t *testing.T) {
 		t.Fatal("both parsed source and settings must survive reuse")
 	}
 }
+
+func TestDualPurposeArrayLimitDropsSupport(t *testing.T) {
+	t.Parallel()
+	const path = "settings.py"
+	dir := t.TempDir()
+	table := "framework: sample\nsurfaces: [py]\nbind: [{ambient: true}]\nsettings: [{file: settings.py, sections: [sample]}]\nnames:\n  check: {effect: check, kind: equal, operands: [{expected: 0}]}\n"
+	if err := os.WriteFile(filepath.Join(dir, "sample.yaml"), []byte(table), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set, err := frameworks.Extended(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := NewWithStorage(nil, set, syntax.NewStorageWithArrayLimit(syntax.StorageLimit, 1))
+	if err := x.Add(path, []byte("x = 1\n")); !errors.Is(err, syntax.ErrArrayLimit) {
+		t.Fatalf("expected ErrArrayLimit, got %v", err)
+	}
+	if _, ok := x.support[path]; ok {
+		t.Fatal("refused dual-purpose file was retained in support")
+	}
+}

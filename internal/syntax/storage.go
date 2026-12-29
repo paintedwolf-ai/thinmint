@@ -13,13 +13,18 @@ import (
 type Storage struct {
 	mu          sync.Mutex
 	limit, used uint64
+	arrayLimit  uintptr
 }
 
 const StorageLimit = 512 << 20
 
 var ErrStorageLimit = errors.New("indexing stopped: scan syntax and source storage limit exceeded")
 
-func NewStorage(limit uint64) *Storage { return &Storage{limit: limit} }
+func NewStorage(limit uint64) *Storage { return &Storage{limit: limit, arrayLimit: arrayLimit} }
+
+func NewStorageWithArrayLimit(limit uint64, perFile uintptr) *Storage {
+	return &Storage{limit: limit, arrayLimit: perFile}
+}
 
 // Reserve charges each new allocation once. Reused trees need no new storage.
 func (s *Storage) Reserve(bytes uint64) error {
@@ -32,7 +37,7 @@ func (s *Storage) Reserve(bytes uint64) error {
 	return nil
 }
 
-// Refused distinguishes a refusal or interrupted parse from an unreadable source file.
+// Refused distinguishes a scan-wide refusal or interrupted parse from an unreadable source file.
 func Refused(err error) bool {
-	return errors.Is(err, ErrArrayLimit) || errors.Is(err, ErrStorageLimit) || errors.Is(err, ts.ErrParseStoppedEarly)
+	return errors.Is(err, ErrStorageLimit) || errors.Is(err, ts.ErrParseStoppedEarly)
 }

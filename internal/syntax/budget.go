@@ -5,7 +5,7 @@ import (
 	"math"
 )
 
-// ErrArrayLimit stops a scan even when the file is only a dependency.
+// ErrArrayLimit leaves the file unanalyzed when its syntax arrays exceed the per-file limit.
 var ErrArrayLimit = errors.New("per-file syntax array limit exceeded")
 
 const arrayLimit = 128 << 20
