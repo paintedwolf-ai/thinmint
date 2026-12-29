@@ -184,4 +184,23 @@ func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
 	if len(rep.Groups) != 1 || rep.Groups[0].Declaration.Path != "test_target.py" || rep.Groups[0].Test != "test_from_dir" {
 		t.Fatalf("Scan(Options{Dir: repoB}) = %+v, want only test_target.py::test_from_dir (not cwd repoA)", rep.Groups)
 	}
+
+	// Hostile inherited Git local env vars (including GIT_COMMON_DIR) pointing to repoA
+	// must not redirect Options.Dir away from repoB (including base-commit lookup).
+	if err := os.WriteFile(filepath.Join(repoB, "test_target.py"), []byte("def test_from_dir():\n    assert 1 == 1\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testgit.Run(t, repoB, "add", "test_target.py")
+	t.Setenv("GIT_COMMON_DIR", filepath.Join(repoA, ".git"))
+	t.Setenv("GIT_DIR", filepath.Join(repoA, ".git"))
+	t.Setenv("GIT_WORK_TREE", repoA)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(repoA, ".git", "index"))
+	t.Setenv("GIT_OBJECT_DIRECTORY", filepath.Join(repoA, ".git", "objects"))
+	repEnv, err := Scan(plan, Options{Dir: repoB, Base: "HEAD", Severity: "low"})
+	if err != nil {
+		t.Fatalf("Scan(Options{Dir: repoB, Base: HEAD}) under hostile GIT_COMMON_DIR failed: %v", err)
+	}
+	if len(repEnv.Groups) != 1 || repEnv.Groups[0].Declaration.Path != "test_target.py" || repEnv.Groups[0].Test != "test_from_dir" {
+		t.Fatalf("Scan(Options{Dir: repoB, Base: HEAD}) under hostile GIT_COMMON_DIR = %+v, want only test_target.py::test_from_dir", repEnv.Groups)
+	}
 }
