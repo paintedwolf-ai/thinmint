@@ -63,25 +63,6 @@ predicates:
                 where:
                   fact: [same, other, loop]
 
-  - name: path.checked_alternative
-    params: [{t: Test}, {route: Path}, {other: Path}]
-    where:
-      all:
-        - fact: [same, route.guard, other.guard]
-        - call: [path.successful, t, other]
-        - not:
-            fact: [equality_branch, other]
-        - exists:
-            from: other.checks
-            as: check
-            where:
-              all:
-                - call: [check.equal_or_same_value, check]
-                - fact: [same, check.subject, route.compared]
-                - fact: [literal, check.expected]
-                - not:
-                    fact: [accepts_literal, check, route.constant]
-
   # Bind the guard source before searching other paths. Missing guard
   # information leaves the call open without comparing every pair.
   - name: path.checked_sibling_on_production_result

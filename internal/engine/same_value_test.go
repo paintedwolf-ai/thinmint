@@ -175,6 +175,8 @@ func TestSameValueLiteralReplay(t *testing.T) {
 			{"expect(x).toBe(2)", "'2'", query.False},
 			{"expect(x).toBe(0)", "-0", query.Unknown},
 			{"expect(x).toBe(2n)", "2", query.Unknown},
+			{"expect(x).toStrictEqual(0)", "0n", query.False},
+			{"expect(x).toStrictEqual(0n)", "0", query.False},
 			{"expect(x).not.toBe(2)", "2", query.Unknown},
 			{"expect(2).toBe(x)", "2", query.Unknown},
 		} {

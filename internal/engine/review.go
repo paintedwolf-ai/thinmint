@@ -28,35 +28,7 @@ func (g *Group) Reviews() []Review {
 		index[k] = len(rows)
 		rows = append(rows, Review{Finding: f})
 	}
-	// A typed replacement explains what still passes even if the loop
-	// runs. Attach a bypass only for that same loop and priority.
-	leaders := map[string]*Review{}
-	for i := range rows {
-		row := &rows[i]
-		if row.ReplayScope != "" && len(row.loopKeys) == 1 {
-			leaders[row.loopKeys[0]] = row
-		}
-	}
-	if len(leaders) == 0 {
-		return rows
-	}
-	hidden := make([]bool, len(rows))
-	for i, row := range rows {
-		if row.ReplayScope != "" || row.Rule.Witness != "feasible_path" || len(row.loopKeys) != 1 {
-			continue
-		}
-		if primary := leaders[row.loopKeys[0]]; primary != nil && primary.Rule.Severity == row.Rule.Severity && primary.Rule.Claim == row.Rule.Claim {
-			primary.Additional = append(primary.Additional, row.Finding)
-			hidden[i] = true
-		}
-	}
-	var kept []Review
-	for i, row := range rows {
-		if !hidden[i] {
-			kept = append(kept, row)
-		}
-	}
-	return kept
+	return rows
 }
 
 func (a *arena) binding(data any) string {

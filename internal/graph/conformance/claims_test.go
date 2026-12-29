@@ -253,13 +253,8 @@ var claims = []claim{
 	{"late, a type that is not known", "py", "T626", "unknown", "x = shop.price(1)\n    " + strings.Repeat("if other:\n        assert x == 2\n    ", 60) + "with pytest.raises(other.Exception):\n        prep()\n        work(1)"},
 
 	// A result of the code under test decides whether it is checked.
-	{"returns on a result", "go", "T623", "match", "x := Price(3)\n\tif x == 0 {\n\t\treturn\n\t}\n\tif x != 6 {\n\t\tt.Fatal()\n\t}"},
-	{"fails before it returns", "go", "T623", "clear", "x := Price(3)\n\tif x == 0 {\n\t\tt.Error()\n\t\treturn\n\t}\n\tif x != 6 {\n\t\tt.Fatal()\n\t}"},
-	{"checks another result", "go", "T623", "clear", "x := Price(3)\n\tif x == 0 {\n\t\treturn\n\t}\n\tif Price(4) != 8 {\n\t\tt.Fatal()\n\t}"},
 	{"reference guard", "py", "T622", "unknown", "marker = object()\n    result = shop.load(3)\n    if result is not marker: assert result == 3"},
 	{"singleton guard", "py", "T622", "unknown", "result = shop.load(3)\n    if result is not None: assert result == 3"},
-	{"reference exit", "py", "T623", "unknown", "marker = object()\n    result = shop.load(3)\n    if result is marker: return\n    assert result == 3"},
-	{"singleton exit", "py", "T623", "unknown", "result = shop.load(3)\n    if result is None: return\n    assert result == 3"},
 	{"missing result", "py", "T622", "match", "result = shop.price(3)\n    if result != 0: assert result == 6"},
 	{"result already checked", "py", "T622", "clear", "result = shop.price(3)\n    assert result != 0\n    if result != 0: assert result == 6"},
 	{"impossible comparison", "py", "T622", "unknown", "result = shop.price(3)\n    if result != result: assert result == 6"},

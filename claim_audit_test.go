@@ -258,8 +258,14 @@ func TestShadowedComparisonNameNotInert(t *testing.T) {
 	}
 
 	requireDiagnostic(t, r, "TestDiscardedComparisonIsInert")
-	if cf := hasCannotFail(findingsForTest(r, "TestDiscardedComparisonIsInert")); !slices.Contains(cf, "T408") {
-		t.Errorf("TestDiscardedComparisonIsInert: want T408 cannot_fail, got %v", cf)
+	var gotT408Admits bool
+	for _, f := range findingsForTest(r, "TestDiscardedComparisonIsInert") {
+		if f.Rule.ID == "T408" {
+			gotT408Admits = f.Rule.Claim == "admits"
+		}
+	}
+	if !gotT408Admits {
+		t.Errorf("TestDiscardedComparisonIsInert: want T408 admits, got %+v", findingsForTest(r, "TestDiscardedComparisonIsInert"))
 	}
 
 	if d := requireDiagnostic(t, r, "TestAssertedComparisonPreservesInnerCheck"); d.Checks < 2 {

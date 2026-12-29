@@ -65,7 +65,6 @@ func TestCommandOptions(t *testing.T) {
 		count      int
 	}{
 		{"cHeCk", "check_kind", 1},
-		{"Loop", "item_iteration", 0},
 	} {
 		code, out, stderr := runBinary(t, bin, dir, "facts", "--entity", tc.kind, "--fact", tc.name, "--format", "json", target)
 		var facts engine.FactReport

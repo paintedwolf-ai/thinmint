@@ -185,7 +185,7 @@ func TestCommandBehavior(t *testing.T) {
 			t.Errorf("invalid format exit code = %v, want 2", err)
 		}
 
-		// Target-state examples: inert bare comparison (cannot_fail) and
+		// Target-state examples: inert bare comparison (admits via T408) and
 		// size-only check (admits) exit 0 without --gate and fire distinct
 		// bundled rules.
 		plan := bundledPlanForTests(t)
@@ -207,7 +207,7 @@ func TestCommandBehavior(t *testing.T) {
 		var bareRule, sizeRule string
 		for _, g := range rep.Groups {
 			for _, f := range g.Findings {
-				if g.Test == "test_bare_comparison" && bundled[f.Rule.ID] && f.Rule.Claim == "cannot_fail" {
+				if g.Test == "test_bare_comparison" && bundled[f.Rule.ID] && f.Rule.Claim == "admits" {
 					bareRule = f.Rule.ID
 				}
 				if g.Test == "test_size_only" && bundled[f.Rule.ID] && f.Rule.Claim == "admits" {
@@ -216,13 +216,13 @@ func TestCommandBehavior(t *testing.T) {
 			}
 		}
 		if bareRule == "" {
-			t.Errorf("target example test_bare_comparison did not produce a bundled cannot_fail finding")
+			t.Errorf("target example test_bare_comparison did not produce a bundled admits finding")
 		}
 		if sizeRule == "" {
 			t.Errorf("target example test_size_only did not produce a bundled admits finding")
 		}
 		if bareRule != "" && bareRule == sizeRule {
-			t.Errorf("target examples produced identical rule ID %q for cannot_fail and admits", bareRule)
+			t.Errorf("target examples produced identical rule ID %q for bare comparison and size-only", bareRule)
 		}
 
 		// --gate exit contract with explicit custom policy (gate: true vs advisory gate: false).

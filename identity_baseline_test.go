@@ -730,14 +730,11 @@ func TestPriorHelperRegions(t *testing.T) {
 	const call = setup + "from test_helpers import verify\ndef test_shop():\n    verify()\n"
 	const known = setup + "def verify():\n"
 	const opaque = "from outside import verify\n"
-	const loop = "    for x in items():\n        y=pick(x)\n        assert y in ['red','blue']\n"
 	const empty = "    rows=fetch()\n    for row in rows:\n        assert row\n"
 	for _, tc := range []struct {
 		name, before, body, local, rule string
 		open, fresh                     int
 	}{
-		{"loop beside local", opaque, loop, loop, "T309", 1, 1},
-		{"added loop", known + "    pass\n", loop, "", "T309", 0, 1},
 		{"zero visit path", opaque, empty, "", "T621", 1, 0},
 		{"added path", known + "    pass\n", empty, "", "T621", 0, 1},
 	} {

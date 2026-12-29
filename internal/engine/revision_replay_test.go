@@ -392,6 +392,8 @@ func TestTypedScalarReplay(t *testing.T) {
 			{"strictEqual", "3", "other()", query.Unknown},
 			{"deepStrictEqual", "3n", "3", query.False},
 			{"deepStrictEqual", "3", "3n", query.False},
+			{"deepStrictEqual", "0n", "0", query.False},
+			{"deepStrictEqual", "0", "0n", query.False},
 			{"deepStrictEqual", "[3]", "[3n]", query.Unknown},
 		} {
 			src := "import {assert} from 'chai'; test('x', () => { const got = load(); " +

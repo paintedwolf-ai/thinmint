@@ -127,12 +127,10 @@ func (g *Group) because(reason, cause string) {
 }
 
 type Finding struct {
-	ReplayScope string `json:"replay_scope,omitempty"`
-	loopKeys    []string
-	dedupKey    string
-	key         findingKey // subject and modeled inputs for comparison
-	unkeyed     bool       // input identity depends on declaration syntax
-	subject     any        // only during changed comparison
+	dedupKey string
+	key      findingKey // subject and modeled inputs for comparison
+	unkeyed  bool       // input identity depends on declaration syntax
+	subject  any        // only during changed comparison
 
 	Binding          string       `json:"binding,omitempty"`
 	ID               string       `json:"id"`

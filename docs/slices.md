@@ -8,11 +8,10 @@ Each check has a slice covering its operands and controls. Assignments preserve 
 
 The query language exposes `values` (including the roots), `leaves` (values with no further modeled dependencies), and `operations` (contributing calls) on each slice. Edges follow arguments and dependencies, including supported receivers and returned values. A leaf can be an external input. Use `literal` to require a known scalar. Use `has_controls` to ask whether a condition guards the check. A result that decides whether an assertion runs can matter even when neither operand reads it.
 
-Use the [slice predicates](../predicates/slices.yaml) to ask whether an operation contributes to the subject independently of the expectation. The [operator reference](operators.md) lists the available relationships. Use `test.subjects` to iterate unique checked bindings when selecting a result. This avoids revisiting every intermediate value for every check.
+The [operator reference](operators.md) lists the available relationships. Use `test.subjects` to iterate unique checked bindings when selecting a result. This avoids revisiting every intermediate value for every check.
 
 ## Evidence and limits
 
-- `slice.disconnected` asks whether a resolved pure, total operation is absent from every modeled assertion slice. T614 additionally follows the same input binding into each check. A mock interaction or observable write can itself be a contract.
 - `consistent(test, value, literal)` replays one literal against every check that depends on the value and holds unrelated checks fixed. T307 uses it with a supplied argument. It requires the checks to run together and declines alias uncertainty, indirect constraints or incompatible paths. A string conversion can admit a text candidate that a real serializer would never produce.
 - Presence and truthiness checks can still be valid contracts when boolean truth or rejection alone is the intended behavior. Early exits remain low priority because a deliberate environment guard can end a test successfully.
 - thinmint retains known dependencies through partial projections. Unknown calls and unresolved joins block proofs of absence. Projection traversal is capped at 4,096 distinct values per slice and 65,536 visits per analysis root. Limits appear in diagnostics. Unrecognized syntax, reflection, external state and callbacks can hide additional edges.
