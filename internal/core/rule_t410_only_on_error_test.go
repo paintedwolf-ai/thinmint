@@ -1100,16 +1100,27 @@ func TestInnerSelectBreak(t *testing.T) {
 	}
 }
 
-func TestLabeledBreak(t *testing.T) {
-outer:
-	for range 3 {
-		if err := run(); err != nil {
-			for range 2 {
-				break outer
-			}
-			assert.ErrorContains(t, err, "bad")
-			t.Errorf("unexpected: %v", err)
+func TestInnerSwitchNoSubjectBreak(t *testing.T) {
+	if err := run(); err != nil {
+		switch {
+		case err.Error() == "a":
+			break
 		}
+		assert.ErrorContains(t, err, "bad")
+		t.Errorf("unexpected: %v", err)
+	}
+}
+
+func TestLabeledBreakInHandler(t *testing.T) {
+	if err := run(); err != nil {
+	inner:
+		for range 3 {
+			for range 2 {
+				break inner
+			}
+		}
+		assert.ErrorContains(t, err, "bad")
+		t.Errorf("unexpected: %v", err)
 	}
 }
 
@@ -1140,12 +1151,12 @@ func TestTrueFalseDirect(t *testing.T) {
 			gotGo[f.Function]++
 		}
 	}
-	for _, quietFn := range []string{"TestInnerBreak", "TestInnerContinue", "TestInnerSwitchBreak", "TestInnerSelectBreak", "TestNoErrorDirect", "TestTrueFalseDirect"} {
+	for _, quietFn := range []string{"TestInnerBreak", "TestInnerContinue", "TestInnerSwitchBreak", "TestInnerSwitchNoSubjectBreak", "TestInnerSelectBreak", "TestLabeledBreakInHandler", "TestNoErrorDirect", "TestTrueFalseDirect"} {
 		if gotGo[quietFn] != 0 {
 			t.Errorf("go %s must be quiet, got %d (findings=%+v)", quietFn, gotGo[quietFn], goLoop.Findings)
 		}
 	}
-	for _, repFn := range []string{"TestLabeledBreak", "TestNoErrorInIf"} {
+	for _, repFn := range []string{"TestNoErrorInIf"} {
 		if gotGo[repFn] != 1 {
 			t.Errorf("go %s must report 1 T410, got %d (findings=%+v)", repFn, gotGo[repFn], goLoop.Findings)
 		}

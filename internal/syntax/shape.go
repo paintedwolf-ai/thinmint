@@ -40,7 +40,7 @@ var shapes = parseShapes(map[Kind][2]string{
 
 	Block:    {"items*", "label=text discards_tail"},
 	Binding:  {"type values* targets*!", "declares removes op=operator"},
-	Branch:   {"subject arms*:arm", "decided=run|build"},
+	Branch:   {"subject arms*:arm", "form=select decided=run|build"},
 	Arm:      {"build patterns*:pattern test body!", ""},
 	Loop:     {"init* over test target body step* otherwise", "form=each|while|forever binds=default|key label=text"},
 	Exit:     {"value cause", "form=return|throw|break|continue label=text"},

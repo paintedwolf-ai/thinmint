@@ -2,7 +2,6 @@ package core
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -136,7 +135,7 @@ func (s *handlerTracker) evaluate(tree *syntax.Tree) []Check {
 		if nodeHasOpaqueOrLoss(h.testRoot) {
 			continue
 		}
-		if handlerUnconditionallyFails(h.lang, h.body, h.failSpans) {
+		if handlerUnconditionallyFails(h.body, h.failSpans) {
 			continue
 		}
 		if hasLocalCallOutsideHandlers(h.testRoot, h.sameFileFns, spansByTest[h.testID]) {
@@ -216,11 +215,10 @@ func astReadsName(n syntax.Node, name string) bool {
 
 // handlerUnconditionallyFails reports whether a direct statement of body either
 // raises/throws or is a recognized test-failing call with no prior statement
-// capable of leaving the handler (`return`, `goto`, labeled break/continue,
-// unlabeled break outside an inner loop/switch/select/match, or unlabeled
-// continue outside an inner loop).
+// capable of leaving the handler (`return`, `goto`, break outside an inner
+// loop/switch/select/match, or continue outside an inner loop).
 // Calls inside nested branches or nested functions do not count.
-func handlerUnconditionallyFails(lang string, body syntax.Node, failSpans []syntax.Span) bool {
+func handlerUnconditionallyFails(body syntax.Node, failSpans []syntax.Span) bool {
 	if !body.Valid() {
 		return false
 	}
@@ -235,7 +233,7 @@ func handlerUnconditionallyFails(lang string, body syntax.Node, failSpans []synt
 		if !sawEarlyExit && spanMatchesAny(item.Span(), failSpans) {
 			return true
 		}
-		if nodeHasEarlyExit(lang, item, false, false) {
+		if nodeHasEarlyExit(item, false, false) {
 			sawEarlyExit = true
 		}
 	}
@@ -251,11 +249,16 @@ func spanMatchesAny(sp syntax.Span, spans []syntax.Span) bool {
 	return false
 }
 
-func exitHasLabel(n syntax.Node) bool {
-	return n.Attr(syntax.AttrLabel) != "" || n.Name() != "" || n.One(syntax.PartName).Valid() || n.One(syntax.PartTarget).Valid()
+func branchHasPatternArm(b syntax.Node) bool {
+	for _, arm := range b.All(syntax.PartArms) {
+		if len(arm.All(syntax.PartPatterns)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
-func nodeHasEarlyExit(lang string, n syntax.Node, inLoop, inSwitch bool) bool {
+func nodeHasEarlyExit(n syntax.Node, inLoop, inSwitch bool) bool {
 	if !n.Valid() {
 		return false
 	}
@@ -267,22 +270,16 @@ func nodeHasEarlyExit(lang string, n syntax.Node, inLoop, inSwitch bool) bool {
 		case "return", "goto":
 			return true
 		case "break":
-			return exitHasLabel(n) || (!inLoop && !inSwitch)
+			return !inLoop && !inSwitch
 		case "continue":
-			return exitHasLabel(n) || !inLoop
+			return !inLoop
 		}
 	}
 	nextLoop := inLoop || n.Kind() == syntax.Loop
-	nextSwitch := inSwitch
-	if n.Kind() == syntax.Branch {
-		if n.One(syntax.PartSubject).Valid() {
-			nextSwitch = true
-		} else if lang == "go" && strings.HasPrefix(strings.TrimSpace(n.Tree().Source(n.Span())), "select") {
-			nextSwitch = true
-		}
-	}
+	nextSwitch := inSwitch || (n.Kind() == syntax.Branch &&
+		(n.Attr(syntax.AttrForm) == "select" || n.One(syntax.PartSubject).Valid() || branchHasPatternArm(n)))
 	for _, ch := range n.Children() {
-		if nodeHasEarlyExit(lang, ch, nextLoop, nextSwitch) {
+		if nodeHasEarlyExit(ch, nextLoop, nextSwitch) {
 			return true
 		}
 	}
