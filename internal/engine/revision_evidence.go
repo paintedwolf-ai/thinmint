@@ -24,7 +24,7 @@ func (c *change) key() string {
 	return digest(parts...)
 }
 
-func (a *arena) revisionEvidence(f *Finding, m query.Match) string {
+func (a *arena) revisionEvidence(f *Finding, m query.Match) (string, []*graph.Value) {
 	c := a.comparison
 	f.addSite(c.before.Span)
 	var removed, added *graph.Check
@@ -49,7 +49,7 @@ func (a *arena) revisionEvidence(f *Finding, m query.Match) string {
 	case *graph.Value:
 		x, ok := literal(subject)
 		if !ok || !slices.Contains(c.alternatives, subject) {
-			return ""
+			return "", nil
 		}
 		f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Validated: true, ValidatedValue: x.Raw, Assumptions: "Accepted by current checks and rejected by the base."}
 		for _, check := range c.removed {
@@ -62,7 +62,7 @@ func (a *arena) revisionEvidence(f *Finding, m query.Match) string {
 			added = c.added[0]
 		}
 	default:
-		return ""
+		return "", nil
 	}
 	if removed != nil {
 		f.Evidence += ". Removed " + clip(removed.Expr)
@@ -74,11 +74,11 @@ func (a *arena) revisionEvidence(f *Finding, m query.Match) string {
 	}
 	if route != nil {
 		if route.GuardIncomplete {
-			return digest(c.key(), string(c.after.DeclarationHash[:]))
+			return digest(c.key(), string(c.after.DeclarationHash[:])), nil
 		}
-		return digest(c.key(), bindingKey(route, *f, c.after.Path))
+		return digest(c.key(), bindingKey(route, *f, c.after.Path)), subjectInputs(route)
 	}
-	return c.key()
+	return c.key(), nil
 }
 
 func proofItem[T any](a *arena, proof []query.Step, op string, owner any, choices []*T) *T {

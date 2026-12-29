@@ -991,4 +991,44 @@ def f(x):
 			t.Errorf("got %s (%s, %d candidates), want unknown (%s, 2 candidates)", said(id), id.Reason, len(id.Candidates), several)
 		}
 	})
+
+	t.Run("bare decorator between definitions", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"b.py":      "def dec(fn):\n    from a import f\n    f()\n    return fn\n",
+			"a.py":      "import b\ndef f():\n    return 1\n@b.dec\ndef g():\n    pass\ndef f():\n    return 2\n",
+			"direct.py": "from a import f\nf()  #1\n",
+			"star.py":   "from a import *\nf()  #1\n",
+		})
+		defs := funcDefs(t, p, "a.py", "f")
+		if len(defs) != 2 {
+			t.Fatalf("got %d defs of f, want 2", len(defs))
+		}
+		for _, file := range []string{"direct.py", "star.py"} {
+			id := p.Identity(at(t, p, file, "#1", "f"))
+			if id.Outcome != Unknown || id.Reason != several || !slices.Equal(id.Candidates, defs) {
+				t.Errorf("%s: got %s (%s, %d candidates), want unknown (%s, 2 candidates)", file, said(id), id.Reason, len(id.Candidates), several)
+			}
+		}
+	})
+
+	t.Run("bare decorator inside function body stays certain", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"b.py":      "def dec(fn):\n    return fn\n",
+			"a.py":      "import b\ndef f():\n    return 1\ndef helper():\n    @b.dec\n    def inner():\n        pass\ndef f():\n    return 2\n",
+			"direct.py": "from a import f\nf()  #1\n",
+			"star.py":   "from a import *\nf()  #1\n",
+		})
+		defs := funcDefs(t, p, "a.py", "f")
+		if len(defs) != 2 {
+			t.Fatalf("got %d defs of f, want 2", len(defs))
+		}
+		for _, file := range []string{"direct.py", "star.py"} {
+			id := p.Identity(at(t, p, file, "#1", "f"))
+			if id.Outcome != Definite || id.Decl != defs[1] {
+				t.Errorf("%s: got %s (%s), want last def", file, said(id), id.Reason)
+			}
+		}
+	})
 }

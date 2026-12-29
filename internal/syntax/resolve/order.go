@@ -103,7 +103,61 @@ func (l callList) between(a, b *decl) bool {
 	return i < len(calls) && calls[i].least <= b.ends()
 }
 
-func listCalls(root syntax.Node, rules *language.Rules) callList {
+func isTypingModule(imp syntax.Node) bool {
+	if !imp.Valid() || imp.Kind() != syntax.Import {
+		return false
+	}
+	at := imp.One(syntax.PartPath)
+	if !at.Valid() {
+		return false
+	}
+	var name string
+	switch at.Kind() {
+	case syntax.Literal:
+		name = at.Literal().Value
+	case syntax.Name:
+		name = at.Name()
+	}
+	return name == "typing" || name == "typing_extensions"
+}
+
+func (f *file) isTypingOverload(ann syntax.Node) bool {
+	val := ann.One(syntax.PartValue)
+	if !val.Valid() {
+		return false
+	}
+	scope := f.scopes[f.root]
+	if scope == nil {
+		return false
+	}
+	switch val.Kind() {
+	case syntax.Member:
+		if val.One(syntax.PartName).Name() != "overload" {
+			return false
+		}
+		obj := val.One(syntax.PartObject)
+		if !obj.Valid() || obj.Kind() != syntax.Name {
+			return false
+		}
+		ds := scope.named(obj.Name())
+		return len(ds) == 1 && ds[0].kind == imported && isTypingModule(ds[0].from)
+	case syntax.Name:
+		ds := scope.named(val.Name())
+		if len(ds) != 1 || ds[0].kind != imported || !isTypingModule(ds[0].from) {
+			return false
+		}
+		entry := ds[0].said().Parent()
+		if entry.Valid() && entry.Kind() == syntax.Entry {
+			if key := entry.One(syntax.PartKey); key.Valid() {
+				return key.Name() == "overload"
+			}
+		}
+		return ds[0].name == "overload"
+	}
+	return false
+}
+
+func (f *file) listCalls() callList {
 	out := callList{}
 	var walk func(n, in syntax.Node)
 	walk = func(n, in syntax.Node) {
@@ -120,9 +174,13 @@ func listCalls(root syntax.Node, rules *language.Rules) callList {
 				}
 			}
 			return
+		case syntax.Annotation:
+			if !f.isTypingOverload(n) {
+				out[in] = append(out[in], call{span.Start, span.End})
+			}
 		case syntax.Call:
 			name := lastName(n.One(syntax.PartCallee))
-			if !slices.Contains(rules.ImportCalls, name) {
+			if !slices.Contains(f.rules.ImportCalls, name) {
 				out[in] = append(out[in], call{span.Start, span.End})
 			}
 		}
@@ -130,7 +188,7 @@ func listCalls(root syntax.Node, rules *language.Rules) callList {
 			walk(c, in)
 		}
 	}
-	walk(root, root)
+	walk(f.root, f.root)
 	for _, calls := range out {
 		slices.SortFunc(calls, func(a, b call) int { return cmp.Compare(a.start, b.start) })
 		for i := len(calls) - 2; i >= 0; i-- {
