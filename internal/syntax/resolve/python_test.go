@@ -949,6 +949,52 @@ class C:
 		}
 	})
 
+	t.Run("mismatched typing import forms count as calls", func(t *testing.T) {
+		t.Parallel()
+		for name, mod := range map[string]string{
+			"whole module aliased as overload": `import typing as overload
+
+def f():
+    return 1
+
+@overload
+def g():
+    return 0
+
+def f():
+    return 2
+`,
+			"named typing member used as module": `from typing import Any as t
+
+def f():
+    return 1
+
+@t.overload
+def g():
+    return 0
+
+def f():
+    return 2
+`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				p := project(t, nil, map[string]string{
+					"mod.py":    mod,
+					"reader.py": "from mod import f\nf()  #1\n",
+				})
+				defs := funcDefs(t, p, "mod.py", "f")
+				if len(defs) != 2 {
+					t.Fatalf("got %d defs of f, want 2", len(defs))
+				}
+				id := p.Identity(at(t, p, "reader.py", "#1", "f"))
+				if id.Outcome != Unknown || id.Reason != several || !slices.Equal(id.Candidates, defs) {
+					t.Errorf("got %s (%s, %d candidates), want unknown (%s, 2 candidates)", said(id), id.Reason, len(id.Candidates), several)
+				}
+			})
+		}
+	})
+
 	t.Run("bare type annotation after function keeps function for value and annotation for type", func(t *testing.T) {
 		t.Parallel()
 		p := project(t, nil, map[string]string{

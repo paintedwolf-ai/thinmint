@@ -197,10 +197,10 @@ func (f *file) isTypingOverload(ann syntax.Node) bool {
 			return false
 		}
 		d := f.visibleTypingImport(obj, obj.Name())
-		return d != nil && isTypingModule(d.from)
+		return d != nil && d.from.Attr(syntax.AttrForm) == "whole" && isTypingModule(d.from)
 	case syntax.Name:
 		d := f.visibleTypingImport(val, val.Name())
-		if d == nil || !isTypingModule(d.from) {
+		if d == nil || d.from.Attr(syntax.AttrForm) != "named" || !isTypingModule(d.from) {
 			return false
 		}
 		entry := d.said().Parent()
