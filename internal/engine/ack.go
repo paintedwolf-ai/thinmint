@@ -116,7 +116,7 @@ func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[stri
 			f := g.Findings[i]
 			if reason, ok := acks[f.ID]; ok {
 				matched[f.ID] = true
-				if g.openRow {
+				if !g.acknowledged(acks, f.ID) {
 					ignored = append(ignored, f.ID)
 					remaining = append(remaining, f)
 					continue
@@ -173,6 +173,14 @@ func (r *Report) ApplyAcknowledgements(acks map[string]string, baseAcks map[stri
 		return strings.Compare(a.ID, b.ID)
 	})
 	r.Run.StaleAcknowledgements = len(r.StaleAcknowledgements)
+}
+
+func (g *Group) acknowledged(acks map[string]string, id string) bool {
+	if g == nil || g.openRow {
+		return false
+	}
+	_, ok := acks[id]
+	return ok
 }
 
 func (g *Group) gates(rule *query.Rule) bool {
