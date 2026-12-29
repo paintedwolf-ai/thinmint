@@ -75,8 +75,8 @@ fails to reproduce a proof or omits matches beyond the first 32. It also
 applies when such a cut at the base prevents a decision on a current
 unacknowledged finding, or when an incomplete base comparison prevents a
 decision on an unacknowledged eligible finding without assumptions in an
-edited declaration (recorded as `base comparison incomplete`). Declarations
-with an ambiguous base pairing and untouched declarations are not included.
+edited declaration (modified, not moved; recorded as `base comparison incomplete`).
+Declarations with an ambiguous base pairing and untouched declarations are not included.
 Acknowledging the displayed matches cannot account for omitted ones.
 Shortened evidence and cuts on advisory rules do not block the gate.
 
