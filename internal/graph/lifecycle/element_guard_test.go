@@ -145,6 +145,11 @@ names:
 			want:   "renders never",
 		},
 		{
+			name:   "parenthesized optional chain call does not skip file",
+			prefix: "const a = <Box v={(maybe?.make(skip()))}/>;\n",
+			want:   "renders runs",
+		},
+		{
 			name:   "module-level skip after fragment",
 			prefix: "<></>;\nskip();\n",
 			want:   "renders never",
