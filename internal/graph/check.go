@@ -40,7 +40,6 @@ type CheckRelation struct {
 	Opposite bool // enclosing check/assertion reversed the step's meaning
 	View     string
 	Compares []string
-	Open     bool // step had unread arguments (Gaps) or unresolved row fields (Unknown)
 }
 
 type Check struct {

@@ -136,7 +136,6 @@ func recordRelation(c *graph.Check, s checks.Step, opposite bool) {
 		Opposite: opposite,
 		View:     s.Subject.View,
 		Compares: compares,
-		Open:     len(s.Gaps) > 0 || len(s.Unknown) > 0,
 	}
 }
 
