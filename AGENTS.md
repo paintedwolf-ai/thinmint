@@ -98,13 +98,7 @@ the systemic invariant worth testing.
   Policy and architectural invariants are enforced by
   `./task test -- ./test/invariants/...`; every exemption must state a reason and
   an owning card (or `permanent:`) and is removed in the same change that
-  closes the gap. Structural size budgets for maintained Go code live in
-  [test/invariants/maintainability-budgets.yaml](test/invariants/maintainability-budgets.yaml);
-  before growing a large file, directory, or Go type, inspect its current size
-  and headroom with
-  `THINMINT_BUDGET_INSPECT=<path> ./task test -- -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'`
-  and check a branch against its base with
-  `THINMINT_BUDGET_ENFORCE=1 THINMINT_BUDGET_BASE=origin/main ./task test -- -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'`.
+  closes the gap.
   For prose-only edits inspect the diff, links, consistency
   and `git diff --check`. Verify executable examples separately.
 

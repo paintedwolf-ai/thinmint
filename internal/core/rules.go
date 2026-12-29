@@ -35,18 +35,6 @@ var coreRules = []coreRule{
 		},
 	},
 	{
-		id:     "T411",
-		title:  "Discarded check",
-		risk:   "The check result is discarded, so its value is never checked.",
-		advice: "Assert the result or complete the matcher chain.",
-		match: func(c *Check) (bool, string) {
-			if !c.DiscardedCheck {
-				return false, ""
-			}
-			return true, c.DiscardedReason
-		},
-	},
-	{
 		id:     "T410",
 		title:  "Check only runs on error",
 		risk:   "The check runs only inside an error handler; if no error occurs, this test checks nothing.",
@@ -56,6 +44,18 @@ var coreRules = []coreRule{
 				return false, ""
 			}
 			return true, c.ErrorHandlerReason
+		},
+	},
+	{
+		id:     "T411",
+		title:  "Discarded check",
+		risk:   "The check result is discarded, so its value is never checked.",
+		advice: "Assert the result or complete the matcher chain.",
+		match: func(c *Check) (bool, string) {
+			if !c.DiscardedCheck {
+				return false, ""
+			}
+			return true, c.DiscardedReason
 		},
 	},
 }
