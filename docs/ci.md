@@ -62,8 +62,13 @@ entry, including metadata and NUL terminators. These limits apply before
 filtering paths, including untracked listings and comparisons with earlier
 commits. Exceeding a limit stops the scan with exit 2 and no report.
 The [indexing limits](analysis.md#indexing-limits) apply to each file and
-to the entire scan. Exceeding either limit stops the scan with exit 2
-and no report, even for a dependency or a file in the base revision.
+to the entire scan. Exceeding a per-file graph, lowering work, graph turnover
+or evaluation visit limit records that file (including in the base revision)
+in `run.unanalyzed_paths` and discards its partial results while other files
+continue: the scan exits 0 without `--gate`, or 2 with `--gate` unless a
+proven blocker fails the gate with exit 1. Exceeding a whole-scan syntax
+storage or Git listing limit, or an interrupted parse, stops the scan with
+exit 2 and no report.
 Parser working memory, temporary conversion data and retained trees can
 contribute to peak memory across files.
 

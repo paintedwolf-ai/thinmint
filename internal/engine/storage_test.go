@@ -178,8 +178,25 @@ func TestFileGraphRefusalAcrossRevisions(t *testing.T) {
 		for _, workers := range []int{1, 6} {
 			o.Severity, o.Workers = "low", workers
 			r, err := scan(p, o, newScanStorage(), 8<<10)
-			if r != nil || !errors.Is(err, graph.ErrFileLimit) || !strings.Contains(err.Error(), "test_a.py") || strings.HasPrefix(err.Error(), inBase) != base || strings.Count(err.Error(), inBase) > 1 {
+			if err != nil || r == nil {
 				t.Fatalf("%+v base=%v report=%t error=%v", o, base, r != nil, err)
+			}
+			if len(r.Run.Errors) != 0 || len(r.Run.PossibleTests) != 0 {
+				t.Fatalf("%+v base=%v errors=%+v possible=%+v", o, base, r.Run.Errors, r.Run.PossibleTests)
+			}
+			idx := slices.IndexFunc(r.Run.UnanalyzedPaths, func(u Unanalyzed) bool {
+				body := strings.TrimPrefix(u.Reason, inBase)
+				return u.Path == "test_a.py" &&
+					!strings.HasPrefix(body, "test_a.py: ") &&
+					strings.Contains(body, "limit") &&
+					strings.HasPrefix(u.Reason, inBase) == base &&
+					strings.Count(u.Reason, inBase) <= 1
+			})
+			if idx < 0 {
+				t.Fatalf("%+v base=%v missing refusal for test_a.py in %+v", o, base, r.Run.UnanalyzedPaths)
+			}
+			if r.Run.Incomplete(false) || !r.Run.Incomplete(true) {
+				t.Fatalf("%+v base=%v unexpected incomplete: false=%v true=%v", o, base, r.Run.Incomplete(false), r.Run.Incomplete(true))
 			}
 			if retry, err := Scan(p, o); err != nil || retry == nil || len(retry.Run.Errors) > 0 {
 				t.Fatalf("retry failed: %v", err)
@@ -224,7 +241,14 @@ func TestFileGraphRefusalAcrossRevisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	testgit.Run(t, dir, "add", "test_new.py")
-	check(Options{Base: "HEAD", Paths: []string{"test_new.py"}}, true)
+	opts = Options{Severity: "low", Workers: 1, Base: "HEAD", Paths: []string{"test_new.py"}}
+	r, err := scan(p, opts, newScanStorage(), 8<<10)
+	if err != nil || r == nil || len(r.Run.Errors) != 0 ||
+		!slices.ContainsFunc(r.Run.UnanalyzedPaths, func(u Unanalyzed) bool {
+			return u.Path == "test_a.py" && strings.HasPrefix(u.Reason, inBase)
+		}) {
+		t.Fatalf("removed unselected base refusal hiding unpaired test: report=%t err=%v errors=%+v unanalyzed=%+v", r != nil, err, r.Run.Errors, r.Run.UnanalyzedPaths)
+	}
 }
 
 func TestRefusalStopsFileDispatch(t *testing.T) {

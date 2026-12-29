@@ -573,6 +573,7 @@ func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileM
 				}
 			}
 			if why != "" {
+				why = stripPathPrefix(path, why)
 				prefix := "may hold tests, "
 				if c.Tests {
 					prefix = "may hold more tests, "

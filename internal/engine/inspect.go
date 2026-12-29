@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -330,12 +331,15 @@ func inspectedTestInSnapshot(snap *snapshot, lowered map[string][]*graph.Test, f
 		return nil, nil, fmt.Errorf("file %q not found in tracked sources", filePath)
 	}
 	if reason := snap.unread[filePath]; reason != "" {
-		return nil, nil, fmt.Errorf("file %q was not analyzed: %s", filePath, reason)
+		return nil, nil, notAnalyzed(filePath, reason)
 	}
 	tests, ok := lowered[filePath]
 	if !ok {
 		var err error
 		tests, err = snap.lower(filePath)
+		if errors.Is(err, graph.ErrFileLimit) {
+			return nil, nil, notAnalyzed(filePath, err.Error())
+		}
 		if err != nil {
 			return nil, nil, err
 		}
@@ -362,6 +366,10 @@ func inspectedTestWithStorage(o Options, filePath, testName string, storage *syn
 		return nil, nil, err
 	}
 	return inspectedTestInSnapshot(snap, nil, filePath, testName)
+}
+
+func notAnalyzed(filePath, reason string) error {
+	return fmt.Errorf("file %q was not analyzed: %s", filePath, stripPathPrefix(filePath, reason))
 }
 
 // Use the scan label. A literal title can collide with a numbered label.

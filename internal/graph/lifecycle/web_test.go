@@ -326,3 +326,123 @@ func TestHeldLostFocusSiblingAndAnchorOffsets(t *testing.T) {
 		})
 	}
 }
+
+func TestDoneCallbackCompletionParameter(t *testing.T) {
+	t.Parallel()
+	const wantReason = "a callback may control test completion"
+	hasGap := func(gaps []Gap, reason string) bool {
+		for _, g := range gaps {
+			if g.Reason == reason {
+				return true
+			}
+		}
+		return false
+	}
+	for _, mod := range []string{"mocha", "@jest/globals", "bun:test"} {
+		for _, tc := range []struct {
+			name string
+			src  string
+			want bool
+		}{
+			{"done-assert", "import {it} from '" + mod + "'; import assert from 'node:assert'; it('t', (done) => { assert.strictEqual(1, 1) })", true},
+			{"done-empty", "import {it} from '" + mod + "'; it('t', (done) => {})", true},
+			{"no-param-assert", "import {it} from '" + mod + "'; import assert from 'node:assert'; it('t', () => { assert.strictEqual(1, 1) })", false},
+			{"no-param-empty", "import {it} from '" + mod + "'; it('t', () => {})", false},
+		} {
+			t.Run(mod+"/"+tc.name, func(t *testing.T) {
+				tests := read(t, map[string]string{"a.test.js": tc.src})
+				if len(tests) != 1 {
+					t.Fatalf("got %d tests, want 1", len(tests))
+				}
+				if got := hasGap(tests[0].Gaps, wantReason); got != tc.want {
+					t.Errorf("hasGap(%q)=%v, want %v (gaps: %v)", wantReason, got, tc.want, tests[0].Gaps)
+				}
+				if !tc.want && len(tests[0].Gaps) != 0 {
+					t.Errorf("unexpected gaps: %v", tests[0].Gaps)
+				}
+			})
+		}
+	}
+	t.Run("vitest-context", func(t *testing.T) {
+		tests := read(t, map[string]string{"a.test.js": "import {it} from 'vitest'; import assert from 'node:assert'; it('t', (ctx) => { assert.strictEqual(1, 1) })"})
+		if len(tests) != 1 || len(tests[0].Gaps) != 0 {
+			t.Errorf("vitest context test: got %d tests, gaps %v", len(tests), tests[0].Gaps)
+		}
+	})
+	for _, tc := range []struct {
+		name string
+		src  string
+		want bool
+	}{
+		{"top-level-done", "import test from 'node:test'; test('t', (t, done) => {})", true},
+		{"top-level-context", "import test from 'node:test'; test('t', (t) => {})", false},
+	} {
+		t.Run("node-test/"+tc.name, func(t *testing.T) {
+			tests := read(t, map[string]string{"a.test.js": tc.src})
+			if len(tests) != 1 {
+				t.Fatalf("got %d tests (%s), want 1", len(tests), under(tests))
+			}
+			got := tests[0]
+			if hasGap(got.Gaps, wantReason) != tc.want {
+				t.Errorf("hasGap(%q)=%v, want %v (gaps: %v)", wantReason, hasGap(got.Gaps, wantReason), tc.want, got.Gaps)
+			}
+			if hasGap(got.Gaps, unsupplied) {
+				t.Errorf("unexpected unsupplied gap: %v", got.Gaps)
+			}
+			if !tc.want && len(got.Gaps) != 0 {
+				t.Errorf("unexpected gaps: %v", got.Gaps)
+			}
+		})
+	}
+	for _, mod := range []string{"@jest/globals", "bun:test"} {
+		for _, tc := range []struct {
+			name string
+			src  string
+			want bool
+		}{
+			{"each-two-params", "import {test} from '" + mod + "'; test.each([[1, 2]])('adds', (a, b) => {})", false},
+			{"each-two-params-done", "import {test} from '" + mod + "'; test.each([[1, 2]])('adds', (a, b, done) => {})", true},
+			{"each-one-param", "import {test} from '" + mod + "'; test.each([1])('one', (a) => {})", false},
+			// Bun's docs do not specify fn.length; excluding default parameters there is our choice.
+			{"each-one-row-default-second", "import {test} from '" + mod + "'; test.each([1])('def', (a, b = 2) => {})", false},
+			{"each-one-row-done", "import {test} from '" + mod + "'; test.each([1])('done', (a, done) => {})", true},
+			{"rest-params", "import {test} from '" + mod + "'; test('rest', (...args) => {})", false},
+			{"default-before-done", "import {test} from '" + mod + "'; test('def', (a = 1, done) => {})", false},
+			{"describe-each-no-param", "import {describe, test} from '" + mod + "'; describe.each([1])('s', (x) => { test('t', () => {}) })", false},
+		} {
+			t.Run(mod+"/"+tc.name, func(t *testing.T) {
+				tests := read(t, map[string]string{"a.test.js": tc.src})
+				if len(tests) != 1 {
+					t.Fatalf("got %d tests (%s), want 1", len(tests), under(tests))
+				}
+				if got := hasGap(tests[0].Gaps, wantReason); got != tc.want {
+					t.Errorf("hasGap(%q)=%v, want %v (gaps: %v)", wantReason, got, tc.want, tests[0].Gaps)
+				}
+				if !tc.want && tc.name != "default-before-done" && len(tests[0].Gaps) != 0 {
+					t.Errorf("unexpected gaps: %v", tests[0].Gaps)
+				}
+			})
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		src  string
+		want bool
+	}{
+		{"ts-this-only", "import {it} from 'mocha'; type Context = {}; it('t', function(this: Context) {})", false},
+		{"ts-this-with-done", "import {it} from 'mocha'; type Context = {}; it('t', function(this: Context, done: () => void) {})", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tests := read(t, map[string]string{"a.test.ts": tc.src})
+			if len(tests) != 1 {
+				t.Fatalf("got %d tests (%s), want 1", len(tests), under(tests))
+			}
+			if got := hasGap(tests[0].Gaps, wantReason); got != tc.want {
+				t.Errorf("hasGap(%q)=%v, want %v (gaps: %v)", wantReason, got, tc.want, tests[0].Gaps)
+			}
+			if !tc.want && len(tests[0].Gaps) != 0 {
+				t.Errorf("unexpected gaps: %v", tests[0].Gaps)
+			}
+		})
+	}
+}

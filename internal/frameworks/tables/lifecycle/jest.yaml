@@ -5,10 +5,10 @@ surfaces: [js, ts, tsx]
 bind:
 - import: "@jest/globals"
 names:
-  test: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, through: parameter, matched: position, provides: DoneCallback, yields: jest-test}
+  test: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, completion_parameter: 0, through: parameter, matched: position, provides: DoneCallback, yields: jest-test}
   it: test
-  fit: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, modifies: [focus], through: parameter, matched: position, provides: DoneCallback, yields: jest-test}
-  xit: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, modifies: [skip], through: parameter, matched: position, provides: DoneCallback, yields: jest-test}
+  fit: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, completion_parameter: 0, modifies: [focus], through: parameter, matched: position, provides: DoneCallback, yields: jest-test}
+  xit: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, completion_parameter: 0, modifies: [skip], through: parameter, matched: position, provides: DoneCallback, yields: jest-test}
   xtest: xit
   describe: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, yields: jest-suite}
   fdescribe: {registers: suite, by: call, title: {argument: 0}, body: {argument: 1}, modifies: [focus], yields: jest-suite}

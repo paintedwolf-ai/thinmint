@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -119,13 +120,19 @@ type candidateSources struct {
 	families origins[familyOrigin]
 	content  origins[string]
 	hidden   map[string]bool
+	refused  map[string][]Unanalyzed
 }
 
 // priorCandidates runs once, only when a test remains unpaired. Base
 // discovery includes files outside the selection. Consult those registrations
 // without lowering surviving files or retaining graphs from other workers.
 func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]error) (*candidateSources, error) {
-	out := &candidateSources{families: origins[familyOrigin]{}, content: origins[string]{}, hidden: map[string]bool{}}
+	out := &candidateSources{
+		families: origins[familyOrigin]{},
+		content:  origins[string]{},
+		hidden:   map[string]bool{},
+		refused:  map[string][]Unanalyzed{},
+	}
 	var removed []string
 	for path := range old.tracked {
 		key := old.fileKey(path)
@@ -182,6 +189,17 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 	for _, path := range removed {
 		key := old.fileKey(path)
 		tests, incomplete, err := old.priorTests(path, failed)
+		if errors.Is(err, graph.ErrFileLimit) {
+			out.refused[key.surface.OriginFamily] = append(out.refused[key.surface.OriginFamily], Unanalyzed{
+				Path:   path,
+				Reason: inBase + stripPathPrefix(path, err.Error()),
+			})
+			if key.digest != "" {
+				out.content.add(key.digest, path)
+			}
+			out.hidden[key.surface.OriginFamily] = true
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -208,6 +226,7 @@ type priorEvidence struct {
 	paired    map[*graph.Test]*graph.Test
 	uncertain bool
 	unmatched map[*graph.Test]string
+	refused   []Unanalyzed
 }
 
 func sameBindings(a, b *graph.Test) bool {
@@ -342,19 +361,19 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 	var settled map[registration]enrollment
 	var residual map[string]*graph.Test
 	p.sites, settled, residual, p.paired = pairFileTests(old, current, moves, from, path, p.tests, tests)
-	if len(p.paired) == len(tests) {
+	if len(p.paired) == len(tests) || p.uncertain {
 		return nil
 	}
 	sources, err := others()
 	if err != nil {
 		return err
 	}
-	if p.uncertain {
-		return nil
-	}
 	p.unmatched = make(map[*graph.Test]string)
 	domain := current.fileKey(path).surface.OriginFamily
 	if sources.content.other(current.files[path], from) || sources.hidden[domain] {
+		if sources.hidden[domain] {
+			p.refused = append(p.refused, sources.refused[domain]...)
+		}
 		// Other origins can veto novelty but cannot damage a local inventory.
 		for _, t := range tests {
 			if p.paired[t] == nil {

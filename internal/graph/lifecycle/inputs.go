@@ -113,17 +113,24 @@ func (in *inputs) reserve(f *found) []syntax.Node {
 }
 
 func (in *inputs) callback(f *found, supplied []syntax.Node) []Input {
+	r := f.role
 	wrapped := false
-	for _, r := range f.others {
-		if !r.registers("rows") {
+	for _, o := range f.others {
+		if !o.registers("rows") {
 			continue
 		}
-		if wrapped || r.row.RowArgumentsOnly || r.unknownField("row_arguments_only") {
-			return in.of(f.body, role{}, supplied)
+		if wrapped || o.row.RowArgumentsOnly || o.unknownField("row_arguments_only") {
+			r = role{}
+			break
 		}
 		wrapped = true
 	}
-	return in.of(f.body, f.role, supplied)
+	if !in.test.RowsUnknown {
+		if g, ok := completionGap(f.decl, f.body, r.row, supplied, "test"); ok {
+			in.gap(g.At, g.Reason)
+		}
+	}
+	return in.of(f.body, r, supplied)
 }
 
 // of lists the inputs of the parameters of a function that the framework calls.
@@ -137,6 +144,7 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 	}
 	provided := false
 	open := slices.ContainsFunc([]string{"through", "matched", "provides"}, r.unknownField)
+	completion, hasCompletion := completionParameter(c, r.row, supplied)
 	for _, p := range c.parameters() {
 		if slices.Contains(supplied, p) {
 			continue
@@ -159,6 +167,7 @@ func (in *inputs) of(c callable, r role, supplied []syntax.Node) []Input {
 		case p.One(syntax.PartDefault).Valid():
 		case unplaced:
 			in.gap(p, unsupplied)
+		case hasCompletion && p == completion:
 		case matched == "name":
 			out = append(out, in.named(p, r))
 		case matched == "type":
