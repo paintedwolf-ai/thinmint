@@ -866,11 +866,11 @@ func TestT307DeferredCaptureAndUnrelatedClosureScan(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rep := lossScan(t, nil, map[string]string{"test_case.py": tc.src})
+			rep, dir := lossScanDir(t, nil, map[string]string{"test_case.py": tc.src})
 			if got := hasRule(rep, "T307"); got != tc.wantMatch {
 				t.Fatalf("Scan T307 = %v, want %v (groups=%+v)", got, tc.wantMatch, rep.Groups)
 			}
-			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T307", "test_case.py::test_case")
+			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Dir: dir, Severity: "low", Workers: 1}, "T307", "test_case.py::test_case")
 			if err != nil {
 				t.Fatalf("ExplainRule T307: %v", err)
 			}
@@ -1228,7 +1228,7 @@ def test_case():
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			rep := lossScan(t, nil, map[string]string{
+			rep, dir := lossScanDir(t, nil, map[string]string{
 				"helpers.py":   helpers,
 				"test_case.py": tc.src,
 			})
@@ -1241,7 +1241,7 @@ def test_case():
 					t.Fatalf("T626 witness = %+v, want %q", found, tc.wantLabel)
 				}
 			}
-			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Severity: "low", Workers: 1}, "T626", "test_case.py::test_case")
+			exp, err := engine.ExplainRule(bundledPlanForTests(t), engine.Options{Dir: dir, Severity: "low", Workers: 1}, "T626", "test_case.py::test_case")
 			if err != nil {
 				t.Fatalf("ExplainRule T626: %v", err)
 			}
