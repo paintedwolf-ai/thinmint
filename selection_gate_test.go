@@ -743,7 +743,6 @@ def test_clean():
 			{"parse_failure_and_unsupported", brokenGoTest, tsTestEdited, 1, 1, 2},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				t.Parallel()
 				repo, rules := gateRepository(t, map[string]string{
 					"ok_test.go":      cleanGoTest,
 					"web/app.test.ts": tsTest,
