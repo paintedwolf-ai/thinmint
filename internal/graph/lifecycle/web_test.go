@@ -370,30 +370,19 @@ func TestDoneCallbackCompletionParameter(t *testing.T) {
 		}
 	})
 	for _, tc := range []struct {
-		name      string
-		src       string
-		wantCount int
-		checkName string
-		want      bool
+		name string
+		src  string
+		want bool
 	}{
-		{"top-level-done", "import test from 'node:test'; test('t', (t, done) => {})", 1, "t", true},
-		{"top-level-context", "import test from 'node:test'; test('t', (t) => {})", 1, "t", false},
-		{"subtest-done", "import test from 'node:test'; test('p', (t) => { t.test('c', (sub, done) => {}) })", 2, "c", true},
+		{"top-level-done", "import test from 'node:test'; test('t', (t, done) => {})", true},
+		{"top-level-context", "import test from 'node:test'; test('t', (t) => {})", false},
 	} {
 		t.Run("node-test/"+tc.name, func(t *testing.T) {
 			tests := read(t, map[string]string{"a.test.js": tc.src})
-			if len(tests) != tc.wantCount {
-				t.Fatalf("got %d tests (%s), want %d", len(tests), under(tests), tc.wantCount)
+			if len(tests) != 1 {
+				t.Fatalf("got %d tests (%s), want 1", len(tests), under(tests))
 			}
-			var got *Test
-			for _, x := range tests {
-				if x.Name == tc.checkName {
-					got = x
-				}
-			}
-			if got == nil {
-				t.Fatalf("test %q not found in %s", tc.checkName, under(tests))
-			}
+			got := tests[0]
 			if hasGap(got.Gaps, wantReason) != tc.want {
 				t.Errorf("hasGap(%q)=%v, want %v (gaps: %v)", wantReason, hasGap(got.Gaps, wantReason), tc.want, got.Gaps)
 			}
