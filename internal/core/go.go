@@ -202,6 +202,15 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				expr := argValue(args[argOffset])
 				hasNonLitFurther := hasNonLiteralArg(args[argOffset+1:])
 				constTrue, constReason = constantTrueForm("go", expr, hasNonLitFurther)
+				if !constTrue && !goNameShadowed(bindings, "len") {
+					constTrue, constReason = isNonNegativeLenComparison("go", expr)
+				}
+			} else if !goNameShadowed(bindings, "len") && len(args) > argOffset+1 {
+				if method == "GreaterOrEqual" && isBuiltinLenCall(argValue(args[argOffset])) && isZeroLiteral(argValue(args[argOffset+1])) {
+					constTrue, constReason = true, "len(...) is never negative, so GreaterOrEqual(len(...), 0) always passes"
+				} else if method == "LessOrEqual" && isZeroLiteral(argValue(args[argOffset])) && isBuiltinLenCall(argValue(args[argOffset+1])) {
+					constTrue, constReason = true, "len(...) is never negative, so LessOrEqual(0, len(...)) always passes"
+				}
 			}
 			*w.out = append(*w.out, Check{
 				Path:           w.tree.Path(),
@@ -252,13 +261,20 @@ func shadowGoTarget(t syntax.Node, tp *string, bindings map[string]goBinding) {
 		if *tp != "" && t.Name() == *tp {
 			*tp = ""
 		}
-		if _, exists := bindings[t.Name()]; exists {
+		if t.Name() == "len" {
+			bindings["len"] = goBinding{kind: goBindShadow}
+		} else if _, exists := bindings[t.Name()]; exists {
 			bindings[t.Name()] = goBinding{kind: goBindShadow}
 		}
 	case syntax.Entry:
 		shadowGoTarget(t.One(syntax.PartKey), tp, bindings)
 		shadowGoTarget(t.One(syntax.PartValue), tp, bindings)
 	}
+}
+
+func goNameShadowed(bindings map[string]goBinding, name string) bool {
+	b, ok := bindings[name]
+	return ok && b.kind == goBindShadow
 }
 
 func goTestifyNewCall(n syntax.Node, bindings map[string]goBinding) string {

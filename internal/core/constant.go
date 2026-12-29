@@ -48,6 +48,46 @@ func constantTrueForm(lang string, expr syntax.Node, hasNonLiteralFurtherArg boo
 	return exprConstantTrueForm(lang, expr)
 }
 
+// isNonNegativeLenComparison reports whether expr is `len(x) >= 0` or `0 <= len(x)`
+// in Python or Go (caller must verify builtin `len` is not shadowed).
+func isNonNegativeLenComparison(lang string, expr syntax.Node) (bool, string) {
+	if (lang != "py" && lang != "go") || !expr.Valid() || expr.Kind() != syntax.OperatorNode {
+		return false, ""
+	}
+	ops := expr.Ops()
+	args := expr.All(syntax.PartOperands)
+	if len(ops) != 1 || len(args) != 2 {
+		return false, ""
+	}
+	if ops[0] == syntax.OpGe && isBuiltinLenCall(args[0]) && isZeroLiteral(args[1]) {
+		return true, "len(...) is never negative, so >= 0 always passes"
+	}
+	if ops[0] == syntax.OpLe && isZeroLiteral(args[0]) && isBuiltinLenCall(args[1]) {
+		return true, "len(...) is never negative, so 0 <= len(...) always passes"
+	}
+	return false, ""
+}
+
+func isBuiltinLenCall(n syntax.Node) bool {
+	if !n.Valid() || n.Kind() != syntax.Call {
+		return false
+	}
+	callee := n.One(syntax.PartCallee)
+	return callee.Valid() && callee.Kind() == syntax.Name && callee.Name() == "len"
+}
+
+func isZeroLiteral(n syntax.Node) bool {
+	if !n.Valid() || n.Kind() != syntax.Literal {
+		return false
+	}
+	v := n.Literal()
+	if !v.Complete || v.Form != "number" {
+		return false
+	}
+	clean := strings.ReplaceAll(v.Value, "_", "")
+	return clean == "0" || clean == "0.0"
+}
+
 func exprConstantTrueForm(lang string, expr syntax.Node) (bool, string) {
 	if !expr.Valid() {
 		return false, ""
