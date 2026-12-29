@@ -54,12 +54,18 @@ func EvaluateChecks(plan *query.Plan, checks []Check) []Finding {
 	if len(checks) == 0 || plan == nil {
 		return nil
 	}
-	checkNodes := make([]*query.Node, len(checks))
+	checkNodes := make([]*query.Node, 0, len(checks))
 	for i := range checks {
-		checkNodes[i] = &query.Node{
+		if checks[i].Unread {
+			continue
+		}
+		checkNodes = append(checkNodes, &query.Node{
 			ID:   fmt.Sprintf("check:%d", i),
 			Data: &checks[i],
-		}
+		})
+	}
+	if len(checkNodes) == 0 {
+		return nil
 	}
 	fileNode := &query.Node{
 		ID: "file:0",

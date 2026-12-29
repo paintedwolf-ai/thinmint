@@ -16,6 +16,10 @@ type Check struct {
 	Library  string // e.g. "assert", "unittest", "django.test", "pytest"
 	Language string // "py", "go", "js", "ts", "tsx", "rs"
 
+	// Set when the enclosing function (or module) contains unreadable parse loss.
+	// EvaluateChecks emits no findings for Unread checks regardless of rule.
+	Unread bool
+
 	// T405 facts: the checked expression itself proves the check always passes,
 	// under the four supported forms, plus a short human-readable reason.
 	ConstantTrue   bool

@@ -78,16 +78,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, inTest, inSu
 				}
 			} else if inTest && !inSuppressed {
 				if reason, ok := pyDiscardedComparisonReason(ch, w.env, blkLenShadow); ok {
-					*w.out = append(*w.out, Check{
-						Path:            w.tree.Path(),
-						Function:        fnName,
-						Span:            ch.Span(),
-						Text:            w.tree.Source(ch.Span()),
-						Library:         "python",
-						Language:        "py",
-						DiscardedCheck:  true,
-						DiscardedReason: reason,
-					})
+					*w.out = append(*w.out, newDiscardedCheck(w.tree, fnName, ch.Span(), "python", "py", reason))
 					continue
 				}
 			}

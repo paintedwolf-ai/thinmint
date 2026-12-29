@@ -6,6 +6,19 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+func newDiscardedCheck(tree *syntax.Tree, fnName string, span syntax.Span, lib, lang, reason string) Check {
+	return Check{
+		Path:            tree.Path(),
+		Function:        fnName,
+		Span:            span,
+		Text:            tree.Source(span),
+		Library:         lib,
+		Language:        lang,
+		DiscardedCheck:  true,
+		DiscardedReason: reason,
+	}
+}
+
 var jestCallableMatchers = map[string]bool{
 	"toBe":                     true,
 	"toEqual":                  true,
@@ -48,17 +61,9 @@ func (w *webWalker) matchDiscardedExpectStmt(n syntax.Node, fnName string, env w
 	}
 	// Bare `expect(x)` or `expect(await x)` statement without a matcher.
 	if n.Kind() == syntax.Call {
-		if _, ok := matchWebExpectCall(n, env); ok {
-			return Check{
-				Path:            w.tree.Path(),
-				Function:        fnName,
-				Span:            n.Span(),
-				Text:            w.tree.Source(n.Span()),
-				Library:         matchWebExpectLib(n, env),
-				Language:        w.lang,
-				DiscardedCheck:  true,
-				DiscardedReason: "expect(...) statement has no matcher, so it cannot fail",
-			}, true
+		if lib, ok := matchWebExpectCall(n, env); ok {
+			return newDiscardedCheck(w.tree, fnName, n.Span(), lib, w.lang,
+				"expect(...) statement has no matcher, so it cannot fail"), true
 		}
 		return Check{}, false
 	}
@@ -81,16 +86,8 @@ func (w *webWalker) matchDiscardedExpectStmt(n syntax.Node, fnName string, env w
 		if !ok || (lib != "jest" && lib != "vitest" && lib != "playwright") {
 			return Check{}, false
 		}
-		return Check{
-			Path:            w.tree.Path(),
-			Function:        fnName,
-			Span:            n.Span(),
-			Text:            w.tree.Source(n.Span()),
-			Library:         lib,
-			Language:        w.lang,
-			DiscardedCheck:  true,
-			DiscardedReason: "expect(...)." + name.Name() + " is not called, so it cannot fail",
-		}, true
+		return newDiscardedCheck(w.tree, fnName, n.Span(), lib, w.lang,
+			"expect(...)."+name.Name()+" is not called, so it cannot fail"), true
 	}
 	return Check{}, false
 }
@@ -107,32 +104,21 @@ func matchWebExpectCall(n syntax.Node, env webEnv) (string, bool) {
 	return lib, ok
 }
 
-func matchWebExpectLib(n syntax.Node, env webEnv) string {
-	lib, _ := matchWebExpectCall(n, env)
-	return lib
-}
-
 func pyDiscardedComparisonReason(n syntax.Node, env *pyEnv, lenShadowed bool) (string, bool) {
 	if !n.Valid() || n.Kind() != syntax.OperatorNode {
 		return "", false
 	}
-	ops := strings.Fields(n.Attr(syntax.AttrOps))
-	isCompare := false
-	hasIdentity := false
-	for _, op := range ops {
+	hasCompare := false
+	for _, op := range strings.Fields(n.Attr(syntax.AttrOps)) {
 		switch op {
 		case "identity", "not_identity":
-			isCompare = true
-			hasIdentity = true
+			return "standalone `is`/`is not` comparison without assert discards its result", true
 		case "eq", "ne", "lt", "le", "gt", "ge", "in", "not_in":
-			isCompare = true
+			hasCompare = true
 		}
 	}
-	if !isCompare {
+	if !hasCompare {
 		return "", false
-	}
-	if hasIdentity {
-		return "standalone `is`/`is not` comparison without assert discards its result", true
 	}
 	for _, op := range n.All(syntax.PartOperands) {
 		if op.Kind() != syntax.Call {
@@ -220,17 +206,6 @@ func rustHasCustomMatches(root syntax.Node) bool {
 				}
 			}
 		}
-		// `macro_rules! matches` may lower as a Function/Opaque or Name with macro attr depending on rs.yaml.
-		if n.Kind() == syntax.Opaque {
-			src := strings.TrimSpace(n.Tree().Source(n.Span()))
-			if strings.HasPrefix(src, "macro_rules!") {
-				fields := strings.Fields(src)
-				if len(fields) >= 2 && strings.TrimSuffix(fields[1], "{") == "matches" {
-					found = true
-					return
-				}
-			}
-		}
 		for _, ch := range n.Children() {
 			visit(ch)
 		}
@@ -251,9 +226,13 @@ func rustIsMatchesMacroCall(n syntax.Node) bool {
 		return callee.Name() == "matches"
 	}
 	if callee.Kind() == syntax.Member {
-		if name := callee.One(syntax.PartName); name.Valid() {
-			return name.Name() == "matches"
+		name := callee.One(syntax.PartName)
+		obj := callee.One(syntax.PartObject)
+		if !name.Valid() || name.Name() != "matches" || !obj.Valid() {
+			return false
 		}
+		prefix := strings.TrimPrefix(strings.TrimSpace(callee.Tree().Source(obj.Span())), "::")
+		return prefix == "std" || prefix == "core"
 	}
 	return false
 }

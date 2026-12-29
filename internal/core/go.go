@@ -138,16 +138,7 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				continue
 			}
 			if lib, reason, ok := goDiscardedCheckReason(ch, blockBindings); ok {
-				*w.out = append(*w.out, Check{
-					Path:            w.tree.Path(),
-					Function:        fnName,
-					Span:            ch.Span(),
-					Text:            w.tree.Source(ch.Span()),
-					Library:         lib,
-					Language:        "go",
-					DiscardedCheck:  true,
-					DiscardedReason: reason,
-				})
+				*w.out = append(*w.out, newDiscardedCheck(w.tree, fnName, ch.Span(), lib, "go", reason))
 				continue
 			}
 			w.walkNode(ch, fnName, tp, blockBindings)

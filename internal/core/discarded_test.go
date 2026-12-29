@@ -76,6 +76,34 @@ it("own", () => {
 	if hasRule(own, "T411") {
 		t.Fatalf("local expect function must stay quiet: %+v", own.Findings)
 	}
+
+	// Positive: arrow callback of it/test with expression body, and braceless if body.
+	arrowAndIf := scanLang(t, "arrow.test.ts", `
+import { expect, it } from "vitest";
+it("arrow", () => expect(y));
+it("braceless", () => {
+	if (cond) expect(x);
+});
+`, WebConfig{HasVitest: true})
+	if got := countRule(arrowAndIf, "T411"); got != 2 {
+		t.Fatalf("expected 2 T411 findings for arrow body and braceless if, got %d: %+v", got, arrowAndIf.Findings)
+	}
+
+	// Control: explicit return and helper arrow returning expect stay quiet.
+	returned := scanLang(t, "ret.test.ts", `
+import { expect, it } from "vitest";
+const helper = (y: unknown) => expect(y);
+function makeExpect(y: unknown) {
+	return expect(y);
+}
+it("ok", () => {
+	helper(1).toBe(1);
+	makeExpect(2).toBe(2);
+});
+`, WebConfig{HasVitest: true})
+	if hasRule(returned, "T411") {
+		t.Fatalf("returned expect must stay quiet: %+v", returned.Findings)
+	}
 }
 
 func TestT411DiscardedCheckPython(t *testing.T) {
@@ -211,6 +239,39 @@ fn ok() {
 `, WebConfig{})
 	if hasRule(impMacro, "T411") {
 		t.Fatalf("imported matches macro must stay quiet: %+v", impMacro.Findings)
+	}
+
+	// Control: qualified my_crate::matches! stays quiet; std::matches! and core::matches! report.
+	qual := scanLang(t, "qual.rs", `
+#[test]
+fn q() {
+	my_crate::matches!(got, Ok(_));
+	std::matches!(got, Ok(_));
+	core::matches!(got, Ok(_));
+}
+`, WebConfig{})
+	if got := countRule(qual, "T411"); got != 2 {
+		t.Fatalf("expected 2 T411 findings (std:: and core:: only), got %d: %+v", got, qual.Findings)
+	}
+}
+
+func TestUnreadCheckSuppressesAllRules(t *testing.T) {
+	// Broken syntax inside the same function suppresses T405, T409, and T411 uniformly.
+	pyLoss := scanLang(t, "test_loss.py", `
+import pytest
+def test_broken():
+	assert x or True
+	x is None
+	with pytest.raises(ValueError) as exc:
+		boom()
+		assert "msg" in str(exc)
+	def (
+`, WebConfig{})
+	if len(pyLoss.Findings) != 0 {
+		t.Fatalf("parse loss in function must suppress all rule findings, got: %+v", pyLoss.Findings)
+	}
+	if pyLoss.Unread == nil {
+		t.Fatalf("expected parse loss to be reported as Unread")
 	}
 }
 

@@ -60,16 +60,8 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
 			discardsTail := n.Has(syntax.DiscardsTail)
 			for i, item := range items {
 				if (i < len(items)-1 || discardsTail) && rustIsMatchesMacroCall(item) {
-					*w.out = append(*w.out, Check{
-						Path:            w.tree.Path(),
-						Function:        fnName,
-						Span:            item.Span(),
-						Text:            w.tree.Source(item.Span()),
-						Library:         "std",
-						Language:        "rs",
-						DiscardedCheck:  true,
-						DiscardedReason: "matches!(...) statement discards its boolean result",
-					})
+					*w.out = append(*w.out, newDiscardedCheck(w.tree, fnName, item.Span(), "std", "rs",
+						"matches!(...) statement discards its boolean result"))
 					continue
 				}
 				w.walkNode(item, fnName, inTestScope)
