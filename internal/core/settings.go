@@ -14,7 +14,7 @@ import (
 //go:embed runners.yaml
 var runnersFS embed.FS
 
-// RunnerTable describes the documented test-file collection rules for one surface (588.4, 588.5).
+// RunnerTable describes the documented test-file collection rules for one surface.
 type RunnerTable struct {
 	Surface        string   `doc:"surface,required"`
 	Name           string   `doc:"name,required"`
@@ -59,15 +59,16 @@ func loadRunners() map[string]RunnerTable {
 }
 
 // RepoSettings holds parsed runner settings (e.g. pytest python_files, mocha spec)
-// and any concise notice about a known runner whose patterns cannot be read (588.2, 588.3, 591.5).
+// and any concise notice about a known runner whose patterns cannot be read.
 type RepoSettings struct {
-	PytestPatterns []string
-	MochaPatterns  []string
-	Notices        []Unread
+	PytestPatterns    []string
+	MochaPatterns     []string
+	Notices           []Unread
+	NoWebRunnerNotice *Unread
 }
 
 // loadRepoSettings reads runner configuration files from root using the
-// protected regular-file reader (582.8, 588.2, 588.3, 591.5).
+// protected regular-file reader.
 func loadRepoSettings(root string) RepoSettings {
 	var rs RepoSettings
 	// Python: pytest.ini, pyproject.toml, setup.cfg, tox.ini in pytest's documented order.
@@ -82,8 +83,20 @@ func loadRepoSettings(root string) RepoSettings {
 			break
 		}
 	}
-	// Mocha: read a literal `spec` entry from .mocharc.{json,yaml,yml} if present;
-	// keep a notice for any pattern that cannot be matched (589.C, 591.5, 593.1).
+	mochaPats, webNotices, noWebRunner := loadWebRunnerNotices(root)
+	rs.MochaPatterns = mochaPats
+	rs.Notices = append(rs.Notices, webNotices...)
+	rs.NoWebRunnerNotice = noWebRunner
+	return rs
+}
+
+// loadWebRunnerNotices inspects Mocha configuration and package.json using the
+// protected regular-file reader, returning supported Mocha spec patterns, any
+// Mocha notices, and an optional notice when package.json exists without any
+// supported JS/TS runner configured (jest, vitest, or mocha).
+func loadWebRunnerNotices(root string) ([]string, []Unread, *Unread) {
+	var mochaPatterns []string
+	var notices []Unread
 	mochaKnown := false
 	for _, name := range []string{".mocharc.json", ".mocharc.yaml", ".mocharc.yml"} {
 		data, err := readRegularFile(root, name)
@@ -94,36 +107,51 @@ func loadRepoSettings(root string) RepoSettings {
 			mochaKnown = true
 			for _, p := range pats {
 				if !supportedMochaPattern(p) {
-					rs.Notices = append(rs.Notices, Unread{
+					notices = append(notices, Unread{
 						Path:   name,
 						Reason: "mocha spec pattern " + p + " cannot be matched",
 					})
 					continue
 				}
-				rs.MochaPatterns = append(rs.MochaPatterns, p)
+				mochaPatterns = append(mochaPatterns, p)
 			}
 			break
 		}
 	}
-	if !mochaKnown {
-		if data, err := readRegularFile(root, "package.json"); err == nil {
-			var pkg struct {
-				Dependencies    map[string]string `json:"dependencies"`
-				DevDependencies map[string]string `json:"devDependencies"`
-			}
-			if json.Unmarshal(data, &pkg) == nil {
-				_, hasMochaDep := pkg.Dependencies["mocha"]
-				_, hasMochaDev := pkg.DevDependencies["mocha"]
-				if hasMochaDep || hasMochaDev {
-					rs.Notices = append(rs.Notices, Unread{
-						Path:   "package.json",
-						Reason: "mocha test runner patterns are not modeled; tests without .test./.spec. in their name may be skipped",
-					})
-				}
-			}
-		}
+	data, err := readRegularFile(root, "package.json")
+	if err != nil {
+		return mochaPatterns, notices, nil
 	}
-	return rs
+	var pkg struct {
+		Jest            any               `json:"jest"`
+		Dependencies    map[string]string `json:"dependencies"`
+		DevDependencies map[string]string `json:"devDependencies"`
+	}
+	if json.Unmarshal(data, &pkg) != nil {
+		return mochaPatterns, notices, nil
+	}
+	_, hasMochaDep := pkg.Dependencies["mocha"]
+	_, hasMochaDev := pkg.DevDependencies["mocha"]
+	if hasMochaDep || hasMochaDev {
+		if !mochaKnown {
+			notices = append(notices, Unread{
+				Path:   "package.json",
+				Reason: "mocha test runner patterns are not modeled; tests without .test./.spec. in their name may be skipped",
+			})
+		}
+		return mochaPatterns, notices, nil
+	}
+	if mochaKnown {
+		return mochaPatterns, notices, nil
+	}
+	webCfg := detectWebConfig(root)
+	if webCfg.HasJest || webCfg.HasVitest {
+		return mochaPatterns, notices, nil
+	}
+	return mochaPatterns, notices, &Unread{
+		Path:   "package.json",
+		Reason: "no supported test runner found, JavaScript and TypeScript tests may be skipped",
+	}
 }
 
 func parseMochaSpec(name string, data []byte) []string {
@@ -210,7 +238,7 @@ func parsePytestPythonFiles(filename string, data []byte) ([]string, bool) {
 }
 
 // isCollectedByRunner reports whether relSlash should be read/judged for surf,
-// honoring the YAML runner table and project RepoSettings (587, 588.1–588.5).
+// honoring the YAML runner table and project RepoSettings.
 func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surface) bool {
 	if surf == nil {
 		return false
@@ -232,7 +260,7 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 			return false
 		}
 	}
-	// If pytest.ini / pyproject.toml / setup.cfg / tox.ini defines python_files, use it (588.3).
+	// If pytest.ini / pyproject.toml / setup.cfg / tox.ini defines python_files, use it.
 	patterns := tbl.BasePatterns
 	if surf.Name == "py" && len(rs.PytestPatterns) > 0 {
 		patterns = rs.PytestPatterns
@@ -250,7 +278,7 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 			return true
 		}
 	}
-	// Mocha spec patterns from .mocharc.{json,yaml,yml} (593.1).
+	// Mocha spec patterns from .mocharc.{json,yaml,yml}.
 	if (surf.Name == "js" || surf.Name == "ts" || surf.Name == "tsx") && len(rs.MochaPatterns) > 0 {
 		for _, pat := range rs.MochaPatterns {
 			if matchMochaPattern(pat, relSlash) {
@@ -262,45 +290,62 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 }
 
 func supportedMochaPattern(pat string) bool {
-	if strings.ContainsAny(pat, "{}") || strings.HasPrefix(pat, "!") {
+	trimmed := strings.TrimSpace(pat)
+	if trimmed == "" || strings.ContainsAny(trimmed, "{}") || strings.HasPrefix(trimmed, "!") {
 		return false
 	}
-	return strings.TrimSpace(pat) != ""
-}
-
-// matchMochaPattern matches literal paths, directory prefixes (e.g. "test/",
-// "test"), and patterns containing "**" (e.g. "tests/lib/**", "tests/**/*.js").
-func matchMochaPattern(pat, relSlash string) bool {
-	p := strings.TrimPrefix(strings.TrimSpace(pat), "./")
-	rel := strings.TrimPrefix(relSlash, "./")
-	if p == "" {
-		return false
-	}
-	if strings.HasSuffix(p, "/") {
-		return strings.HasPrefix(rel, p)
-	}
-	if prefix, ok := strings.CutSuffix(p, "/**"); ok {
-		return rel == prefix || strings.HasPrefix(rel, prefix+"/")
-	}
-	if prefix, rest, ok := strings.Cut(p, "/**/"); ok {
-		if !strings.HasPrefix(rel, prefix+"/") {
+	for _, ext := range []string{"@(", "+(", "?(", "!(", "*("} {
+		if strings.Contains(trimmed, ext) {
 			return false
 		}
-		sub := strings.TrimPrefix(rel, prefix+"/")
-		base := path.Base(sub)
-		if m, err := path.Match(rest, sub); err == nil && m {
-			return true
+	}
+	p := strings.TrimSuffix(strings.TrimPrefix(trimmed, "./"), "/")
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "**" {
+			continue
 		}
-		if m, err := path.Match(rest, base); err == nil && m {
-			return true
+		if _, err := path.Match(seg, ""); err != nil {
+			return false
 		}
+	}
+	return true
+}
+
+// matchMochaPattern matches pat against relSlash segment by segment.
+// "**" matches zero or more path segments; every other segment uses path.Match.
+// A pattern without wildcards matches a file or a directory with everything below it.
+func matchMochaPattern(pat, relSlash string) bool {
+	trimmed := strings.TrimSpace(pat)
+	if trimmed == "" {
 		return false
+	}
+	p := strings.TrimPrefix(trimmed, "./")
+	rel := strings.TrimPrefix(relSlash, "./")
+	if strings.HasSuffix(p, "/") {
+		return strings.HasPrefix(rel, p)
 	}
 	if !strings.ContainsAny(p, "*?[") {
 		return rel == p || strings.HasPrefix(rel, p+"/")
 	}
-	if m, err := path.Match(p, rel); err == nil && m {
-		return true
+	return matchSegments(strings.Split(p, "/"), strings.Split(rel, "/"))
+}
+
+func matchSegments(patSegs, pathSegs []string) bool {
+	if len(patSegs) == 0 {
+		return len(pathSegs) == 0
 	}
-	return false
+	if patSegs[0] == "**" {
+		if matchSegments(patSegs[1:], pathSegs) {
+			return true
+		}
+		return len(pathSegs) > 0 && matchSegments(patSegs, pathSegs[1:])
+	}
+	if len(pathSegs) == 0 {
+		return false
+	}
+	matched, err := path.Match(patSegs[0], pathSegs[0])
+	if err != nil || !matched {
+		return false
+	}
+	return matchSegments(patSegs[1:], pathSegs[1:])
 }

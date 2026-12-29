@@ -20,13 +20,13 @@ type litVal struct {
 	truth bool
 }
 
-// constantTrueForm implements the four retained T405 forms (581, 582.9, 589.B):
+// constantTrueForm implements the four T405 forms:
 //  1. Constant arm of a conditional not written as True/true.
 //  2. Truthy constant after a non-constant in `or` / `||`.
-//  3. Filled tuple or list (and empty `[]` in JS/TS/TSX). Dictionaries and sets are quiet (589.B.6).
+//  3. Filled tuple or list (and empty `[]` in JS/TS/TSX). Dictionaries and sets are quiet.
 //  4. Lone text or number followed by a non-literal further argument.
 //
-// Literal-to-literal comparisons are intentionally quiet (589.B.5).
+// Literal-to-literal comparisons are intentionally quiet.
 // Returns (true, reason) when the expression matches T405.
 func constantTrueForm(lang string, expr syntax.Node, hasNonLiteralFurtherArg bool) (bool, string) {
 	if !expr.Valid() {
@@ -56,7 +56,7 @@ func exprConstantTrueForm(lang string, expr syntax.Node) (bool, string) {
 	switch expr.Kind() {
 	case syntax.Collection:
 		form := expr.Attr(syntax.AttrForm)
-		// 589.B.6: Dictionaries (map) and sets are quiet. Only tuples and lists stay.
+		// Dictionaries (map) and sets are quiet. Only tuples and lists stay.
 		if form != "list" && form != "tuple" {
 			return false, ""
 		}

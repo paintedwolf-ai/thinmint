@@ -10,7 +10,7 @@ import (
 )
 
 // FileResult is the single-file analysis output, including recognized checks
-// so tests and callers can prove a quiet file was actually read (580).
+// so tests and callers can prove a quiet file was actually read.
 type FileResult struct {
 	Path     string
 	Checks   []Check
@@ -57,7 +57,7 @@ func scanBytesInternal(plan *query.Plan, path string, surface *language.Surface,
 		}
 	}
 	if len(checks) == 0 {
-		// 585.1 & 585.2: Report parse loss if present; only report "no check
+		// Report parse loss if present; only report "no check
 		// recognized in this file" for files the test runner itself collects.
 		if tree.HasLoss() {
 			return FileResult{

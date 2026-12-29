@@ -40,7 +40,7 @@ var gitLocalEnvVars = map[string]bool{
 }
 
 // gitCommand isolates Git from repository configuration, hooks, fsmonitor,
-// external protocols, lazy fetch, and inherited repo-selection env vars (582.7).
+// external protocols, lazy fetch, and inherited repo-selection env vars.
 func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
 	full := append([]string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", subcmd}, args...)
 	c := exec.Command("git", full...)
@@ -75,7 +75,7 @@ func runGitCmd(subcmd, dir string, args ...string) (string, error) {
 }
 
 // checkout locates a Git work tree and guards file reads against symlinks,
-// special files, and oversized files (582.8).
+// special files, and oversized files.
 type checkout struct {
 	root         string
 	prefix       string
@@ -132,7 +132,7 @@ func (c checkout) relative(arg string) (string, bool) {
 }
 
 // workingFile reads a repository-relative path without following links,
-// refusing nonregular files and files larger than 4 MiB (582.8).
+// refusing nonregular files and files larger than 4 MiB.
 func readRegularFile(root, rel string) ([]byte, error) {
 	if !filepath.IsLocal(filepath.FromSlash(rel)) {
 		return nil, fmt.Errorf("outside root")
@@ -202,7 +202,7 @@ func blobOID(format string, b []byte) string {
 }
 
 // excluded reports whether a repository-relative slash path is under a skipped
-// directory (single owner for both full and changed scans, 582.4).
+// directory (single owner for both full and changed scans).
 func excluded(relPath string) bool {
 	for _, part := range strings.Split(relPath, "/") {
 		switch part {
@@ -262,7 +262,7 @@ func lsTree(dir, commit string) (map[string]treeEntry, error) {
 }
 
 // readBlobs fetches exact blob contents via `git cat-file --batch` without
-// invoking textconv or filters (582.7).
+// invoking textconv or filters.
 func readBlobs(dir string, count int, source func(int) (string, int), emit func(int, []byte) error) error {
 	if count == 0 {
 		return nil

@@ -8,7 +8,7 @@ import (
 
 // extractRustChecks walks one Rust file and recognizes built-in assert macros
 // (`assert!`, `assert_eq!`, `assert_ne!`, and `debug_assert*` variants).
-// Per 588.1: only checks inside a test function (`#[test]`, `#[tokio::test]`, etc.)
+// Only checks inside a test function (`#[test]`, `#[tokio::test]`, etc.)
 // or inside a `#[cfg(test)]` module (or under `tests/`) are judged. Assertions in
 // production code are never judged.
 func extractRustChecks(tree *syntax.Tree) []Check {
@@ -35,8 +35,8 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
 	switch n.Kind() {
 	case syntax.Branch:
 		// `#[cfg(test)] mod tests { ... }` is lowered by rs.yaml as a Branch with
-		// AttrDecided=="build" and an arm whose test mentions `test`.
-		if n.Attr(syntax.AttrDecided) == "build" && rustCfgIncludesTest(n) {
+		// AttrDecided=="build" and an arm whose test is exactly `test`.
+		if n.Attr(syntax.AttrDecided) == "build" && rustCfgIsExactTest(n) {
 			for _, arm := range n.All(syntax.PartArms) {
 				if body := arm.One(syntax.PartBody); body.Valid() {
 					w.walkNode(body, fnName, true)
@@ -59,7 +59,6 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
 			args := n.All(syntax.PartArguments)
 			constTrue := false
 			constReason := ""
-			// 589.B.5: Literal-to-literal assert_eq!/assert_ne! removed.
 			if (macroName == "assert" || macroName == "debug_assert") && len(args) >= 1 {
 				constTrue, constReason = constantTrueForm("rs", argValue(args[0]), hasNonLiteralArg(args[1:]))
 			}
@@ -81,14 +80,13 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
 	}
 }
 
-func rustCfgIncludesTest(branch syntax.Node) bool {
+func rustCfgIsExactTest(branch syntax.Node) bool {
 	for _, arm := range branch.All(syntax.PartArms) {
 		testNode := arm.One(syntax.PartTest)
 		if !testNode.Valid() {
 			continue
 		}
-		src := branch.Tree().Source(testNode.Span())
-		if src == "test" || strings.Contains(src, "test)") || strings.Contains(src, "(test") || strings.Contains(src, " test") {
+		if strings.TrimSpace(branch.Tree().Source(testNode.Span())) == "test" {
 			return true
 		}
 	}

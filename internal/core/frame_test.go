@@ -12,7 +12,7 @@ func TestFrame582Controls(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 582.1: renamed file keeps old findings (not new).
+	// Renamed file keeps old findings (not new).
 	t.Run("renamed_file_stays_old", func(t *testing.T) {
 		dir := t.TempDir()
 		runGit(t, dir, "init", "-b", "main")
@@ -32,7 +32,7 @@ func TestFrame582Controls(t *testing.T) {
 		}
 	})
 
-	// 585.1: base file with partial parse loss still counts its findings and does NOT exit 2.
+	// Base file with partial parse loss still counts its findings and does NOT exit 2.
 	t.Run("base_parse_loss_counts_and_exit_0", func(t *testing.T) {
 		dir := t.TempDir()
 		runGit(t, dir, "init", "-b", "main")
@@ -50,14 +50,14 @@ func TestFrame582Controls(t *testing.T) {
 			t.Fatal(err)
 		}
 		if res.ExitCode != 0 {
-			t.Fatalf("base parse loss must not exit 2 or turn old finding new (585.1), got %d (%+v)", res.ExitCode, res.Report)
+			t.Fatalf("base parse loss must not exit 2 or turn old finding new, got %d (%+v)", res.ExitCode, res.Report)
 		}
 		if len(res.Report.Unread) == 0 {
 			t.Fatalf("expected base parse loss reported in Unread, got %+v", res.Report)
 		}
 	})
 
-	// 582.3: PR cannot self-acknowledge in working tree.
+	// PR cannot self-acknowledge in working tree.
 	t.Run("self_ack_in_pr_ignored", func(t *testing.T) {
 		dir := t.TempDir()
 		runGit(t, dir, "init", "-b", "main")
@@ -83,7 +83,7 @@ func TestFrame582Controls(t *testing.T) {
 		}
 	})
 
-	// 582.4 & 587: relative tests/test_x.py matched in both full and changed scans;
+	// Relative tests/test_x.py matched in both full and changed scans;
 	// non-collected sample tests/x.py is ignored.
 	t.Run("relative_tests_dir_matched", func(t *testing.T) {
 		dir := t.TempDir()
@@ -120,7 +120,7 @@ func TestFrame582Controls(t *testing.T) {
 		}
 	})
 
-	// 585.1: full scan with parse loss reports it in Unread without exit 2;
+	// Full scan with parse loss reports it in Unread without exit 2;
 	// non-file/symlink/missing read error DOES exit 2.
 	t.Run("full_scan_parse_loss_exit_0_read_error_exit_2", func(t *testing.T) {
 		dir := t.TempDir()
@@ -132,7 +132,7 @@ func TestFrame582Controls(t *testing.T) {
 			t.Fatal(err)
 		}
 		if res.ExitCode != 0 || len(res.Report.Unread) == 0 {
-			t.Fatalf("full scan parse loss must exit 0 with Unread (585.1), got %d (%+v)", res.ExitCode, res.Report)
+			t.Fatalf("full scan parse loss must exit 0 with Unread, got %d (%+v)", res.ExitCode, res.Report)
 		}
 		// Unreadable target path must exit 2.
 		resErr, err := Run(plan, Options{Root: dir, Paths: []string{"missing_test.py"}, Gate: true})
@@ -144,7 +144,7 @@ func TestFrame582Controls(t *testing.T) {
 		}
 	})
 
-	// 582.9: assert (x == 1, "msg") matches T405.
+	// assert (x == 1, "msg") matches T405.
 	t.Run("nonempty_tuple_with_expr_matches_t405", func(t *testing.T) {
 		fr := scanPy(t, "def test_a(x):\n    assert (x == 1, 'msg')\n")
 		if !hasRule(fr, "T405") {
@@ -152,7 +152,7 @@ func TestFrame582Controls(t *testing.T) {
 		}
 	})
 
-	// 582.10: file whose only check is pytest.raises / pytest.fail / self.fail is NOT unread.
+	// File whose only check is pytest.raises / pytest.fail / self.fail is NOT unread.
 	t.Run("raises_and_fail_count_as_checks", func(t *testing.T) {
 		for _, tc := range []struct{ name, src string }{
 			{"pytest_raises", "import pytest\ndef test_a(fn):\n    with pytest.raises(ValueError):\n        fn()\n"},
@@ -166,7 +166,7 @@ func TestFrame582Controls(t *testing.T) {
 		}
 	})
 
-	// 582.11: function with parse loss emits no findings.
+	// Function with parse loss emits no findings.
 	t.Run("fn_with_loss_emits_no_findings", func(t *testing.T) {
 		fr := scanPy(t, "def test_bad():\n    assert [1, 2]\n    x = (\n")
 		if hasRule(fr, "T405") {
@@ -174,7 +174,7 @@ func TestFrame582Controls(t *testing.T) {
 		}
 	})
 
-	// 582.12: assert [1, 2] inside a Python match statement is found.
+	// assert [1, 2] inside a Python match statement is found.
 	t.Run("match_statement_walked", func(t *testing.T) {
 		src := `def test_m(x):
     match x:

@@ -1,5 +1,5 @@
 # Default test-file collection patterns per language, matching each runner's
-# documented conventions (588.4, 588.5). Patterns are case-sensitive where the
+# documented conventions. Patterns are case-sensitive where the
 # runner itself is case-sensitive (Go, pytest).
 runners:
   - surface: py

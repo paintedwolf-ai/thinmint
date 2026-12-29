@@ -67,7 +67,7 @@ func decodeAcks(name string, data []byte) ([]Ack, error) {
 }
 
 // loadBaseAcks reads acknowledgements from the base commit tree so a PR cannot
-// accept its own findings (582.3).
+// accept its own findings.
 func loadBaseAcks(c checkout, baseCommit, ackPath string, baseTree map[string]treeEntry) ([]Ack, error) {
 	if ackPath == "" {
 		return nil, nil
@@ -200,6 +200,9 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 	})
 	webCfgCache := newWebConfigCache(absRoot)
 	rep := scanFilesParallel(plan, absRoot, files, webCfgCache, repoSettings, workers)
+	if repoSettings.NoWebRunnerNotice != nil {
+		rep.Unread = append([]Unread{*repoSettings.NoWebRunnerNotice}, rep.Unread...)
+	}
 	if len(repoSettings.Notices) > 0 {
 		rep.Unread = append(repoSettings.Notices, rep.Unread...)
 	}
@@ -356,6 +359,14 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	webCfgCache := newWebConfigCache(c.root)
 	var baseFindings, headFindings []Finding
 	unread := slices.Clone(repoSettings.Notices)
+	if repoSettings.NoWebRunnerNotice != nil {
+		for _, rel := range candidates {
+			if surf, ok := language.ForPath(rel); ok && (surf.Name == "js" || surf.Name == "ts" || surf.Name == "tsx") {
+				unread = append(unread, *repoSettings.NoWebRunnerNotice)
+				break
+			}
+		}
+	}
 	filesScanned := 0
 	checksRecognized := 0
 	hasUnreadable := false
@@ -432,7 +443,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 				hasUnreadable = true
 				unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error (base): %v", it.baseEnt.err)})
 			} else {
-				// 585.1: On the base side, findings from functions with parse loss DO count
+				// On the base side, findings from functions with parse loss DO count
 				// so an old finding does not look new once the syntax becomes readable.
 				bRes := scanBytesInternal(plan, it.rel, it.surf, baseBlobs[i], cfg, false, false)
 				baseFindings = append(baseFindings, bRes.Findings...)
@@ -483,7 +494,7 @@ func hasNewOrUnclassified(findings []Finding) bool {
 }
 
 // isRunnerCollectedTestFile reports whether relSlash is explicitly named as a
-// runner-collected test file (for "no check recognized" reporting, 585.2, 587, 588.1).
+// runner-collected test file (for "no check recognized" reporting).
 // For Rust, only files under tests/ emit "no check recognized" when empty, since
 // src/*.rs files are scanned for #[cfg(test)] / #[test] modules.
 func isRunnerCollectedTestFile(rs RepoSettings, relSlash string, surf *language.Surface) bool {

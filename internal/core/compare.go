@@ -32,7 +32,7 @@ type locKey struct {
 }
 
 // Compare classifies head findings against base findings using multiset counts
-// per (rule, normalized check text) across all changed files together (581).
+// per (rule, normalized check text) across all changed files together.
 // When only some occurrences match a base count, matches in the same file and
 // function are marked old first, then same file, then deterministic order.
 // Acknowledgements match on (rule, path, normalized check text).

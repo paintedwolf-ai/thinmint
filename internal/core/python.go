@@ -6,7 +6,7 @@ import (
 
 // extractPythonChecks walks one parsed Python tree and returns all recognized checks
 // with their T405 and T409 facts. When suppressLoss is true (head scans),
-// functions containing a syntax.Loss node emit no findings (582.11, 585.1).
+// functions containing a syntax.Loss node emit no findings.
 func extractPythonChecks(tree *syntax.Tree, suppressLoss bool) []Check {
 	root := tree.Root()
 	env := collectPyEnv(root)
@@ -28,7 +28,7 @@ type pyWalker struct {
 	suppressLoss bool
 }
 
-// nodeHasLoss reports whether n or any descendant contains a syntax.Loss node (582.11).
+// nodeHasLoss reports whether n or any descendant contains a syntax.Loss node.
 func nodeHasLoss(n syntax.Node) bool {
 	if !n.Valid() {
 		return false
@@ -45,7 +45,7 @@ func nodeHasLoss(n syntax.Node) bool {
 }
 
 // walkNode visits all children of every statement/expression kind so nothing
-// (such as `match` statements) is silently skipped (582.12). Only T409 inspects
+// (such as `match` statements) is silently skipped. Only T409 inspects
 // the direct statements of a recognized expected-error `with` / `async with` block.
 func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, fnHasLoss bool) {
 	if !n.Valid() {
@@ -71,7 +71,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, fnHasLoss bo
 	case syntax.Resource:
 		// Check if this is a recognized expected-error `with` / `async with` block.
 		if lib := w.expectedErrorLib(n, classLib); lib != "" {
-			// 582.10: pytest.raises / assertRaises itself counts as a recognized check
+			// pytest.raises / assertRaises itself counts as a recognized check
 			// (so a file whose only check is `with pytest.raises(...)` is not unread).
 			*w.out = append(*w.out, Check{
 				Path:     w.tree.Path(),
@@ -135,7 +135,7 @@ func (w *pyWalker) expectedErrorBinding(res syntax.Node, classLib string) (strin
 }
 
 // walkExpectedErrorBody evaluates direct statements of a recognized expected-error
-// block for T409 (579, 581):
+// block for T409:
 //   - Only direct statements of this block (NOT inside try/except/finally/if/nested fn).
 //   - Must be trailing checks with >= 1 non-check statement before them.
 //   - Must read `caughtName`.
@@ -145,7 +145,7 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 
 	// Mark which direct statements are recognized checks (for trailing window).
 	// `pytest.fail` / `self.fail` / `pytest.raises` count as checks and as prior
-	// statements for T409 (582.10).
+	// statements for T409.
 	isAssertCheck := make([]bool, len(stmts))
 	for i, s := range stmts {
 		_, ok := w.asAssertionCheck(s, fnName, classLib, fnHasLoss)
@@ -192,7 +192,7 @@ func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string, fnHasLoss boo
 	if !callee.Valid() {
 		return Check{}, false
 	}
-	// 582.10: pytest.fail(...) and self.fail(...) count as recognized checks.
+	// pytest.fail(...) and self.fail(...) count as recognized checks.
 	if w.env.resolveRef(callee) == "pytest.fail" {
 		return Check{
 			Path:     w.tree.Path(),

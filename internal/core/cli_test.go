@@ -57,10 +57,10 @@ func TestRunChangedGateAndAck(t *testing.T) {
 		t.Fatal(err)
 	}
 	if res.ExitCode != 1 {
-		t.Fatalf("expected exit 1 on new duplicate finding (581), got %d (%+v)", res.ExitCode, res.Report)
+		t.Fatalf("expected exit 1 on new duplicate finding, got %d (%+v)", res.ExitCode, res.Report)
 	}
 
-	// Acknowledge on exact (rule, path, text) from base revision (582.3) -> gate passes (exit 0).
+	// Acknowledge on exact (rule, path, text) from base revision -> gate passes (exit 0).
 	res, err = Run(plan, Options{Root: dir, Changed: "HEAD", Acknowledged: ackFile, Gate: true})
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestRunChangedGateAndAck(t *testing.T) {
 		t.Fatalf("expected exit 0 with exact ack, got %d (%+v)", res.ExitCode, res.Report)
 	}
 
-	// 585.1: partial syntax loss is reported in Unread but does NOT fail the build with exit 2.
+	// Partial syntax loss is reported in Unread but does NOT fail the build with exit 2.
 	if err := os.WriteFile(testFile, []byte("def test_broken(:\n    assert\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestRunChangedGateAndAck(t *testing.T) {
 		t.Fatal(err)
 	}
 	if res.ExitCode != 0 {
-		t.Fatalf("expected exit 0 on syntax loss under 585.1, got %d (%+v)", res.ExitCode, res.Report)
+		t.Fatalf("expected exit 0 on syntax loss, got %d (%+v)", res.ExitCode, res.Report)
 	}
 	if len(res.Report.Unread) == 0 {
 		t.Fatalf("expected syntax loss to be reported in Unread, got %+v", res.Report)

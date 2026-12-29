@@ -17,7 +17,7 @@ type Check struct {
 	Language string // "py", "go", "js", "ts", "tsx", "rs"
 
 	// T405 facts: the checked expression itself proves the check always passes,
-	// under the four forms retained by 589.B, plus a short human-readable reason (589.D).
+	// under the four supported forms, plus a short human-readable reason.
 	ConstantTrue   bool
 	ConstantReason string
 
