@@ -378,8 +378,30 @@ func (e *engine) stops(n syntax.Node, s *scope, m mark, allowBare bool) {
 	}
 }
 
+// hasOptionalChain reports whether n or any step in its receiver/callee chain
+// short-circuits via optional chaining (`?.`).
+func hasOptionalChain(n syntax.Node) bool {
+	for n.Valid() {
+		if n.Has(syntax.IsOptional) {
+			return true
+		}
+		switch n.Kind() {
+		case syntax.Member, syntax.Index:
+			n = n.One(syntax.PartObject)
+		case syntax.Call:
+			if n.IsElement() {
+				return false
+			}
+			n = n.One(syntax.PartCallee)
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 // stopsInExpr visits values evaluated immediately inside a top-level element
-// without entering deferred callbacks or conditional branches.
+// without entering deferred callbacks, conditional branches, or optional chains.
 func (e *engine) stopsInExpr(n syntax.Node, s *scope, m mark) {
 	if !n.Valid() || m.never || s.mark.never {
 		return
@@ -388,11 +410,28 @@ func (e *engine) stopsInExpr(n syntax.Node, s *scope, m mark) {
 	case syntax.Function, syntax.Lambda, syntax.Class, syntax.Branch, syntax.Loop, syntax.Try, syntax.Comprehension:
 		return
 	case syntax.Call:
+		if n.IsElement() {
+			e.stops(n, s, m, false)
+			return
+		}
+		callee := n.One(syntax.PartCallee)
+		e.stopsInExpr(callee, s, m)
+		if n.Has(syntax.IsOptional) || hasOptionalChain(callee) {
+			return
+		}
 		e.stops(n, s, m, false)
-		if !n.IsElement() {
-			for _, arg := range n.All(syntax.PartArguments) {
-				e.stopsInExpr(arg.One(syntax.PartValue), s, m)
-			}
+		for _, arg := range n.All(syntax.PartArguments) {
+			e.stopsInExpr(arg.One(syntax.PartValue), s, m)
+		}
+		return
+	case syntax.Index:
+		obj := n.One(syntax.PartObject)
+		e.stopsInExpr(obj, s, m)
+		if n.Has(syntax.IsOptional) || hasOptionalChain(obj) {
+			return
+		}
+		for _, key := range n.All(syntax.PartKeys) {
+			e.stopsInExpr(key, s, m)
 		}
 		return
 	case syntax.OperatorNode:
