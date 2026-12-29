@@ -1041,3 +1041,215 @@ mod tests {
 		t.Errorf("rust early return / fail-in-if must report: %+v", gotRs)
 	}
 }
+
+func TestT410InnerBreakAndConstantFalseChecks(t *testing.T) {
+	// Point 1: inner loop/switch/select break & continue stay quiet; outer loop break & labeled break report.
+	goLoop := scanAllowFile(t, "inner_break_test.go", `package p
+
+import (
+	"errors"
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestInnerBreak(t *testing.T) {
+	if err := run(); err != nil {
+		found := false
+		for _, k := range known {
+			if errors.Is(err, k) {
+				found = true
+				break
+			}
+		}
+		assert.ErrorContains(t, err, "bad")
+		t.Errorf("found=%v: %v", found, err)
+	}
+}
+
+func TestInnerContinue(t *testing.T) {
+	if err := run(); err != nil {
+		for _, k := range known {
+			if errors.Is(err, k) {
+				continue
+			}
+		}
+		assert.ErrorContains(t, err, "bad")
+		t.Errorf("unexpected: %v", err)
+	}
+}
+
+func TestInnerSwitchBreak(t *testing.T) {
+	if err := run(); err != nil {
+		switch err.Error() {
+		case "a":
+			break
+		}
+		assert.ErrorContains(t, err, "bad")
+		t.Errorf("unexpected: %v", err)
+	}
+}
+
+func TestInnerSelectBreak(t *testing.T) {
+	if err := run(); err != nil {
+		select {
+		default:
+			break
+		}
+		assert.ErrorContains(t, err, "bad")
+		t.Errorf("unexpected: %v", err)
+	}
+}
+
+func TestLabeledBreak(t *testing.T) {
+outer:
+	for range 3 {
+		if err := run(); err != nil {
+			for range 2 {
+				break outer
+			}
+			assert.ErrorContains(t, err, "bad")
+			t.Errorf("unexpected: %v", err)
+		}
+	}
+}
+
+func TestNoErrorDirect(t *testing.T) {
+	if err := run(); err != nil {
+		assert.NoError(t, err)
+	}
+}
+
+func TestNoErrorInIf(t *testing.T) {
+	if err := run(); err != nil {
+		if assert.ErrorContains(t, err, "bad") {
+			assert.NoError(t, err)
+		}
+	}
+}
+
+func TestTrueFalseDirect(t *testing.T) {
+	if err := run(); err != nil {
+		assert.ErrorContains(t, err, "bad")
+		assert.True(t, false)
+	}
+}
+`)
+	gotGo := map[string]int{}
+	for _, f := range goLoop.Findings {
+		if f.RuleID == "T410" {
+			gotGo[f.Function]++
+		}
+	}
+	for _, quietFn := range []string{"TestInnerBreak", "TestInnerContinue", "TestInnerSwitchBreak", "TestInnerSelectBreak", "TestNoErrorDirect", "TestTrueFalseDirect"} {
+		if gotGo[quietFn] != 0 {
+			t.Errorf("go %s must be quiet, got %d (findings=%+v)", quietFn, gotGo[quietFn], goLoop.Findings)
+		}
+	}
+	for _, repFn := range []string{"TestLabeledBreak", "TestNoErrorInIf"} {
+		if gotGo[repFn] != 1 {
+			t.Errorf("go %s must report 1 T410, got %d (findings=%+v)", repFn, gotGo[repFn], goLoop.Findings)
+		}
+	}
+
+	// Python: assert False, assert e is None direct (quiet) vs inside if (reported).
+	pyRes := scanAllowFile(t, "test_py_false.py", `def test_assert_false():
+    try:
+        ext()
+    except ValueError as e:
+        assert "bad" in str(e)
+        assert False
+
+def test_assert_is_none():
+    try:
+        ext()
+    except ValueError as e:
+        assert "bad" in str(e)
+        assert e is None
+
+def test_assert_false_in_if():
+    try:
+        ext()
+    except ValueError as e:
+        assert "bad" in str(e)
+        if True:
+            assert False
+`)
+	gotPy := map[string]int{}
+	for _, f := range pyRes.Findings {
+		if f.RuleID == "T410" {
+			gotPy[f.Function]++
+		}
+	}
+	if gotPy["test_assert_false"] != 0 || gotPy["test_assert_is_none"] != 0 || gotPy["test_assert_false_in_if"] != 1 {
+		t.Errorf("python constant-false/is-none counts unexpected: %+v", gotPy)
+	}
+
+	// JS: expect(true).toBe(false), assert.ifError(e) direct (quiet) vs inside if (reported).
+	jsRes := scanAllowFile(t, "false.test.js", `import assert from "node:assert";
+import { expect, test } from "vitest";
+
+test("expect_true_false", () => {
+  try {
+    ext();
+  } catch (e) {
+    expect(e.message).toContain("bad");
+    expect(true).toBe(false);
+  }
+});
+
+test("if_error_direct", () => {
+  try {
+    ext();
+  } catch (e) {
+    assert.match(e.message, /bad/);
+    assert.ifError(e);
+  }
+});
+
+test("if_error_in_if", () => {
+  try {
+    ext();
+  } catch (e) {
+    assert.match(e.message, /bad/);
+    if (e.code) {
+      assert.ifError(e);
+    }
+  }
+});
+`)
+	if len(jsRes.Findings) != 1 {
+		t.Errorf("js expected 1 T410 (if_error_in_if), got %d: %+v", len(jsRes.Findings), jsRes.Findings)
+	}
+
+	// Rust: assert!(false) direct (quiet) vs inside if (reported).
+	rsRes := scanAllowFile(t, "false.rs", `#[cfg(test)]
+mod tests {
+    #[test]
+    fn assert_false_direct() {
+        if let Err(e) = ext() {
+            assert_eq!(e, "bad");
+            assert!(false);
+        }
+    }
+
+    #[test]
+    fn assert_false_in_if() {
+        if let Err(e) = ext() {
+            assert_eq!(e, "bad");
+            if e == "bad" {
+                assert!(false);
+            }
+        }
+    }
+}
+`)
+	gotRs := map[string]int{}
+	for _, f := range rsRes.Findings {
+		if f.RuleID == "T410" {
+			gotRs[f.Function]++
+		}
+	}
+	if gotRs["assert_false_direct"] != 0 || gotRs["assert_false_in_if"] != 1 {
+		t.Errorf("rust assert!(false) counts unexpected: %+v", gotRs)
+	}
+}

@@ -2,6 +2,7 @@ package core
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -135,7 +136,7 @@ func (s *handlerTracker) evaluate(tree *syntax.Tree) []Check {
 		if nodeHasOpaqueOrLoss(h.testRoot) {
 			continue
 		}
-		if handlerUnconditionallyFails(h.body, h.failSpans) {
+		if handlerUnconditionallyFails(h.lang, h.body, h.failSpans) {
 			continue
 		}
 		if hasLocalCallOutsideHandlers(h.testRoot, h.sameFileFns, spansByTest[h.testID]) {
@@ -215,9 +216,11 @@ func astReadsName(n syntax.Node, name string) bool {
 
 // handlerUnconditionallyFails reports whether a direct statement of body either
 // raises/throws or is a recognized test-failing call with no prior statement
-// capable of leaving the handler (`return`, `break`, `continue`, `goto`).
+// capable of leaving the handler (`return`, `goto`, labeled break/continue,
+// unlabeled break outside an inner loop/switch/select/match, or unlabeled
+// continue outside an inner loop).
 // Calls inside nested branches or nested functions do not count.
-func handlerUnconditionallyFails(body syntax.Node, failSpans []syntax.Span) bool {
+func handlerUnconditionallyFails(lang string, body syntax.Node, failSpans []syntax.Span) bool {
 	if !body.Valid() {
 		return false
 	}
@@ -232,7 +235,7 @@ func handlerUnconditionallyFails(body syntax.Node, failSpans []syntax.Span) bool
 		if !sawEarlyExit && spanMatchesAny(item.Span(), failSpans) {
 			return true
 		}
-		if nodeHasEarlyExit(item) {
+		if nodeHasEarlyExit(lang, item, false, false) {
 			sawEarlyExit = true
 		}
 	}
@@ -248,7 +251,11 @@ func spanMatchesAny(sp syntax.Span, spans []syntax.Span) bool {
 	return false
 }
 
-func nodeHasEarlyExit(n syntax.Node) bool {
+func exitHasLabel(n syntax.Node) bool {
+	return n.Attr(syntax.AttrLabel) != "" || n.Name() != "" || n.One(syntax.PartName).Valid() || n.One(syntax.PartTarget).Valid()
+}
+
+func nodeHasEarlyExit(lang string, n syntax.Node, inLoop, inSwitch bool) bool {
 	if !n.Valid() {
 		return false
 	}
@@ -257,11 +264,42 @@ func nodeHasEarlyExit(n syntax.Node) bool {
 	}
 	if n.Kind() == syntax.Exit {
 		switch n.Attr(syntax.AttrForm) {
-		case "return", "break", "continue", "goto":
+		case "return", "goto":
+			return true
+		case "break":
+			return exitHasLabel(n) || (!inLoop && !inSwitch)
+		case "continue":
+			return exitHasLabel(n) || !inLoop
+		}
+	}
+	nextLoop := inLoop || n.Kind() == syntax.Loop
+	nextSwitch := inSwitch
+	if n.Kind() == syntax.Branch {
+		if n.One(syntax.PartSubject).Valid() {
+			nextSwitch = true
+		} else if lang == "go" && strings.HasPrefix(strings.TrimSpace(n.Tree().Source(n.Span())), "select") {
+			nextSwitch = true
+		}
+	}
+	for _, ch := range n.Children() {
+		if nodeHasEarlyExit(lang, ch, nextLoop, nextSwitch) {
 			return true
 		}
 	}
-	return slices.ContainsFunc(n.Children(), nodeHasEarlyExit)
+	return false
+}
+
+func isLitBool(lang string, n syntax.Node, want bool) bool {
+	v := evalLiteral(lang, n)
+	return v.ok && v.kind == "bool" && v.b == want
+}
+
+func isLitFalse(lang string, n syntax.Node) bool {
+	v := evalLiteral(lang, n)
+	if !v.ok {
+		return false
+	}
+	return (v.kind == "bool" && !v.b) || (v.kind == "int" && v.i == 0)
 }
 
 // Quiet if any call outside handlers calls a same-file function or a self/this/cls method,

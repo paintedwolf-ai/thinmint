@@ -325,6 +325,21 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 			switch method {
 			case "Fail", "Failf", "FailNow", "FailNowf":
 				w.tracker.recordFailCall(tc.active, n.Span())
+			case "True":
+				if len(args) > argOffset && isLitBool("go", argValue(args[argOffset]), false) {
+					w.tracker.recordFailCall(tc.active, n.Span())
+				}
+			case "False":
+				if len(args) > argOffset && isLitBool("go", argValue(args[argOffset]), true) {
+					w.tracker.recordFailCall(tc.active, n.Span())
+				}
+			case "NoError", "Nil":
+				if tc.active != nil && len(args) > argOffset {
+					v := argValue(args[argOffset])
+					if v.Valid() && v.Kind() == syntax.Name && v.Name() == tc.active.errName {
+						w.tracker.recordFailCall(tc.active, n.Span())
+					}
+				}
 			}
 			return
 		}

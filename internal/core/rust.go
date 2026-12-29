@@ -158,6 +158,9 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc
 			})
 			posErr := tc.active != nil && rustAssertReadsErrInCondition(macroName, args, tc.active.errName)
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
+			if (macroName == "assert" || macroName == "debug_assert") && len(args) >= 1 && isLitBool("rs", argValue(args[0]), false) {
+				w.tracker.recordFailCall(tc.active, n.Span())
+			}
 			return
 		}
 		if tc.testID != 0 {

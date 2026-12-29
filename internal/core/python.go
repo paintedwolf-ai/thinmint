@@ -187,7 +187,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 				posErr = pyCheckReadsErrInCondition(n, assertName, tc.active.errName)
 			}
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
-			if pyCallFailsTest(n, classLib, env) {
+			if pyCallFailsTest(n, classLib, env) || pyCheckAlwaysFailsInHandler(n, tc.active) {
 				w.tracker.recordFailCall(tc.active, n.Span())
 			}
 			return
@@ -328,6 +328,38 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 		// never granting them T409 facts from this outer block.
 		w.walkNode(s, fnName, classLib, curEnv, testScope{inSuppressed: true})
 	}
+}
+
+func pyCheckAlwaysFailsInHandler(n syntax.Node, active *errorHandler) bool {
+	if active == nil || !n.Valid() || n.Kind() != syntax.Call {
+		return false
+	}
+	callee := n.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return false
+	}
+	args := n.All(syntax.PartArguments)
+	if len(args) == 0 {
+		return false
+	}
+	expr := argValue(args[0])
+	name := callee.Name()
+	if callee.Kind() == syntax.Member {
+		if nm := callee.One(syntax.PartName); nm.Valid() {
+			name = nm.Name()
+		}
+	}
+	switch name {
+	case "assert":
+		if isLitFalse("py", expr) || isNullIdentityCheck(expr, active.errName) {
+			return true
+		}
+	case "assertTrue":
+		if isLitBool("py", expr, false) {
+			return true
+		}
+	}
+	return false
 }
 
 func pyCallFailsTest(n syntax.Node, classLib string, env *pyEnv) bool {
