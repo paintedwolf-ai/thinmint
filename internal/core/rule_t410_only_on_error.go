@@ -421,6 +421,20 @@ func collectSameFileFnNames(root syntax.Node) map[string]bool {
 		if n.Kind() == syntax.Function && n.Name() != "" {
 			fns[n.Name()] = true
 		}
+		if n.Kind() == syntax.Binding {
+			targets := n.All(syntax.PartTargets)
+			values := n.All(syntax.PartValues)
+			for i := 0; i < len(targets) && i < len(values); i++ {
+				if v := values[i]; v.Kind() == syntax.Lambda || v.Kind() == syntax.Function {
+					t := targets[i]
+					if t.Kind() == syntax.Name && t.Name() != "" {
+						fns[t.Name()] = true
+					} else if t.Kind() == syntax.Pattern && t.Attr(syntax.AttrForm) == "bind" && t.Name() != "" {
+						fns[t.Name()] = true
+					}
+				}
+			}
+		}
 		for _, ch := range n.Children() {
 			visit(ch)
 		}
