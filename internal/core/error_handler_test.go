@@ -1,0 +1,794 @@
+package core
+
+import "testing"
+
+func TestT410ErrorHandlerPython(t *testing.T) {
+	// Positive: except checks e, nothing else checks, no call after try.
+	pos := scanLang(t, "test_a.py", `
+def test_bad():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+`, WebConfig{})
+	if got := countRule(pos, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding in python test, got %d: %+v", got, pos.Findings)
+	}
+
+	// Positive: `return` in a handler is not a failure, so the handler still reports.
+	ret := scanLang(t, "test_ret.py", `
+def test_ret():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+		return
+`, WebConfig{})
+	if got := countRule(ret, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding when handler only returns, got %d: %+v", got, ret.Findings)
+	}
+
+	// Positive: multiple handlers in the same test each get a finding.
+	multi := scanLang(t, "test_m.py", `
+def test_multi():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "a" in str(e)
+	except KeyError as k:
+		assert "b" in str(k)
+`, WebConfig{})
+	if got := countRule(multi, "T410"); got != 2 {
+		t.Fatalf("expected 2 T410 findings for 2 handlers, got %d: %+v", got, multi.Findings)
+	}
+
+	// Positive: try nested in outer try whose finally only assigns.
+	finAssign := scanLang(t, "test_fin_assign.py", `
+def test_fin_assign():
+	try:
+		try:
+			ext_call()
+		except ValueError as e:
+			assert "boom" in str(e)
+	finally:
+		cleaned = True
+`, WebConfig{})
+	if got := countRule(finAssign, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding when outer finally only assigns, got %d: %+v", got, finAssign.Findings)
+	}
+
+	// Controls: raise in handler, else clause, negative message check, call after try,
+	// same-file helper in try, nested function, other check outside handler,
+	// hypothesis @given, while True, bare/negative error checks.
+	quiet := scanLang(t, "test_q.py", `
+import pytest
+import unittest
+from hypothesis import given, strategies as st
+
+def local_helper():
+	pass
+
+@pytest.mark.xfail
+def test_xfail():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+
+def test_other_assert_lib():
+	m.assert_called_once()
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+
+@given(st.text())
+def test_hypothesis_given(s):
+	try:
+		ext_call(s)
+	except ValueError as e:
+		assert "boom" in str(e)
+
+def test_while_true():
+	while True:
+		try:
+			ext_call()
+		except ValueError as e:
+			assert "boom" in str(e)
+			break
+
+def test_pytest_fail():
+	try:
+		ext_call()
+	except ValueError as e:
+		pytest.fail(f"unexpected: {e}")
+
+def test_pytest_raises_call_form():
+	pytest.raises(TypeError, ext_call, x="bad")
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+
+def test_pytest_warns_call_form():
+	pytest.warns(UserWarning, ext_call)
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+
+def test_pytest_fail_in_try():
+	try:
+		ext_call()
+		pytest.fail("expected error")
+	except ValueError as e:
+		assert "boom" in str(e)
+
+def test_assert_not_equal():
+	try:
+		ext_call()
+	except ValueError as e:
+		self.assertNotEqual(str(e), "other")
+
+def test_bare_assert():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert e
+
+def test_assert_is_none():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert e is None
+
+def test_assert_not_e():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert not e
+
+class MyTest(unittest.TestCase):
+	@unittest.expectedFailure
+	def test_expected_failure(self):
+		try:
+			ext_call()
+		except ValueError as e:
+			assert "boom" in str(e)
+
+	def test_unittest_fail(self):
+		try:
+			ext_call()
+		except ValueError as e:
+			self.fail(f"unexpected: {e}")
+
+	def test_unittest_none(self):
+		try:
+			ext_call()
+		except ValueError as e:
+			self.assertIsNone(e)
+
+	def test_unittest_false(self):
+		try:
+			ext_call()
+		except ValueError as e:
+			self.assertFalse(e)
+
+	def test_unittest_true_msg(self):
+		try:
+			ext_call()
+		except ValueError as e:
+			self.assertTrue(False, f"{e}")
+
+def test_raises():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+		raise
+
+def test_else():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+	else:
+		assert False
+
+def test_neg_only():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "secret" not in str(e)
+
+def test_msg_only():
+	try:
+		ext_call()
+	except Exception as e:
+		assert False, f"should not raise {e}"
+
+def test_finally_call():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+	finally:
+		cleanup_check()
+
+def test_try_raises():
+	try:
+		raise RuntimeError("boom")
+	except RuntimeError as e:
+		assert "boom" in str(e)
+
+def test_call_after():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+	verify_result()
+
+def test_local_in_try():
+	try:
+		local_helper()
+	except ValueError as e:
+		assert "boom" in str(e)
+
+def test_local_before_try():
+	local_helper()
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+
+def test_nested():
+	def inner():
+		try:
+			ext_call()
+		except ValueError as e:
+			assert "boom" in str(e)
+	inner()
+
+def test_other_check():
+	got = ext_call()
+	assert got is not None
+	try:
+		ext_call2()
+	except ValueError as e:
+		assert "boom" in str(e)
+`, WebConfig{})
+	if hasRule(quiet, "T410") {
+		t.Fatalf("python quiet controls must not trigger T410: %+v", quiet.Findings)
+	}
+}
+
+func TestT410ErrorHandlerWeb(t *testing.T) {
+	// Positive: catch checks caught error, nothing else checks.
+	pos := scanLang(t, "a.test.ts", `
+import { expect, test } from "vitest";
+test("bad", () => {
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+`, WebConfig{HasVitest: true})
+	if got := countRule(pos, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding in ts test, got %d: %+v", got, pos.Findings)
+	}
+
+	// Positive: test.each parameter read as a value (not called) still reports.
+	eachPos := scanLang(t, "each.test.ts", `
+import { expect, test } from "vitest";
+test.each([["a", "bad"]])("x", (input, msg) => {
+	try {
+		load(input);
+	} catch (e) {
+		expect(e.message).toBe(msg);
+	}
+});
+`, WebConfig{HasVitest: true})
+	if got := countRule(eachPos, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding for test.each value param, got %d: %+v", got, eachPos.Findings)
+	}
+
+	// Control: .tsx callback parameter called in handler stays quiet.
+	tsxQuiet := scanLang(t, "cb.test.tsx", `
+import { expect, test } from "vitest";
+test("cb tsx", (finish) => {
+	try {
+		load("x");
+	} catch (e) {
+		expect(e.message).toBe("bad");
+		finish();
+	}
+});
+`, WebConfig{HasVitest: true})
+	if hasRule(tsxQuiet, "T410") {
+		t.Fatalf("tsx callback-in-handler control must not trigger T410: %+v", tsxQuiet.Findings)
+	}
+
+	// Positive: node/chai assert with content check on caught error.
+	posAssert := scanLang(t, "b.test.ts", `
+import assert from "node:assert";
+import { test } from "vitest";
+test("bad assert", () => {
+	try {
+		extCall();
+	} catch (e) {
+		assert.match(e.message, /boom/);
+	}
+});
+`, WebConfig{HasVitest: true})
+	if got := countRule(posAssert, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding for assert.match in catch, got %d: %+v", got, posAssert.Findings)
+	}
+
+	// Controls: throw in catch, check in try, call after try, negative-only check,
+	// while (true), fast-check, non-content assert/expect checks.
+	quiet := scanLang(t, "q.test.ts", `
+import assert from "node:assert";
+import { expect, test } from "vitest";
+test("expectAssertions", () => {
+	expect.assertions(1);
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("expectHasAssertions", () => {
+	expect.hasAssertions();
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("tPlan", (t) => {
+	t.plan(1);
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("callbackInHandler", (finish) => {
+	try {
+		load("x");
+	} catch (e) {
+		expect(e.message).toBe("bad");
+		finish();
+	}
+});
+test("sinonAssert", () => {
+	sinon.assert.called(spy);
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("shouldChain", () => {
+	val.should.equal(1);
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("expectNotToBeNull", () => {
+	expect(ready()).not.toBeNull();
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("expectResolvesToBe", async () => {
+	await expect(extCall()).resolves.toBe(1);
+	try {
+		extCall2();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("chaiExpectChain", () => {
+	expect(val).to.equal(1);
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("expectRejectsToThrow", async () => {
+	await expect(extCall()).rejects.toThrow("boom");
+	try {
+		extCall2();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("expectFailInTry", () => {
+	try {
+		compile();
+		expect.fail("Expected an error");
+	} catch (e) {
+		expect(e.toString()).toContain("bar.svelte");
+	}
+});
+test("expectUnreachableInTry", () => {
+	try {
+		compile();
+		expect.unreachable("Expected an error");
+	} catch (e) {
+		expect(e.toString()).toContain("bar.svelte");
+	}
+});
+test("doneFailInTry", () => {
+	try {
+		compile();
+		done.fail("Expected an error");
+	} catch (e) {
+		expect(e.toString()).toContain("bar.svelte");
+	}
+});
+test("bareFailInTry", () => {
+	try {
+		compile();
+		fail("Expected an error");
+	} catch (e) {
+		expect(e.toString()).toContain("bar.svelte");
+	}
+});
+test("whileTrue", () => {
+	while (true) {
+		try {
+			extCall();
+		} catch (e) {
+			expect(e.message).toContain("boom");
+			break;
+		}
+	}
+});
+test("fastCheck", () => {
+	fc.assert(fc.property(fc.string(), (s) => {
+		try {
+			extCall(s);
+		} catch (e) {
+			expect(e.message).toContain("boom");
+		}
+	}));
+});
+test("truthy", () => {
+	try {
+		extCall();
+	} catch (e) {
+		expect(e).toBeTruthy();
+	}
+});
+test("assertOkBare", () => {
+	try {
+		extCall();
+	} catch (e) {
+		assert.ok(e);
+	}
+});
+test("assertFail", () => {
+	try {
+		extCall();
+	} catch (e) {
+		assert.fail(e);
+	}
+});
+test("assertIfError", () => {
+	try {
+		extCall();
+	} catch (e) {
+		assert.ifError(e);
+	}
+});
+test("assertIsNull", () => {
+	try {
+		extCall();
+	} catch (e) {
+		assert.isNull(e);
+	}
+});
+test("throw", () => {
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+		throw e;
+	}
+});
+test("trycheck", () => {
+	try {
+		expect(true).toBeFalsy();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("after", () => {
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+	assertFailed();
+});
+test("neg", () => {
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).not.toContain("secret");
+	}
+});
+test("noerr", () => {
+	try {
+		extCall();
+	} catch (e) {
+		expect(e).toBeUndefined();
+	}
+});
+test("nullerr", () => {
+	try {
+		extCall();
+	} catch (e) {
+		expect(e).toBeNull();
+	}
+});
+test("falsyerr", () => {
+	try {
+		extCall();
+	} catch (e) {
+		expect(e).toBeFalsy();
+	}
+});
+`, WebConfig{HasVitest: true})
+	if hasRule(quiet, "T410") {
+		t.Fatalf("js/ts quiet controls must not trigger T410: %+v", quiet.Findings)
+	}
+
+	// Separate file WITHOUT `import assert` so unresolved assert controls are real.
+	unresolved := scanLang(t, "u.test.ts", `
+import { expect, test } from "vitest";
+test("unresolvedAssertFail", () => {
+	try {
+		shallow();
+		assert.fail();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("unresolvedBareAssert", () => {
+	assert(ready());
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+`, WebConfig{HasVitest: true})
+	if hasRule(unresolved, "T410") {
+		t.Fatalf("unresolved assert controls must not trigger T410: %+v", unresolved.Findings)
+	}
+}
+
+func TestT410ErrorHandlerGo(t *testing.T) {
+	// Positive: if err != nil checks err content, nothing else checks.
+	pos := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestBad(t *testing.T) {
+	if err := validateVersion(v); err != nil {
+		assert.ErrorIs(t, err, wantErr)
+	}
+}
+`, WebConfig{})
+	if got := countRule(pos, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding in go test, got %d: %+v", got, pos.Findings)
+	}
+
+	// Positive: plain Go without testify (inner if checking err with t.Fatalf).
+	posStd := scanLang(t, "std_test.go", `package p
+import (
+	"strings"
+	"testing"
+)
+func TestPlainGo(t *testing.T) {
+	if err := doWork(); err != nil {
+		if !strings.Contains(err.Error(), "bad") {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+}
+`, WebConfig{})
+	if got := countRule(posStd, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding in plain Go test, got %d: %+v", got, posStd.Findings)
+	}
+
+	// Positive: t.Run subtest literal.
+	posRun := scanLang(t, "run_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestOuter(t *testing.T) {
+	t.Run("sub", func(t *testing.T) {
+		if err := validateVersion(v); err != nil {
+			assert.ErrorIs(t, err, wantErr)
+		}
+	})
+}
+`, WebConfig{})
+	if got := countRule(posRun, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding in t.Run subtest, got %d: %+v", got, posRun.Findings)
+	}
+
+	// Controls: plain t.Fatal(err), other check using t before if, else branch,
+	// helper with *testing.T, f.Fuzz, unconditional for {}, bare assert.True(t, err).
+	quiet := scanLang(t, "q_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func helperWithT(t *testing.T) {
+	if err := doWork(); err != nil {
+		assert.ErrorIs(t, err, wantErr)
+	}
+}
+func FuzzWork(f *testing.F) {
+	f.Fuzz(func(t *testing.T, s string) {
+		if err := doWork(s); err != nil {
+			assert.ErrorIs(t, err, wantErr)
+		}
+	})
+}
+func TestTFailInTest(t *testing.T) {
+	t.Fail()
+	if err := doWork(); err != nil {
+		assert.ErrorIs(t, err, wantErr)
+	}
+}
+func TestForeverLoop(t *testing.T) {
+	for {
+		if err := doWork(); err != nil {
+			assert.ErrorIs(t, err, wantErr)
+			break
+		}
+	}
+}
+func TestBareTrue(t *testing.T) {
+	if err := doWork(); err != nil {
+		assert.True(t, err)
+	}
+}
+func TestFatalErr(t *testing.T) {
+	if err := doWork(); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestFatalfErr(t *testing.T) {
+	if err := doWork(); err != nil {
+		t.Fatalf("failed: %v", err)
+	}
+}
+func TestNoError(t *testing.T) {
+	if err := doWork(); err != nil {
+		assert.NoError(t, err)
+	}
+}
+func TestNilError(t *testing.T) {
+	if err := doWork(); err != nil {
+		assert.Nil(t, err)
+	}
+}
+func TestOtherCheck(t *testing.T) {
+	assert.True(t, setup())
+	if err := doWork(); err != nil {
+		assert.ErrorIs(t, err, wantErr)
+	}
+}
+func TestElse(t *testing.T) {
+	if err := doWork(); err != nil {
+		assert.ErrorIs(t, err, wantErr)
+	} else {
+		t.Fatal("expected error")
+	}
+}
+`, WebConfig{})
+	if hasRule(quiet, "T410") {
+		t.Fatalf("go quiet controls must not trigger T410: %+v", quiet.Findings)
+	}
+}
+
+func TestT410ErrorHandlerRust(t *testing.T) {
+	// Positive: if let Err(e) checks e, nothing else checks.
+	pos := scanLang(t, "a.rs", `
+#[test]
+fn bad() {
+	if let Err(e) = f() {
+		assert!(e.to_string().contains("boom"));
+	}
+}
+`, WebConfig{})
+	if got := countRule(pos, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding in rust test, got %d: %+v", got, pos.Findings)
+	}
+
+	// Controls: assert!(r.is_err()) before if let, else arm, unwrap on same value,
+	// unwrap in if-let scrutinee, loop {}, proptest!, #[quickcheck], bare assert!(e).
+	quiet := scanLang(t, "q.rs", `
+#[test]
+fn loop_forever() {
+	loop {
+		if let Err(e) = f() {
+			assert!(e.to_string().contains("boom"));
+			break;
+		}
+	}
+}
+#[test]
+fn unwrap_in_scrutinee() {
+	if let Err(e) = f().unwrap() {
+		assert!(e.to_string().contains("boom"));
+	}
+}
+#[test]
+fn bare_assert_err() {
+	if let Err(e) = f() {
+		assert!(e);
+	}
+}
+proptest! {
+	#[test]
+	fn prop_test() {
+		if let Err(e) = f() {
+			assert!(e.to_string().contains("boom"));
+		}
+	}
+}
+#[quickcheck]
+fn qc_test() {
+	if let Err(e) = f() {
+		assert!(e.to_string().contains("boom"));
+	}
+}
+#[test]
+fn is_err_first() {
+	let r = f();
+	assert!(r.is_err());
+	if let Err(e) = r {
+		assert!(e.to_string().contains("boom"));
+	}
+}
+#[test]
+fn with_else() {
+	if let Err(e) = f() {
+		assert!(e.to_string().contains("boom"));
+	} else {
+		panic!("expected error");
+	}
+}
+#[test]
+fn msg_only() {
+	if let Err(e) = f() {
+		assert!(false, "{e}");
+	}
+}
+#[test]
+fn panic_only() {
+	if let Err(e) = f() {
+		panic!("{e}");
+	}
+}
+`, WebConfig{})
+	if hasRule(quiet, "T410") {
+		t.Fatalf("rust quiet controls must not trigger T410: %+v", quiet.Findings)
+	}
+}

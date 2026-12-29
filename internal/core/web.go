@@ -321,21 +321,27 @@ func extractWebChecks(tree *syntax.Tree, lang string, cfg WebConfig) []Check {
 		}
 	}
 	var out []Check
+	tracker := newHandlerTracker()
 	w := &webWalker{
-		tree:      tree,
-		lang:      lang,
-		hasVitest: hasVitest,
-		out:       &out,
+		tree:        tree,
+		lang:        lang,
+		hasVitest:   hasVitest,
+		tracker:     tracker,
+		sameFileFns: collectSameFileFnNames(root),
+		out:         &out,
 	}
-	w.walkNode(root, "", env, false)
+	w.walkNode(root, "", env, testScope{})
+	out = append(out, tracker.evaluate(tree)...)
 	return out
 }
 
 type webWalker struct {
-	tree      *syntax.Tree
-	lang      string
-	hasVitest bool
-	out       *[]Check
+	tree        *syntax.Tree
+	lang        string
+	hasVitest   bool
+	tracker     *handlerTracker
+	sameFileFns map[string]bool
+	out         *[]Check
 }
 
 func shadowWebTarget(t syntax.Node, env *webEnv) {
@@ -372,10 +378,24 @@ func isVitestTestCallback(fn syntax.Node) bool {
 		return false
 	}
 	callee := call.One(syntax.PartCallee)
-	return callee.Valid() && callee.Kind() == syntax.Name && (callee.Name() == "test" || callee.Name() == "it")
+	if !callee.Valid() {
+		return false
+	}
+	if callee.Kind() == syntax.Name && (callee.Name() == "test" || callee.Name() == "it") {
+		return true
+	}
+	if callee.Kind() == syntax.Call {
+		if mc := callee.One(syntax.PartCallee); mc.Valid() && mc.Kind() == syntax.Member {
+			obj := mc.One(syntax.PartObject)
+			name := mc.One(syntax.PartName)
+			return obj.Valid() && obj.Kind() == syntax.Name && (obj.Name() == "test" || obj.Name() == "it") &&
+				name.Valid() && name.Name() == "each"
+		}
+	}
+	return false
 }
 
-func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, suppressT411 bool) {
+func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc testScope) {
 	if !n.Valid() {
 		return
 	}
@@ -391,7 +411,8 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, suppressT
 		}
 		// Shadow imported/global names if rebound as a parameter (including destructuring patterns).
 		// Documented Vitest exception: test("x", ({ expect }) => ...) provides Vitest's real expect.
-		vitestCb := w.hasVitest && isVitestTestCallback(n)
+		isTestCb := isVitestTestCallback(n)
+		vitestCb := w.hasVitest && isTestCb
 		paramIdx := 0
 		for _, p := range n.All(syntax.PartParameters) {
 			if p.Kind() != syntax.Parameter {
@@ -425,16 +446,53 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, suppressT
 			}
 			paramIdx++
 		}
-		fnSuppress := suppressT411 || isInsideExpectArg(n, env)
+		sub := tc
+		if isTestCb {
+			sub = testScope{testID: w.tracker.newTestID(), testRoot: n}
+		} else if tc.testID != 0 {
+			sub.inNested = true
+		}
+		sub.panicScope = tc.panicScope || isInsideExpectArg(n, env)
 		if body := n.One(syntax.PartBody); body.Valid() {
-			if !fnSuppress && n.Kind() == syntax.Lambda && body.Kind() != syntax.Block && isVitestTestCallback(n) {
+			if !sub.panicScope && n.Kind() == syntax.Lambda && body.Kind() != syntax.Block && isTestCb {
 				if c, ok := w.matchDiscardedExpectStmt(body, name, fnEnv); ok {
 					*w.out = append(*w.out, c)
 					return
 				}
 			}
-			w.walkNode(body, name, fnEnv, fnSuppress)
+			w.walkNode(body, name, fnEnv, sub)
 		}
+		return
+	case syntax.Try:
+		tryBody := n.One(syntax.PartBody)
+		w.walkNode(tryBody, fnName, env, tc)
+		for _, h := range n.All(syntax.PartHandlers) {
+			if h.Kind() == syntax.Handler && tc.testID != 0 {
+				if errName := extractHandlerErrName(h); errName != "" {
+					if body := h.One(syntax.PartBody); body.Valid() {
+						hi := w.tracker.addHandler(&errorHandler{
+							testID:      tc.testID,
+							testRoot:    tc.testRoot,
+							stmt:        n,
+							handler:     h,
+							body:        body,
+							tryBody:     tryBody,
+							errName:     errName,
+							lang:        w.lang,
+							fnName:      fnName,
+							inNestedFn:  tc.inNested || tc.active != nil,
+							sameFileFns: w.sameFileFns,
+						})
+						sub := tc
+						sub.active = hi
+						w.walkNode(body, fnName, env, sub)
+						continue
+					}
+				}
+			}
+			w.walkNode(h, fnName, env, tc)
+		}
+		w.walkNode(n.One(syntax.PartFinally), fnName, env, tc)
 		return
 	case syntax.Block:
 		// Clone bindings per block so bindings apply in order from their
@@ -448,19 +506,19 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, suppressT
 				delete(blockEnv.assertAliases, ch.Name())
 				delete(blockEnv.expectAliases, ch.Name())
 			}
-			if !suppressT411 {
+			if !tc.panicScope {
 				if c, ok := w.matchDiscardedExpectStmt(ch, fnName, blockEnv); ok {
 					*w.out = append(*w.out, c)
 					continue
 				}
 			}
-			w.walkNode(ch, fnName, blockEnv, suppressT411)
+			w.walkNode(ch, fnName, blockEnv, tc)
 		}
 		return
 	case syntax.Binding:
 		// Walk RHS before applying the new/shadowing binding in this block.
 		for _, v := range n.All(syntax.PartValues) {
-			w.walkNode(v, fnName, env, suppressT411)
+			w.walkNode(v, fnName, env, tc)
 		}
 		if tryApplyWebRequireBinding(n, &env) {
 			return
@@ -472,16 +530,95 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, suppressT
 	case syntax.Call:
 		if c, ok := w.matchExpectMatcher(n, fnName, env); ok {
 			*w.out = append(*w.out, c)
+			posErr := tc.active != nil && webExpectReadsErrPositively(n, tc.active.errName)
+			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
 		}
 		if c, ok := w.matchAssertCall(n, fnName, env); ok {
 			*w.out = append(*w.out, c)
+			posErr := tc.active != nil && webAssertReadsErrPositively(n, tc.active.errName)
+			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
+		}
+		if tc.testID != 0 && isWebTrackerOnlyCheck(n, env, tc.active == nil) {
+			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName, env, suppressT411)
+		w.walkNode(ch, fnName, env, tc)
 	}
+}
+
+func webCallIsCheckChain(call syntax.Node, env webEnv) bool {
+	if !call.Valid() || call.Kind() != syntax.Call {
+		return false
+	}
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return false
+	}
+	if callee.Kind() == syntax.Name {
+		return strings.HasPrefix(callee.Name(), "assert")
+	}
+	if callee.Kind() != syntax.Member {
+		return false
+	}
+	cur := callee
+	for cur.Valid() && cur.Kind() == syntax.Member {
+		if m := cur.One(syntax.PartName); m.Valid() && (strings.HasPrefix(m.Name(), "assert") || m.Name() == "should") {
+			return true
+		}
+		cur = cur.One(syntax.PartObject)
+	}
+	if !cur.Valid() {
+		return false
+	}
+	if cur.Kind() == syntax.Name && strings.HasPrefix(cur.Name(), "assert") {
+		return true
+	}
+	if cur.Kind() == syntax.Call {
+		if ec := cur.One(syntax.PartCallee); ec.Valid() && ec.Kind() == syntax.Name {
+			if ec.Name() == "expect" {
+				return true
+			}
+			if _, ok := env.expectAliases[ec.Name()]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isWebTrackerOnlyCheck(call syntax.Node, env webEnv, outsideHandler bool) bool {
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return false
+	}
+	if callee.Kind() == syntax.Name && (callee.Name() == "fail" || callee.Name() == "assert") {
+		return true
+	}
+	if callee.Kind() == syntax.Member {
+		obj := callee.One(syntax.PartObject)
+		name := callee.One(syntax.PartName)
+		if obj.Valid() && obj.Kind() == syntax.Name && name.Valid() {
+			if obj.Name() == "assert" {
+				return true
+			}
+			if _, ok := env.expectAliases[obj.Name()]; ok {
+				switch name.Name() {
+				case "fail", "unreachable", "assertions", "hasAssertions":
+					return true
+				}
+			}
+			if obj.Name() == "done" && name.Name() == "fail" {
+				return true
+			}
+			if obj.Name() == "t" && name.Name() == "plan" {
+				return true
+			}
+		}
+	}
+	return outsideHandler && webCallIsCheckChain(call, env)
 }
 
 func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string, env webEnv) (Check, bool) {
@@ -491,6 +628,20 @@ func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string, env webE
 	}
 	matcherNode := callee.One(syntax.PartName)
 	obj := callee.One(syntax.PartObject)
+	hasModifier := false
+	for obj.Valid() && obj.Kind() == syntax.Member {
+		mod := obj.One(syntax.PartName)
+		if !mod.Valid() {
+			return Check{}, false
+		}
+		switch mod.Name() {
+		case "not", "resolves", "rejects":
+			hasModifier = true
+		default:
+			return Check{}, false
+		}
+		obj = obj.One(syntax.PartObject)
+	}
 	if !matcherNode.Valid() || !obj.Valid() || obj.Kind() != syntax.Call {
 		return Check{}, false
 	}
@@ -506,7 +657,7 @@ func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string, env webE
 	matcher := matcherNode.Name()
 	constTrue := false
 	constReason := ""
-	if matcher == "toBeTruthy" && len(expectArgs) >= 1 {
+	if !hasModifier && matcher == "toBeTruthy" && len(expectArgs) >= 1 {
 		constTrue, constReason = constantTrueForm(w.lang, argValue(expectArgs[0]), false)
 	}
 	return Check{

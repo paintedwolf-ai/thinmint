@@ -35,18 +35,24 @@ func extractGoChecks(tree *syntax.Tree) []Check {
 	root := tree.Root()
 	pkgBindings, testingAliases := collectGoImports(root)
 	var out []Check
+	tracker := newHandlerTracker()
 	w := &goWalker{
 		tree:           tree,
 		testingAliases: testingAliases,
+		tracker:        tracker,
+		sameFileFns:    collectSameFileFnNames(root),
 		out:            &out,
 	}
-	w.walkNode(root, "", "", pkgBindings, false)
+	w.walkNode(root, "", "", pkgBindings, testScope{})
+	out = append(out, tracker.evaluate(tree)...)
 	return out
 }
 
 type goWalker struct {
 	tree           *syntax.Tree
 	testingAliases map[string]bool
+	tracker        *handlerTracker
+	sameFileFns    map[string]bool
 	out            *[]Check
 }
 
@@ -94,7 +100,7 @@ func collectGoImports(root syntax.Node) (map[string]goBinding, map[string]bool) 
 	return aliases, testingAliases
 }
 
-func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[string]goBinding, allowT411 bool) {
+func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[string]goBinding, tc testScope) {
 	if !n.Valid() {
 		return
 	}
@@ -124,11 +130,18 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				}
 			}
 		}
-		// T411 only reports inside functions with *testing.T, testing.TB, or *testing.F (not *testing.B),
-		// never inside a lambda without its own testing param, and never when recover() is called.
-		fnAllowT411 := ownTP != "" && !goIsBenchmarkParam(n, w.testingAliases) && !goFnCallsRecover(n)
+		sub := tc
+		if (n.Kind() == syntax.Function && strings.HasPrefix(n.Name(), "Test") && goTestingParamType(n, w.testingAliases) == "T") ||
+			(n.Kind() == syntax.Lambda && ownTP != "" && isTRunCallArg(n, tParam)) {
+			sub = testScope{testID: w.tracker.newTestID(), testRoot: n}
+		} else if tc.testID != 0 {
+			sub.inNested = true
+		}
+		// Discarded results only report inside functions with *testing.T, testing.TB, or *testing.F
+		// (not *testing.B), never inside a lambda without its own testing param, and never with recover().
+		sub.checkDrop = ownTP != "" && !goIsBenchmarkParam(n, w.testingAliases) && !goFnCallsRecover(n)
 		if body := n.One(syntax.PartBody); body.Valid() {
-			w.walkNode(body, name, tp, fnBindings, fnAllowT411)
+			w.walkNode(body, name, tp, fnBindings, sub)
 		}
 		return
 	case syntax.Block:
@@ -138,16 +151,16 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		tp := tParam
 		for _, ch := range n.Children() {
 			if ch.Kind() == syntax.Binding {
-				w.applyGoBinding(ch, fnName, &tp, blockBindings, allowT411)
+				w.applyGoBinding(ch, fnName, &tp, blockBindings, tc)
 				continue
 			}
-			if allowT411 {
+			if tc.checkDrop {
 				if lib, reason, ok := goDiscardedCheckReason(ch, blockBindings); ok {
 					*w.out = append(*w.out, newDiscardedCheck(w.tree, fnName, ch.Span(), lib, "go", reason))
 					continue
 				}
 			}
-			w.walkNode(ch, fnName, tp, blockBindings, allowT411)
+			w.walkNode(ch, fnName, tp, blockBindings, tc)
 		}
 		return
 	case syntax.Loop:
@@ -156,28 +169,33 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		tp := tParam
 		if init := n.One(syntax.PartInit); init.Valid() {
 			if init.Kind() == syntax.Binding {
-				w.applyGoBinding(init, fnName, &tp, loopBindings, allowT411)
+				w.applyGoBinding(init, fnName, &tp, loopBindings, tc)
 			} else {
-				w.walkNode(init, fnName, tp, loopBindings, allowT411)
+				w.walkNode(init, fnName, tp, loopBindings, tc)
 			}
 		}
 		if over := n.One(syntax.PartOver); over.Valid() {
-			w.walkNode(over, fnName, tp, loopBindings, allowT411)
+			w.walkNode(over, fnName, tp, loopBindings, tc)
 		}
 		if target := n.One(syntax.PartTarget); target.Valid() {
 			if target.Kind() == syntax.Binding {
-				w.applyGoBinding(target, fnName, &tp, loopBindings, allowT411)
+				w.applyGoBinding(target, fnName, &tp, loopBindings, tc)
 			} else {
 				shadowGoTarget(target, &tp, loopBindings)
 			}
 		}
 		for _, part := range []syntax.Part{syntax.PartTest, syntax.PartBody, syntax.PartStep} {
 			if child := n.One(part); child.Valid() {
-				w.walkNode(child, fnName, tp, loopBindings, allowT411)
+				w.walkNode(child, fnName, tp, loopBindings, tc)
 			}
 		}
 		return
 	case syntax.Branch:
+		arms := n.All(syntax.PartArms)
+		outerErrName := ""
+		if tc.testID != 0 && tc.active == nil && len(arms) > 0 {
+			outerErrName = goErrNotNilName(arms[0].One(syntax.PartTest))
+		}
 		if tParam != "" && goBranchHasTFail(n, tParam) {
 			*w.out = append(*w.out, Check{
 				Path:         w.tree.Path(),
@@ -188,6 +206,50 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				Language:     "go",
 				ConstantTrue: false,
 			})
+			if outerErrName == "" {
+				posErr := tc.innerErrIf || (tc.active != nil && astReadsName(arms[0].One(syntax.PartTest), tc.active.errName))
+				w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
+			}
+		}
+		if tc.testID != 0 && len(arms) > 0 {
+			if tc.active == nil {
+				if outerErrName != "" {
+					if body := arms[0].One(syntax.PartBody); body.Valid() {
+						h := w.tracker.addHandler(&errorHandler{
+							testID:      tc.testID,
+							testRoot:    tc.testRoot,
+							stmt:        n,
+							handler:     body,
+							body:        body,
+							errName:     outerErrName,
+							lang:        "go",
+							fnName:      fnName,
+							hasElse:     len(arms) > 1,
+							inNestedFn:  tc.inNested,
+							sameFileFns: w.sameFileFns,
+						})
+						w.walkNode(arms[0].One(syntax.PartTest), fnName, tParam, bindings, tc)
+						sub := tc
+						sub.active = h
+						w.walkNode(body, fnName, tParam, bindings, sub)
+						for _, arm := range arms[1:] {
+							w.walkNode(arm.One(syntax.PartTest), fnName, tParam, bindings, tc)
+							w.walkNode(arm.One(syntax.PartBody), fnName, tParam, bindings, tc)
+						}
+						return
+					}
+				}
+			} else if astReadsName(arms[0].One(syntax.PartTest), tc.active.errName) {
+				w.walkNode(arms[0].One(syntax.PartTest), fnName, tParam, bindings, tc)
+				sub := tc
+				sub.innerErrIf = true
+				w.walkNode(arms[0].One(syntax.PartBody), fnName, tParam, bindings, sub)
+				for _, arm := range arms[1:] {
+					w.walkNode(arm.One(syntax.PartTest), fnName, tParam, bindings, tc)
+					w.walkNode(arm.One(syntax.PartBody), fnName, tParam, bindings, tc)
+				}
+				return
+			}
 		}
 	case syntax.Call:
 		if b, method, ok := matchTestifyCall(n, bindings); ok {
@@ -213,18 +275,38 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				ConstantTrue:   constTrue,
 				ConstantReason: constReason,
 			})
+			posErr := tc.active != nil && goTestifyReadsErrContent(method, args, argOffset, tc.active.errName)
+			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
+		}
+		if tc.testID != 0 && tParam != "" {
+			if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Member {
+				obj := callee.One(syntax.PartObject)
+				name := callee.One(syntax.PartName)
+				if obj.Valid() && obj.Kind() == syntax.Name && obj.Name() == tParam && name.Valid() {
+					switch name.Name() {
+					case "Fatal", "Fatalf", "Error", "Errorf", "Fail", "FailNow":
+						w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
+					}
+				}
+			}
+			for _, arg := range n.All(syntax.PartArguments) {
+				if v := argValue(arg); v.Valid() && v.Kind() == syntax.Name && v.Name() == tParam {
+					w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
+					break
+				}
+			}
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName, tParam, bindings, allowT411)
+		w.walkNode(ch, fnName, tParam, bindings, tc)
 	}
 }
 
-func (w *goWalker) applyGoBinding(b syntax.Node, fnName string, tp *string, bindings map[string]goBinding, allowT411 bool) {
+func (w *goWalker) applyGoBinding(b syntax.Node, fnName string, tp *string, bindings map[string]goBinding, tc testScope) {
 	// Walk RHS before applying the new binding in this block.
 	for _, v := range b.All(syntax.PartValues) {
-		w.walkNode(v, fnName, *tp, bindings, allowT411)
+		w.walkNode(v, fnName, *tp, bindings, tc)
 	}
 	targets := b.All(syntax.PartTargets)
 	values := b.All(syntax.PartValues)
@@ -312,6 +394,53 @@ func matchTestifyCall(call syntax.Node, bindings map[string]goBinding) (goBindin
 		return goBinding{}, "", false
 	}
 	return b, name.Name(), true
+}
+
+func goTestingParamType(fn syntax.Node, testingAliases map[string]bool) string {
+	if len(testingAliases) == 0 {
+		return ""
+	}
+	for _, p := range fn.All(syntax.PartParameters) {
+		if p.Kind() != syntax.Parameter {
+			continue
+		}
+		typ := p.One(syntax.PartType)
+		if !typ.Valid() {
+			continue
+		}
+		src := strings.TrimPrefix(strings.TrimSpace(fn.Tree().Source(typ.Span())), "*")
+		pkg, typeName, ok := strings.Cut(src, ".")
+		if !ok || !testingAliases[pkg] {
+			continue
+		}
+		switch typeName {
+		case "T", "TB", "B", "F":
+			return typeName
+		}
+	}
+	return ""
+}
+
+func isTRunCallArg(fn syntax.Node, outerTParam string) bool {
+	if outerTParam == "" {
+		return false
+	}
+	p := fn.Parent()
+	if !p.Valid() || p.Kind() != syntax.Argument {
+		return false
+	}
+	call := p.Parent()
+	if !call.Valid() || call.Kind() != syntax.Call {
+		return false
+	}
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() || callee.Kind() != syntax.Member {
+		return false
+	}
+	obj := callee.One(syntax.PartObject)
+	name := callee.One(syntax.PartName)
+	return obj.Valid() && obj.Kind() == syntax.Name && obj.Name() == outerTParam &&
+		name.Valid() && name.Name() == "Run"
 }
 
 func goTestingParamName(fn syntax.Node, testingAliases map[string]bool) string {
