@@ -386,7 +386,7 @@ func (r *Revision) Code(path string, selected bool) Code {
 
 // Tests lowers the tests of a file. Code says when they could not be found, and
 // a test that could not be read is there with an unknown. Failed has the cause.
-// A storage refusal instead aborts the scan and returns no partial file.
+// A storage refusal rejects the file and returns no partial result.
 func (r *Revision) Tests(path string, limit uint64) ([]*graph.Test, error) {
 	return r.Read(path, limit, nil)
 }

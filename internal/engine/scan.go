@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -210,10 +211,13 @@ func (s *snapshot) sameInputs(old *snapshot) bool {
 // Combine reports in path order so scheduling never affects output.
 func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, moves fileMoves) error {
 	if current.sameInputs(old) {
-		return current.coverIdentical()
+		refused, err := current.coverIdentical()
+		r.Run.UnanalyzedPaths = append(r.Run.UnanalyzedPaths, refused...)
+		return err
 	}
 	paths := slices.Sorted(maps.Keys(current.selected))
 	reports := make([]*Report, len(paths))
+	baseRefused := make([]string, len(paths))
 	var loss []parseCoverage
 	if current.parsing != nil {
 		loss = make([]parseCoverage, len(paths))
@@ -233,11 +237,19 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 		}
 		work = append(work, i)
 	}
-	others := sync.OnceValues(func() (*candidateSources, error) { return priorCandidates(old, current, moves, failed) })
+	var othersCalled atomic.Bool
+	others := sync.OnceValues(func() (*candidateSources, error) {
+		othersCalled.Store(true)
+		return priorCandidates(old, current, moves, failed)
+	})
 	err := runFiles(work, workers, func(i int) error {
 		path := paths[i]
 		if old == nil {
 			part, lost, err := current.fullFile(path, p, o)
+			if errors.Is(err, graph.ErrFileLimit) {
+				reports[i] = &Report{Run: Run{UnanalyzedPaths: []Unanalyzed{{Path: path, Reason: err.Error()}}}}
+				return nil
+			}
 			reports[i] = part
 			if loss != nil && lost {
 				loss[i] = newLoss
@@ -245,6 +257,10 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 			return err
 		}
 		tests, err := current.lower(path)
+		if errors.Is(err, graph.ErrFileLimit) {
+			reports[i] = &Report{Run: Run{UnanalyzedPaths: []Unanalyzed{{Path: path, Reason: err.Error()}}}}
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -252,8 +268,13 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 		from := moves.at(path).from
 		if len(tests) != 0 {
 			part := newReport(p.Digest)
+			var baseErr error
 			if part.guardedFile(path, func() {
 				prior.tests, prior.uncertain, err = old.priorTests(from, failed)
+				if errors.Is(err, graph.ErrFileLimit) {
+					baseErr, err = err, nil
+					return
+				}
 				if err != nil {
 					return
 				}
@@ -265,6 +286,11 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 				reports[i] = part
 			} else {
 				reports[i] = &Report{Run: Run{Errors: part.Run.Errors}}
+			}
+			if baseErr != nil {
+				reports[i] = nil
+				baseRefused[i] = baseErr.Error()
+				return nil
 			}
 			if err != nil {
 				return fmt.Errorf(inBase+"%w", err)
@@ -280,6 +306,21 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 	})
 	if err != nil {
 		return err
+	}
+	for i, reason := range baseRefused {
+		if reason != "" {
+			from := moves.at(paths[i]).from
+			old.bad[from] = true
+			old.unread[from] = reason
+		}
+	}
+	if othersCalled.Load() {
+		if sources, err := others(); err == nil {
+			for _, u := range sources.refused {
+				old.bad[u.Path] = true
+				old.unread[u.Path] = u.Reason
+			}
+		}
 	}
 	for i, part := range reports {
 		if loss != nil && loss[i] != readable {
@@ -302,6 +343,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 		}
 		a.Warnings = append(a.Warnings, b.Warnings...)
 		a.Errors = append(a.Errors, b.Errors...)
+		a.UnanalyzedPaths = append(a.UnanalyzedPaths, b.UnanalyzedPaths...)
 		for k, v := range b.Unknowns.Extents {
 			a.Unknowns.Extents[k] += v
 		}
