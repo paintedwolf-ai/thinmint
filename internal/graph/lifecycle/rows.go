@@ -35,7 +35,7 @@ func (e *reader) addRows(t *Test, f *found) {
 			return
 		}
 		if len(loop.table.consts) == len(rows) {
-			e.applyLoopDoubts(t, f, loop, rows, singleLoop)
+			applyLoopDoubts(e, t, f, loop, rows, singleLoop)
 		}
 		products = append(products, rows)
 	}
@@ -452,7 +452,7 @@ func (e *reader) eachRow(items []syntax.Node, consts []resolve.Constant, r role,
 			return nil, false
 		}
 		if len(consts) == len(items) {
-			if !e.attachRowDoubts(&row, consts[i], targets, whole) {
+			if !attachRowDoubts(e, &row, consts[i], targets, whole) {
 				return nil, false
 			}
 		} else if len(consts) > 0 {
@@ -499,7 +499,7 @@ func columnNames(e *reader, r role) ([]string, bool) {
 	}
 	c, ok := e.Constant(at)
 	// Column names are static metadata, not bound cells, so any change fails closed.
-	if !ok || e.anyMayChange(c) {
+	if !ok || anyMayChange(e, c) {
 		return nil, false
 	}
 	if _, complete := c.Iteration(e.entryIdentity, e.Constant); !complete {

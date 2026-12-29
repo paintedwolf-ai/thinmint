@@ -8,7 +8,7 @@ import (
 )
 
 // applyLoopDoubts attaches per-row cell doubts for a loop's constant table.
-func (e *reader) applyLoopDoubts(t *Test, f *found, loop iteration, rows []Row, singleLoop bool) {
+func applyLoopDoubts(e *reader, t *Test, f *found, loop iteration, rows []Row, singleLoop bool) {
 	var ownerBody syntax.Node
 	if f.parent != nil {
 		ownerBody = f.parent.body.body()
@@ -21,7 +21,7 @@ func (e *reader) applyLoopDoubts(t *Test, f *found, loop iteration, rows []Row, 
 	for i := range rows {
 		item := loop.table.consts[i]
 		var all []CellDoubt
-		e.collectDoubt(item, true, nil, &all)
+		collectDoubt(e, item, true, nil, &all)
 		if len(all) == 0 {
 			continue
 		}
@@ -37,7 +37,7 @@ func (e *reader) applyLoopDoubts(t *Test, f *found, loop iteration, rows []Row, 
 			d.Shared = part.Valid() && shared[part]
 			// Omit doubt at row start only when a fresh cell in a single local loop
 			// is reached solely through this loop's own item.
-			canOmit := tableLocal && singleLoop && d.Via == loop.at && !d.Shared && e.freshCell(part) && within(d.At, t.Body)
+			canOmit := tableLocal && singleLoop && d.Via == loop.at && !d.Shared && freshCell(e, part) && within(d.At, t.Body)
 			if !canOmit {
 				rows[i].Cells[0].Doubt = append(rows[i].Cells[0].Doubt, d)
 			}
@@ -48,14 +48,14 @@ func (e *reader) applyLoopDoubts(t *Test, f *found, loop iteration, rows []Row, 
 // freshCell reports whether n is written out as a new value each time it is
 // evaluated, containing only literals, nested fresh collections, or function
 // literals (never calls, names referencing other values, or &name).
-func (e *reader) freshCell(n syntax.Node) bool {
+func freshCell(e *reader, n syntax.Node) bool {
 	if !n.Valid() {
 		return false
 	}
 	if n.Kind() == syntax.OperatorNode {
 		ops, operands := n.Ops(), n.All(syntax.PartOperands)
 		if len(ops) == 1 && ops[0] == syntax.OpAddress && len(operands) == 1 && operands[0].Kind() == syntax.Collection {
-			return e.freshCell(operands[0])
+			return freshCell(e, operands[0])
 		}
 		return false
 	}
@@ -74,18 +74,18 @@ func (e *reader) freshCell(n syntax.Node) bool {
 		}
 		if key := entry.One(syntax.PartKey); key.Valid() {
 			field, known := resolve.FieldKey(entry, e.entryIdentity)
-			if !known || !field && !e.freshCell(key) {
+			if !known || !field && !freshCell(e, key) {
 				return false
 			}
 		}
-		if !e.freshCell(entry.One(syntax.PartValue)) {
+		if !freshCell(e, entry.One(syntax.PartValue)) {
 			return false
 		}
 	}
 	return true
 }
 
-func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, targets []syntax.Node, whole bool) bool {
+func attachRowDoubts(e *reader, row *Row, item resolve.Constant, targets []syntax.Node, whole bool) bool {
 	var rowDoubts []CellDoubt
 	for _, use := range item.Shared {
 		if !e.mayWrite(use, item) {
@@ -110,11 +110,11 @@ func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, targets []synt
 	for j := range row.Cells {
 		c := &row.Cells[j]
 		if whole && item.At == c.Value {
-			e.collectDoubt(item, true, nil, &c.Doubt)
+			collectDoubt(e, item, true, nil, &c.Doubt)
 			continue
 		}
 		if !whole && j < len(item.Items) && item.Items[j].At == c.Value {
-			e.collectDoubt(item.Items[j], true, nil, &c.Doubt)
+			collectDoubt(e, item.Items[j], true, nil, &c.Doubt)
 			continue
 		}
 		found, ok := findConst(item, c.Value)
@@ -124,23 +124,23 @@ func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, targets []synt
 			}
 		}
 		if !ok {
-			if e.anyMayChange(item) {
+			if anyMayChange(e, item) {
 				return false
 			}
 			continue
 		}
-		e.collectDoubt(found, true, nil, &c.Doubt)
+		collectDoubt(e, found, true, nil, &c.Doubt)
 	}
 	return true
 }
 
 // spineMayChange reports whether the root list/map itself may change shape or
 // contains a back-pointer to the root.
-func (e *reader) spineMayChange(root resolve.Constant) bool {
-	if e.hasMayWrite(root) {
+func spineMayChange(e *reader, root resolve.Constant) bool {
+	if hasMayWrite(e, root) {
 		return true
 	}
-	if slices.ContainsFunc(root.Keys, e.hasMayWrite) {
+	if slices.ContainsFunc(root.Keys, func(k resolve.Constant) bool { return hasMayWrite(e, k) }) {
 		return true
 	}
 	return slices.ContainsFunc(root.Keys, func(k resolve.Constant) bool { return hasAt(k, root.At) }) ||
@@ -149,13 +149,13 @@ func (e *reader) spineMayChange(root resolve.Constant) bool {
 
 // anyMayChange reports whether a value or any nested key/item may be written.
 // Metadata such as column names must stay completely fixed.
-func (e *reader) anyMayChange(c resolve.Constant) bool {
-	return e.hasMayWrite(c) ||
-		slices.ContainsFunc(c.Keys, e.anyMayChange) ||
-		slices.ContainsFunc(c.Items, e.anyMayChange)
+func anyMayChange(e *reader, c resolve.Constant) bool {
+	return hasMayWrite(e, c) ||
+		slices.ContainsFunc(c.Keys, func(k resolve.Constant) bool { return anyMayChange(e, k) }) ||
+		slices.ContainsFunc(c.Items, func(item resolve.Constant) bool { return anyMayChange(e, item) })
 }
 
-func (e *reader) hasMayWrite(c resolve.Constant) bool {
+func hasMayWrite(e *reader, c resolve.Constant) bool {
 	for _, use := range c.Shared {
 		if e.mayWrite(use, c) {
 			return true
@@ -184,7 +184,7 @@ func doubtSite(use syntax.Node) syntax.Node {
 
 // collectDoubt appends cell doubts for every writing use of c and its nested
 // keys/items. Literals are never doubted directly.
-func (e *reader) collectDoubt(c resolve.Constant, whole bool, shared map[syntax.Node]bool, out *[]CellDoubt) {
+func collectDoubt(e *reader, c resolve.Constant, whole bool, shared map[syntax.Node]bool, out *[]CellDoubt) {
 	if c.At.Valid() && c.At.Kind() == syntax.Literal {
 		return
 	}
@@ -199,10 +199,10 @@ func (e *reader) collectDoubt(c resolve.Constant, whole bool, shared map[syntax.
 		*out = append(*out, d)
 	}
 	for _, k := range c.Keys {
-		e.collectDoubt(k, false, shared, out)
+		collectDoubt(e, k, false, shared, out)
 	}
 	for _, item := range c.Items {
-		e.collectDoubt(item, false, shared, out)
+		collectDoubt(e, item, false, shared, out)
 	}
 }
 

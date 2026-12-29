@@ -52,7 +52,7 @@ func (e *reader) elements(n syntax.Node, accept func(syntax.Node) bool) (items [
 		return nil, table, false
 	}
 	e.relied = append(e.relied, c.Assumed...)
-	if c.Items == nil || len(c.Items) > maxRows || e.spineMayChange(c) {
+	if c.Items == nil || len(c.Items) > maxRows || spineMayChange(e, c) {
 		return nil, table, false
 	}
 	sequence, complete := c.Iteration(e.entryIdentity, e.Constant)
