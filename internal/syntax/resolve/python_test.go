@@ -716,4 +716,173 @@ def f(x):
 			t.Errorf("got %s (%s), want decorators.command", said(id), id.Reason)
 		}
 	})
+
+	t.Run("del beside submodule does not fall through to earlier wildcard", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"other.py":        "def f():\n    return 0\n",
+			"pkg/__init__.py": "__all__ = ['f']\ndef f():\n    return 1\ndel f\n",
+			"pkg/f.py":        "x = 1\n",
+			"reader.py":       "from other import *\nfrom pkg import *\nf  #1\n",
+			"direct.py":       "from pkg import f\nf  #1\n",
+		})
+		sub, ok := p.Tree("pkg/f.py")
+		if !ok {
+			t.Fatal("no tree for pkg/f.py")
+		}
+		id := p.Identity(at(t, p, "reader.py", "#1", "f"))
+		if id.Outcome != Unknown {
+			t.Errorf("wildcard reader: got %s (%s), want unknown", said(id), id.Reason)
+		}
+		direct := p.Identity(at(t, p, "direct.py", "#1", "f"))
+		if direct.Outcome != Unknown || direct.Reason != unsure || !slices.Contains(direct.Candidates, sub.Root()) {
+			t.Errorf("direct reader: got %s (%s, %d candidates), want unknown (%s) with pkg/f.py", said(direct), direct.Reason, len(direct.Candidates), unsure)
+		}
+	})
+
+	t.Run("del without submodule allows earlier wildcard", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"other.py":        "def f():\n    return 0\n",
+			"pkg/__init__.py": "__all__ = ['f']\ndef f():\n    return 1\ndel f\n",
+			"reader.py":       "from other import *\nfrom pkg import *\nf  #1\n",
+		})
+		otherDefs := funcDefs(t, p, "other.py", "f")
+		if len(otherDefs) != 1 {
+			t.Fatalf("got %d defs of f in other.py, want 1", len(otherDefs))
+		}
+		id := p.Identity(at(t, p, "reader.py", "#1", "f"))
+		if id.Outcome != Definite || id.Decl != otherDefs[0] {
+			t.Errorf("got %s (%s), want other.f", said(id), id.Reason)
+		}
+	})
+
+	t.Run("import before del keeps earlier definition over wildcard", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"other.py": "def f():\n    return 0\n",
+			"a.py":     "def f():\n    return 1\nimport b\ndel f\n",
+			"b.py":     "from other import *\nfrom a import *\nf()  #1\n",
+		})
+		defs := funcDefs(t, p, "a.py", "f")
+		if len(defs) != 1 {
+			t.Fatalf("got %d defs of f in a.py, want 1", len(defs))
+		}
+		id := p.Identity(at(t, p, "b.py", "#1", "f"))
+		if id.Outcome != Unknown || id.Reason != several || !slices.Contains(id.Candidates, defs[0]) {
+			t.Errorf("got %s (%s, %d candidates), want unknown (%s) with a.f", said(id), id.Reason, len(id.Candidates), several)
+		}
+	})
+
+	t.Run("del without import allows earlier wildcard", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"other.py": "def f():\n    return 0\n",
+			"a.py":     "def f():\n    return 1\ndel f\n",
+			"b.py":     "from other import *\nfrom a import *\nf()  #1\n",
+		})
+		otherDefs := funcDefs(t, p, "other.py", "f")
+		if len(otherDefs) != 1 {
+			t.Fatalf("got %d defs of f in other.py, want 1", len(otherDefs))
+		}
+		id := p.Identity(at(t, p, "b.py", "#1", "f"))
+		if id.Outcome != Definite || id.Decl != otherDefs[0] {
+			t.Errorf("got %s (%s), want other.f", said(id), id.Reason)
+		}
+	})
+
+	t.Run("module level call between definitions", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"b.py":      "def run():\n    from a import f\n    f()\n",
+			"a.py":      "import b\ndef f():\n    return 1\nb.run()\ndef f():\n    return 2\n",
+			"reader.py": "from a import f\nf()  #1\n",
+		})
+		defs := funcDefs(t, p, "a.py", "f")
+		if len(defs) != 2 {
+			t.Fatalf("got %d defs of f, want 2", len(defs))
+		}
+		id := p.Identity(at(t, p, "reader.py", "#1", "f"))
+		if id.Outcome != Unknown || id.Reason != several || !slices.Equal(id.Candidates, defs) {
+			t.Errorf("got %s (%s, %d candidates), want unknown (%s, 2 candidates)", said(id), id.Reason, len(id.Candidates), several)
+		}
+	})
+
+	t.Run("importlib import_module call between definitions", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"b.py":      "from a import f\n",
+			"a.py":      "import importlib\ndef f():\n    return 1\nimportlib.import_module('b')\ndef f():\n    return 2\n",
+			"reader.py": "from a import f\nf()  #1\n",
+		})
+		defs := funcDefs(t, p, "a.py", "f")
+		if len(defs) != 2 {
+			t.Fatalf("got %d defs of f, want 2", len(defs))
+		}
+		id := p.Identity(at(t, p, "reader.py", "#1", "f"))
+		if id.Outcome != Unknown || id.Reason != several || !slices.Equal(id.Candidates, defs) {
+			t.Errorf("got %s (%s, %d candidates), want unknown (%s, 2 candidates)", said(id), id.Reason, len(id.Candidates), several)
+		}
+	})
+
+	t.Run("call after last definition", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"b.py":      "def run():\n    from a import f\n    f()\n",
+			"a.py":      "import b\ndef f():\n    return 1\ndef f():\n    return 2\nb.run()\n",
+			"reader.py": "from a import f\nf()  #1\n",
+		})
+		defs := funcDefs(t, p, "a.py", "f")
+		if len(defs) != 2 {
+			t.Fatalf("got %d defs of f, want 2", len(defs))
+		}
+		id := p.Identity(at(t, p, "reader.py", "#1", "f"))
+		if id.Outcome != Definite || id.Decl != defs[1] {
+			t.Errorf("got %s (%s), want last def", said(id), id.Reason)
+		}
+	})
+
+	t.Run("call inside function body between definitions", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"b.py":      "def run():\n    from a import f\n    f()\n",
+			"a.py":      "import b\ndef f():\n    return 1\ndef g():\n    b.run()\ndef f():\n    return 2\n",
+			"reader.py": "from a import f\nf()  #1\n",
+		})
+		defs := funcDefs(t, p, "a.py", "f")
+		if len(defs) != 2 {
+			t.Fatalf("got %d defs of f, want 2", len(defs))
+		}
+		id := p.Identity(at(t, p, "reader.py", "#1", "f"))
+		if id.Outcome != Definite || id.Decl != defs[1] {
+			t.Errorf("got %s (%s), want last def", said(id), id.Reason)
+		}
+	})
+
+	t.Run("overloads with call decorators", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"mod.py": `def wrap(arg):
+    return lambda fn: fn
+
+@wrap("int")
+def f(x: int) -> int: ...
+
+@wrap("str")
+def f(x: str) -> str: ...
+
+def f(x):
+    return x
+`,
+			"reader.py": "from mod import f\nf(1)  #1\n",
+		})
+		defs := funcDefs(t, p, "mod.py", "f")
+		if len(defs) != 3 {
+			t.Fatalf("got %d defs of f, want 3", len(defs))
+		}
+		id := p.Identity(at(t, p, "reader.py", "#1", "f"))
+		if id.Outcome != Definite || id.Decl != defs[2] {
+			t.Errorf("got %s (%s), want last def", said(id), id.Reason)
+		}
+	})
 }
