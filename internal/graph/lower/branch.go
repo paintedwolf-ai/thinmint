@@ -94,7 +94,7 @@ func (b *branching) firstArm(arms []syntax.Node) {
 		b.in("branch", b.n, true, func() {})
 		ended = append(ended, b.now)
 	}
-	outFrom := len(b.out)
+	armSpans := make([]struct{ start, end int }, len(arms))
 	var falling flow
 	for i, arm := range arms {
 		b.now = entered[i]
@@ -106,15 +106,24 @@ func (b *branching) firstArm(arms []syntax.Node) {
 		if i == last && !slices.ContainsFunc(arms, func(a syntax.Node) bool { return a.Has(syntax.IsFalls) }) {
 			avoided = otherwise
 		}
-		armOut := len(b.out)
-		if checks := b.arm(arm, guards[i], avoided, certain[i]); len(checks) > 0 {
+		armSpans[i].start = len(b.out)
+		checks := b.arm(arm, guards[i], avoided, certain[i])
+		armSpans[i].end = len(b.out)
+		if len(checks) > 0 {
 			stated := guards[i : i+1]
 			if i == last {
 				stated = guards
 			}
 			b.recordOnOthers(checks, stated, entered[i+1:], ended)
-			for k := outFrom; k < armOut; k++ {
-				b.recordOnOthers(checks, stated, []flow{b.out[k].flow})
+			// Only record on earlier arm exits when the exit definitely evaluated
+			// this check: arm i is the default (every earlier arm avoided it), or
+			// the exit came from an earlier default (which checked all non-defaults).
+			for k := 0; k < i; k++ {
+				if i == last || k == last {
+					for idx := armSpans[k].start; idx < armSpans[k].end; idx++ {
+						b.recordOnOthers(checks, stated, []flow{b.out[idx].flow})
+					}
+				}
 			}
 		}
 		if arm.Has(syntax.IsFalls) {
