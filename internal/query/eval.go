@@ -171,11 +171,16 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result, relevant func(*Node
 		res.undecided(r, refName(sel.args[0]))
 	}
 	limits := e.limits
-	hits := 0
 	var seen map[*Node]bool
+	budgetHit := false
 	for _, v := range set {
+		// Reset the visit budget per candidate so the number of checks in a file
+		// never runs into the rule budget.
+		e.budget = maxVisits
 		if !e.visit() {
-			break
+			budgetHit = true
+			res.undecided(r, "tuple budget")
+			continue
 		}
 		if v == nil {
 			res.undecided(r, refName(sel.args[0]))
@@ -185,7 +190,9 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result, relevant func(*Node
 		f[sel.slot] = v
 		t := e.test(sel.args[1], &f)
 		if e.budget < 0 {
-			break
+			budgetHit = true
+			res.undecided(r, "tuple budget")
+			continue
 		}
 		if t == Unknown {
 			if relevant == nil || relevant(v, e.limits) {
@@ -201,12 +208,7 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result, relevant func(*Node
 			seen = map[*Node]bool{}
 		}
 		seen[v] = true
-		hits++
-		if hits <= 32 {
-			// Only replay reportable matches to materialize evidence. Keep the
-			// original tuple budget independent of proof construction.
-			res.Matches = append(res.Matches, Match{*r, v, nil})
-		}
+		res.Matches = append(res.Matches, Match{*r, v, nil})
 	}
 	if limits&SliceBound != 0 {
 		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: SliceLimit})
@@ -214,11 +216,7 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result, relevant func(*Node
 	if limits&ObservationBound != 0 {
 		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: ObservationLimit})
 	}
-	if hits > 32 {
-		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: WitnessLimit, Omitted: hits - 32})
-	}
-	if e.budget < 0 {
-		res.undecided(r, "tuple budget")
+	if budgetHit {
 		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: TupleBudget})
 	}
 }

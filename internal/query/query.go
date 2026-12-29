@@ -3,8 +3,6 @@
 // enumerates X nodes. T is a type variable scoped to one fact invocation.
 package query
 
-import "fmt"
-
 // FactMeta documents a registered fact for rule authors and invariants.
 type FactMeta struct {
 	Class       string // "primitive", "derivable", or "replay"
@@ -144,7 +142,6 @@ const (
 	ProofBudget      Limit = "proof replay budget exhausted"
 	ProofReplay      Limit = "proof replay failed"
 	ProofDisplay     Limit = "proof display limit reached"
-	WitnessLimit     Limit = "witness limit"
 )
 
 // OmitsAnswers distinguishes missing results from shortened evidence.
@@ -152,16 +149,12 @@ func (l Limit) OmitsAnswers() bool { return l != ProofDisplay }
 
 // Cut says that a limit ended work, and on which rule if it was one rule.
 type Cut struct {
-	Rule    *Rule
-	Limit   Limit
-	Omitted int // witnesses that a finding does not show
+	Rule  *Rule
+	Limit Limit
 }
 
 func (c Cut) String() string {
 	s := string(c.Limit)
-	if c.Limit == WitnessLimit {
-		s = fmt.Sprintf("%d additional witnesses omitted", c.Omitted)
-	}
 	if c.Rule != nil {
 		s = c.Rule.ID + ": " + s
 	}

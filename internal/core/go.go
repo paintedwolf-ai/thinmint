@@ -16,6 +16,7 @@ const (
 	goBindObject // assert.New(t) / require.New(t) — condition starts at arg 0
 	goBindReflect
 	goBindCmp
+	goBindErrors
 	goBindShadow
 )
 
@@ -99,6 +100,8 @@ func collectGoImports(root syntax.Node) (map[string]goBinding, map[string]bool) 
 				aliases[local] = goBinding{kind: goBindReflect, lib: "reflect"}
 			case "github.com/google/go-cmp/cmp":
 				aliases[local] = goBinding{kind: goBindCmp, lib: "cmp"}
+			case "errors":
+				aliases[local] = goBinding{kind: goBindErrors, lib: "errors"}
 			}
 			return
 		}
@@ -301,9 +304,28 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				ConstantTrue:   constTrue,
 				ConstantReason: constReason,
 			})
+			if tc.active != nil && !tc.active.goErrProven {
+				switch method {
+				case "Error", "ErrorIs", "ErrorAs", "ErrorContains", "EqualError":
+					if len(args) > argOffset && astReadsName(argValue(args[argOffset]), tc.active.errName) {
+						tc.active.goErrProven = true
+					}
+				}
+				if !tc.active.goErrProven {
+					for _, a := range args {
+						if goNodeProvesError(a, tc.active.errName, bindings) {
+							tc.active.goErrProven = true
+							break
+						}
+					}
+				}
+			}
 			posErr := tc.active != nil && goTestifyReadsErrContent(method, args, argOffset, tc.active.errName)
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
+		}
+		if tc.active != nil && !tc.active.goErrProven && goCallProvesError(n, tc.active.errName, bindings) {
+			tc.active.goErrProven = true
 		}
 		if tc.testID != 0 && tParam != "" {
 			if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Member {
@@ -327,6 +349,43 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 	for _, ch := range n.Children() {
 		w.walkNode(ch, fnName, tParam, bindings, tc)
 	}
+}
+
+func goCallProvesError(n syntax.Node, errName string, bindings map[string]goBinding) bool {
+	if !n.Valid() || n.Kind() != syntax.Call {
+		return false
+	}
+	callee := n.One(syntax.PartCallee)
+	if !callee.Valid() || callee.Kind() != syntax.Member {
+		return false
+	}
+	obj := callee.One(syntax.PartObject)
+	name := callee.One(syntax.PartName)
+	args := n.All(syntax.PartArguments)
+	if obj.Valid() && obj.Kind() == syntax.Name && name.Valid() {
+		if obj.Name() == errName && name.Name() == "Error" && len(args) == 0 {
+			return true
+		}
+		if b, ok := bindings[obj.Name()]; ok && b.kind == goBindErrors && (name.Name() == "Is" || name.Name() == "As") {
+			return len(args) > 0 && astReadsName(argValue(args[0]), errName)
+		}
+	}
+	return false
+}
+
+func goNodeProvesError(n syntax.Node, errName string, bindings map[string]goBinding) bool {
+	if !n.Valid() {
+		return false
+	}
+	if goCallProvesError(n, errName, bindings) {
+		return true
+	}
+	for _, ch := range n.Children() {
+		if goNodeProvesError(ch, errName, bindings) {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *goWalker) applyGoBinding(b syntax.Node, fnName string, tp *string, bindings map[string]goBinding, tc testScope) {

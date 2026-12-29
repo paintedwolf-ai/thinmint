@@ -20,6 +20,7 @@ type errorHandler struct {
 	inNestedFn  bool
 	sameFileFns map[string]bool
 	hasPosCheck bool
+	goErrProven bool
 }
 
 type testScope struct {
@@ -91,6 +92,9 @@ func (s *handlerTracker) evaluate(tree *syntax.Tree) []Check {
 			continue
 		}
 		if isWebLang(h.lang) && handlerCallsTestParam(h.testRoot, h.body) {
+			continue
+		}
+		if h.lang == "go" && !h.goErrProven {
 			continue
 		}
 		if hasCheckOutside(s.checks, h.testID, spansByTest[h.testID]) {
