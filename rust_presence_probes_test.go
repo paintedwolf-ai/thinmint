@@ -158,34 +158,57 @@ func TestRustHolderGateEvidence(t *testing.T) {
 	}
 	const holderPath = "tests/holder.rs"
 	for _, c := range []struct {
-		typ         string
-		imports     string
-		init        string
+		name        string
+		src         string
 		gates       int
 		wantAssumed []wantHolder
+		searchFrom  string
 	}{
 		{
-			typ:   "A",
-			init:  "static HELD: A = A { n: 1 };",
+			name: "helper/A",
+			src: "struct A { n: i32 }\n" +
+				"fn read_n(a: &A) -> i32 { a.n }\n" +
+				"static HELD: A = A { n: 1 };\n" +
+				"#[test] fn case() { let _n = read_n(&HELD); assert_eq!(1, 1); }\n",
 			gates: 1,
 		},
 		{
-			typ:     "Box<Arc<Box<A>>>",
-			imports: "use std::sync::{Arc, LazyLock};\n",
-			init:    "static HELD: LazyLock<Box<Arc<Box<A>>>> = LazyLock::new(|| Box::new(Arc::new(Box::new(A { n: 1 }))));",
-			gates:   0,
+			name: "helper/Box<Arc<Box<A>>>",
+			src: "use std::sync::{Arc, LazyLock};\n" +
+				"struct A { n: i32 }\n" +
+				"fn read_n(a: &Box<Arc<Box<A>>>) -> i32 { a.n }\n" +
+				"static HELD: LazyLock<Box<Arc<Box<A>>>> = LazyLock::new(|| Box::new(Arc::new(Box::new(A { n: 1 }))));\n" +
+				"#[test] fn case() { let _n = read_n(&HELD); assert_eq!(1, 1); }\n",
+			gates: 0,
 			wantAssumed: []wantHolder{
 				{name: "std::boxed::Box", text: "Box<Arc<Box<A>>>"},
 				{name: "std::sync::Arc", text: "Arc<Box<A>>"},
 				{name: "std::boxed::Box", text: "Box<A>"},
 			},
 		},
+		{
+			name: "local/A",
+			src: "struct A { n: i32 }\n" +
+				"static HELD: A = A { n: 1 };\n" +
+				"#[test] fn case() { let a: &A = &HELD; let _n = a.n; assert_eq!(1, 1); }\n",
+			gates: 1,
+		},
+		{
+			name: "local/Box<Arc<A>>",
+			src: "use std::sync::{Arc, LazyLock};\n" +
+				"struct A { n: i32 }\n" +
+				"static HELD: LazyLock<Box<Arc<A>>> = LazyLock::new(|| Box::new(Arc::new(A { n: 1 })));\n" +
+				"#[test] fn case() { let a: &Box<Arc<A>> = &HELD; let _n = a.n; assert_eq!(1, 1); }\n",
+			gates: 0,
+			wantAssumed: []wantHolder{
+				{name: "std::boxed::Box", text: "Box<Arc<A>>"},
+				{name: "std::sync::Arc", text: "Arc<A>"},
+			},
+			searchFrom: "let a:",
+		},
 	} {
-		t.Run(c.typ, func(t *testing.T) {
-			src := c.imports + "struct A { n: i32 }\n" +
-				"fn read_n(a: &" + c.typ + ") -> i32 { a.n }\n" +
-				c.init + "\n" +
-				"#[test] fn case() { let _n = read_n(&HELD); assert_eq!(1, 1); }\n"
+		t.Run(c.name, func(t *testing.T) {
+			src := c.src
 			stageFixture(t, nil, map[string]string{
 				"Cargo.toml": "[package]\nname='shop'\nversion='0.1.0'\nedition='2021'\n",
 				holderPath:   src,
@@ -209,11 +232,19 @@ func TestRustHolderGateEvidence(t *testing.T) {
 			if len(a) != len(c.wantAssumed) {
 				t.Fatalf("assumed count = %d, want %d: %+v", len(a), len(c.wantAssumed), a)
 			}
-			for i, want := range c.wantAssumed {
-				wantStart := strings.Index(src, want.text)
-				if wantStart < 0 {
-					t.Fatalf("layer %d: %q not found in source", i, want.text)
+			baseOffset := 0
+			if c.searchFrom != "" {
+				baseOffset = strings.Index(src, c.searchFrom)
+				if baseOffset < 0 {
+					t.Fatalf("anchor %q not found in source", c.searchFrom)
 				}
+			}
+			for i, want := range c.wantAssumed {
+				rel := strings.Index(src[baseOffset:], want.text)
+				if rel < 0 {
+					t.Fatalf("layer %d: %q not found in source from %q", i, want.text, c.searchFrom)
+				}
+				wantStart := baseOffset + rel
 				wantEnd := wantStart + len(want.text)
 				got := a[i]
 				if got.Reason != string(resolve.HolderLacks) || got.Name != want.name ||
