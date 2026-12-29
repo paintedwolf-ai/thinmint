@@ -176,8 +176,6 @@ func (a *arena) fact(name string, x []any) query.Truth {
 		}
 	}
 	switch v := n.Data.(type) {
-	case *graph.Loop:
-		return truth(v.Items)
 	case *constraintObservation:
 		if v.uncertain {
 			return query.Unknown
