@@ -185,7 +185,7 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 			case undecided, capped:
 				r.unprovenNew[f.ID] = true
 				_, ack := o.Acknowledgements[f.ID]
-				if !ack && item.group.gates(&f.Rule) && len(f.Assumed) == 0 && (state == capped || IsEditedDeclaration(item.group)) {
+				if !ack && item.group.gates(&f.Rule) && len(f.Assumed) == 0 && (state == capped || item.group.Change == "modified") {
 					reason := "base comparison incomplete"
 					if state == capped {
 						reason = "base comparison capped"
