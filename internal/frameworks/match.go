@@ -69,14 +69,12 @@ func (m Match) CompletionPositions(c Call) []int {
 			out = append(out, *p)
 		}
 	}
-	for _, rows := range m.lifecycle {
+	for _, alternatives := range m.lifecycle {
+		rows, _ := fitting[LifecycleRow](alternatives, c)
 		for _, r := range rows {
-			if c.Count >= 0 && !r.fits(c) {
-				continue
-			}
 			add(r.Completion)
 			for _, o := range r.Options {
-				if o.holds(c) != no {
+				if o.holds(c.by(r.takes())) != no {
 					add(o.row.Completion)
 				}
 			}
