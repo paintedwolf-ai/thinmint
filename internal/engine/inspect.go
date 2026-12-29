@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // maxFactCombinations bounds relational and ternary fact enumeration per
@@ -106,21 +108,25 @@ func selectFacts(entity, fact string) (*factSelection, error) {
 
 // InspectFacts evaluates registered facts on one declaration and explains its gaps.
 func InspectFacts(o Options, target, entityFilter, factFilter string) (*FactReport, error) {
+	return inspectFactsWithStorage(o, target, entityFilter, factFilter, newScanStorage())
+}
+
+func inspectFactsWithStorage(o Options, target, entityFilter, factFilter string, storage *syntax.Storage) (*FactReport, error) {
 	s, err := selectFacts(entityFilter, factFilter)
 	if err != nil {
 		return nil, err
 	}
-	return s.inspect(o, target, nil)
+	return s.inspect(o, target, nil, storage)
 }
 
-func (s *factSelection) inspect(o Options, target string, observe func(FactBucket, FactRef)) (*FactReport, error) {
+func (s *factSelection) inspect(o Options, target string, observe func(FactBucket, FactRef), storage *syntax.Storage) (*FactReport, error) {
 	filePath, testName, ok := strings.Cut(target, "::")
 	if !ok || filePath == "" || testName == "" {
 		return nil, fmt.Errorf("expected PATH::TEST, got %q", target)
 	}
 	filePath = filepath.ToSlash(filepath.Clean(filePath))
 
-	match, _, err := inspectedTest(o, filePath, testName)
+	match, _, err := inspectedTestWithStorage(o, filePath, testName, storage)
 	if err != nil {
 		return nil, err
 	}
@@ -295,11 +301,15 @@ func (item inspectItem) describe(a *arena, t *graph.Test, values map[*graph.Valu
 }
 
 func inspectedTest(o Options, filePath, testName string) (*graph.Test, []*graph.Test, error) {
+	return inspectedTestWithStorage(o, filePath, testName, newScanStorage())
+}
+
+func inspectedTestWithStorage(o Options, filePath, testName string, storage *syntax.Storage) (*graph.Test, []*graph.Test, error) {
 	conventions := o.Frameworks
 	if conventions == nil {
 		conventions = frameworks.Builtin()
 	}
-	snap, err := snapshotOf("", []string{filePath}, o.Workers, conventions, nil, newScanStorage())
+	snap, err := snapshotOf("", []string{filePath}, o.Workers, conventions, nil, storage)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -307,8 +317,14 @@ func inspectedTest(o Options, filePath, testName string) (*graph.Test, []*graph.
 	if _, exists := snap.files[filePath]; !exists {
 		return nil, nil, fmt.Errorf("file %q not found in tracked sources", filePath)
 	}
+	if reason := snap.unread[filePath]; reason != "" {
+		return nil, nil, notAnalyzed(filePath, reason)
+	}
 
 	tests, err := snap.lower(filePath)
+	if errors.Is(err, graph.ErrFileLimit) {
+		return nil, nil, notAnalyzed(filePath, err.Error())
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -323,6 +339,10 @@ func inspectedTest(o Options, filePath, testName string) (*graph.Test, []*graph.
 		return nil, nil, fmt.Errorf("test %q not found in %s", testName, filePath)
 	}
 	return match, tests, nil
+}
+
+func notAnalyzed(filePath, reason string) error {
+	return fmt.Errorf("file %q was not analyzed: %s", filePath, stripPathPrefix(filePath, reason))
 }
 
 // Use the scan label. A literal title can collide with a numbered label.

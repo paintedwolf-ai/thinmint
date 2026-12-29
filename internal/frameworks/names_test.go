@@ -34,6 +34,30 @@ func TestNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantFiles := []string{
+		"go-cmp.yaml",
+		"hypothesis.yaml",
+		"jest-matchers.yaml",
+		"numpy-testing.yaml",
+		"pytest-mock.yaml",
+		"pytest.yaml",
+		"testify-methods.yaml",
+		"testify-mock-values.yaml",
+		"testify-mock.yaml",
+		"testify-suite.yaml",
+		"testify.yaml",
+		"unittest-mock.yaml",
+		"vitest-doubles.yaml",
+		"vitest-matchers.yaml",
+	}
+	var gotFiles []string
+	for _, src := range sources {
+		gotFiles = append(gotFiles, path.Base(src.Name))
+	}
+	slices.Sort(gotFiles)
+	if !slices.Equal(gotFiles, wantFiles) {
+		t.Fatalf("bundled name files = %v, want %v", gotFiles, wantFiles)
+	}
 	for _, src := range sources {
 		doc, err := docload.Decode(src)
 		if err != nil {

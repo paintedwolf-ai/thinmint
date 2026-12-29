@@ -116,6 +116,9 @@ func TestBorrowedArrayIteration(t *testing.T) {
 						entered = true
 					}
 					if p.Visits[0].Iterations == 0 && len(p.Checks) == 0 {
+						if !p.Unknown || g.IsPathSuccessful(p) {
+							t.Fatalf("uncertain loop bypass must be unknown and not successful: path=%+v", p)
+						}
 						bypassed = true
 					}
 				}

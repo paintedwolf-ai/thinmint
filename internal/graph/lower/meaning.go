@@ -118,6 +118,27 @@ func (w *knowledge) listBound(subject *graph.Value, operands []*graph.Value) boo
 	return listValue(of) != nil && len(operands) == 1 && operands[0].Kind == "number" && operands[0].NumberKind == graph.DefaultNumber && w.comparable(subject, operands[0])
 }
 
+// recordRelation is the single writer of Check.Relation. It captures the
+// original row relation stated by s without normalizing or negating it.
+func recordRelation(c *graph.Check, s checks.Step, opposite bool) {
+	var compares []string
+	if len(s.Compares) > 0 {
+		compares = make([]string, len(s.Compares))
+		for i, by := range s.Compares {
+			compares[i] = string(by)
+		}
+		slices.Sort(compares)
+	}
+	c.Relation = graph.CheckRelation{
+		Present:  true,
+		Kind:     string(s.Kind),
+		Negated:  s.Negated,
+		Opposite: opposite,
+		View:     s.Subject.View,
+		Compares: compares,
+	}
+}
+
 // states writes the meaning of a step into a check, or its opposite.
 func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, operands []*graph.Value, opposite bool) {
 	kind, negated := s.Kind, s.Negated
@@ -142,12 +163,12 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	}
 	// A size and a default numeric literal give a plain bound without assuming
 	// that arbitrary numbers have a total order.
-	if len(s.Operands) == 1 && s.Operands[0].Role == frameworks.AsBound && !w.listBound(subject, operands) {
+	if values := s.ValueOperands(); len(values) == 1 && values[0].Role == frameworks.AsBound && !w.listBound(subject, operands) {
 		c.Kind = "condition"
 		// Retain a positive bound for replay on concrete numbers. The result
 		// itself may be NaN, so it has no ordered complement.
 		if !opposite && !negated && kind.Ordered() && len(s.Unknown)+len(s.Gaps)+len(s.Compares) == 0 &&
-			s.Subject.View == "" && len(operands) == 1 && s.Operands[0].Matcher == nil && subject != nil && subject.Kind == "call" && subject.NumberKind == graph.DefaultNumber {
+			s.Subject.View == "" && len(operands) == 1 && values[0].Matcher == nil && subject != nil && subject.Kind == "call" && subject.NumberKind == graph.DefaultNumber {
 			c.Variant = string(kind)
 		}
 	}
@@ -243,14 +264,11 @@ func (w *knowledge) writtenAs(s checks.Step, subject *graph.Value, operands []*g
 	if subject != nil && s.Subject.Node.Valid() {
 		nodes, values = append(nodes, s.Subject.Node), append(values, subject)
 	}
-	for _, o := range s.Operands {
-		switch {
-		case o.Role == frameworks.AsMessage || o.Role == frameworks.AsHandle:
-		case o.Node.Valid():
-			nodes = append(nodes, o.Node)
-		default:
+	for _, o := range s.ValueOperands() {
+		if !o.Node.Valid() {
 			return nil, graph.BindingUnknown
 		}
+		nodes = append(nodes, o.Node)
 	}
 	if values = append(values, operands...); len(nodes) != len(values) {
 		return nil, graph.BindingUnknown

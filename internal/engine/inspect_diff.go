@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // FactBucket contains only dimensions shared across declarations.
@@ -42,6 +43,10 @@ type FactDiff struct {
 // InspectFactsDiff compares observations. Equal counts or local references
 // cannot establish correspondence between subjects in different declarations.
 func InspectFactsDiff(o Options, leftTarget, rightTarget, entityFilter, factFilter string) (*FactDiff, error) {
+	return inspectFactsDiffWithStorage(o, leftTarget, rightTarget, entityFilter, factFilter, newScanStorage())
+}
+
+func inspectFactsDiffWithStorage(o Options, leftTarget, rightTarget, entityFilter, factFilter string, storage *syntax.Storage) (*FactDiff, error) {
 	s, err := selectFacts(entityFilter, factFilter)
 	if err != nil {
 		return nil, err
@@ -62,7 +67,7 @@ func InspectFactsDiff(o Options, leftTarget, rightTarget, entityFilter, factFilt
 			} else {
 				row.Right = append(row.Right, ref)
 			}
-		})
+		}, storage)
 		if err != nil {
 			return nil, err
 		}

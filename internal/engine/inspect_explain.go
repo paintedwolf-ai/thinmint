@@ -8,6 +8,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 // WhyNotBinding summarizes one candidate binding evaluated for a rule.
@@ -137,6 +138,10 @@ func blockingUnknownsForBinding(a *arena, match *graph.Test, raw any, truth quer
 // snapshot (including cross-file support definitions) and production evaluation
 // semantics, returning each candidate binding with its structural decisive cause.
 func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport, error) {
+	return explainRuleWithStorage(p, o, ruleID, target, newScanStorage())
+}
+
+func explainRuleWithStorage(p *query.Plan, o Options, ruleID, target string, storage *syntax.Storage) (*WhyNotReport, error) {
 	filePath, testName, ok := strings.Cut(target, "::")
 	if !ok || filePath == "" || testName == "" {
 		return nil, fmt.Errorf("expected PATH::TEST, got %q", target)
@@ -159,7 +164,7 @@ func ExplainRule(p *query.Plan, o Options, ruleID, target string) (*WhyNotReport
 		return nil, fmt.Errorf("rule %s has scope %s (explain --rule supports test scope)", ruleID, ruleScope)
 	}
 
-	match, tests, err := inspectedTest(o, filePath, testName)
+	match, tests, err := inspectedTestWithStorage(o, filePath, testName, storage)
 	if err != nil {
 		return nil, err
 	}

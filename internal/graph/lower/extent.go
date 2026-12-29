@@ -89,6 +89,7 @@ func (r *reading) extent(s checks.Step, exposesResult bool, run func()) *graph.V
 		return nil
 	}
 	c := r.newCheck(s.At, string(s.Kind), operands...)
+	recordRelation(c, s, false)
 	if len(s.Unknown) > 0 || len(s.Gaps) > 0 {
 		c.Kind = "condition"
 	}

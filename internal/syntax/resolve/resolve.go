@@ -30,6 +30,9 @@ type Constant struct {
 	// received only one of the items is listed there. The call around the place
 	// that was asked about is left out, unless it can have run before.
 	Shared []syntax.Node
+	// SharedVia maps a Shared use to the unique loop node that every path from
+	// this value to that use passed through as the loop's item.
+	SharedVia map[syntax.Node]syntax.Node
 	// Assumed is set on the whole value, and not on what is in it.
 	Assumed []Assumption
 

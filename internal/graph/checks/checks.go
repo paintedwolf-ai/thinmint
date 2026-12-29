@@ -37,6 +37,18 @@ type Step struct {
 	others string // what the double says of other calls, before what its row says
 }
 
+// ValueOperands returns the operands that carry values for the step.
+// Handles and failure messages do not.
+func (s Step) ValueOperands() []Operand {
+	var out []Operand
+	for _, o := range s.Operands {
+		if o.CarriesValue() {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 // Subject is what a check looks at.
 type Subject struct {
 	Source  frameworks.Source
@@ -64,6 +76,12 @@ type Operand struct {
 	Item      bool                // it is one item of a list that the arguments make up
 
 	linked bool // a link of the chain states it, and not the row of the check
+}
+
+// CarriesValue reports whether the operand carries a value for its step.
+// Handles and failure messages do not.
+func (o Operand) CarriesValue() bool {
+	return o.Role != frameworks.AsMessage && o.Role != frameworks.AsHandle
 }
 
 // Join says how a step combines with the check before it.

@@ -18,6 +18,10 @@ func (e *reader) addRows(t *Test, f *found) {
 	var made []syntax.Node
 	seenGenerated := false
 	var sequence syntax.Node
+	hasOtherSource := slices.ContainsFunc(f.sources(), func(r sourced) bool {
+		return r.row != nil && (r.row.Rows != nil || r.unknownField("rows"))
+	})
+	singleLoop := len(f.loops) == 1 && !hasOtherSource
 	for _, loop := range f.loops {
 		e.relied = append(e.relied, loop.assumed...)
 		rows := loop.rows()
@@ -25,6 +29,13 @@ func (e *reader) addRows(t *Test, f *found) {
 		if len(rows) == 0 {
 			t.unreadRows(loop.at, true)
 			return
+		}
+		if len(loop.table.consts) > 0 && len(loop.table.consts) != len(rows) {
+			t.unreadRows(loop.at, true)
+			return
+		}
+		if len(loop.table.consts) == len(rows) {
+			applyLoopDoubts(e, t, f, loop, rows, singleLoop)
 		}
 		products = append(products, rows)
 	}
@@ -345,8 +356,8 @@ func (e *reader) sourceRows(r role, params []syntax.Node) ([]Row, bool) {
 			if from.Reach == "arrays" {
 				accept = rowList
 			}
-			if items, _, ok := e.elements(at, accept); ok {
-				return e.eachRow(items, r, params)
+			if items, table, ok := e.elements(at, accept); ok {
+				return e.eachRow(items, table.consts, r, params)
 			}
 		}
 
@@ -400,13 +411,13 @@ func (e *reader) restRows(r role, params []syntax.Node) ([]Row, bool) {
 		return nil, false
 	}
 	if r.row.Rows.Reach == "value" || r.row.Rows.Reach == "arrays" {
-		return e.eachRow(args, r, params)
+		return e.eachRow(args, nil, r, params)
 	}
 	row, ok := cells(r.at, args, params, false)
 	return []Row{row}, ok
 }
 
-func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]Row, bool) {
+func (e *reader) eachRow(items []syntax.Node, consts []resolve.Constant, r role, params []syntax.Node) ([]Row, bool) {
 	targets, whole := e.targets(r, params)
 	if len(targets) == 0 || len(items) > maxRows {
 		return nil, false
@@ -423,7 +434,7 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 		}
 	}
 	var out []Row
-	for _, item := range items {
+	for i, item := range items {
 		var values []syntax.Node
 		var state packing
 		if reach != "arrays" {
@@ -438,6 +449,13 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 		}
 		row, ok := cells(item, values, targets, reach == "names")
 		if !ok {
+			return nil, false
+		}
+		if len(consts) == len(items) {
+			if !attachRowDoubts(e, &row, consts[i], targets, whole) {
+				return nil, false
+			}
+		} else if len(consts) > 0 {
 			return nil, false
 		}
 		row.MaySkip = state == unreadPack
@@ -480,7 +498,8 @@ func columnNames(e *reader, r role) ([]string, bool) {
 		return nil, false
 	}
 	c, ok := e.Constant(at)
-	if !ok || e.mayChange(c) {
+	// Column names are static metadata, not bound cells, so any change fails closed.
+	if !ok || anyMayChange(e, c) {
 		return nil, false
 	}
 	if _, complete := c.Iteration(e.entryIdentity, e.Constant); !complete {

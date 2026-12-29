@@ -110,7 +110,16 @@ func listCalls(root syntax.Node, rules *language.Rules) callList {
 		span := n.Span()
 		switch n.Kind() {
 		case syntax.Function, syntax.Lambda:
-			in = n
+			for _, part := range n.Parts() {
+				scope := in
+				if part == syntax.PartBody {
+					scope = n
+				}
+				for _, c := range n.All(part) {
+					walk(c, scope)
+				}
+			}
+			return
 		case syntax.Call:
 			name := lastName(n.One(syntax.PartCallee))
 			if !slices.Contains(rules.ImportCalls, name) {
@@ -265,6 +274,44 @@ func (f *file) lastWilds(wilds, seen []*decl) []*decl {
 	})
 }
 
+// runsBetween reports whether a module-level import or call runs between an
+// earlier declaration and the last one at module level.
+func (f *file) runsBetween(ds []*decl) bool {
+	ds = runtimeBindings(ds)
+	if len(ds) < 2 {
+		return false
+	}
+	var first, last *decl
+	for _, d := range ds {
+		if d.elsewhere() || d.from.Tree() != f.tree {
+			continue
+		}
+		if first == nil || d.ends() < first.ends() {
+			first = d
+		}
+		if last == nil || d.ends() > last.ends() {
+			last = d
+		}
+	}
+	if first == nil || first.ends() == last.ends() {
+		return false
+	}
+	if f.calls().between(first, last) {
+		return true
+	}
+	firstEnd, lastEnd := first.ends(), last.ends()
+	for _, imp := range f.imports {
+		if imp.from.Tree() != f.tree {
+			continue
+		}
+		span := imp.from.Span()
+		if span.Start >= firstEnd && span.End <= lastEnd && functionAround(imp.from) == f.root {
+			return true
+		}
+	}
+	return false
+}
+
 // final is what a scope holds for a name once all of it has run.
 func (f *file) final(n syntax.Node, name string, r role) sight {
 	own := f.scopes[n]
@@ -279,6 +326,11 @@ func (f *file) final(n syntax.Node, name string, r role) sight {
 	}
 	if len(ds) == 0 || !f.ordered() {
 		return sight{ds: ds}
+	}
+	if r != typeSpace {
+		if kept := runtimeBindings(ds); len(kept) > 0 {
+			ds = kept
+		}
 	}
 	return f.reaching(ds, syntax.Node{}, n, true)
 }

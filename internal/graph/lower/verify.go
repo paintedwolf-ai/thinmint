@@ -328,6 +328,7 @@ func (r *reading) verifies(s checks.Step, double *graph.Value) *graph.Value {
 		some = true
 		c := r.newCheck(e.step.At, string(e.step.Kind))
 		r.states(c, e.step, r.calls(e.step.At, double), e.operands, false)
+		recordRelation(c, e.step, false)
 		if on == perhaps {
 			c.Kind = checkUnknown
 		}
