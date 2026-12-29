@@ -17,9 +17,12 @@ the relevant source. Treat scanned projects as untrusted input.
 
 ## Rules and adapters
 
-- **Rules live in `internal/core/rules.go`.** The four bundled rules are a
-  small Go table over `Check` fields. Never auto-load policy from a scanned
-  checkout.
+- **One file per rule in `internal/core/`.** Each rule lives in its own file
+  (`rule_t405_cannot_fail.go`, `rule_t409_too_late.go`,
+  `rule_t410_only_on_error.go`, `rule_t411_discarded.go`) and is listed openly
+  in `coreRules` in `internal/core/rules.go`. To add a rule: add a new file,
+  one line in `coreRules`, and any needed facts in the adapters. Never
+  auto-load policy from a scanned checkout.
 - **Adapters describe facts.** Parse language syntax and framework semantics
   into facts on `Check`. Keep matcher names and argument conventions in
   adapters. Adapters must not emit findings.

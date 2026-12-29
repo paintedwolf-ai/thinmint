@@ -6,6 +6,31 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// T410 (Check only runs on error) finds checks that run only inside an error
+// handler (`except`, `catch`, `if err != nil`, `Err(...)`), so the test checks
+// nothing when no error occurs:
+//
+//	try:
+//	    load("missing")
+//	except FileNotFoundError as exc:
+//	    assert "missing" in str(exc)
+//
+// Quiet if another check runs outside the handler, the handler unconditionally
+// fails, a call/raise/throw runs after the statement or in `finally`, the `try`
+// raises/throws, Go does not prove the value is an error, or JS calls the test callback.
+var ruleT410 = coreRule{
+	id:     "T410",
+	title:  "Check only runs on error",
+	risk:   "The check runs only inside an error handler; if no error occurs, this test checks nothing.",
+	advice: "Require the error (for example with pytest.raises or toThrow). If no error is fine too, check the result instead.",
+	match: func(c *Check) (bool, string) {
+		if !c.ErrorHandlerOnly {
+			return false, ""
+		}
+		return true, c.ErrorHandlerReason
+	},
+}
+
 type errorHandler struct {
 	testID      int
 	testRoot    syntax.Node
