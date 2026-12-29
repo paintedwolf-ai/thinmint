@@ -35,6 +35,25 @@ func TestUnits(t *testing.T) {
 `,
 	})
 	plan := bundledPlanForTests(t)
+	probe, err := query.Compile([]query.Source{{Name: "probe.yaml", Data: []byte(`schema: thinmint.rules/v1
+rules:
+- id: PROBE_EQ
+  title: Equal check
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: item
+    where:
+      fact: [check_operator, item, equal]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
+`)}}, engine.Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		target string
 		line   int
@@ -44,7 +63,7 @@ func TestUnits(t *testing.T) {
 	} {
 		// The loose comparison leaves the operator unknown even without
 		// the unresolved calls that produce and use its operand.
-		rep, err := engine.ExplainRule(plan, engine.Options{}, "T404", tc.target)
+		rep, err := engine.ExplainRule(probe, engine.Options{}, "PROBE_EQ", tc.target)
 		if err != nil {
 			t.Fatal(err)
 		}
