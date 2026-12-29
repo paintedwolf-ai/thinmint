@@ -778,6 +778,27 @@ rules:
                 assert_eq!(result, "red!");
             }
         }
+  - name: rs_early_return_control
+    surface: rs
+    expect: clear
+    files:
+      Cargo.toml: |
+        [package]
+        name = "sample"
+        version = "0.1.0"
+        edition = "2021"
+        [lib]
+        path = "tag.rs"
+      tag.rs: |
+        fn tag(text: &str) -> String { format!("{}!", text) }
+        #[test]
+        fn tags() {
+            let result = tag("red");
+            if result == "" {
+                return;
+            }
+            assert_eq!(result, "red!");
+        }
   - name: rs_control
     surface: rs
     expect: clear
