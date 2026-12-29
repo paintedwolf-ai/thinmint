@@ -467,7 +467,7 @@ func branchValues(guard *graph.Value) (input, constant *graph.Value) {
 			return
 		}
 		if equality && arg != nil && arg.Kind == "null" && graph.GoResult(other) == "error" {
-			return directResult(other), nil, nil
+			return directResult(other), nil
 		}
 	}
 	return
