@@ -230,42 +230,119 @@ func TestPerFileBaseRefusalRecordsOnOldSnapshot(t *testing.T) {
 }
 
 func TestPriorCandidatesRefusedDeletedBaseFile(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-	testgit.IsolateProcess(t)
-
-	var big strings.Builder
-	for i := range 24 {
-		fmt.Fprintf(&big, "def test_%d(): assert True\n", i)
-	}
-	if err := os.WriteFile("test_deleted.py", []byte(big.String()), 0600); err != nil {
+	const gateRule = `schema: thinmint.rules/v1
+rules:
+  - id: XAlwaysTrue
+    title: Always true assertion
+    scope: test
+    severity: high
+    claim: cannot_fail
+    gate: true
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [true_literal, item.subject]
+    witness: source_span
+    risk: Test risk.
+    advice: Test advice.
+`
+	plan, err := query.Compile([]query.Source{{Name: "gate.yaml", Data: []byte(gateRule)}}, Registry())
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile("suite.test.js", []byte("test('a', () => { expect(true).toBe(true); });\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	testgit.Run(t, dir, "init", "-q")
-	testgit.Run(t, dir, "add", ".")
-	testgit.Run(t, dir, "commit", "-qm", "base")
 
-	// Delete the oversized Python base file and edit the JS file to hold two
-	// equal tests so prior.pair invokes priorCandidates.
-	testgit.Run(t, dir, "rm", "-fq", "test_deleted.py")
+	makeRepo := func(deletedCount int) string {
+		t.Helper()
+		dir := t.TempDir()
+		t.Chdir(dir)
+		testgit.IsolateProcess(t)
+
+		var deleted strings.Builder
+		for i := range deletedCount {
+			fmt.Fprintf(&deleted, "def test_%d(): assert True\n", i)
+		}
+		if err := os.WriteFile("test_deleted.py", []byte(deleted.String()), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile("test_live.py", []byte("def test_ok(): assert 1 == 2\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile("suite.test.js", []byte("test('a', () => { expect(true).toBe(true); });\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "init", "-q")
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "base")
+		testgit.Run(t, dir, "rm", "-fq", "test_deleted.py")
+		return dir
+	}
+
+	// JavaScript edit beside deleted oversized Python file: nothing in JS
+	// depended on the deleted Python family, so UnanalyzedPaths stays empty.
+	makeRepo(24)
 	if err := os.WriteFile("suite.test.js", []byte("test('a', () => { expect(true).toBe(true); });\ntest('b', () => { expect(true).toBe(true); });\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	r, err := scan(&query.Plan{}, Options{Severity: "low", Workers: 1, Base: "HEAD"}, newScanStorage(), 8<<10)
+	r, err := scan(plan, Options{Severity: "low", Workers: 1, Base: "HEAD"}, newScanStorage(), 8<<10)
 	if err != nil || r == nil {
-		t.Fatalf("scan aborted on deleted base refusal: report=%t err=%v", r != nil, err)
+		t.Fatalf("JS edit aborted on deleted Python base refusal: report=%t err=%v", r != nil, err)
+	}
+	if len(r.Run.Errors) != 0 || r.Run.Tests == 0 || len(r.Run.UnanalyzedPaths) != 0 {
+		t.Fatalf("JS edit unexpected state: tests=%d errors=%+v unanalyzed=%+v", r.Run.Tests, r.Run.Errors, r.Run.UnanalyzedPaths)
+	}
+
+	// Python edit beside deleted oversized Python file: unpaired Python test is
+	// hidden by the refused base file, so UnanalyzedPaths names the deleted
+	// base file with inBase, the finding is ambiguous/unknown, and --gate exits 2.
+	makeRepo(24)
+	if err := os.WriteFile("test_live.py", []byte("def test_ok(): assert 1 == 2\ndef test_weak(): assert True\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r, err = scan(plan, Options{Severity: "low", Workers: 1, Base: "HEAD"}, newScanStorage(), 8<<10)
+	if err != nil || r == nil {
+		t.Fatalf("Python edit aborted on deleted Python base refusal: report=%t err=%v", r != nil, err)
 	}
 	if len(r.Run.Errors) != 0 {
 		t.Fatalf("unexpected errors: %+v", r.Run.Errors)
 	}
-	if r.Run.Tests == 0 {
-		t.Fatalf("expected JS tests in suite.test.js to remain analyzed, got run=%+v", r.Run)
+	if idx := slices.IndexFunc(r.Run.UnanalyzedPaths, func(u Unanalyzed) bool {
+		body := strings.TrimPrefix(u.Reason, inBase)
+		return u.Path == "test_deleted.py" &&
+			!strings.HasPrefix(body, "test_deleted.py: ") &&
+			strings.HasPrefix(u.Reason, inBase) &&
+			strings.Count(u.Reason, inBase) == 1
+	}); idx < 0 {
+		t.Fatalf("expected deleted base file in UnanalyzedPaths with inBase, got %+v", r.Run.UnanalyzedPaths)
 	}
-	if len(r.Run.UnanalyzedPaths) != 0 {
-		t.Fatalf("deleted unselected base file should not leak into UnanalyzedPaths: %+v", r.Run.UnanalyzedPaths)
+	if len(r.Groups) != 1 || !r.Groups[0].AmbiguousBase || !r.Groups[0].Findings[0].BaseUnknown {
+		t.Fatalf("expected ambiguous/unknown finding in test_live.py, got %+v", r.Groups)
+	}
+	if len(r.GateFindings(true)) != 0 {
+		t.Fatalf("ambiguous finding behind refused deleted base file must not gate: %+v", r.GateFindings(true))
+	}
+	if r.Run.Incomplete(false) || !r.Run.Incomplete(true) {
+		t.Fatalf("expected gate incomplete=true, full incomplete=false; got false=%v true=%v", r.Run.Incomplete(false), r.Run.Incomplete(true))
+	}
+
+	// Control: same Python edit beside a small deleted Python file yields a
+	// proven new finding and fails --gate (exit 1) with no UnanalyzedPaths.
+	makeRepo(1)
+	if err := os.WriteFile("test_live.py", []byte("def test_ok(): assert 1 == 2\ndef test_weak(): assert True\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r, err = scan(plan, Options{Severity: "low", Workers: 1, Base: "HEAD"}, newScanStorage(), 8<<10)
+	if err != nil || r == nil {
+		t.Fatalf("control scan failed: report=%t err=%v", r != nil, err)
+	}
+	if len(r.Run.Errors) != 0 || len(r.Run.UnanalyzedPaths) != 0 {
+		t.Fatalf("control unexpected errors/unanalyzed: errors=%+v unanalyzed=%+v", r.Run.Errors, r.Run.UnanalyzedPaths)
+	}
+	if len(r.GateFindings(true)) == 0 {
+		t.Fatalf("control expected proven new gate finding in test_live.py, groups=%+v", r.Groups)
+	}
+	if r.Run.Incomplete(true) {
+		t.Fatalf("control expected complete coverage, got unanalyzed=%+v", r.Run.UnanalyzedPaths)
 	}
 }
 

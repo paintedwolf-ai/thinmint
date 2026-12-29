@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	"github.com/paintedwolf-ai/thinmint/internal/display"
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -237,11 +236,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 		}
 		work = append(work, i)
 	}
-	var othersCalled atomic.Bool
-	others := sync.OnceValues(func() (*candidateSources, error) {
-		othersCalled.Store(true)
-		return priorCandidates(old, current, moves, failed)
-	})
+	others := sync.OnceValues(func() (*candidateSources, error) { return priorCandidates(old, current, moves, failed) })
 	err := runFiles(work, workers, func(i int) error {
 		path := paths[i]
 		if old == nil {
@@ -280,6 +275,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 				if err = prior.pair(old, current, moves, from, path, tests, others); err != nil {
 					return
 				}
+				part.Run.UnanalyzedPaths = append(part.Run.UnanalyzedPaths, prior.refused...)
 				part.compareFile(p, o, current, old, path, tests, prior)
 			}) {
 				reports[i] = part
@@ -309,14 +305,6 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 			from := moves.at(paths[i]).from
 			old.bad[from] = true
 			old.unread[from] = reason
-		}
-	}
-	if othersCalled.Load() {
-		if sources, err := others(); err == nil {
-			for _, u := range sources.refused {
-				old.bad[u.Path] = true
-				old.unread[u.Path] = u.Reason
-			}
 		}
 	}
 	for i, part := range reports {
