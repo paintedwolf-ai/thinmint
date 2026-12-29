@@ -11,16 +11,17 @@ import (
 // converter turns one parsed file into drafts.
 type converter struct {
 	*mapping
-	path    string
-	source  []byte
-	parser  *ts.Parser
-	depth   int   // how many times an escape parsed the source around again
-	lines   []int // where each line starts, for an escape that parses again
-	budget  *parseBudget
-	item    *item             // what every is looking at
-	looking bool              // a condition is tested, which reads and takes nothing
-	top     *rule             // the case of its entry that takes an error
-	tights  map[uintptr]tight // by the groups that a mapping gives
+	path     string
+	source   []byte
+	parser   *ts.Parser
+	depth    int   // how many times an escape parsed the source around again
+	lines    []int // where each line starts, for an escape that parses again
+	budget   *parseBudget
+	item     *item             // what every is looking at
+	looking  bool              // a condition is tested, which reads and takes nothing
+	top      *rule             // the case of its entry that takes an error
+	tights   map[uintptr]tight // by the groups that a mapping gives
+	comments []Span
 }
 
 // item is a grammar node, or a run of siblings.
@@ -288,6 +289,12 @@ func (c *converter) unread(it item, ignored map[string]bool) []*Draft {
 // dropped reads a node that has no meaning by r. What it holds is unread, unless
 // r says why that has no meaning either.
 func (c *converter) dropped(it item, r *rule) []*Draft {
+	if c.depth == 0 && !c.looking && it.node != nil {
+		switch kindName(it.node) {
+		case "comment", "line_comment", "block_comment", "doc_comment":
+			c.comments = append(c.comments, spanOf(it))
+		}
+	}
 	ignored := r.plan.ignored
 	if ignored["any"] {
 		return c.losses(it)

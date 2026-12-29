@@ -220,8 +220,12 @@ scanned=1 checks=1 findings=1 unread=0
 
 - `--changed REV`: judges only files changed since `REV`. Old findings do not fail the build. After changing your test runner's settings, run a full scan.
 - `--acknowledged PATH`: path to a YAML or JSON acknowledgement file, relative to `--root`. On `--changed`, it is read from the base commit so a pull request cannot accept its own findings.
+- `--exclude PATTERN`: exclude files matching `PATTERN` relative to `--root` (supports `**`; repeatable). Invalid patterns exit `2`.
+- `--disable RULE`: disable a rule ID (repeatable). Unknown rule IDs exit `2`.
 - `--gate`: fails the command using the exit codes below.
+- `--format FORMAT`: output format: `text` (default), `json`, or `github` (workflow `::error`/`::warning` annotations plus full text lines so nothing is lost if GitHub caps annotations at 10 errors and 10 warnings per step). Pass `--root .` from the repository root so annotation paths match repository paths.
 - `--workers N`: number of parser workers (`1–6`, or `0` for automatic).
+- `thinmint help`, `--help`, `-h`, `scan --help`: print usage to stdout and exit `0`; `--version` behaves like `version`.
 
 Exit codes with `--gate`:
 
@@ -232,6 +236,42 @@ Exit codes with `--gate`:
 | `2` | A file could not be read or judged, or Git returned an error. |
 
 On `--changed`, if a file could not be judged on the base commit either, thinmint reports the notice and keeps exit code `0`.
+
+## Allow a test
+
+To allow a finding in place, add a real comment (`#` in Python, `//` in Go, JS/TS/TSX, and Rust) with one or more comma-separated rule IDs and a reason:
+
+```python
+# thinmint: allow T410 the server may accept both
+def test_upload():
+    try:
+        upload("bad")
+    except ValueError as exc:
+        assert "bad" in str(exc)
+```
+
+Place the comment directly above a test (or its decorators/attributes), at the end of the test's first line, directly above a check, or at the end of the check's line. Allowed findings remain in the output with status `allowed` and do not fail `--gate`. An unknown rule ID or an allow comment that covers no finding emits a notice without failing.
+
+## GitHub Actions workflow
+
+```yaml
+name: thinmint
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.12"
+      - run: go install github.com/paintedwolf-ai/thinmint@latest
+      - run: thinmint scan --changed "${{ github.event.pull_request.base.sha }}" --gate --format github --root .
+```
 
 ## When you get a finding
 
