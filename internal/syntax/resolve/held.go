@@ -328,10 +328,11 @@ func (h holding) use(at syntax.Node, held []Constant, r useRoute) bool {
 		}
 		field := up.Kind() == syntax.Member && h.isField(held, up)
 		if up.Kind() == syntax.Member && !field && h.copies(up, language.Record) {
-			if !h.getsCopy(up) {
+			if h.getsCopy(up) {
+				held = slices.DeleteFunc(slices.Clone(held), func(c Constant) bool { return !h.shares(c, true) })
+			} else if call := up.Parent(); call.Kind() != syntax.Call || call.One(syntax.PartCallee) != up {
 				return false
 			}
-			held = slices.DeleteFunc(slices.Clone(held), func(c Constant) bool { return !h.shares(c, true) })
 		}
 		if held = slices.DeleteFunc(slices.Clone(held), func(c Constant) bool { return !changes(c) }); len(held) == 0 {
 			return true
