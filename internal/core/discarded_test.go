@@ -89,7 +89,7 @@ it("braceless", () => {
 		t.Fatalf("expected 2 T411 findings for arrow body and braceless if, got %d: %+v", got, arrowAndIf.Findings)
 	}
 
-	// Control: explicit return and helper arrow returning expect stay quiet.
+	// Control: explicit return, helper arrow, and conditional expression arms stay quiet.
 	returned := scanLang(t, "ret.test.ts", `
 import { expect, it } from "vitest";
 const helper = (y: unknown) => expect(y);
@@ -99,10 +99,11 @@ function makeExpect(y: unknown) {
 it("ok", () => {
 	helper(1).toBe(1);
 	makeExpect(2).toBe(2);
+	(cond ? expect(a) : expect(b)).toBe(1);
 });
 `, WebConfig{HasVitest: true})
 	if hasRule(returned, "T411") {
-		t.Fatalf("returned expect must stay quiet: %+v", returned.Findings)
+		t.Fatalf("returned/conditional expect must stay quiet: %+v", returned.Findings)
 	}
 }
 
@@ -138,6 +139,8 @@ def test_ok():
 		pass
 def test_shadow_len(len):
 	len(items) == 3
+def test_cond_expr():
+	ok = (len(items) == 1) if cond else (len(other) == 2)
 `, WebConfig{})
 	if hasRule(quiet, "T411") {
 		t.Fatalf("python quiet controls must not trigger T411: %+v", quiet.Findings)
@@ -245,6 +248,8 @@ fn ok() {
 	qual := scanLang(t, "qual.rs", `
 #[test]
 fn q() {
+	let ok = if c { matches!(a, P) } else { matches!(b, P) };
+	assert!(ok);
 	my_crate::matches!(got, Ok(_));
 	std::matches!(got, Ok(_));
 	core::matches!(got, Ok(_));

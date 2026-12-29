@@ -435,16 +435,6 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 			w.walkNode(body, name, fnEnv)
 		}
 		return
-	case syntax.Arm:
-		if body := n.One(syntax.PartBody); body.Valid() && body.Kind() != syntax.Block {
-			if c, ok := w.matchDiscardedExpectStmt(body, fnName, env); ok {
-				*w.out = append(*w.out, c)
-				if test := n.One(syntax.PartTest); test.Valid() {
-					w.walkNode(test, fnName, env)
-				}
-				return
-			}
-		}
 	case syntax.Block:
 		// Clone bindings per block so bindings apply in order from their
 		// declaration to the end of the block, and leaving the block restores outer state.
@@ -452,20 +442,14 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 			assertAliases: maps.Clone(env.assertAliases),
 			expectAliases: maps.Clone(env.expectAliases),
 		}
-		isReturnedArrowExpr := false
-		if p := n.Parent(); p.Valid() && p.Kind() == syntax.Lambda && p.Attr(syntax.AttrValue) == "last" && !isVitestTestCallback(p) {
-			isReturnedArrowExpr = true
-		}
 		for _, ch := range n.Children() {
 			if ch.Kind() == syntax.Function && ch.Name() != "" {
 				delete(blockEnv.assertAliases, ch.Name())
 				delete(blockEnv.expectAliases, ch.Name())
 			}
-			if !isReturnedArrowExpr {
-				if c, ok := w.matchDiscardedExpectStmt(ch, fnName, blockEnv); ok {
-					*w.out = append(*w.out, c)
-					continue
-				}
+			if c, ok := w.matchDiscardedExpectStmt(ch, fnName, blockEnv); ok {
+				*w.out = append(*w.out, c)
+				continue
 			}
 			w.walkNode(ch, fnName, blockEnv)
 		}
