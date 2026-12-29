@@ -25,7 +25,7 @@ tests/test_example.py:4:5: T405 [new] assert "ok", repr(x)
 scanned=1 checks=1 findings=1 unread=0
 ```
 
-- `--changed REV`: compares base commit `REV` against the working tree across all runner-collected test files by blob OID (no `git diff`, no textconv/filters, isolated Git config/env). Old vs new is decided by **multiset counts** of `(rule, normalized check text)` across all changed files together, preferring same `(path, function)` first.
+- `--changed REV`: compares base commit `REV` against the working tree across all runner-collected test files by blob OID (no `git diff`, no textconv/filters, isolated Git config/env). Old vs new is decided by **multiset counts** of `(rule, normalized check text)` across all changed files together, preferring same `(path, function)` first. Only changed files are judged. After a change to the test runner's settings, run a full scan.
 - `--acknowledged PATH`: explicit YAML/JSON file with `acknowledged: [{rule, path, text}]`. On `--changed`, it is read from the base commit so a PR cannot accept its own findings.
 - `--gate`: exits `1` on any new finding, `2` on any unreadable file or Git error. Partial parse losses are reported in output and do **not** fail the build.
 - `--workers N`: parser workers (`1–6`, `0` for automatic).

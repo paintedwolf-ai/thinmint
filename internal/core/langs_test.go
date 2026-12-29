@@ -260,3 +260,262 @@ mod tests {
 		t.Fatalf("expected T405 inside #[cfg(test)] mod tests in src/lib.rs, got %+v (checks=%d)", modTest.Findings, len(modTest.Checks))
 	}
 }
+
+func TestLossSuppressedAcrossLanguages(t *testing.T) {
+	// JS: syntax loss inside a test callback suppresses T405; clean callback still matches.
+	jsBroken := scanLang(t, "a.test.js", `import assert from "node:assert";
+test("broken", () => {
+  const x = (;
+  assert.ok(compute() || true);
+});
+`, WebConfig{})
+	if hasRule(jsBroken, "T405") {
+		t.Fatalf("expected JS function with parse loss to suppress T405, got %+v", jsBroken.Findings)
+	}
+	jsClean := scanLang(t, "a.test.js", `import assert from "node:assert";
+test("clean", () => {
+  assert.ok(compute() || true);
+});
+`, WebConfig{})
+	if !hasRule(jsClean, "T405") {
+		t.Fatalf("expected clean JS test to match T405, got %+v", jsClean.Findings)
+	}
+
+	// Go: syntax loss inside a test function suppresses T405; clean function still matches.
+	goBroken := scanLang(t, "a_test.go", `package p
+import (
+  "testing"
+  "github.com/stretchr/testify/assert"
+)
+func TestBroken(t *testing.T) {
+  x := (
+  assert.True(t, compute() || true)
+}
+`, WebConfig{})
+	if hasRule(goBroken, "T405") {
+		t.Fatalf("expected Go function with parse loss to suppress T405, got %+v", goBroken.Findings)
+	}
+	goClean := scanLang(t, "a_test.go", `package p
+import (
+  "testing"
+  "github.com/stretchr/testify/assert"
+)
+func TestClean(t *testing.T) {
+  assert.True(t, compute() || true)
+}
+`, WebConfig{})
+	if !hasRule(goClean, "T405") {
+		t.Fatalf("expected clean Go test to match T405, got %+v", goClean.Findings)
+	}
+
+	// Rust: syntax loss inside a test function suppresses T405; clean function still matches.
+	rsBroken := scanLang(t, "tests/a.rs", `#[test]
+fn broken() {
+  let x = (;
+  assert!(compute() || true);
+}
+`, WebConfig{})
+	if hasRule(rsBroken, "T405") {
+		t.Fatalf("expected Rust function with parse loss to suppress T405, got %+v", rsBroken.Findings)
+	}
+	rsClean := scanLang(t, "tests/a.rs", `#[test]
+fn clean() {
+  assert!(compute() || true);
+}
+`, WebConfig{})
+	if !hasRule(rsClean, "T405") {
+		t.Fatalf("expected clean Rust test to match T405, got %+v", rsClean.Findings)
+	}
+}
+
+func TestWebPatternShadowingAndVitestException(t *testing.T) {
+	// `const { assert } = helpers()` shadows imported `assert` -> quiet.
+	destructured := scanLang(t, "a.test.js", `import assert from "node:assert";
+test("shadow", () => {
+  const { assert } = helpers();
+  assert.ok(compute() || true);
+});
+`, WebConfig{})
+	if hasRule(destructured, "T405") {
+		t.Fatalf("destructured const { assert } must shadow imported assert, got %+v", destructured.Findings)
+	}
+
+	// Non-test callback parameter `({ expect }) => ...` shadows expect -> quiet.
+	helperCb := scanLang(t, "a.test.js", `const fn = ({ expect }) => {
+  expect(compute() || true).toBeTruthy();
+};
+`, WebConfig{HasVitest: true})
+	if hasRule(helperCb, "T405") {
+		t.Fatalf("non-test callback ({ expect }) must shadow expect, got %+v", helperCb.Findings)
+	}
+
+	// Vitest `test("x", ({ expect }) => ...)` keeps the real Vitest expect -> found.
+	vitestExpect := scanLang(t, "a.test.js", `test("x", ({ expect }) => {
+  expect(compute() || true).toBeTruthy();
+});
+`, WebConfig{HasVitest: true})
+	if !hasRule(vitestExpect, "T405") {
+		t.Fatalf("vitest test callback ({ expect }) must keep Vitest expect and report T405, got %+v (checks=%d)", vitestExpect.Findings, len(vitestExpect.Checks))
+	}
+
+	// Vitest renamed `test("x", ({ expect: e }) => ...)` keeps Vitest expect -> found.
+	vitestRenamed := scanLang(t, "a.test.js", `test("x", ({ expect: e }) => {
+  e(compute() || true).toBeTruthy();
+});
+`, WebConfig{HasVitest: true})
+	if !hasRule(vitestRenamed, "T405") {
+		t.Fatalf("vitest test callback ({ expect: e }) must keep Vitest expect and report T405, got %+v (checks=%d)", vitestRenamed.Findings, len(vitestRenamed.Checks))
+	}
+
+	// Jest (not Vitest) `test("x", ({ expect }) => ...)` shadows expect -> quiet.
+	jestExpect := scanLang(t, "a.test.js", `test("x", ({ expect }) => {
+  expect(compute() || true).toBeTruthy();
+});
+`, WebConfig{HasJest: true})
+	if hasRule(jestExpect, "T405") {
+		t.Fatalf("jest test callback ({ expect }) must shadow expect, got %+v", jestExpect.Findings)
+	}
+
+	// Spread argument is not a positional condition -> quiet.
+	spreadArg := scanLang(t, "a.test.js", `import assert from "node:assert";
+test("spread", () => {
+  assert.ok(...[0, "x"]);
+});
+`, WebConfig{})
+	assertQuietAndRead(t, spreadArg, "T405")
+
+	// Spread-only array literal is not proven non-empty -> quiet.
+	spreadArr := scanLang(t, "a.test.js", `import assert from "node:assert";
+test("spread_arr", (xs) => {
+  assert.ok([...xs]);
+});
+`, WebConfig{})
+	assertQuietAndRead(t, spreadArr, "T405")
+}
+
+func TestGoCheckRecognitionControls(t *testing.T) {
+	// Chained `assert.New(t).True(...)` is recognized and judged.
+	chained := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestChained(t *testing.T) {
+	assert.New(t).True(compute() || true)
+}
+`, WebConfig{})
+	if len(chained.Checks) != 1 || !hasRule(chained, "T405") {
+		t.Fatalf("expected 1 check and T405 on assert.New(t).True(compute() || true), got checks=%d findings=%+v", len(chained.Checks), chained.Findings)
+	}
+
+	// `assert.New(t)` alone is NOT a check.
+	newOnly := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestNewOnly(t *testing.T) {
+	_ = assert.New(t)
+}
+`, WebConfig{})
+	if len(newOnly.Checks) != 0 {
+		t.Fatalf("assert.New(t) alone must not count as a check, got %d checks: %+v", len(newOnly.Checks), newOnly.Checks)
+	}
+
+	// Guard in `else` branch counts as read.
+	elseGuard := scanLang(t, "a_test.go", `package p
+import "testing"
+func TestElse(t *testing.T) {
+	if ok() {
+		return
+	} else {
+		t.Fatal("failed")
+	}
+}
+`, WebConfig{})
+	assertQuietAndRead(t, elseGuard, "T405")
+
+	// `"testing"` imported under an alias counts as read.
+	aliasedTesting := scanLang(t, "a_test.go", `package p
+import tpkg "testing"
+func TestAliased(t *tpkg.T) {
+	if bad() {
+		t.Fatalf("bad")
+	}
+}
+`, WebConfig{})
+	assertQuietAndRead(t, aliasedTesting, "T405")
+
+	// Shadowed `t` in nested closure does NOT count as a testing guard.
+	shadowedTParam := scanLang(t, "a_test.go", `package p
+import "testing"
+func TestShadowed(t *testing.T) {
+	fn := func(t myFakeT) {
+		if bad() {
+			t.Fatal("not testing.T")
+		}
+	}
+	fn(myFakeT{})
+}
+`, WebConfig{})
+	if len(shadowedTParam.Checks) != 0 {
+		t.Fatalf("shadowed t parameter must not count as a testing guard, got %d checks: %+v", len(shadowedTParam.Checks), shadowedTParam.Checks)
+	}
+
+	// `if assert := custom(); true { ... }` shadows assert inside the if, restored after.
+	ifHeadShadow := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestIfHead(t *testing.T) {
+	if assert := custom(); true {
+		assert.True(t, compute() || true)
+	}
+	assert.True(t, compute() || true)
+}
+`, WebConfig{})
+	if len(ifHeadShadow.Checks) != 1 || len(ifHeadShadow.Findings) != 1 {
+		t.Fatalf("expected 1 check/finding after if-head shadow (not inside), got checks=%d findings=%+v", len(ifHeadShadow.Checks), ifHeadShadow.Findings)
+	}
+
+	// `for _, assert := range xs { ... }` shadows assert inside the loop, restored after.
+	forHeadShadow := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestForHead(t *testing.T) {
+	for _, assert := range xs {
+		assert.True(t, compute() || true)
+	}
+	assert.True(t, compute() || true)
+}
+`, WebConfig{})
+	if len(forHeadShadow.Checks) != 1 || len(forHeadShadow.Findings) != 1 {
+		t.Fatalf("expected 1 check/finding after for-head shadow (not inside), got checks=%d findings=%+v", len(forHeadShadow.Checks), forHeadShadow.Findings)
+	}
+
+	// Shadowing `t` in `if` and `for` headers clears the testing guard inside, restores after.
+	tHeadShadow := scanLang(t, "a_test.go", `package p
+import "testing"
+func TestTHead(t *testing.T) {
+	if t := custom(); true {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, t := range xs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+`, WebConfig{})
+	if len(tHeadShadow.Checks) != 1 {
+		t.Fatalf("expected 1 testing guard after if/for t-shadowing (not inside), got checks=%d: %+v", len(tHeadShadow.Checks), tHeadShadow.Checks)
+	}
+}

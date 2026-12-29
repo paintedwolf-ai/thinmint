@@ -14,6 +14,8 @@ const (
 	goBindNone goBindingKind = iota
 	goBindPackage
 	goBindObject // assert.New(t) / require.New(t) — condition starts at arg 0
+	goBindReflect
+	goBindCmp
 	goBindShadow
 )
 
@@ -31,23 +33,32 @@ type goBinding struct {
 //     (arguments start at index 0), and any other shadowing keeps that name quiet.
 func extractGoChecks(tree *syntax.Tree) []Check {
 	root := tree.Root()
-	pkgBindings := collectGoTestifyAliases(root)
+	pkgBindings, testingAliases := collectGoImports(root)
 	var out []Check
+	tracker := newHandlerTracker()
 	w := &goWalker{
-		tree: tree,
-		out:  &out,
+		tree:           tree,
+		testingAliases: testingAliases,
+		tracker:        tracker,
+		sameFileFns:    collectSameFileFnNames(root),
+		out:            &out,
 	}
-	w.walkNode(root, "", "", pkgBindings)
+	w.walkNode(root, "", "", pkgBindings, testScope{})
+	out = append(out, tracker.evaluate(tree)...)
 	return out
 }
 
 type goWalker struct {
-	tree *syntax.Tree
-	out  *[]Check
+	tree           *syntax.Tree
+	testingAliases map[string]bool
+	tracker        *handlerTracker
+	sameFileFns    map[string]bool
+	out            *[]Check
 }
 
-func collectGoTestifyAliases(root syntax.Node) map[string]goBinding {
+func collectGoImports(root syntax.Node) (map[string]goBinding, map[string]bool) {
 	aliases := map[string]goBinding{}
+	testingAliases := map[string]bool{}
 	var visit func(syntax.Node)
 	visit = func(n syntax.Node) {
 		if !n.Valid() {
@@ -58,21 +69,23 @@ func collectGoTestifyAliases(root syntax.Node) map[string]goBinding {
 			if p := n.One(syntax.PartPath); p.Valid() && p.Kind() == syntax.Literal {
 				impPath = p.Literal().Value
 			}
-			var lib string
-			switch impPath {
-			case "github.com/stretchr/testify/assert":
-				lib = "assert"
-			case "github.com/stretchr/testify/require":
-				lib = "require"
-			}
-			if lib != "" {
-				local := path.Base(impPath)
-				if names := n.All(syntax.PartNames); len(names) > 0 {
-					if v := names[0].One(syntax.PartValue); v.Valid() && v.Kind() == syntax.Name {
-						local = v.Name()
-					}
+			local := path.Base(impPath)
+			if names := n.All(syntax.PartNames); len(names) > 0 {
+				if v := names[0].One(syntax.PartValue); v.Valid() && v.Kind() == syntax.Name {
+					local = v.Name()
 				}
-				aliases[local] = goBinding{kind: goBindPackage, lib: lib}
+			}
+			switch impPath {
+			case "testing":
+				testingAliases[local] = true
+			case "github.com/stretchr/testify/assert":
+				aliases[local] = goBinding{kind: goBindPackage, lib: "assert"}
+			case "github.com/stretchr/testify/require":
+				aliases[local] = goBinding{kind: goBindPackage, lib: "require"}
+			case "reflect":
+				aliases[local] = goBinding{kind: goBindReflect, lib: "reflect"}
+			case "github.com/google/go-cmp/cmp":
+				aliases[local] = goBinding{kind: goBindCmp, lib: "cmp"}
 			}
 			return
 		}
@@ -84,10 +97,10 @@ func collectGoTestifyAliases(root syntax.Node) map[string]goBinding {
 		}
 	}
 	visit(root)
-	return aliases
+	return aliases, testingAliases
 }
 
-func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[string]goBinding) {
+func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[string]goBinding, tc testScope) {
 	if !n.Valid() {
 		return
 	}
@@ -97,12 +110,13 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		if name == "" {
 			name = fnName
 		}
-		tp := goTestingParamName(n)
+		ownTP := goTestingParamName(n, w.testingAliases)
+		tp := ownTP
 		if tp == "" && n.Kind() == syntax.Lambda {
 			tp = tParam
 		}
 		fnBindings := maps.Clone(bindings)
-		// Shadow package/object bindings if a parameter has the same name.
+		// Shadow package/object bindings and any outer testing.T param if rebound as a parameter.
 		for _, p := range n.All(syntax.PartParameters) {
 			if p.Kind() != syntax.Parameter {
 				continue
@@ -111,43 +125,77 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				if _, exists := fnBindings[target.Name()]; exists {
 					fnBindings[target.Name()] = goBinding{kind: goBindShadow}
 				}
+				if tp != "" && target.Name() == tp && ownTP != tp {
+					tp = ""
+				}
 			}
 		}
+		sub := tc
+		if (n.Kind() == syntax.Function && strings.HasPrefix(n.Name(), "Test") && goTestingParamType(n, w.testingAliases) == "T") ||
+			(n.Kind() == syntax.Lambda && ownTP != "" && isTRunCallArg(n, tParam)) {
+			sub = testScope{testID: w.tracker.newTestID(), testRoot: n}
+		} else if tc.testID != 0 {
+			sub.inNested = true
+		}
+		// Discarded results only report inside functions with *testing.T, testing.TB, or *testing.F
+		// (not *testing.B), never inside a lambda without its own testing param, and never with recover().
+		sub.checkDrop = ownTP != "" && !goIsBenchmarkParam(n, w.testingAliases) && !goFnCallsRecover(n)
 		if body := n.One(syntax.PartBody); body.Valid() {
-			w.walkNode(body, name, tp, fnBindings)
+			w.walkNode(body, name, tp, fnBindings, sub)
 		}
 		return
 	case syntax.Block:
 		// Clone bindings per block so bindings apply in order from their
 		// declaration to the end of the block, and leaving the block restores outer state.
 		blockBindings := maps.Clone(bindings)
+		tp := tParam
 		for _, ch := range n.Children() {
-			w.walkNode(ch, fnName, tParam, blockBindings)
+			if ch.Kind() == syntax.Binding {
+				w.applyGoBinding(ch, fnName, &tp, blockBindings, tc)
+				continue
+			}
+			if tc.checkDrop {
+				if lib, reason, ok := goDiscardedCheckReason(ch, blockBindings); ok {
+					*w.out = append(*w.out, newDiscardedCheck(w.tree, fnName, ch.Span(), lib, "go", reason))
+					continue
+				}
+			}
+			w.walkNode(ch, fnName, tp, blockBindings, tc)
 		}
 		return
-	case syntax.Binding:
-		// Walk RHS before applying the new binding in this block.
-		for _, v := range n.All(syntax.PartValues) {
-			w.walkNode(v, fnName, tParam, bindings)
-		}
-		targets := n.All(syntax.PartTargets)
-		values := n.All(syntax.PartValues)
-		if len(targets) == 1 && len(values) == 1 && targets[0].Kind() == syntax.Name {
-			tName := targets[0].Name()
-			if lib := goTestifyNewCall(values[0], bindings); lib != "" {
-				bindings[tName] = goBinding{kind: goBindObject, lib: lib}
-				return
+	case syntax.Loop:
+		// Clone bindings per loop so init/range bindings stay scoped to the loop.
+		loopBindings := maps.Clone(bindings)
+		tp := tParam
+		if init := n.One(syntax.PartInit); init.Valid() {
+			if init.Kind() == syntax.Binding {
+				w.applyGoBinding(init, fnName, &tp, loopBindings, tc)
+			} else {
+				w.walkNode(init, fnName, tp, loopBindings, tc)
 			}
 		}
-		for _, t := range targets {
-			if t.Kind() == syntax.Name {
-				if _, exists := bindings[t.Name()]; exists {
-					bindings[t.Name()] = goBinding{kind: goBindShadow}
-				}
+		if over := n.One(syntax.PartOver); over.Valid() {
+			w.walkNode(over, fnName, tp, loopBindings, tc)
+		}
+		if target := n.One(syntax.PartTarget); target.Valid() {
+			if target.Kind() == syntax.Binding {
+				w.applyGoBinding(target, fnName, &tp, loopBindings, tc)
+			} else {
+				shadowGoTarget(target, &tp, loopBindings)
+			}
+		}
+		for _, part := range []syntax.Part{syntax.PartTest, syntax.PartBody, syntax.PartStep} {
+			if child := n.One(part); child.Valid() {
+				w.walkNode(child, fnName, tp, loopBindings, tc)
 			}
 		}
 		return
 	case syntax.Branch:
+		arms := n.All(syntax.PartArms)
+		outerErrName := ""
+		if tc.testID != 0 && tc.active == nil && len(arms) > 0 {
+			outerErrName = goErrNotNilName(arms[0].One(syntax.PartTest))
+		}
 		if tParam != "" && goBranchHasTFail(n, tParam) {
 			*w.out = append(*w.out, Check{
 				Path:         w.tree.Path(),
@@ -158,6 +206,50 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				Language:     "go",
 				ConstantTrue: false,
 			})
+			if outerErrName == "" {
+				posErr := tc.innerErrIf || (tc.active != nil && astReadsName(arms[0].One(syntax.PartTest), tc.active.errName))
+				w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
+			}
+		}
+		if tc.testID != 0 && len(arms) > 0 {
+			if tc.active == nil {
+				if outerErrName != "" {
+					if body := arms[0].One(syntax.PartBody); body.Valid() {
+						h := w.tracker.addHandler(&errorHandler{
+							testID:      tc.testID,
+							testRoot:    tc.testRoot,
+							stmt:        n,
+							handler:     body,
+							body:        body,
+							errName:     outerErrName,
+							lang:        "go",
+							fnName:      fnName,
+							hasElse:     len(arms) > 1,
+							inNestedFn:  tc.inNested,
+							sameFileFns: w.sameFileFns,
+						})
+						w.walkNode(arms[0].One(syntax.PartTest), fnName, tParam, bindings, tc)
+						sub := tc
+						sub.active = h
+						w.walkNode(body, fnName, tParam, bindings, sub)
+						for _, arm := range arms[1:] {
+							w.walkNode(arm.One(syntax.PartTest), fnName, tParam, bindings, tc)
+							w.walkNode(arm.One(syntax.PartBody), fnName, tParam, bindings, tc)
+						}
+						return
+					}
+				}
+			} else if astReadsName(arms[0].One(syntax.PartTest), tc.active.errName) {
+				w.walkNode(arms[0].One(syntax.PartTest), fnName, tParam, bindings, tc)
+				sub := tc
+				sub.innerErrIf = true
+				w.walkNode(arms[0].One(syntax.PartBody), fnName, tParam, bindings, sub)
+				for _, arm := range arms[1:] {
+					w.walkNode(arm.One(syntax.PartTest), fnName, tParam, bindings, tc)
+					w.walkNode(arm.One(syntax.PartBody), fnName, tParam, bindings, tc)
+				}
+				return
+			}
 		}
 	case syntax.Call:
 		if b, method, ok := matchTestifyCall(n, bindings); ok {
@@ -183,11 +275,71 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				ConstantTrue:   constTrue,
 				ConstantReason: constReason,
 			})
+			posErr := tc.active != nil && goTestifyReadsErrContent(method, args, argOffset, tc.active.errName)
+			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
+		}
+		if tc.testID != 0 && tParam != "" {
+			if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Member {
+				obj := callee.One(syntax.PartObject)
+				name := callee.One(syntax.PartName)
+				if obj.Valid() && obj.Kind() == syntax.Name && obj.Name() == tParam && name.Valid() {
+					switch name.Name() {
+					case "Fatal", "Fatalf", "Error", "Errorf", "Fail", "FailNow":
+						w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
+					}
+				}
+			}
+			for _, arg := range n.All(syntax.PartArguments) {
+				if v := argValue(arg); v.Valid() && v.Kind() == syntax.Name && v.Name() == tParam {
+					w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
+					break
+				}
+			}
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName, tParam, bindings)
+		w.walkNode(ch, fnName, tParam, bindings, tc)
+	}
+}
+
+func (w *goWalker) applyGoBinding(b syntax.Node, fnName string, tp *string, bindings map[string]goBinding, tc testScope) {
+	// Walk RHS before applying the new binding in this block.
+	for _, v := range b.All(syntax.PartValues) {
+		w.walkNode(v, fnName, *tp, bindings, tc)
+	}
+	targets := b.All(syntax.PartTargets)
+	values := b.All(syntax.PartValues)
+	if len(targets) == 1 && len(values) == 1 && targets[0].Kind() == syntax.Name {
+		tName := targets[0].Name()
+		if *tp != "" && tName == *tp {
+			*tp = ""
+		}
+		if lib := goTestifyNewCall(values[0], bindings); lib != "" {
+			bindings[tName] = goBinding{kind: goBindObject, lib: lib}
+			return
+		}
+	}
+	for _, t := range targets {
+		shadowGoTarget(t, tp, bindings)
+	}
+}
+
+func shadowGoTarget(t syntax.Node, tp *string, bindings map[string]goBinding) {
+	if !t.Valid() {
+		return
+	}
+	switch t.Kind() {
+	case syntax.Name:
+		if *tp != "" && t.Name() == *tp {
+			*tp = ""
+		}
+		if _, exists := bindings[t.Name()]; exists {
+			bindings[t.Name()] = goBinding{kind: goBindShadow}
+		}
+	case syntax.Entry:
+		shadowGoTarget(t.One(syntax.PartKey), tp, bindings)
+		shadowGoTarget(t.One(syntax.PartValue), tp, bindings)
 	}
 }
 
@@ -220,17 +372,34 @@ func matchTestifyCall(call syntax.Node, bindings map[string]goBinding) (goBindin
 	}
 	obj := callee.One(syntax.PartObject)
 	name := callee.One(syntax.PartName)
-	if !obj.Valid() || obj.Kind() != syntax.Name || !name.Valid() {
+	if !obj.Valid() || !name.Valid() {
+		return goBinding{}, "", false
+	}
+	// Chained `assert.New(t).True(...)` / `require.New(t).Equal(...)`.
+	if obj.Kind() == syntax.Call {
+		if lib := goTestifyNewCall(obj, bindings); lib != "" {
+			return goBinding{kind: goBindObject, lib: lib}, name.Name(), true
+		}
+		return goBinding{}, "", false
+	}
+	if obj.Kind() != syntax.Name {
 		return goBinding{}, "", false
 	}
 	b, found := bindings[obj.Name()]
 	if !found || (b.kind != goBindPackage && b.kind != goBindObject) {
 		return goBinding{}, "", false
 	}
+	// `assert.New(t)` / `require.New(t)` constructs an assertion helper; it is not itself a check.
+	if b.kind == goBindPackage && name.Name() == "New" {
+		return goBinding{}, "", false
+	}
 	return b, name.Name(), true
 }
 
-func goTestingParamName(fn syntax.Node) string {
+func goTestingParamType(fn syntax.Node, testingAliases map[string]bool) string {
+	if len(testingAliases) == 0 {
+		return ""
+	}
 	for _, p := range fn.All(syntax.PartParameters) {
 		if p.Kind() != syntax.Parameter {
 			continue
@@ -239,8 +408,60 @@ func goTestingParamName(fn syntax.Node) string {
 		if !typ.Valid() {
 			continue
 		}
-		src := fn.Tree().Source(typ.Span())
-		if strings.Contains(src, "testing.T") || strings.Contains(src, "testing.TB") || strings.Contains(src, "testing.B") || strings.Contains(src, "testing.F") {
+		src := strings.TrimPrefix(strings.TrimSpace(fn.Tree().Source(typ.Span())), "*")
+		pkg, typeName, ok := strings.Cut(src, ".")
+		if !ok || !testingAliases[pkg] {
+			continue
+		}
+		switch typeName {
+		case "T", "TB", "B", "F":
+			return typeName
+		}
+	}
+	return ""
+}
+
+func isTRunCallArg(fn syntax.Node, outerTParam string) bool {
+	if outerTParam == "" {
+		return false
+	}
+	p := fn.Parent()
+	if !p.Valid() || p.Kind() != syntax.Argument {
+		return false
+	}
+	call := p.Parent()
+	if !call.Valid() || call.Kind() != syntax.Call {
+		return false
+	}
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() || callee.Kind() != syntax.Member {
+		return false
+	}
+	obj := callee.One(syntax.PartObject)
+	name := callee.One(syntax.PartName)
+	return obj.Valid() && obj.Kind() == syntax.Name && obj.Name() == outerTParam &&
+		name.Valid() && name.Name() == "Run"
+}
+
+func goTestingParamName(fn syntax.Node, testingAliases map[string]bool) string {
+	if len(testingAliases) == 0 {
+		return ""
+	}
+	for _, p := range fn.All(syntax.PartParameters) {
+		if p.Kind() != syntax.Parameter {
+			continue
+		}
+		typ := p.One(syntax.PartType)
+		if !typ.Valid() {
+			continue
+		}
+		src := strings.TrimPrefix(strings.TrimSpace(fn.Tree().Source(typ.Span())), "*")
+		pkg, typeName, ok := strings.Cut(src, ".")
+		if !ok || !testingAliases[pkg] {
+			continue
+		}
+		switch typeName {
+		case "T", "TB", "B", "F":
 			target := p.One(syntax.PartTarget)
 			if target.Valid() && target.Kind() == syntax.Name {
 				return target.Name()
@@ -253,10 +474,6 @@ func goTestingParamName(fn syntax.Node) string {
 func goBranchHasTFail(branch syntax.Node, tParam string) bool {
 	arms := branch.All(syntax.PartArms)
 	if len(arms) == 0 {
-		return false
-	}
-	body := arms[0].One(syntax.PartBody)
-	if !body.Valid() {
 		return false
 	}
 	found := false
@@ -283,12 +500,19 @@ func goBranchHasTFail(branch syntax.Node, tParam string) bool {
 			scan(ch)
 		}
 	}
-	scan(body)
-	return found
+	for _, arm := range arms {
+		if body := arm.One(syntax.PartBody); body.Valid() {
+			scan(body)
+			if found {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func argValue(arg syntax.Node) syntax.Node {
-	if !arg.Valid() || arg.Kind() != syntax.Argument {
+	if !arg.Valid() || arg.Kind() != syntax.Argument || arg.Attr(syntax.AttrSpread) != "" || arg.Attr(syntax.AttrLabel) != "" {
 		return syntax.Node{}
 	}
 	return arg.One(syntax.PartValue)
@@ -296,7 +520,10 @@ func argValue(arg syntax.Node) syntax.Node {
 
 func hasNonLiteralArg(args []syntax.Node) bool {
 	for _, extra := range args {
-		ev := argValue(extra)
+		if !extra.Valid() || extra.Kind() != syntax.Argument || extra.Attr(syntax.AttrSpread) != "" {
+			continue
+		}
+		ev := extra.One(syntax.PartValue)
 		if ev.Valid() && ev.Kind() != syntax.Literal && ev.Kind() != syntax.Opaque && ev.Kind() != syntax.Loss {
 			return true
 		}

@@ -106,6 +106,11 @@ func TestPythonT405Controls(t *testing.T) {
 		// Unittest assertTrue.
 		{"unittest_else_4_match", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self, a, b, c):\n        self.assertTrue(a == b if c else 4)\n", true, true},
 		{"unittest_else_true_quiet", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self, a, b, c):\n        self.assertTrue(a == b if c else True)\n", false, true},
+		{"unittest_kwarg_expr_computed_quiet", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self, compute):\n        self.assertTrue(msg='failed', expr=compute())\n", false, true},
+		{"unittest_kwarg_expr_list_match", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertTrue(msg='failed', expr=[1, 2])\n", true, true},
+		{"unittest_kwarg_msg_nonlit_match", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self, x):\n        self.assertTrue('ok', msg=repr(x))\n", true, true},
+		{"spread_only_list_quiet", "def test_a(xs):\n    assert [*xs]\n", false, true},
+		{"spread_only_tuple_quiet", "def test_a(xs):\n    assert (*xs,)\n", false, true},
 	}
 
 	for _, tc := range cases {

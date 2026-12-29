@@ -181,6 +181,69 @@ func (c checkout) workingFile(rel string) ([]byte, error) {
 	return readRegularFile(c.root, rel)
 }
 
+// workingOID hashes a working-tree entry without following symlinks and without
+// loading oversized regular files into memory. It returns (oid, mode, err).
+func (c checkout) workingOID(rel string) (string, string, error) {
+	if !filepath.IsLocal(filepath.FromSlash(rel)) {
+		return "", "", fmt.Errorf("outside root")
+	}
+	for d := path.Dir(rel); d != "."; d = path.Dir(d) {
+		info, e := os.Lstat(filepath.Join(c.root, filepath.FromSlash(d)))
+		if errors.Is(e, os.ErrNotExist) {
+			return "", "", errMissing
+		}
+		if e != nil || !info.IsDir() {
+			return "", "", fmt.Errorf("unsafe parent")
+		}
+	}
+	name := filepath.Join(c.root, filepath.FromSlash(rel))
+	info, e := os.Lstat(name)
+	if errors.Is(e, os.ErrNotExist) {
+		return "", "", errMissing
+	}
+	if e != nil {
+		return "", "", e
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		target, e := os.Readlink(name)
+		if e != nil {
+			return "", "", e
+		}
+		return blobOID(c.objectFormat, []byte(target)), "120000", nil
+	}
+	if !info.Mode().IsRegular() {
+		return "", "", fmt.Errorf("nonregular")
+	}
+	f, e := os.Open(name)
+	if e != nil {
+		return "", "", e
+	}
+	defer f.Close()
+	oid, e := blobOIDReader(c.objectFormat, f, info.Size())
+	if e != nil {
+		return "", "", e
+	}
+	return oid, "100644", nil
+}
+
+func blobOIDReader(format string, r io.Reader, size int64) (string, error) {
+	var h hash.Hash
+	if format == "sha256" {
+		h = sha256.New()
+	} else {
+		h = sha1.New()
+	}
+	fmt.Fprintf(h, "blob %d\x00", size)
+	n, err := io.Copy(h, r)
+	if err != nil {
+		return "", err
+	}
+	if n != size {
+		return "", fmt.Errorf("file changed during scan")
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
+}
+
 func commitRevision(dir, ref string) (string, error) {
 	out, err := runGitCmd("rev-parse", dir, "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
 	if err != nil {

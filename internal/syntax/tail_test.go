@@ -8,15 +8,24 @@ import (
 )
 
 func TestBlockTailTerminators(t *testing.T) {
-	for _, body := range []string{"[7; 2]", "[7; 2];", "{ 7 }", "{ 7 };", "let x = 7;"} {
-		t.Run(body, func(t *testing.T) {
-			tree, err := syntax.Parse("src/lib.rs", syntaxtest.Surface(t, "rs"), []byte("fn f() { "+body+" /* end */ }"))
+	for _, tc := range []struct {
+		body    string
+		discard bool
+	}{
+		{"[7; 2]", false},
+		{"[7; 2];", true},
+		{"{ 7 }", false},
+		{"{ 7 };", true},
+		{"let x = 7;", true},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			tree, err := syntax.Parse("src/lib.rs", syntaxtest.Surface(t, "rs"), []byte("fn f() { "+tc.body+" /* end */ }"))
 			if err != nil {
 				t.Fatal(err)
 			}
 			block := tree.Root().One(syntax.PartItems).One(syntax.PartBody)
-			if block.Kind() != syntax.Block {
-				t.Errorf("got %s, want block", block.Kind())
+			if block.Kind() != syntax.Block || block.Has(syntax.DiscardsTail) != tc.discard {
+				t.Errorf("got %s, discarded %t", block.Kind(), block.Has(syntax.DiscardsTail))
 			}
 		})
 	}

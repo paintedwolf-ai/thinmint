@@ -16,6 +16,10 @@ type Check struct {
 	Library  string // e.g. "assert", "unittest", "django.test", "pytest"
 	Language string // "py", "go", "js", "ts", "tsx", "rs"
 
+	// Set when the enclosing function (or module) contains unreadable parse loss.
+	// EvaluateChecks emits no findings for Unread checks regardless of rule.
+	Unread bool
+
 	// T405 facts: the checked expression itself proves the check always passes,
 	// under the four supported forms, plus a short human-readable reason.
 	ConstantTrue   bool
@@ -28,6 +32,14 @@ type Check struct {
 	HasPriorStmtInBlock   bool
 	ReadsCaughtError      bool
 	CaughtErrorReassigned bool
+
+	// T411 facts: a check whose result is discarded as a standalone statement.
+	DiscardedCheck  bool
+	DiscardedReason string
+
+	// T410 facts: a check inside an error handler where no other check guards the passing path.
+	ErrorHandlerOnly   bool
+	ErrorHandlerReason string
 }
 
 // Finding is one emitted T405 or T409 finding.

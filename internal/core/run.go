@@ -122,6 +122,9 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 	}
 
 	if opts.Changed != "" {
+		if len(opts.Paths) > 0 {
+			return RunResult{}, fmt.Errorf("paths cannot be combined with --changed")
+		}
 		return runChanged(plan, absRoot, opts.Changed, opts.Acknowledged, opts.Gate, workers)
 	}
 
@@ -357,6 +360,18 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 		seenPaths[rel] = true
 		candidates = append(candidates, rel)
 	}
+	// Include untracked, non-ignored files in the working tree.
+	others, err := runGitCmd("ls-files", c.dir, "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
+	if err != nil {
+		return RunResult{}, err
+	}
+	for rel := range strings.SplitSeq(others, "\x00") {
+		if rel == "" || excluded(rel) || seenPaths[rel] {
+			continue
+		}
+		seenPaths[rel] = true
+		candidates = append(candidates, rel)
+	}
 	for rel := range baseTree {
 		if excluded(rel) || seenPaths[rel] {
 			continue
@@ -401,15 +416,20 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 		baseEnt, hasBase := baseTree[rel]
 		headData, headErr := c.workingFile(rel)
 		headOID := ""
+		headMode := "100644"
 		if headErr == nil {
 			headOID = blobOID(c.objectFormat, headData)
+		} else if !errors.Is(headErr, errMissing) {
+			if oid, mode, oidErr := c.workingOID(rel); oidErr == nil {
+				headOID, headMode = oid, mode
+			}
 		}
-		// Unchanged blob OID: skip entirely (no base/head diff for this file).
-		if hasBase && baseEnt.err == nil && headErr == nil && baseEnt.oid == headOID {
+		// Gone at head with absent or unreadable base: nothing to judge (no exit 2 from an unreadable base).
+		if errors.Is(headErr, errMissing) && (!hasBase || baseEnt.err != nil) {
 			continue
 		}
-		// Deleted in working tree and absent in base: skip.
-		if !hasBase && errors.Is(headErr, errMissing) {
+		// Unchanged blob OID and link/file mode: skip whether readable or not.
+		if hasBase && headOID != "" && baseEnt.oid == headOID && (baseEnt.mode == "120000") == (headMode == "120000") {
 			continue
 		}
 		idx := len(items)

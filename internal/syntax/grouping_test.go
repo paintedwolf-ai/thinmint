@@ -75,10 +75,6 @@ func summarizeLoss(n Node) lossSummary {
 	walk = func(cur Node) {
 		switch cur.Kind() {
 		case Opaque:
-			reason := cur.Attr(AttrReason)
-			if strings.HasPrefix(reason, "token ") || reason == "comparison" || reason == "propagate" || reason == "compound assignment" || reason == "not modeled" {
-				break
-			}
 			out.hasOpaque = true
 		case Loss:
 			out.hasLoss = true
@@ -203,29 +199,30 @@ var surfaces = map[string]*expressions{
 	// Go specification, Operator precedence.
 	"go": {
 		path: "x.go", before: "package p\nfunc f() { x = ", after: " }",
-		atoms: []string{"a", "b.c", "f(d)", "1"},
+		atoms: []string{"a", "b.c", "f(d)", "1", "g[int, T](d)"},
 		forms: slices.Concat(
-			left(1, "||"), left(2, "&&"), left(3, "=="), left(4, "+, -"), left(5, "*, &"),
-			unary(6, 6, "!·", "-·", "+·", "^·", "*·", "&·"), unary(7, 7, "·.m", "·.g(h)", "·[i]", "·.(T)"),
+			left(1, "||"), left(2, "&&"), left(3, "==, !=, <, <=, >, >="), left(4, "+, -, |, ^"), left(5, "*, /, %, <<, >>, &, &^"),
+			unary(6, 6, "!·", "-·", "+·", "^·", "*·", "&·", "<-·"), unary(7, 7, "·.m", "·.g(h)", "·[i]", "·.(T)", "·.g[int, T](h)"),
 		),
-		means: `&&\S|\+\+|--`,
+		means:     `&&\S|\+\+|--`,
+		allowLoss: []lossRule{{pattern: `\*g\[int, T\]\(d\)`, kind: lossOpaqueOnly}}, // go.yaml marks *g[A, B](x) opaque (parsed as conversion)
 	},
 	// ECMAScript, 13.4 to 13.14. ?? does not mix with || and &&, and ** takes no
 	// prefix operator on its left.
-	"js": {path: "x.js", before: "async function f() { x = ", after: "; }", atoms: []string{"a", "b.c", "f(d)", "1"}, forms: webForms, means: `\+\+|--|await -a|await \([^)]*\)` + "`"},
+	"js": {path: "x.js", before: "async function f() { x = ", after: "; }", atoms: []string{"a", "b.c", "f(d)", "1"}, forms: webForms, means: `\+\+|--`},
 	// TypeScript handbook, Type Assertions, for as and satisfies: like <.
 	"ts": {
 		path: "x.ts", before: "async function f() { x = ", after: "; }",
 		atoms:     []string{"a", "b.c", "f(d)", "1", "g<T>(d)"},
 		forms:     slices.Concat(webForms, unary(8, 8, "· as T", "· satisfies T"), unary(14, 14, "·!", "·.g<T>(h)")),
-		means:     `\+\+|--| <[^<>()&|=]*> ?\(|(^|[^.])g<T>\(d\)|! =|(as|satisfies) T [&|<]|await \(.*(as|satisfies) T`,
+		means:     `\+\+|--| <[^<>()&|=]*> ?\(|(^|[^.])g<T>\(d\)|! =|(as|satisfies) T [&|<]`,
 		allowLoss: []lossRule{{pattern: `< \(-1\)`, kind: lossEither}}, // tree-sitter-typescript parses < (-1) === as ambiguous generic
 	},
 	"tsx": {
 		path: "x.tsx", before: "async function f() { x = ", after: "; }",
 		atoms:     []string{"a", "b.c", "f(d)", "1", "g<T>(d)"},
 		forms:     slices.Concat(webForms, unary(8, 8, "· as T", "· satisfies T"), unary(14, 14, "·!", "·.g<T>(h)")),
-		means:     `\+\+|--| <[^<>()&|=]*> ?\(|(^|[^.])g<T>\(d\)|! =|(as|satisfies) T [&|<]|await \(.*(as|satisfies) T`,
+		means:     `\+\+|--| <[^<>()&|=]*> ?\(|(^|[^.])g<T>\(d\)|! =|(as|satisfies) T [&|<]`,
 		allowLoss: []lossRule{{pattern: `< \(-1\)`, kind: lossEither}}, // tree-sitter-tsx parses < (-1) === as ambiguous generic
 	},
 	// Python reference, 6.17. Comparisons form a chain, so a second one needs
@@ -235,30 +232,35 @@ var surfaces = map[string]*expressions{
 		atoms: []string{"a", "b.c", "f(d)", "1", "g[T](d)"},
 		forms: slices.Concat(
 			choice(1, "· if · else ·", 2, 2, 1), left(2, "or"), left(3, "and"), unary(4, 4, "not ·"),
-			alone(5, "<, <=, >, >=, ==, !=, in, not in, is, is not"), left(8, "&"), left(10, "+, -"),
-			left(11, "*"), unary(12, 12, "-·", "+·", "~·"), unary(14, 15, "await ·"), unary(15, 15, "·.m", "·.g(h)", "·[i]"),
+			alone(5, "<, <=, >, >=, ==, !=, in, not in, is, is not"), left(6, "|"), left(7, "^"), left(8, "&"), left(9, "<<, >>"), left(10, "+, -"),
+			left(11, "*, /, //, %, @"), unary(12, 12, "-·", "+·", "~·"), infixes(13, "**", 14, 12), unary(14, 15, "await ·"), unary(15, 15, "·.m", "·.g(h)", "·[i]"),
 		),
 		allowLoss: []lossRule{
-			{pattern: `& ~g\[T\]\(d\)`, kind: lossEither}, // tree-sitter-python grammar limit on ~ after &
+			{pattern: `await (?:\((?:[^()\n]|\([^()\n]*\))*\)|[^\s()+\-*/%&|^<>=!,]+) \*\*`, kind: lossEither}, // tree-sitter-python grammar limit on await **
+			{pattern: `& ~g\[T\]\(d\)`, kind: lossEither},                                                      // tree-sitter-python grammar limit on ~ after &
 		},
 		absent: map[string]string{"<>": "only Python 2 has it"},
 	},
 	// Rust reference, Expression precedence.
 	"rs": {
 		path: "x.rs", before: "async fn f() { x = ", after: "; }",
-		atoms: []string{"a", "b.c", "f(d)", "1", "<T as D>::e(a)"},
+		atoms: []string{"a", "b.c", "f(d)", "1", "g::<T>(d)", "<T as D>::e(a)"},
 		forms: slices.Concat(
-			left(3, "||"), left(4, "&&"), alone(5, "=="), left(8, "&"),
-			left(10, "+, -"), left(11, "*"), unary(12, 12, "· as T"), unary(13, 13, "-·", "*·", "!·", "&·", "&mut ·"),
-			unary(14, 14, "·.m", "·.g(h)", "·[i]", "·.await"),
+			alone(2, ".., ..="), left(3, "||"), left(4, "&&"), alone(5, "==, !=, <, <=, >, >="), left(6, "|"), left(7, "^"), left(8, "&"), left(9, "<<, >>"),
+			left(10, "+, -"), left(11, "*, /, %"), unary(12, 12, "· as T"), unary(13, 13, "-·", "*·", "!·", "&·", "&mut ·"),
+			unary(14, 14, "·?", "·.m", "·.g(h)", "·[i]", "·.g::<T>(h)", "·.await"),
 		),
 		means: `as T <|&&\S`,
+		allowLoss: []lossRule{
+			{pattern: `\.\. <T as D>::e\(a\)`, kind: lossEither},
+			{pattern: `\.\. &mut `, kind: lossEither},
+		},
 	},
 }
 
 var webForms = slices.Concat(
-	choice(1, "· ? · : ·", 2, 0, 1), left(2, "||"), left(3, "&&"), left(6, "&"),
-	left(8, "instanceof"), left(10, "+, -"), left(11, "*"),
+	choice(1, "· ? · : ·", 2, 0, 1), left(2, "||"), left(3, "&&"), left(4, "|"), left(5, "^"), left(6, "&"), left(7, "==, !=, ===, !=="),
+	left(8, "<, <=, >, >=, in, instanceof"), left(9, "<<, >>, >>>"), left(10, "+, -"), left(11, "*, /, %"), infixes(12, "**", 14, 12), infixes(2, "??", 4, 4),
 	unary(13, 13, "!·", "-·", "+·", "~·", "typeof ·", "void ·", "await ·"), unary(14, 14, "·.m", "·?.m", "·.g(h)", "·[i]", "·`h`"),
 )
 
@@ -420,7 +422,8 @@ func (e *expressions) check(t *testing.T) {
 func TestGroupingLossClassifier(t *testing.T) {
 	t.Parallel()
 	tsRules := surfaces["ts"].allowLoss
-	goRules := []lossRule{{pattern: `\*g\[int, T\]\(d\)`, kind: lossOpaqueOnly}}
+	pyRules := surfaces["py"].allowLoss
+	goRules := surfaces["go"].allowLoss
 
 	okLoss := lossSummary{}
 	syntaxLoss := lossSummary{hasLoss: true}
@@ -437,6 +440,19 @@ func TestGroupingLossClassifier(t *testing.T) {
 	// Unrelated paired loss stays unexpected even after allowed ones.
 	if got := classifyPairLoss("a < -a", syntaxLoss, "a < (-a)", syntaxLoss, tsRules); got != lossUnexpectedBoth {
 		t.Fatalf("unqualified paired loss = %v, want lossUnexpectedBoth", got)
+	}
+	// Python await ** allowed only for direct await/power, not broad await ... + ... **.
+	if got := classifyPairLoss("await a ** a", opaqueLoss, "(await a) ** a", okLoss, pyRules); got != lossAllowedShortOnly {
+		t.Fatalf("direct py await ** short loss = %v, want lossAllowedShortOnly", got)
+	}
+	if got := classifyPairLoss("await a + a ** a", opaqueLoss, "(await a) + (a ** a)", okLoss, pyRules); got != lossUnexpectedShortOnly {
+		t.Fatalf("broad py await + ** must not be excused = %v, want lossUnexpectedShortOnly", got)
+	}
+	if got := classifyPairLoss("await a and b ** a", opaqueLoss, "(await a) and (b ** a)", okLoss, pyRules); got != lossUnexpectedShortOnly {
+		t.Fatalf("keyword-operator py await and ** must not be excused = %v, want lossUnexpectedShortOnly", got)
+	}
+	if got := classifyPairLoss("await a ** a", opaqueLoss, "(await a) ** a", opaqueLoss, pyRules); got != lossUnexpectedBoth {
+		t.Fatalf("both-fail with only short qualifying must not be excused = %v, want lossUnexpectedBoth", got)
 	}
 	// Category guard: Go *g[int, T](d) allows opaque only, not syntax loss or mixed loss.
 	if got := classifyPairLoss("*g[int, T](d)", opaqueLoss, "*(g[int, T](d))", okLoss, goRules); got != lossAllowedShortOnly {
@@ -527,9 +543,9 @@ func TestSupportedConversionsSurviveBothRenderings(t *testing.T) {
 					if len(vals) != 1 || vals[0].Kind() != Name || vals[0].Name() != "a" {
 						t.Errorf("%s %s %q: Conversion PartValue = %s, want single Name(a)", surface, side.label, tc.short, grouped(conv))
 					}
-					if len(conv.All(PartType)) != tc.wantTypes {
-						t.Errorf("%s %s %q: Conversion PartType count = %d, want %d",
-							surface, side.label, tc.short, len(conv.All(PartType)), tc.wantTypes)
+					if len(conv.All(PartType)) != tc.wantTypes || len(conv.All(PartSpec)) != 0 {
+						t.Errorf("%s %s %q: Conversion roles = (type=%d spec=%d), want (%d, 0)",
+							surface, side.label, tc.short, len(conv.All(PartType)), len(conv.All(PartSpec)), tc.wantTypes)
 					}
 				} else if len(convs) != 0 {
 					t.Errorf("%s %s %q: expected 0 Conversion nodes, got %d (%s)", surface, side.label, tc.short, len(convs), grouped(side.root))
@@ -547,9 +563,11 @@ func TestSupportedConversionsSurviveBothRenderings(t *testing.T) {
 						len(callees[0].All(PartName)) != 1 || callees[0].All(PartName)[0].Name() != "g" {
 						t.Errorf("%s %s %q: generic Call callee = %s, want Member(a, g)", surface, side.label, tc.short, grouped(call))
 					}
+					targs := call.All(PartTypeArguments)
 					args := call.All(PartArguments)
-					if len(args) != 1 || len(args[0].All(PartValue)) != 1 || args[0].All(PartValue)[0].Name() != "h" {
-						t.Errorf("%s %s %q: generic Call args = %s, want args=[h]",
+					if len(targs) != 1 || len(targs[0].All(PartName)) != 1 || targs[0].All(PartName)[0].Name() != "T" ||
+						len(args) != 1 || len(args[0].All(PartValue)) != 1 || args[0].All(PartValue)[0].Name() != "h" {
+						t.Errorf("%s %s %q: generic Call type_args/args = %s, want type_args=[T] args=[h]",
 							surface, side.label, tc.short, grouped(call))
 					}
 				}

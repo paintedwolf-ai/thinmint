@@ -49,7 +49,7 @@ func TestPythonSpreadBoundaries(t *testing.T) {
 			t.Errorf("%s: want outer spread %t, got %s", c.expr, c.spread, grouped(rows))
 			continue
 		}
-		if c.inner != "" && !has(e, func(n Node) bool {
+		if c.inner != "" && !has(e.One(PartValue), func(n Node) bool {
 			return n.Kind() == c.inner && n.Attr(AttrSpread) == "list"
 		}) {
 			t.Errorf("%s lost the spread inside its %s", c.expr, c.inner)

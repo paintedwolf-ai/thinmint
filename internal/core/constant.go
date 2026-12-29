@@ -52,7 +52,7 @@ func exprConstantTrueForm(lang string, expr syntax.Node) (bool, string) {
 	if !expr.Valid() {
 		return false, ""
 	}
-	isJS := lang == "js" || lang == "ts" || lang == "tsx"
+	isJS := isWebLang(lang)
 	switch expr.Kind() {
 	case syntax.Collection:
 		form := expr.Attr(syntax.AttrForm)
@@ -68,7 +68,7 @@ func exprConstantTrueForm(lang string, expr syntax.Node) (bool, string) {
 			return false, ""
 		}
 		for _, e := range entries {
-			if e.Attr(syntax.AttrSpread) == "" {
+			if e.Kind() == syntax.Entry && e.Attr(syntax.AttrSpread) == "" {
 				return true, fmt.Sprintf("a non-empty %s literal is always truthy", form)
 			}
 		}
@@ -175,7 +175,7 @@ func evalLiteral(lang string, n syntax.Node) litVal {
 		if form != "list" && form != "tuple" {
 			return litVal{}
 		}
-		isJS := lang == "js" || lang == "ts" || lang == "tsx"
+		isJS := isWebLang(lang)
 		entries := n.All(syntax.PartEntries)
 		if len(entries) == 0 {
 			if isJS && form == "list" {
@@ -184,7 +184,7 @@ func evalLiteral(lang string, n syntax.Node) litVal {
 			return litVal{ok: true, kind: "collection", truth: false}
 		}
 		for _, e := range entries {
-			if e.Attr(syntax.AttrSpread) == "" {
+			if e.Kind() == syntax.Entry && e.Attr(syntax.AttrSpread) == "" {
 				return litVal{ok: true, kind: "collection", truth: true}
 			}
 		}
