@@ -403,6 +403,7 @@ func TestDoneCallbackCompletionParameter(t *testing.T) {
 			{"each-two-params", "import {test} from '" + mod + "'; test.each([[1, 2]])('adds', (a, b) => {})", false},
 			{"each-two-params-done", "import {test} from '" + mod + "'; test.each([[1, 2]])('adds', (a, b, done) => {})", true},
 			{"each-one-param", "import {test} from '" + mod + "'; test.each([1])('one', (a) => {})", false},
+			// Bun's docs do not specify fn.length; excluding default parameters there is our choice.
 			{"each-one-row-default-second", "import {test} from '" + mod + "'; test.each([1])('def', (a, b = 2) => {})", false},
 			{"each-one-row-done", "import {test} from '" + mod + "'; test.each([1])('done', (a, done) => {})", true},
 			{"rest-params", "import {test} from '" + mod + "'; test('rest', (...args) => {})", false},
