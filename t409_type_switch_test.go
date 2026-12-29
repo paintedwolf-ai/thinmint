@@ -203,7 +203,7 @@ func TestAfterUnconditionalReturn(t *testing.T) {
 
 	t.Run("js_switch_return_default_throw_quiet", func(t *testing.T) {
 		rep := scanSingle(t, map[string]string{
-			"package.json": "{\"name\":\"demo\"}\n",
+			"package.json":   "{\"name\":\"demo\"}\n",
 			"test/s.test.js": "function pick() { return 1; }\n\ntest('switch', () => {\n  const v = pick();\n  switch (v) {\n    case 1:\n      return;\n    default:\n      throw new Error('unexpected');\n  }\n});\n",
 		})
 		if n := countFindings(rep); n != 0 {
