@@ -33,10 +33,11 @@ test("j", () => {
 import { expect, test } from "@playwright/test";
 test("pw", async () => {
 	expect(page).toHaveLength;
+	expect(page.getByText("Saved"));
 });
 `, WebConfig{})
-	if got := countRule(pw, "T411"); got != 1 {
-		t.Fatalf("expected 1 T411 finding in playwright test, got %d: %+v", got, pw.Findings)
+	if got := countRule(pw, "T411"); got != 2 {
+		t.Fatalf("expected 2 T411 findings in playwright test, got %d: %+v", got, pw.Findings)
 	}
 
 	// Control: normal completed matcher chain.

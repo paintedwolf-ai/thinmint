@@ -62,9 +62,13 @@ func (w *webWalker) matchDiscardedExpectStmt(n syntax.Node, fnName string, env w
 	// Bare `expect(x)` or `expect(await x)` statement without a matcher.
 	if n.Kind() == syntax.Call {
 		if lib, ok := matchWebExpectCall(n, env); ok {
-			for _, arg := range n.All(syntax.PartArguments) {
-				if argCallsThrowingQuery(argValue(arg)) {
-					return Check{}, false
+			// Testing Library getBy*/findBy* throw on missing elements, except in
+			// Playwright where getBy* only builds a lazy Locator and never throws.
+			if lib != "playwright" {
+				for _, arg := range n.All(syntax.PartArguments) {
+					if argCallsThrowingQuery(argValue(arg)) {
+						return Check{}, false
+					}
 				}
 			}
 			return newDiscardedCheck(w.tree, fnName, n.Span(), lib, w.lang,
