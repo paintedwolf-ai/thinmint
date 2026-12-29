@@ -418,25 +418,20 @@ func rustIfLetErrNode(test syntax.Node) string {
 		return ""
 	}
 	pat := test.One(syntax.PartPattern)
-	if !pat.Valid() {
+	if !pat.Valid() || pat.Kind() != syntax.Pattern || pat.Attr(syntax.AttrForm) != "type" {
 		return ""
 	}
-	if pat.Kind() == syntax.Call {
-		callee := pat.One(syntax.PartCallee)
-		args := pat.All(syntax.PartArguments)
-		if callee.Valid() && callee.Kind() == syntax.Name && callee.Name() == "Err" && len(args) == 1 {
-			if v := argValue(args[0]); v.Valid() && v.Kind() == syntax.Name && v.Name() != "_" {
-				return v.Name()
-			}
-		}
+	typ := pat.One(syntax.PartType)
+	if !typ.Valid() {
+		return ""
 	}
-	if pat.Kind() == syntax.Pattern {
-		parts := pat.All(syntax.PartParts)
-		if len(parts) == 1 && parts[0].Valid() && parts[0].Kind() == syntax.Name && parts[0].Name() != "_" {
-			if pat.Name() == "Err" || (pat.One(syntax.PartType).Valid() && pat.One(syntax.PartType).Name() == "Err") {
-				return parts[0].Name()
-			}
-		}
+	typeName := typ.One(syntax.PartName)
+	if !typeName.Valid() || typeName.Kind() != syntax.Name || typeName.Name() != "Err" {
+		return ""
 	}
-	return ""
+	parts := pat.All(syntax.PartParts)
+	if len(parts) != 1 || parts[0].Kind() != syntax.Pattern || parts[0].Attr(syntax.AttrForm) != "bind" {
+		return ""
+	}
+	return parts[0].Name()
 }
