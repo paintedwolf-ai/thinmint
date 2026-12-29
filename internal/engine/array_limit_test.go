@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
+	"github.com/paintedwolf-ai/thinmint/internal/index"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -269,5 +271,41 @@ func TestPerFileArrayLimitBaseOnlyUnselectedTestFile(t *testing.T) {
 	}
 	if rep.Run.Incomplete(true) {
 		t.Fatalf("expected gate scan to stay complete for unselected base-only test refusal")
+	}
+}
+
+func TestMayHoldTestsDoesNotReparseReadRefusal(t *testing.T) {
+	dir := t.TempDir()
+	const path = "dep.py"
+	if err := os.WriteFile(filepath.Join(dir, path), []byte("VALUE = 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reason := syntax.ErrArrayLimit.Error()
+	s := &snapshot{
+		root:     checkout{root: dir},
+		files:    map[string]string{path: "already-read"},
+		bad:      map[string]bool{path: true},
+		unread:   map[string]string{path: reason},
+		selected: map[string]bool{path: true},
+		code:     map[string]index.Code{path: {Known: false, Why: reason}},
+		named:    &selection{storage: syntax.NewStorage(syntax.StorageLimit, syntax.ArrayLimit), set: frameworks.Builtin()},
+	}
+	got, err := s.mayHoldTests(nil, nil, nil)
+	if err != nil {
+		t.Fatalf("mayHoldTests failed: %v", err)
+	}
+	if len(got) != 1 || got[0].Path != path || !strings.Contains(got[0].Reason, reason) {
+		t.Fatalf("expected refused working file to reuse its recorded reason without reparsing, got %+v", got)
+	}
+
+	// Control: when the working file was not yet read (empty hash), mayHoldTests
+	// falls back to mayHoldTestsInBlob.
+	s.files[path] = ""
+	got, err = s.mayHoldTests(nil, nil, nil)
+	if err != nil {
+		t.Fatalf("mayHoldTests fallback failed: %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("expected unread file without recorded hash to probe via mayHoldTestsInBlob, got %+v", got)
 	}
 }
