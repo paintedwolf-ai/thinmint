@@ -283,7 +283,7 @@ func TestSettlingPreservesExactGuardAssignmentsAndJoinedCorrelation(t *testing.T
 			for _, perm := range permute(elems) {
 				w := &merging{ways: &ways{maker: &maker{}, memory: newMemory()}}
 				a, b := &graph.Value{}, &graph.Value{}
-				sA, sB := &slot{name: "a"}, &slot{name: "b"}
+				sA, sB := &slot{}, &slot{}
 				e := &env{}
 				w.put(e, sA, a)
 				w.put(e, sB, b)
@@ -320,9 +320,9 @@ func TestSettlingPreservesExactGuardAssignmentsAndJoinedCorrelation(t *testing.T
 		j := &graph.Value{Kind: graph.JoinKind}
 		v1, v2 := &graph.Value{}, &graph.Value{}
 		e := &env{}
-		w.put(e, &slot{name: "a"}, a)
-		w.put(e, &slot{name: "b"}, b)
-		w.put(e, &slot{name: "j"}, j)
+		w.put(e, &slot{}, a)
+		w.put(e, &slot{}, b)
+		w.put(e, &slot{}, j)
 		mk := func(av, bv bool, jv *graph.Value) path {
 			c := w.more(nil, a, nil, av)
 			c = w.more(c, b, nil, bv)
