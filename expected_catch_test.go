@@ -6,6 +6,7 @@ import (
 )
 
 func TestCaughtAssertionVerificationBelongsToOneExit(t *testing.T) {
+	t.Parallel()
 	const mock = `import pytest
 
 def test_calls(mocker):
@@ -54,6 +55,7 @@ func TestEmpty(t *testing.T) {
 `, "fail", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			rep := scanBundledForCaught(t, map[string]string{tc.path: tc.src})
 			requireSingleTest(t, tc.name, rep, true)
 			if got := hasRule(rep, "T624"); got != tc.swallowed {

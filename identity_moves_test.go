@@ -12,6 +12,7 @@ import (
 )
 
 func TestMovedDeclarationsAreNotNew(t *testing.T) {
+	t.Parallel()
 	const body = "def helper(v):\n    return v\n\ndef test_a():\n    helper(1)\n    assert True\n"
 	const small = "def test_m():\n    assert 1 == 1\n"
 	class := func(a, b string) string {
@@ -32,6 +33,7 @@ func TestMovedDeclarationsAreNotNew(t *testing.T) {
 		"moved class, edited": {map[string]string{"test_a.py": class(method, "")}, map[string]string{"test_a.py": class("", strings.Replace(method, "True", "True, 1", 1))}, []string{"GCONST"}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, c.before)
 			repo.replace(c.after)
 			full := repo.scan(engine.Options{})
@@ -70,6 +72,7 @@ func (repo *identityRepo) checkOrigin(path, change string) {
 }
 
 func TestReplacedPriorSource(t *testing.T) {
+	t.Parallel()
 	const old = "test_old.py"
 	const added = "test_new.py"
 	const test = "def test_weak(): assert True\n"
@@ -86,6 +89,7 @@ func TestReplacedPriorSource(t *testing.T) {
 		{"copy", test, test + "# note\n", "added"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, map[string]string{old: tc.before})
 			repo.replace(map[string]string{old: tc.after, added: test})
 			repo.checkOrigin(added, tc.change)
@@ -94,6 +98,7 @@ func TestReplacedPriorSource(t *testing.T) {
 }
 
 func TestOccupiedDestinations(t *testing.T) {
+	t.Parallel()
 	const a, b, c, d = "test_a.py", "test_b.py", "test_c.py", "test_d.py"
 	const first = "def test_x(): pass\n"
 	const second = "def test_x(): assert True\n"
@@ -123,6 +128,7 @@ func TestOccupiedDestinations(t *testing.T) {
 			map[string]string{b: second, c: second}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			const keep = "test_keep.py"
 			tc.before[keep] = "def test_kept(): pass\n"
 			tc.after[keep] = "def test_kept(): assert True\n"
@@ -150,6 +156,7 @@ func TestOccupiedDestinations(t *testing.T) {
 }
 
 func TestCopyOriginIndependentOfSelection(t *testing.T) {
+	t.Parallel()
 	const goTest = `package p
 import ("testing";"github.com/stretchr/testify/assert")
 func TestX(t *testing.T) { assert.True(t,true) }
@@ -173,6 +180,7 @@ func TestX(t *testing.T) { assert.True(t,true) }
 		{"table replaces sibling", "x.test.ts", imports + first + second, imports + first + table, imports + second, "ambiguous"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			a, b := "a/"+tc.file, "b/"+tc.file
 			repo := newIdentityRepo(t, map[string]string{a: tc.old})
 			after := map[string]string{b: tc.copy}
@@ -206,6 +214,7 @@ func TestX(t *testing.T) { assert.True(t,true) }
 }
 
 func TestMovedOwnerCoverage(t *testing.T) {
+	t.Parallel()
 	const shop = "def test_ready(): pass\nfrom base import Parent\nclass ShopCase(Parent):\n    def test_price(self): pass\n"
 	const parent = "import unittest\nclass Parent(unittest.TestCase): pass\n"
 	const peer = "def test_peer(): pass\n"
@@ -226,6 +235,7 @@ func TestMovedOwnerCoverage(t *testing.T) {
 		"every test unread":           {map[string]string{"test_a.py": damaged}, map[string]string{"test_b.py": damaged}, "", "test_b.py"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			for _, files := range []map[string]string{c.before, c.after} {
 				files["pytest.ini"] = "[pytest]\npython_files = test_*.py\n"
 				files["test_keep.py"] = "def test_keep(): pass\n"
@@ -254,6 +264,7 @@ func TestMovedOwnerCoverage(t *testing.T) {
 }
 
 func TestOpenRegistrationAfterFileSelection(t *testing.T) {
+	t.Parallel()
 	const path = "shop.py"
 	files := func(pattern, source string) map[string]string {
 		return map[string]string{
@@ -281,6 +292,7 @@ func TestOpenRegistrationAfterFileSelection(t *testing.T) {
 			"leaves":          {"shop.py", "", false, false},
 		} {
 			t.Run(kind+"/"+name, func(t *testing.T) {
+				t.Parallel()
 				repo := newIdentityRepo(t, files(c.before, body.source))
 				repo.replace(files(c.after, body.source))
 				reason := body.reason
@@ -309,6 +321,7 @@ func TestOpenRegistrationAfterFileSelection(t *testing.T) {
 }
 
 func TestExtractedRowOrigin(t *testing.T) {
+	t.Parallel()
 	const main = "shop_test.go"
 	const header = "package shop\nimport \"testing\"\n"
 	const imports = "import \"github.com/stretchr/testify/assert\"\n"
@@ -319,7 +332,9 @@ func TestExtractedRowOrigin(t *testing.T) {
 		{"unread", "for _,n := range load() { _=n; " + call + " }"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			t.Run("inline with helper retained", func(t *testing.T) {
+				t.Parallel()
 				files := map[string]string{
 					"go.mod":         "module shop\n",
 					main:             header + "func load() []int { return nil }\n" + fn + "check(t)}",
@@ -393,6 +408,7 @@ func TestExtractedRowOrigin(t *testing.T) {
 }
 
 func TestLoopRowOrigin(t *testing.T) {
+	t.Parallel()
 	for path, body := range map[string]struct{ outer, inner, check, end string }{
 		"shop_test.go": {
 			"package shop\nimport (\"testing\"; \"github.com/stretchr/testify/assert\")\nfunc TestShop(t *testing.T){for _,a:=range []int{1}{_=a;",
@@ -412,6 +428,7 @@ func TestLoopRowOrigin(t *testing.T) {
 			{"value", one, strings.Replace(one, "1", "2", 1), "added"},
 		} {
 			t.Run(path+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
 				repo := newIdentityRepo(t, map[string]string{path: tc.before})
 				repo.replace(map[string]string{path: tc.after})
 				repo.checkOrigin(path, tc.change)
@@ -421,6 +438,7 @@ func TestLoopRowOrigin(t *testing.T) {
 }
 
 func TestRowKeyRole(t *testing.T) {
+	t.Parallel()
 	const path = "cases_test.go"
 	source := func(loop, use string) string {
 		return `package shop
@@ -442,6 +460,7 @@ func TestRate(t *testing.T) {
 		{"new key", entry, strings.Replace(entry, "0:1", "2:1", 1), "added"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, map[string]string{path: tc.before})
 			repo.replace(map[string]string{path: tc.after})
 			repo.checkOrigin(path, tc.want)
@@ -450,6 +469,7 @@ func TestRate(t *testing.T) {
 }
 
 func TestPositionalRowOrder(t *testing.T) {
+	t.Parallel()
 	table := func(values, names, reads string) string {
 		return "import {test,expect} from 'vitest'; test.each([" + values + "])('rate',(" + names + ")=>{ const used=[" + reads + "];expect(true).toBe(true)})"
 	}
@@ -475,12 +495,14 @@ func TestPositionalRowOrder(t *testing.T) {
 		{"map keys", goPath, loops("a:=range map[int]int{3:1}", "b:=range map[int]int{4:2}"), loops("b:=range map[int]int{3:2}", "a:=range map[int]int{4:1}"), "added"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, map[string]string{tc.path: tc.before})
 			repo.replace(map[string]string{tc.path: tc.after})
 			repo.checkOrigin(tc.path, tc.change)
 		})
 	}
 	t.Run("opposite row retained", func(t *testing.T) {
+		t.Parallel()
 		origIDs := findingIDs(newIdentityRepo(t, map[string]string{js: base}).scan(engine.Options{}), "GCONST")
 		revIDs := findingIDs(newIdentityRepo(t, map[string]string{js: table("[2,1]", "a,b", "a,b")}).scan(engine.Options{}), "GCONST")
 		if len(origIDs) != 1 || len(revIDs) != 1 || origIDs[0] == revIDs[0] {
@@ -534,6 +556,7 @@ func TestPositionalRowOrder(t *testing.T) {
 }
 
 func TestFixedRowRegistration(t *testing.T) {
+	t.Parallel()
 	files := func(names, values string) map[string]string {
 		return map[string]string{
 			"shop.test.ts": "import {test,expect} from 'vitest'; import {cases} from './table'; " +
@@ -548,6 +571,7 @@ func TestFixedRowRegistration(t *testing.T) {
 		{"distinct", "b,a", "[1,2],[3,1]", "dependency"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, files("a,b", "[1,2]"))
 			repo.replace(files(tc.names, tc.values))
 			r := repo.scan(engine.Options{Base: "HEAD"})
@@ -564,6 +588,7 @@ func TestFixedRowRegistration(t *testing.T) {
 		})
 	}
 	t.Run("competing reversals", func(t *testing.T) {
+		t.Parallel()
 		repo := newIdentityRepo(t, files("a,b", "[1,2]"))
 		repo.replace(files("b,a", "[1,2],[2,1]"))
 		r := repo.scan(engine.Options{Base: "HEAD"})
@@ -574,6 +599,7 @@ func TestFixedRowRegistration(t *testing.T) {
 }
 
 func TestCompetingLoopRows(t *testing.T) {
+	t.Parallel()
 	const policy = `schema: thinmint.rules/v1
 rules:
 - {id: GTRUE, title: Constant, scope: test, severity: high, claim: cannot_fail, gate: true, select: {from: test.checks, as: item, where: {all: [{fact: [true_literal, item.subject]}, {fact: [true_literal, item.expected]}]}}, witness: source_span, risk: r, advice: a}
@@ -634,6 +660,7 @@ rules:
 }
 
 func TestChangeScopeExamplesMatchScanPositionalRowOrder(t *testing.T) {
+	t.Parallel()
 	const beforeSrc = "import {test,expect} from 'vitest';\ntest.each([[1,2],[2,1]])('rate', (a,b) => { expect(a).toBe(1); expect(b).toBe(2); });\n"
 	const afterSwappedRemoved = "import {test,expect} from 'vitest';\ntest.each([[1,2],[2,1]])('rate', (b,a) => { expect(a).toBe(1); });\n"
 	const afterSameOrderRemoved = "import {test,expect} from 'vitest';\ntest.each([[1,2],[2,1]])('rate', (a,b) => { expect(a).toBe(1); });\n"
@@ -693,6 +720,7 @@ rules:
 	}
 
 	t.Run("ambiguous swapped callback cannot certify match", func(t *testing.T) {
+		t.Parallel()
 		pol := makePolicy(beforeSrc, afterSwappedRemoved, "match")
 		exRep := runExample(t, pol)
 		if exRep.Passed != 0 || len(exRep.Failures) != 1 || exRep.Failures[0].Got != "unpaired_before" {
@@ -707,6 +735,7 @@ rules:
 	})
 
 	t.Run("same order removed check matches in both example and scan", func(t *testing.T) {
+		t.Parallel()
 		pol := makePolicy(beforeSrc, afterSameOrderRemoved, "match")
 		exRep := runExample(t, pol)
 		if exRep.Total != 1 || exRep.Passed != 1 || len(exRep.Failures) != 0 {
@@ -721,6 +750,7 @@ rules:
 	})
 
 	t.Run("same order unchanged check stays clear in both example and scan", func(t *testing.T) {
+		t.Parallel()
 		pol := makePolicy(beforeSrc, afterSameOrderNoChange, "clear")
 		exRep := runExample(t, pol)
 		if exRep.Total != 1 || exRep.Passed != 1 || len(exRep.Failures) != 0 {
@@ -735,6 +765,7 @@ rules:
 	})
 
 	t.Run("no predecessor with similar test elsewhere cannot certify match", func(t *testing.T) {
+		t.Parallel()
 		pol := strings.Replace(makePolicy(beforeSrc, afterSameOrderRemoved, "match"), "      before:\n        shop.test.js:", "      before:\n        other.test.js:", 1)
 		exRep := runExample(t, pol)
 		if exRep.Passed != 0 || len(exRep.Failures) != 1 || exRep.Failures[0].Got != "unpaired_before" {
@@ -749,6 +780,7 @@ rules:
 	})
 
 	t.Run("unique byte-identical file move pairs in both example and scan", func(t *testing.T) {
+		t.Parallel()
 		pol := strings.Replace(makePolicy(beforeSrc, afterSameOrderNoChange, "clear"), "      before:\n        shop.test.js:", "      before:\n        old.test.js:", 1)
 		exRep := runExample(t, pol)
 		if exRep.Total != 1 || exRep.Passed != 1 || len(exRep.Failures) != 0 {

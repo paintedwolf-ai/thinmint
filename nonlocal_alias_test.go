@@ -13,6 +13,7 @@ import (
 // snapshot comparison modeled, whereas read-only closures and stable aliases
 // still fire same_value.
 func TestEscapedNonlocalAliasControls(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"prod.py": `class Client:
     def __init__(self, provider=None):
@@ -143,6 +144,7 @@ def test_stable_alias():
 // snapshots across subsequent calls, while a read-only handler and stable alias
 // still fire same_value.
 func TestGoMapEscapedHandlerSubtestAliasControls(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"go.mod": "module example.test/mcp\n",
 		"helper_test.go": `package mcp

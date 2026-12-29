@@ -8,7 +8,9 @@ import (
 )
 
 func TestRC05ReceiverStateConfinement(t *testing.T) {
+	t.Parallel()
 	t.Run("go receiver writes and opaque calls", func(t *testing.T) {
+		t.Parallel()
 		for add, want := range map[string]query.Truth{
 			"c.count = c.count + qty": query.True,
 			"external(c, qty)":        query.Unknown,
@@ -31,6 +33,7 @@ func TestRC05ReceiverStateConfinement(t *testing.T) {
 	})
 
 	t.Run("python stateful cart control is complete and quiet", func(t *testing.T) {
+		t.Parallel()
 		r := lossScan(t, nil, map[string]string{
 			"cart.py":      "class Cart:\n    def __init__(self):\n        self.items = []\n    def add(self, qty):\n        self.items.append(qty)\n    def total(self):\n        return sum(self.items)\n",
 			"test_cart.py": "from cart import Cart\n\ndef test_control():\n    c = Cart()\n    c.add(2)\n    assert c.total() == 2\n",
@@ -44,6 +47,7 @@ func TestRC05ReceiverStateConfinement(t *testing.T) {
 	})
 
 	t.Run("receiver passed to unresolved helper stays unresolved", func(t *testing.T) {
+		t.Parallel()
 		r := lossScan(t, nil, map[string]string{
 			"cart.py":      "class Cart:\n    def __init__(self):\n        self.items = []\n    def add(self, qty):\n        self.items.append(qty)\n    def total(self):\n        return sum(self.items)\n",
 			"test_cart.py": "from cart import Cart\n\ndef test_escaped():\n    c = Cart()\n    helper(c)\n    c.add(2)\n    assert c.total() == 2\n",
@@ -54,6 +58,7 @@ func TestRC05ReceiverStateConfinement(t *testing.T) {
 	})
 
 	t.Run("go stateful cart control is complete and quiet", func(t *testing.T) {
+		t.Parallel()
 		r := lossScan(t, nil, map[string]string{
 			"cart.go": `package shop
 type Cart struct { items []int }

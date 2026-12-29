@@ -6,6 +6,7 @@ import (
 )
 
 func TestBoundMethodChanges(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, global, body string
 		idle, unresolved   bool
@@ -33,6 +34,7 @@ func TestBoundMethodChanges(t *testing.T) {
 		{"bound destination", "", "p := Box{}; write := p.write; write(other)", true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			src := fmt.Sprintf(`package calc
 
 import "testing"
@@ -61,6 +63,7 @@ func TestTarget(t *testing.T) {
 }
 
 func TestMethodExpressionResult(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, first, second string
 		idle                bool
@@ -69,6 +72,7 @@ func TestMethodExpressionResult(t *testing.T) {
 		{"nonempty result", "", "2", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			checkMethodTarget(t, fmt.Sprintf(`package calc
 
 import "testing"

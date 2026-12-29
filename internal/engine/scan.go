@@ -33,6 +33,9 @@ type Options struct {
 	// finding ID -> reason maps decoded by the CLI. Never auto-loaded by Scan.
 	Acknowledgements     map[string]string
 	BaseAcknowledgements map[string]string
+	// Dir overrides the working directory used to open the Git work tree.
+	// Empty uses the process working directory.
+	Dir string
 	// Frameworks holds the convention tables. Nil means the builtin tables.
 	Frameworks *frameworks.Set
 }
@@ -92,7 +95,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 			return nil, fmt.Errorf("unknown rule %q", id)
 		}
 	}
-	base, e := commitRevision(o.Base)
+	base, e := commitRevisionIn(o.Dir, o.Base)
 	if e != nil {
 		return nil, e
 	}
@@ -104,12 +107,12 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	r.Run.Base = base
 	var current, old *snapshot
 	var prior *index.Revision
-	current, e = snapshotOf("", o.Paths, o.Workers, o.Frameworks, nil, storage)
+	current, e = snapshotOfIn(o.Dir, "", o.Paths, o.Workers, o.Frameworks, nil, storage)
 	if e != nil {
 		return nil, e
 	}
 	if base != "" {
-		old, e = snapshotOf(base, nil, o.Workers, o.Frameworks, current, storage)
+		old, e = snapshotOfIn(o.Dir, base, nil, o.Workers, o.Frameworks, current, storage)
 		if e != nil {
 			return nil, e
 		}
@@ -134,8 +137,8 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 		moves = matchFiles(old, current)
 	}
 	if base == "" {
-		if head, err := commitRevision("HEAD"); err == nil && head != "" {
-			if headOIDs, headBad, err := baseTreeOIDs(head, o.Frameworks); errors.Is(err, ErrIncompleteListing) {
+		if head, err := commitRevisionIn(o.Dir, "HEAD"); err == nil && head != "" {
+			if headOIDs, headBad, err := baseTreeOIDsIn(o.Dir, head, o.Frameworks); errors.Is(err, ErrIncompleteListing) {
 				return nil, err
 			} else if err == nil {
 				for p := range current.files {

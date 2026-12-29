@@ -17,12 +17,14 @@ import (
 // from the working directory.
 type checkout struct{ root, prefix string }
 
-func openCheckout() (checkout, error) {
-	root, err := git("rev-parse", "--show-toplevel")
+func openCheckout() (checkout, error) { return openCheckoutIn("") }
+
+func openCheckoutIn(dir string) (checkout, error) {
+	root, err := gitIn(dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}
-	prefix, err := git("rev-parse", "--show-prefix")
+	prefix, err := gitIn(dir, "rev-parse", "--show-prefix")
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}

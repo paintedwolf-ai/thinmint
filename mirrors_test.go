@@ -3,8 +3,10 @@ package main
 import "testing"
 
 func TestScalarIdentityConsumers(t *testing.T) {
+	t.Parallel()
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		t.Run(ext, func(t *testing.T) {
+			t.Parallel()
 			r := scanAllRules(t, map[string]string{
 				"lib." + ext: `let i=0
 export function next(n){return n + i++}

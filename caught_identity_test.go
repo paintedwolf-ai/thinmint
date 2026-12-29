@@ -22,6 +22,7 @@ func requireCaughtWitness(t *testing.T, f engine.Finding, route, handler int) {
 }
 
 func TestCaughtCheckIdentity(t *testing.T) {
+	t.Parallel()
 	const start = "def test_result(tmp_path, request):\n"
 	const first = "    try:\n        assert tmp_path.name != 'old'\n    except AssertionError:\n        pass\n"
 	const second = "    try:\n        assert request.node.name != 'ignored'\n    except AssertionError:\n        pass\n"
@@ -37,6 +38,7 @@ func TestCaughtCheckIdentity(t *testing.T) {
 		{"no successful route", first + "    assert False\n", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			r := scanBundledForCaught(t, map[string]string{"test_data.py": start + tc.body})
 			var got []int
 			for _, g := range r.Groups {
@@ -54,6 +56,7 @@ func TestCaughtCheckIdentity(t *testing.T) {
 		})
 	}
 	t.Run("append unrelated check", func(t *testing.T) {
+		t.Parallel()
 		base := map[string]string{"test_data.py": start + first}
 		head := map[string]string{"test_data.py": start + first + "    assert request is not None\n"}
 		repo := newIdentityRepo(t, base)
@@ -81,6 +84,7 @@ func TestCaughtCheckIdentity(t *testing.T) {
 }
 
 func TestCaughtChecksAgainstUnrelatedChecks(t *testing.T) {
+	t.Parallel()
 	const block = "    try:\n        assert tmp_path.name != 'old'\n    except AssertionError:\n        pass\n"
 	src := "def test_many(tmp_path):\n" + strings.Repeat("    assert tmp_path\n", 24) + strings.Repeat(block, 5)
 	repo := newIdentityRepo(t, map[string]string{"test_dense.py": src})
@@ -92,6 +96,7 @@ func TestCaughtChecksAgainstUnrelatedChecks(t *testing.T) {
 }
 
 func TestCaughtLibraryBlock(t *testing.T) {
+	t.Parallel()
 	const src = "import contextlib\n\ndef test_library():\n    with contextlib.suppress(AssertionError):\n        assert False\n"
 	r := scanBundledForCaught(t, map[string]string{"test_library.py": src})
 	f := findRuleFinding(r, "T624")
@@ -101,6 +106,7 @@ func TestCaughtLibraryBlock(t *testing.T) {
 }
 
 func TestCaughtReturnRequiresLoopEntry(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		input string
 		match bool

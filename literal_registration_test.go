@@ -9,6 +9,7 @@ import (
 )
 
 func TestRegistrationInLocalFunction(t *testing.T) {
+	t.Parallel()
 	const direct, nested = "TestCount/inner", "TestCount/outer/inner"
 	for _, tc := range []struct {
 		name, run string
@@ -24,6 +25,7 @@ func TestRegistrationInLocalFunction(t *testing.T) {
 		{"escaped and registered", `submit(part); t.Run("outer", part)`, 3, true, []string{nested}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			files := func(value string) map[string]string {
 				return map[string]string{
 					"go.mod":   "module example.org/count\n\ngo 1.22\n",
@@ -65,8 +67,10 @@ func TestCount(t *testing.T) {
 }
 
 func TestTemplateRegistration(t *testing.T) {
+	t.Parallel()
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		t.Run(ext, func(t *testing.T) {
+			t.Parallel()
 			r := scanAllRules(t, map[string]string{
 				"node.test." + ext: "import test from 'node:test';\n" +
 					"function enabled(_) { return false }\n" +
