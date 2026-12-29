@@ -510,7 +510,7 @@ func (t *trial) inputsOf(f *frame, inputs []lifecycle.Input, row *lifecycle.Row,
 	outer := t.place
 	t.place = place{frame: f}
 	t.receive(f)
-	t.bindRow(row, t.held)
+	bindRow(t.walker, row, t.held)
 	t.inputs(inputs, rest)
 	t.place = outer
 }
