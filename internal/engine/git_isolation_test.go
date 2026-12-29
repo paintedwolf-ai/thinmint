@@ -310,12 +310,12 @@ func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
 		_ = os.Remove(filepath.Join(repoB, "mixed", "test_mixed_b.py"))
 		_ = os.Remove(filepath.Join(repoA, "mixed", "test_mixed_a.py"))
 
-		// Direction 1: same filename mixed/shared_candidate.py is a test in repoA
+		// Direction 1: same filename mixed/test_shared.py is a test in repoA
 		// and plain code in repoB -> repoB must report no UnanalyzedPaths.
-		if err := os.WriteFile(filepath.Join(repoA, "mixed", "shared_candidate.py"), []byte("def test_only_in_a():\n    assert True\n"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(repoA, "mixed", "test_shared.py"), []byte("def test_only_in_a():\n    assert True\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(repoB, "mixed", "shared_candidate.py"), []byte("def helper_only_in_b():\n    return 1\n"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(repoB, "mixed", "test_shared.py"), []byte("def helper_only_in_b():\n    return 1\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		repDir1, err := Scan(plan, Options{Dir: repoB, Paths: []string{"mixed"}, Severity: "low"})
@@ -326,12 +326,12 @@ func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
 			t.Fatalf("%s: direction 1 (A=test, B=plain) reported UnanalyzedPaths=%+v, want none", label, repDir1.Run.UnanalyzedPaths)
 		}
 
-		// Direction 2: same filename mixed/shared_candidate.py is plain code in repoA
-		// and a test in repoB -> repoB must report mixed/shared_candidate.py.
-		if err := os.WriteFile(filepath.Join(repoA, "mixed", "shared_candidate.py"), []byte("def helper_only_in_a():\n    return 1\n"), 0o600); err != nil {
+		// Direction 2: same filename mixed/test_shared.py is plain code in repoA
+		// and a test in repoB -> repoB must report mixed/test_shared.py.
+		if err := os.WriteFile(filepath.Join(repoA, "mixed", "test_shared.py"), []byte("def helper_only_in_a():\n    return 1\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(repoB, "mixed", "shared_candidate.py"), []byte("def test_only_in_b():\n    assert True\n"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(repoB, "mixed", "test_shared.py"), []byte("def test_only_in_b():\n    assert True\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		repDir2, err := Scan(plan, Options{Dir: repoB, Paths: []string{"mixed"}, Severity: "low"})
@@ -340,8 +340,8 @@ func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
 		}
 		if len(repDir2.Run.UnanalyzedPaths) != 1 ||
 			repDir2.Run.UnanalyzedPaths[0].Path != "mixed" ||
-			!strings.Contains(repDir2.Run.UnanalyzedPaths[0].Reason, "mixed/shared_candidate.py") {
-			t.Fatalf("%s: direction 2 (A=plain, B=test) UnanalyzedPaths=%+v, want mixed/shared_candidate.py", label, repDir2.Run.UnanalyzedPaths)
+			!strings.Contains(repDir2.Run.UnanalyzedPaths[0].Reason, "mixed/test_shared.py") {
+			t.Fatalf("%s: direction 2 (A=plain, B=test) UnanalyzedPaths=%+v, want mixed/test_shared.py", label, repDir2.Run.UnanalyzedPaths)
 		}
 	}
 
