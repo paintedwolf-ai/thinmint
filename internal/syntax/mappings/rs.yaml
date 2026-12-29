@@ -416,10 +416,7 @@ kinds:
       - {when: [{has: {use: holds_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: held_cfg}, body: {is: block, parts: {items: {use: shorthand}}}}}}}
       - {use: shorthand}
   base_field_initializer: {is: entry, set: {spread: map}, parts: {value: {child: [expression]}}}
-  closure_expression:
-    cases:
-      - {when: [{has: {child: ["'move'"]}}], is: lambda, set: {value: last}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
-      - {is: lambda, set: {value: last}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}}
+  closure_expression: {is: lambda, set: {value: last}, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body, as: block}}, ignores: {"'move'": not read, "'async'": not read, "'static'": not read}}
   closure_parameters: {every: {child: [parameter, identifier, pattern]}, cases: [{when: [{of: {item: true}, kind: [parameter]}], item: true}, {is: parameter, parts: {target: {item: true}}}]}
 
   # Patterns

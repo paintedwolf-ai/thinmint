@@ -95,8 +95,8 @@ kinds:
     - {field: body}
   conditional_expression: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {child: [_expression], at: 2}, body: {child: [_expression], at: 1}}}, {is: arm, parts: {body: {child: [_expression], at: 3}}}]}}}
   while_statement: {is: loop, set: {form: while}, parts: {test: {field: condition}, body: {field: body}, otherwise: {field: alternative}}}
-  for_statement: {is: loop, set: {form: each}, parts: {target: {field: left}, over: {field: right}, body: {field: body}, otherwise: {field: alternative}}}
-  with_statement: {is: resource, parts: {items: {child: [with_clause]}, body: {field: body}}}
+  for_statement: {is: loop, set: {form: each}, parts: {target: {field: left}, over: {field: right}, body: {field: body}, otherwise: {field: alternative}}, ignores: {"'async'": not read}}
+  with_statement: {is: resource, parts: {items: {child: [with_clause]}, body: {field: body}}, ignores: {"'async'": not read}}
   with_clause:
     ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}
     transparent: true
@@ -166,6 +166,7 @@ kinds:
   function_definition:
     is: function
     set: {name: {from: {field: name}}}
+    ignores: {"'async'": not read}
     parts:
       annotations: {leading: [decorator]}
       type_parameters: {use: type_parameters}
@@ -298,7 +299,7 @@ kinds:
   set_comprehension: {is: comprehension, set: {form: set}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
   dictionary_comprehension: {is: comprehension, set: {form: map}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
   generator_expression: {is: comprehension, set: {form: lazy}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
-  for_in_clause: {is: loop, set: {form: each}, parts: {target: {field: left}, over: {field: right}}}
+  for_in_clause: {is: loop, set: {form: each}, parts: {target: {field: left}, over: {field: right}}, ignores: {"'async'": not read}}
 
   # Literals
   "true": {is: literal, set: {form: bool, value: "true"}}

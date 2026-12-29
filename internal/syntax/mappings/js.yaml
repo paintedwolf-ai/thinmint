@@ -17,6 +17,7 @@ shared:
       - {is: type, set: {form: named}, parts: {name: {item: true}}}
 kinds:
   using_declaration:
+    ignores: {"'await'": not read}
     is: resource
     
     parts:
@@ -41,12 +42,14 @@ kinds:
     set: {form: class, space: value, name: {from: {field: name}}}
     parts: {annotations: {field: decorator}, bases: {use: heritage}, members: {field: body}}
   field_definition:
+    ignores: {"'static'": not read}
     cases:
       - {when: [{of: {field: property}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - is: field
         set: {name: {from: {field: property}, decode: js_name}}
         parts: {annotations: {field: decorator}, value: {field: value}}
   method_definition:
+    ignores: {"'*'": not read, "'async'": not read, "'static'": not read}
     cases:
       - {when: [{parent: [object]}, {has: {child: ["'get'"]}}], is: entry, set: {computed: {has: {field: name, where: [{kind: [computed_property_name]}]}}}, parts: {key: {use: key}, value: {is: field, parts: {getter: {is: function, parts: {parameters: {field: parameters}, body: {field: body}}}}}}}
       - {when: [{parent: [object]}, {has: {child: ["'set'"]}}], is: entry, set: {computed: {has: {field: name, where: [{kind: [computed_property_name]}]}}}, parts: {key: {use: key}, value: {is: field, parts: {setter: {is: function, parts: {parameters: {field: parameters}, body: {field: body}}}}}}}

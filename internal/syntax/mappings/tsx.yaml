@@ -324,19 +324,23 @@ kinds:
       targets: {in: [{item: true}, {field: name}]}
   variable_declarator: {transparent: true, ignores: {"'!'": the compiler alone checks it}}
   function_declaration:
+    ignores: {"'async'": not read}
     is: function
     set: {name: {from: {field: name}}}
     parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
   generator_function_declaration:
+    ignores: {"'async'": not read}
     is: function
     set: {name: {from: {field: name}}}
     parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
   function_signature:
+    ignores: {"'async'": not read}
     is: function
     set: {name: {from: {field: name}}}
     parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}
   formal_parameters: {transparent: true}
   required_parameter:
+    ignores: {"'readonly'": not read}
     cases:
       - {when: [{parent: [tuple_type]}, {of: {field: name}, kind: [rest_pattern]}], opaque: a type for any number of elements}
       - {when: [{parent: [tuple_type]}], field: type, ignores: {name: a label with no meaning}}
@@ -350,6 +354,7 @@ kinds:
         
         parts: {annotations: {field: decorator}, target: {field: pattern}, type: {field: type}, default: {field: value}}
   optional_parameter:
+    ignores: {"'readonly'": not read}
     cases:
       - when: [{parent: [tuple_type]}]
         is: type
@@ -380,7 +385,7 @@ kinds:
   class_static_block: {is: block, parts: {items: {in: [{field: body}, {child: [statement]}]}}}
   decorator: {is: annotation, parts: {value: {child: [call_expression, identifier, member_expression, parenthesized_expression]}}}
   public_field_definition:
-    ignores: {"'!'": the compiler alone checks it, "'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it, "'accessor'": it reads and writes like a field, "'declare'": a base class sets it}
+    ignores: {"'!'": the compiler alone checks it, "'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it, "'accessor'": it reads and writes like a field, "'declare'": a base class sets it, "'abstract'": not read, "'static'": not read}
     cases:
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - is: field
@@ -388,7 +393,7 @@ kinds:
           name: {from: {field: name}, decode: js_name}
         parts: {annotations: {field: decorator}, type: {field: type}, value: {field: value}}
   method_definition:
-    ignores: {"'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it}
+    ignores: {"'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it, "'*'": not read, "'async'": not read, "'static'": not read}
     cases:
       - when: [{parent: [object]}, {has: {child: ["'get'"]}}]
         is: entry
@@ -426,7 +431,7 @@ kinds:
         parts: {annotations: {leading: [decorator]}, type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
   # In a class it is an overload, and the method with the body follows.
   method_signature:
-    ignores: {"'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it}
+    ignores: {"'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it, "'*'": not read, "'async'": not read, "'static'": not read}
     cases:
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - {when: [{has: {child: ["'get'"]}}], is: field, set: {name: {from: {field: name}, decode: js_name}}, parts: {type: {field: return_type}}, ignores: {parameters: a getter has none}}
@@ -436,7 +441,7 @@ kinds:
           name: {from: {field: name}, decode: js_name}
         parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}
   abstract_method_signature:
-    ignores: {"'?'": the compiler alone checks it}
+    ignores: {"'?'": the compiler alone checks it, "'*'": not read}
     cases:
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - {when: [{has: {child: ["'get'"]}}], is: field, set: {name: {from: {field: name}, decode: js_name}}, parts: {type: {field: return_type}}, ignores: {parameters: a getter has none}}
@@ -451,7 +456,7 @@ kinds:
   extends_type_clause: {transparent: true}
   interface_body: {transparent: true, ignores: {"'{'": brackets change nothing here, "'{|'": brackets change nothing here, "'|}'": brackets change nothing here, "'}'": brackets change nothing here}}
   property_signature:
-    ignores: {"'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it}
+    ignores: {"'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it, "'static'": not read}
     cases:
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - {is: field, set: {name: {from: {field: name}, decode: js_name}}, parts: {type: {field: type}}}
@@ -534,6 +539,7 @@ kinds:
       body: {field: body, as: block}
     ignores: {empty_statement: it stands for an absent part}
   for_in_statement:
+    ignores: {"'await'": not read}
     cases:
       - when: [{has: {field: kind, where: [{kind: ["'var'"]}]}}]
         is: loop
@@ -633,6 +639,7 @@ kinds:
         parts: {object: {field: object}, keys: {field: index}}
   optional_chain: {transparent: none}
   arrow_function:
+    ignores: {"'async'": not read}
     cases:
       - when: [{of: {field: body}, kind: [statement_block]}]
         is: lambda
@@ -653,12 +660,12 @@ kinds:
     is: lambda
     set: {value: explicit}
     parts: {name: {field: name}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
-    ignores: {type_parameters: they only name types}
+    ignores: {type_parameters: they only name types, "'async'": not read}
   generator_function:
     is: lambda
     set: {value: explicit}
     parts: {name: {field: name}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
-    ignores: {type_parameters: they only name types}
+    ignores: {type_parameters: they only name types, "'async'": not read}
   assignment_expression: {is: binding, parts: {values: {field: right}, targets: {field: left}}}
   augmented_assignment_expression:
     is: binding
