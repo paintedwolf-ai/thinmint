@@ -448,8 +448,8 @@ func TestRevisionGuardedCheckCoverage(t *testing.T) {
 
 	pyFiles := func(body string) map[string]string {
 		return map[string]string{
-			"score.py":      "import sys\ndef score(n):\n    return n + 1\ndef items():\n    return sys.argv[1:]\n",
-			"test_score.py": "from sys import flags\nfrom score import score, items\ndef test_case():\n    res = score(1)\n" + body,
+			"score.py":      "import sys\ndef score(n):\n    return n + 1\ndef items():\n    return sys.argv[1:]\ndef others():\n    return sys.argv[2:]\n",
+			"test_score.py": "from sys import flags\nfrom score import score, items, others\ndef test_case():\n    res = score(1)\n" + body,
 		}
 	}
 
@@ -547,6 +547,36 @@ func TestRevisionGuardedCheckCoverage(t *testing.T) {
 			name:          "py_loop_empty_input_with_sibling",
 			before:        "    assert res != 0\n    assert res == 2\n",
 			after:         "    assert res != 0\n    for _item in items():\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_nested_guard_changed_inner",
+			before:        "    if flags.quiet:\n        if flags.optimize:\n            pass\n        else:\n            assert res == 2\n",
+			after:         "    if flags.quiet:\n        if flags.debug:\n            pass\n        else:\n            assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_guard_then_loop_changed_iterable",
+			before:        "    if flags.quiet:\n        for _item in items():\n            assert res == 2\n",
+			after:         "    if flags.quiet:\n        for _item in others():\n            assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_negated_guard_else_arm",
+			before:        "    if flags.quiet:\n        assert res == 2\n",
+			after:         "    if not flags.quiet:\n        pass\n    else:\n        assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "py_moved_then_to_else",
+			before:        "    if flags.quiet:\n        assert res == 2\n",
+			after:         "    if flags.quiet:\n        pass\n    else:\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_elif_guard_dependency_changed",
+			before:        "    if flags.quiet:\n        pass\n    elif flags.optimize:\n        assert res == 2\n",
+			after:         "    if flags.debug:\n        pass\n    elif flags.optimize:\n        assert res == 2\n",
 			wantUncertain: true,
 		},
 	}

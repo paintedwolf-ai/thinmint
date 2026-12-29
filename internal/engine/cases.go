@@ -81,18 +81,6 @@ func sameControlValue(a, b *graph.Value, written revisionWrites) bool {
 	return ok && valid && left == right
 }
 
-func sameControls(before, after []*graph.Value, written revisionWrites) bool {
-	if len(before) == 0 || len(before) != len(after) {
-		return false
-	}
-	for i := range before {
-		if !sameControlValue(before[i], after[i], written) {
-			return false
-		}
-	}
-	return true
-}
-
 func bypassPaths(t *graph.Test, key string, keys map[*graph.Check]string) ([]*graph.Path, bool) {
 	if t == nil || len(t.Paths) == 0 {
 		return nil, false
@@ -115,16 +103,18 @@ func bypassPaths(t *graph.Test, key string, keys map[*graph.Check]string) ([]*gr
 }
 
 func sameBypassPath(a, b *graph.Path, written revisionWrites) bool {
-	if a == nil || b == nil || a.GuardIncomplete || b.GuardIncomplete || a.Merged || b.Merged {
+	if a == nil || b == nil || !completeTurns(a) || !completeTurns(b) {
 		return false
 	}
 	if len(a.Visits) != 0 || len(b.Visits) != 0 {
 		return false
 	}
-	if a.TookThen != b.TookThen || a.HasExit("return") != b.HasExit("return") {
+	if a.HasExit("return") != b.HasExit("return") {
 		return false
 	}
-	return sameControlValue(a.Guard, b.Guard, written)
+	ga, ta := branchSide(a.Guard, a.TookThen)
+	gb, tb := branchSide(b.Guard, b.TookThen)
+	return ta == tb && sameControlValue(ga, gb, written)
 }
 
 func sameCheckConditions(before, after *graph.Test, key string, keys map[*graph.Check]string, written revisionWrites) bool {
@@ -133,38 +123,8 @@ func sameCheckConditions(before, after *graph.Test, key string, keys map[*graph.
 	if !ok1 || !ok2 || len(oldBypasses) == 0 || len(oldBypasses) != len(newBypasses) {
 		return false
 	}
-	bypassesMatch := true
-	hasReturn := false
 	for i := range oldBypasses {
-		if oldBypasses[i].HasExit("return") || newBypasses[i].HasExit("return") {
-			hasReturn = true
-		}
 		if !sameBypassPath(oldBypasses[i], newBypasses[i], written) {
-			bypassesMatch = false
-		}
-	}
-	if bypassesMatch {
-		return true
-	}
-	if hasReturn {
-		return false
-	}
-	var oldChecks, newChecks []*graph.Check
-	for _, ck := range before.Checks {
-		if keys[ck] == key {
-			oldChecks = append(oldChecks, ck)
-		}
-	}
-	for _, ck := range after.Checks {
-		if keys[ck] == key {
-			newChecks = append(newChecks, ck)
-		}
-	}
-	if len(oldChecks) == 0 || len(oldChecks) != len(newChecks) {
-		return false
-	}
-	for i := range oldChecks {
-		if !sameControls(oldChecks[i].Controls, newChecks[i].Controls, written) {
 			return false
 		}
 	}
