@@ -32,7 +32,6 @@ func detectWebConfigForFile(root, relFile string) WebConfig {
 	if dir == "" {
 		dir = "."
 	}
-	sawPackageJSON := false
 	for {
 		absDir := root
 		if dir != "." {
@@ -51,8 +50,8 @@ func detectWebConfigForFile(root, relFile string) WebConfig {
 					cfg.HasJest = true
 				case strings.HasPrefix(name, "vitest.config."):
 					cfg.HasVitest = true
-				case name == "package.json" && !sawPackageJSON:
-					sawPackageJSON = true
+				case name == "package.json":
+					// 589.C: Keep searching upward until a file that actually names a runner is found.
 					data, err := readRegularFile(root, rel)
 					if err != nil {
 						continue
@@ -411,27 +410,22 @@ func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string, env webE
 		return Check{}, false
 	}
 	expectArgs := obj.All(syntax.PartArguments)
-	matcherArgs := call.All(syntax.PartArguments)
 	matcher := matcherNode.Name()
 	constTrue := false
-	switch matcher {
-	case "toBeTruthy":
-		if len(expectArgs) >= 1 {
-			constTrue = isConstantTrue(w.lang, argValue(expectArgs[0]), false)
-		}
-	case "toBe", "toEqual", "toStrictEqual":
-		if len(expectArgs) >= 1 && len(matcherArgs) >= 1 {
-			constTrue = literalEqual(w.lang, argValue(expectArgs[0]), argValue(matcherArgs[0]))
-		}
+	constReason := ""
+	// 589.B.5: Literal-to-literal toBe/toEqual/toStrictEqual removed.
+	if matcher == "toBeTruthy" && len(expectArgs) >= 1 {
+		constTrue, constReason = constantTrueForm(w.lang, argValue(expectArgs[0]), false)
 	}
 	return Check{
-		Path:         w.tree.Path(),
-		Function:     fnName,
-		Span:         call.Span(),
-		Text:         w.tree.Source(call.Span()),
-		Library:      lib,
-		Language:     w.lang,
-		ConstantTrue: constTrue,
+		Path:           w.tree.Path(),
+		Function:       fnName,
+		Span:           call.Span(),
+		Text:           w.tree.Source(call.Span()),
+		Library:        lib,
+		Language:       w.lang,
+		ConstantTrue:   constTrue,
+		ConstantReason: constReason,
 	}, true
 }
 
@@ -447,17 +441,19 @@ func (w *webWalker) matchAssertCall(call syntax.Node, fnName string, env webEnv)
 			return Check{}, false
 		}
 		constTrue := false
+		constReason := ""
 		if len(args) >= 1 {
-			constTrue = isConstantTrue(w.lang, argValue(args[0]), hasNonLiteralArg(args[1:]))
+			constTrue, constReason = constantTrueForm(w.lang, argValue(args[0]), hasNonLiteralArg(args[1:]))
 		}
 		return Check{
-			Path:         w.tree.Path(),
-			Function:     fnName,
-			Span:         call.Span(),
-			Text:         w.tree.Source(call.Span()),
-			Library:      lib,
-			Language:     w.lang,
-			ConstantTrue: constTrue,
+			Path:           w.tree.Path(),
+			Function:       fnName,
+			Span:           call.Span(),
+			Text:           w.tree.Source(call.Span()),
+			Library:        lib,
+			Language:       w.lang,
+			ConstantTrue:   constTrue,
+			ConstantReason: constReason,
 		}, true
 	}
 	if callee.Kind() == syntax.Member {
@@ -471,28 +467,20 @@ func (w *webWalker) matchAssertCall(call syntax.Node, fnName string, env webEnv)
 			return Check{}, false
 		}
 		constTrue := false
-		switch name.Name() {
-		case "ok", "isTrue":
-			if len(args) >= 1 {
-				constTrue = isConstantTrue(w.lang, argValue(args[0]), hasNonLiteralArg(args[1:]))
-			}
-		case "equal", "strictEqual", "deepEqual", "deepStrictEqual":
-			if len(args) >= 2 {
-				constTrue = literalEqual(w.lang, argValue(args[0]), argValue(args[1]))
-			}
-		case "notEqual", "notStrictEqual", "notDeepEqual", "notDeepStrictEqual":
-			if len(args) >= 2 {
-				constTrue = literalNotEqual(w.lang, argValue(args[0]), argValue(args[1]))
-			}
+		constReason := ""
+		// 589.B.5: Literal-to-literal equal/strictEqual/notEqual removed.
+		if (name.Name() == "ok" || name.Name() == "isTrue") && len(args) >= 1 {
+			constTrue, constReason = constantTrueForm(w.lang, argValue(args[0]), hasNonLiteralArg(args[1:]))
 		}
 		return Check{
-			Path:         w.tree.Path(),
-			Function:     fnName,
-			Span:         call.Span(),
-			Text:         w.tree.Source(call.Span()),
-			Library:      lib,
-			Language:     w.lang,
-			ConstantTrue: constTrue,
+			Path:           w.tree.Path(),
+			Function:       fnName,
+			Span:           call.Span(),
+			Text:           w.tree.Source(call.Span()),
+			Library:        lib,
+			Language:       w.lang,
+			ConstantTrue:   constTrue,
+			ConstantReason: constReason,
 		}, true
 	}
 	return Check{}, false

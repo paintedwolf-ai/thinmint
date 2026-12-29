@@ -24,11 +24,11 @@ func TestRunChangedGateAndAck(t *testing.T) {
 	dir := t.TempDir()
 	runGit(t, dir, "init", "-b", "main")
 	testFile := filepath.Join(dir, "test_sample.py")
-	if err := os.WriteFile(testFile, []byte("def test_old():\n    assert 1 == 1\n"), 0o644); err != nil {
+	if err := os.WriteFile(testFile, []byte("def test_old():\n    assert [1, 2]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	ackFile := filepath.Join(dir, "acks.yaml")
-	if err := os.WriteFile(ackFile, []byte("acknowledged:\n- rule: T405\n  path: test_sample.py\n  text: assert 1 == 1\n"), 0o644); err != nil {
+	if err := os.WriteFile(ackFile, []byte("acknowledged:\n- rule: T405\n  path: test_sample.py\n  text: assert [1, 2]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	runGit(t, dir, "add", "test_sample.py", "acks.yaml")
@@ -48,8 +48,8 @@ func TestRunChangedGateAndAck(t *testing.T) {
 		t.Fatalf("expected exit 0 on unchanged finding, got %d (%+v)", res.ExitCode, res.Report)
 	}
 
-	// Add a second identical `assert 1 == 1` -> count goes 1 -> 2, so 1 new finding -> gate exit 1.
-	if err := os.WriteFile(testFile, []byte("def test_old():\n    assert 1 == 1\ndef test_new():\n    assert 1 == 1\n"), 0o644); err != nil {
+	// Add a second identical `assert [1, 2]` -> count goes 1 -> 2, so 1 new finding -> gate exit 1.
+	if err := os.WriteFile(testFile, []byte("def test_old():\n    assert [1, 2]\ndef test_new():\n    assert [1, 2]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	res, err = Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})

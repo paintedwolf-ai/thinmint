@@ -58,28 +58,20 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
 		if macroName := rustAssertMacroName(n); macroName != "" {
 			args := n.All(syntax.PartArguments)
 			constTrue := false
-			switch macroName {
-			case "assert", "debug_assert":
-				if len(args) >= 1 {
-					constTrue = isConstantTrue("rs", argValue(args[0]), hasNonLiteralArg(args[1:]))
-				}
-			case "assert_eq", "debug_assert_eq":
-				if len(args) >= 2 {
-					constTrue = literalEqual("rs", argValue(args[0]), argValue(args[1]))
-				}
-			case "assert_ne", "debug_assert_ne":
-				if len(args) >= 2 {
-					constTrue = literalNotEqual("rs", argValue(args[0]), argValue(args[1]))
-				}
+			constReason := ""
+			// 589.B.5: Literal-to-literal assert_eq!/assert_ne! removed.
+			if (macroName == "assert" || macroName == "debug_assert") && len(args) >= 1 {
+				constTrue, constReason = constantTrueForm("rs", argValue(args[0]), hasNonLiteralArg(args[1:]))
 			}
 			*w.out = append(*w.out, Check{
-				Path:         w.tree.Path(),
-				Function:     fnName,
-				Span:         n.Span(),
-				Text:         w.tree.Source(n.Span()),
-				Library:      "std",
-				Language:     "rs",
-				ConstantTrue: constTrue,
+				Path:           w.tree.Path(),
+				Function:       fnName,
+				Span:           n.Span(),
+				Text:           w.tree.Source(n.Span()),
+				Library:        "std",
+				Language:       "rs",
+				ConstantTrue:   constTrue,
+				ConstantReason: constReason,
 			})
 			return
 		}

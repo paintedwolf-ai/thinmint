@@ -78,9 +78,13 @@ func TestPythonT405Controls(t *testing.T) {
 		// 581.5: literal lists, tuples, and comparisons of literals.
 		{"nonempty_list_match", "def test_a():\n    assert [1, 2]\n", true, true},
 		{"nonempty_tuple_match", "def test_a():\n    assert (1, 'msg')\n", true, true},
-		{"lit_cmp_true_match", "def test_a():\n    assert 1 == 1\n", true, true},
+		// 589.B.5: literal-to-literal comparisons are now quiet.
+		{"lit_cmp_true_quiet", "def test_a():\n    assert 1 == 1\n", false, true},
 		{"lit_cmp_false_quiet", "def test_a():\n    assert 1 == 2\n", false, true},
 		{"computed_cmp_quiet", "def test_a(x):\n    assert x == 1\n", false, true},
+		// 589.B.6: dictionaries and sets are quiet.
+		{"nonempty_dict_quiet", "def test_a(x):\n    assert {x: 1}\n", false, true},
+		{"nonempty_set_quiet", "def test_a(x):\n    assert {x}\n", false, true},
 
 		// Unittest assertTrue.
 		{"unittest_else_4_match", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self, a, b, c):\n        self.assertTrue(a == b if c else 4)\n", true, true},
@@ -289,13 +293,13 @@ func TestPythonUnreadAndCompareAndAck(t *testing.T) {
 
 	// Count-based comparison (581): 2 on base + 3 on head = 1 new.
 	base := []Finding{
-		{RuleID: "T405", Path: "a.py", Function: "test_1", CheckText: "assert 1 == 1"},
-		{RuleID: "T405", Path: "b.py", Function: "test_2", CheckText: "assert 1 == 1"},
+		{RuleID: "T405", Path: "a.py", Function: "test_1", CheckText: "assert [1, 2]"},
+		{RuleID: "T405", Path: "b.py", Function: "test_2", CheckText: "assert [1, 2]"},
 	}
 	head := []Finding{
-		{RuleID: "T405", Path: "a.py", Function: "test_1", Line: 2, CheckText: "assert 1 == 1"},
-		{RuleID: "T405", Path: "b.py", Function: "test_2", Line: 2, CheckText: "assert 1 == 1"},
-		{RuleID: "T405", Path: "c.py", Function: "test_3", Line: 2, CheckText: "assert 1 == 1"},
+		{RuleID: "T405", Path: "a.py", Function: "test_1", Line: 2, CheckText: "assert [1, 2]"},
+		{RuleID: "T405", Path: "b.py", Function: "test_2", Line: 2, CheckText: "assert [1, 2]"},
+		{RuleID: "T405", Path: "c.py", Function: "test_3", Line: 2, CheckText: "assert [1, 2]"},
 	}
 	cmpRes := Compare(base, head, nil)
 	if cmpRes.OldCount != 2 || cmpRes.NewCount != 1 {
@@ -308,12 +312,12 @@ func TestPythonUnreadAndCompareAndAck(t *testing.T) {
 	}
 
 	// Ack requires (rule, path, text): ack on other.py must NOT accept c.py.
-	wrongAck := []Ack{{Rule: "T405", Path: "other.py", Text: "assert 1 == 1"}}
+	wrongAck := []Ack{{Rule: "T405", Path: "other.py", Text: "assert [1, 2]"}}
 	cmpWrong := Compare(base, head, wrongAck)
 	if cmpWrong.NewCount != 1 || cmpWrong.AckCount != 0 {
 		t.Fatalf("ack on wrong path must not accept finding: %+v", cmpWrong)
 	}
-	rightAck := []Ack{{Rule: "T405", Path: "c.py", Text: "assert 1 == 1"}}
+	rightAck := []Ack{{Rule: "T405", Path: "c.py", Text: "assert [1, 2]"}}
 	cmpRight := Compare(base, head, rightAck)
 	if cmpRight.NewCount != 0 || cmpRight.AckCount != 1 {
 		t.Fatalf("ack on exact (rule,path,text) must accept finding: %+v", cmpRight)

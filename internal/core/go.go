@@ -163,35 +163,27 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 	case syntax.Call:
 		if b, method, ok := matchTestifyCall(n, bindings); ok {
 			constTrue := false
+			constReason := ""
 			args := n.All(syntax.PartArguments)
 			argOffset := 1
 			if b.kind == goBindObject {
 				argOffset = 0
 			}
-			switch method {
-			case "True":
-				if len(args) > argOffset {
-					expr := argValue(args[argOffset])
-					hasNonLitFurther := hasNonLiteralArg(args[argOffset+1:])
-					constTrue = isConstantTrue("go", expr, hasNonLitFurther)
-				}
-			case "Equal", "EqualValues", "Exactly":
-				if len(args) > argOffset+1 {
-					constTrue = literalEqual("go", argValue(args[argOffset]), argValue(args[argOffset+1]))
-				}
-			case "NotEqual", "NotEqualValues":
-				if len(args) > argOffset+1 {
-					constTrue = literalNotEqual("go", argValue(args[argOffset]), argValue(args[argOffset+1]))
-				}
+			// 589.B.5: Literal-to-literal Equal/NotEqual removed.
+			if method == "True" && len(args) > argOffset {
+				expr := argValue(args[argOffset])
+				hasNonLitFurther := hasNonLiteralArg(args[argOffset+1:])
+				constTrue, constReason = constantTrueForm("go", expr, hasNonLitFurther)
 			}
 			*w.out = append(*w.out, Check{
-				Path:         w.tree.Path(),
-				Function:     fnName,
-				Span:         n.Span(),
-				Text:         w.tree.Source(n.Span()),
-				Library:      "testify/" + b.lib,
-				Language:     "go",
-				ConstantTrue: constTrue,
+				Path:           w.tree.Path(),
+				Function:       fnName,
+				Span:           n.Span(),
+				Text:           w.tree.Source(n.Span()),
+				Library:        "testify/" + b.lib,
+				Language:       "go",
+				ConstantTrue:   constTrue,
+				ConstantReason: constReason,
 			})
 			return
 		}

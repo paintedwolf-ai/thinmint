@@ -16,9 +16,10 @@ type Check struct {
 	Library  string // e.g. "assert", "unittest", "django.test", "pytest"
 	Language string // "py", "go", "js", "ts", "tsx", "rs"
 
-	// T405 fact: the checked expression itself proves the check always passes,
-	// under the rules of the language and the lone-literal exception.
-	ConstantTrue bool
+	// T405 facts: the checked expression itself proves the check always passes,
+	// under the four forms retained by 589.B, plus a short human-readable reason (589.D).
+	ConstantTrue   bool
+	ConstantReason string
 
 	// T409 facts (Python only): direct trailing check inside a recognized
 	// expected-error block that reads the block's `as <name>` binding.
@@ -39,6 +40,7 @@ type Finding struct {
 	Line      int    `json:"line"`
 	Column    int    `json:"column"`
 	CheckText string `json:"check"`
+	Reason    string `json:"reason,omitempty"`
 	Function  string `json:"function,omitempty"`
 	Status    string `json:"status,omitempty"` // "", "new", "old", "acknowledged"
 }

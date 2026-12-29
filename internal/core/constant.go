@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -16,89 +17,69 @@ type litVal struct {
 	i     int64
 	f     float64
 	s     string
-	truth bool // truthiness in the expression's language
+	truth bool
 }
 
-// pyIsConstantTrue implements T405 per 574, 581, 582.9, and 583 for Python.
-func pyIsConstantTrue(expr syntax.Node, hasNonLiteralFurtherArg bool) bool {
-	return isConstantTrue("py", expr, hasNonLiteralFurtherArg)
-}
-
-// isConstantTrue implements T405 per 574, 581, 582.9, and 583 across all five languages:
-//  1. Only constants that make the check pass. Truth follows the language
-//     (empty [] / {} are truthy in JS/TS/TSX, falsy in Python).
-//  2. Conditional expression constant arm counts unless written as `True`/`true`.
-//  3. Lone scalar literal is quiet (`assert True`, `assert "msg"`, `assert 1`),
-//     EXCEPT lone text/number followed by a non-literal further argument.
-//  4. `or` / `||` counts if a truthy constant stands after something that is not constant.
-//  5. Any collection literal written out with at least one non-spread entry is true (582.9).
-//  6. Literal comparisons match only when both sides have the same kind and are equal/not-equal (583).
-func isConstantTrue(lang string, expr syntax.Node, hasNonLiteralFurtherArg bool) bool {
+// constantTrueForm implements the four retained T405 forms (581, 582.9, 589.B):
+//  1. Constant arm of a conditional not written as True/true.
+//  2. Truthy constant after a non-constant in `or` / `||`.
+//  3. Filled tuple or list (and empty `[]` in JS/TS/TSX). Dictionaries and sets are quiet (589.B.6).
+//  4. Lone text or number followed by a non-literal further argument.
+//
+// Literal-to-literal comparisons are intentionally quiet (589.B.5).
+// Returns (true, reason) when the expression matches T405.
+func constantTrueForm(lang string, expr syntax.Node, hasNonLiteralFurtherArg bool) (bool, string) {
 	if !expr.Valid() {
-		return false
+		return false, ""
 	}
 	if expr.Kind() == syntax.Literal {
 		lv := expr.Literal()
 		if !lv.Complete {
-			return false
+			return false, ""
 		}
 		if !literalTruthy(lang, expr) {
-			return false
+			return false, ""
 		}
 		if (lv.Form == "text" || lv.Form == "number") && hasNonLiteralFurtherArg {
-			return true
+			return true, fmt.Sprintf("the %s literal is checked directly before a non-literal message argument", lv.Form)
 		}
-		return false
+		return false, ""
 	}
-	return exprConstantTrue(lang, expr)
+	return exprConstantTrueForm(lang, expr)
 }
 
-// literalEqual reports whether two literals of the same kind are equal (583).
-func literalEqual(lang string, a, b syntax.Node) bool {
-	la := evalLiteral(lang, a)
-	lb := evalLiteral(lang, b)
-	if !la.ok || !lb.ok || la.kind != lb.kind {
-		return false
-	}
-	eq, ok := sameKindEqual(la, lb)
-	return ok && eq
-}
-
-// literalNotEqual reports whether two literals of the same kind are unequal (583).
-func literalNotEqual(lang string, a, b syntax.Node) bool {
-	la := evalLiteral(lang, a)
-	lb := evalLiteral(lang, b)
-	if !la.ok || !lb.ok || la.kind != lb.kind {
-		return false
-	}
-	eq, ok := sameKindEqual(la, lb)
-	return ok && !eq
-}
-
-func exprConstantTrue(lang string, expr syntax.Node) bool {
+func exprConstantTrueForm(lang string, expr syntax.Node) (bool, string) {
 	if !expr.Valid() {
-		return false
+		return false, ""
 	}
-	emptyTruthy := lang == "js" || lang == "ts" || lang == "tsx"
+	isJS := lang == "js" || lang == "ts" || lang == "tsx"
 	switch expr.Kind() {
 	case syntax.Collection:
+		form := expr.Attr(syntax.AttrForm)
+		// 589.B.6: Dictionaries (map) and sets are quiet. Only tuples and lists stay.
+		if form != "list" && form != "tuple" {
+			return false, ""
+		}
 		entries := expr.All(syntax.PartEntries)
 		if len(entries) == 0 {
-			return emptyTruthy
+			if isJS && form == "list" {
+				return true, "an empty array literal is always truthy in JavaScript"
+			}
+			return false, ""
 		}
 		for _, e := range entries {
 			if e.Attr(syntax.AttrSpread) == "" {
-				return true
+				return true, fmt.Sprintf("a non-empty %s literal is always truthy", form)
 			}
 		}
-		return false
+		return false, ""
 
 	case syntax.Branch:
 		arms := expr.All(syntax.PartArms)
 		if len(arms) != 2 {
-			return false
+			return false, ""
 		}
-		for _, arm := range arms {
+		for idx, arm := range arms {
 			body := arm.One(syntax.PartBody)
 			if body.Valid() && body.Kind() == syntax.Block {
 				items := body.All(syntax.PartItems)
@@ -110,10 +91,14 @@ func exprConstantTrue(lang string, expr syntax.Node) bool {
 				continue
 			}
 			if lv := evalLiteral(lang, body); lv.ok && lv.truth {
-				return true
+				side := "else"
+				if idx == 0 {
+					side = "then"
+				}
+				return true, fmt.Sprintf("the %s side is a truthy constant (%s), so this branch always passes", side, body.Tree().Source(body.Span()))
 			}
 		}
-		return false
+		return false, ""
 
 	case syntax.OperatorNode:
 		ops := expr.Ops()
@@ -121,24 +106,22 @@ func exprConstantTrue(lang string, expr syntax.Node) bool {
 		if len(ops) == 1 && ops[0] == syntax.OpOr && len(operands) >= 2 {
 			first := evalLiteral(lang, operands[0])
 			if first.ok && first.truth {
-				return false
+				return false, ""
 			}
 			sawNonConst := !first.ok
 			for _, op := range operands[1:] {
 				lv := evalLiteral(lang, op)
 				if lv.ok && lv.truth && sawNonConst {
-					return true
+					return true, fmt.Sprintf("the truthy constant %s after 'or'/'||' makes the whole condition pass", op.Tree().Source(op.Span()))
 				}
 				if !lv.ok {
 					sawNonConst = true
 				}
 			}
-			return false
+			return false, ""
 		}
-		lv := evalLiteral(lang, expr)
-		return lv.ok && lv.truth
 	}
-	return false
+	return false, ""
 }
 
 func isBoolTrueLiteral(n syntax.Node) bool {
@@ -188,10 +171,17 @@ func evalLiteral(lang string, n syntax.Node) litVal {
 			return litVal{ok: true, kind: "int", i: i, truth: i != 0}
 		}
 	case syntax.Collection:
-		emptyTruthy := lang == "js" || lang == "ts" || lang == "tsx"
+		form := n.Attr(syntax.AttrForm)
+		if form != "list" && form != "tuple" {
+			return litVal{}
+		}
+		isJS := lang == "js" || lang == "ts" || lang == "tsx"
 		entries := n.All(syntax.PartEntries)
 		if len(entries) == 0 {
-			return litVal{ok: true, kind: "collection", truth: emptyTruthy}
+			if isJS && form == "list" {
+				return litVal{ok: true, kind: "collection", truth: true}
+			}
+			return litVal{ok: true, kind: "collection", truth: false}
 		}
 		for _, e := range entries {
 			if e.Attr(syntax.AttrSpread) == "" {
@@ -202,7 +192,6 @@ func evalLiteral(lang string, n syntax.Node) litVal {
 	case syntax.OperatorNode:
 		ops := n.Ops()
 		args := n.All(syntax.PartOperands)
-		// Unary plain minus on a literal number, or unary not on a literal (583).
 		if len(ops) == 1 && len(args) == 1 {
 			switch ops[0] {
 			case syntax.OpNot:
@@ -224,56 +213,7 @@ func evalLiteral(lang string, n syntax.Node) litVal {
 					return litVal{ok: true, kind: "float", f: -a.f, truth: a.f != 0}
 				}
 			}
-			return litVal{}
-		}
-		// 583: Only binary equal or not-equal between two literals of the same kind.
-		if len(ops) == 1 && len(args) == 2 {
-			isNe := false
-			switch ops[0] {
-			case syntax.OpEq, syntax.OpSame, syntax.OpLooseEq:
-			case syntax.OpNe, syntax.OpNotSame, syntax.OpLooseNe:
-				isNe = true
-			default:
-				return litVal{}
-			}
-			a := evalLiteral(lang, args[0])
-			b := evalLiteral(lang, args[1])
-			if !a.ok || !b.ok || a.kind != b.kind || a.kind == "collection" {
-				return litVal{}
-			}
-			eq, ok := sameKindEqual(a, b)
-			if !ok {
-				return litVal{}
-			}
-			res := eq
-			if isNe {
-				res = !eq
-			}
-			return litVal{ok: true, kind: "bool", b: res, truth: res}
 		}
 	}
 	return litVal{}
-}
-
-func sameKindEqual(a, b litVal) (bool, bool) {
-	if a.kind != b.kind {
-		return false, false
-	}
-	switch a.kind {
-	case "bool":
-		return a.b == b.b, true
-	case "null":
-		return true, true
-	case "text":
-		return a.s == b.s, true
-	case "int":
-		return a.i == b.i, true
-	case "float":
-		if math.IsNaN(a.f) || math.IsNaN(b.f) {
-			return false, false
-		}
-		return a.f == b.f, true
-	default:
-		return false, false
-	}
 }
