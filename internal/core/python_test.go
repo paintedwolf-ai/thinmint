@@ -303,6 +303,28 @@ def test_ok(fn):
 			wantMatch: false, wantRead: true,
 		},
 		{
+			name: "rebound_by_plain_import_quiet",
+			src: `import pytest
+def test_ok(fn):
+    with pytest.raises(ValueError) as os:
+        import os
+        fn()
+        assert os
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_dotted_import_quiet",
+			src: `import pytest
+def test_ok(fn):
+    with pytest.raises(ValueError) as os:
+        import os.path
+        fn()
+        assert os
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
 			name: "rebound_by_def_quiet",
 			src: `import pytest
 def test_ok(fn):

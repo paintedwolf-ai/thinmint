@@ -70,6 +70,69 @@ func collectPyEnv(root syntax.Node) *pyEnv {
 	return env
 }
 
+type pyImportBinding struct {
+	local  string
+	target string
+	module bool
+}
+
+// pyImportBindings extracts the local names bound by a Python import statement
+// (single owner used by both collectPyImports and pyNodeAssignsName).
+func pyImportBindings(n syntax.Node) []pyImportBinding {
+	if !n.Valid() || n.Kind() != syntax.Import {
+		return nil
+	}
+	modPath := ""
+	if p := n.One(syntax.PartPath); p.Valid() {
+		if p.Kind() == syntax.Literal {
+			modPath = p.Literal().Value
+		} else if p.Kind() == syntax.Name {
+			modPath = p.Name()
+		}
+	}
+	form := n.Attr(syntax.AttrForm)
+	if form == "whole" {
+		if modPath == "" {
+			return nil
+		}
+		alias := ""
+		if names := n.All(syntax.PartNames); len(names) > 0 {
+			if v := names[0].One(syntax.PartValue); v.Valid() && v.Kind() == syntax.Name {
+				alias = v.Name()
+			}
+		}
+		if alias != "" {
+			return []pyImportBinding{{local: alias, target: modPath, module: true}}
+		}
+		// `import django.test` binds `django`; `import pytest` binds `pytest`.
+		top := modPath
+		if i := strings.IndexByte(modPath, '.'); i >= 0 {
+			top = modPath[:i]
+		}
+		return []pyImportBinding{{local: top, target: top, module: true}}
+	}
+	if form == "named" && modPath != "" {
+		var out []pyImportBinding
+		for _, entry := range n.All(syntax.PartNames) {
+			if entry.Kind() != syntax.Entry {
+				continue
+			}
+			orig := entry.One(syntax.PartKey)
+			local := entry.One(syntax.PartValue)
+			if !local.Valid() || local.Kind() != syntax.Name {
+				continue
+			}
+			if orig.Valid() && orig.Kind() == syntax.Name {
+				out = append(out, pyImportBinding{local: local.Name(), target: modPath + "." + orig.Name()})
+			} else {
+				out = append(out, pyImportBinding{local: local.Name(), target: modPath + "." + local.Name()})
+			}
+		}
+		return out
+	}
+	return nil
+}
+
 func collectPyImports(n syntax.Node, env *pyEnv) {
 	if !n.Valid() {
 		return
@@ -79,51 +142,11 @@ func collectPyImports(n syntax.Node, env *pyEnv) {
 		// Do not hoist function- or class-local imports to module scope.
 		return
 	case syntax.Import:
-		modPath := ""
-		if p := n.One(syntax.PartPath); p.Valid() {
-			if p.Kind() == syntax.Literal {
-				modPath = p.Literal().Value
-			} else if p.Kind() == syntax.Name {
-				modPath = p.Name()
-			}
-		}
-		form := n.Attr(syntax.AttrForm)
-		if form == "whole" {
-			// `import pytest` or `import pytest as pt` or `import django.test as dt`
-			if modPath == "" {
-				return
-			}
-			alias := ""
-			if names := n.All(syntax.PartNames); len(names) > 0 {
-				if v := names[0].One(syntax.PartValue); v.Valid() && v.Kind() == syntax.Name {
-					alias = v.Name()
-				}
-			}
-			if alias != "" {
-				env.moduleAliases[alias] = modPath
+		for _, b := range pyImportBindings(n) {
+			if b.module {
+				env.moduleAliases[b.local] = b.target
 			} else {
-				// `import django.test` binds `django`; `import pytest` binds `pytest`.
-				top := modPath
-				if i := strings.IndexByte(modPath, '.'); i >= 0 {
-					top = modPath[:i]
-				}
-				env.moduleAliases[top] = top
-			}
-		} else if form == "named" && modPath != "" {
-			for _, entry := range n.All(syntax.PartNames) {
-				if entry.Kind() != syntax.Entry {
-					continue
-				}
-				orig := entry.One(syntax.PartKey)
-				local := entry.One(syntax.PartValue)
-				if !local.Valid() || local.Kind() != syntax.Name {
-					continue
-				}
-				if orig.Valid() && orig.Kind() == syntax.Name {
-					env.symbolAliases[local.Name()] = modPath + "." + orig.Name()
-				} else {
-					env.symbolAliases[local.Name()] = modPath + "." + local.Name()
-				}
+				env.symbolAliases[b.local] = b.target
 			}
 		}
 		return

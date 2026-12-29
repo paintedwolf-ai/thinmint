@@ -330,8 +330,8 @@ func pyNodeAssignsName(n syntax.Node, targetName string) bool {
 		}
 		return false
 	case syntax.Import:
-		for _, ent := range n.All(syntax.PartNames) {
-			if val := ent.One(syntax.PartValue); val.Valid() && val.Name() == targetName {
+		for _, b := range pyImportBindings(n) {
+			if b.local == targetName {
 				return true
 			}
 		}
