@@ -99,6 +99,50 @@ func TestSameValueRevisionWitness(t *testing.T) {
 	}
 }
 
+// Go/Python integer bounds are not yet retained for concrete replay.
+func TestOrderingBoundRevisionWitness(t *testing.T) {
+	cases := []struct {
+		name           string
+		path           string
+		before, after  string
+		wantWitnessRaw string
+	}{
+		{
+			name:           "js_chai_assert_with_msg",
+			path:           "order.test.js",
+			before:         "import { assert } from 'chai'; function read(n) { return n + 1; } test('order', () => { assert.isAbove(read(1), 1, 'gt'); });\n",
+			after:          "import { assert } from 'chai'; function read(n) { return n + 1; } test('order', () => { assert.isAtLeast(read(1), 1, 'ge'); });\n",
+			wantWitnessRaw: "1",
+		},
+		{
+			name:           "ts_chai_expect_with_msg",
+			path:           "order.test.ts",
+			before:         "import { expect } from 'chai'; function read(n: number): number { return n + 1; } test('order', () => { expect(read(1)).to.be.above(1, 'gt'); });\n",
+			after:          "import { expect } from 'chai'; function read(n: number): number { return n + 1; } test('order', () => { expect(read(1)).to.be.at.least(1, 'ge'); });\n",
+			wantWitnessRaw: "1",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, before := traceTest(t, tc.path, tc.before)
+			_, after := traceTest(t, tc.path, tc.after)
+			a := newArena()
+			c, known := a.delta(before, after)
+			if !known || c == nil || len(c.alternatives) != 1 {
+				t.Fatalf("weakened bound missing witness: known=%v change=%+v", known, c)
+			}
+			x := c.alternatives[0]
+			if x.Raw != tc.wantWitnessRaw || a.replayChange(c, x, true) != query.False || a.replayChange(c, x, false) != query.True {
+				t.Errorf("invalid witness: %+v", x)
+			}
+			if reverse, ok := a.delta(after, before); !ok || reverse == nil || len(reverse.alternatives) > 0 || reverse.uncertainValues {
+				t.Errorf("strengthened bound should clear: known=%v change=%+v", ok, reverse)
+			}
+		})
+	}
+}
+
 func TestRevisionUnsupportedBounds(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, tc := range []struct{ result, check string }{

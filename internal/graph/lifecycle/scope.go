@@ -336,14 +336,14 @@ func (e *engine) declare(n syntax.Node, s *scope, m mark) {
 // stops reads a skip that a file makes while it is loaded, which m says when it
 // reaches. No test of the file runs then.
 func (e *engine) stops(n syntax.Node, s *scope, m mark) {
-	if s.kind != inFile || !n.Valid() || m.never {
+	if s.kind != inFile || !n.Valid() || n.IsElement() || m.never {
 		return
 	}
 	name := n
 	if n.Kind() == syntax.Call {
 		name = n.One(syntax.PartCallee)
 	}
-	if name.Kind() != syntax.Name && name.Kind() != syntax.Member {
+	if !name.Valid() || name.Kind() != syntax.Name && name.Kind() != syntax.Member {
 		return
 	}
 	id := e.Identity(name)

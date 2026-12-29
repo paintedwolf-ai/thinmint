@@ -1975,9 +1975,9 @@ rules:
   - name: py_match
     surface: py
     expect: match
-    span: test_t652.py:2
+    span: test_t652.py:3
     witness_type: "revision_pair"
-    witness_value: "test_case \u2192 test_case"
+    witness_value: "test_case \u2192 test_case: branch muted = true, early return, no modeled checks"
     before:
       prod.py: |
         def bump(n):
@@ -1996,6 +1996,58 @@ rules:
             if muted:
                 return
             assert bump(1) == 2
+  - name: py_if_guard_match
+    surface: py
+    expect: match
+    span: test_t652.py:3
+    witness_type: "revision_pair"
+    witness_value: "test_case \u2192 test_case: branch flag = false, no modeled checks"
+    before:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t652.py: |
+        from prod import bump
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        def bump(n):
+            return n + 1
+      test_t652.py: |
+        from prod import bump
+        def test_case():
+            if flag:
+                assert bump(1) == 2
+  - name: py_loop_match
+    surface: py
+    expect: match
+    span: test_t652.py:3
+    witness_type: "revision_pair"
+    witness_value: "test_case \u2192 test_case: 0 modeled iterations at test_t652.py:3, no modeled checks"
+    before:
+      prod.py: |
+        import sys
+        def bump(n):
+            return n + 1
+        def fetch():
+            return sys.argv[1:]
+      test_t652.py: |
+        from prod import bump, fetch
+        def test_case():
+            assert bump(1) == 2
+    files:
+      prod.py: |
+        import sys
+        def bump(n):
+            return n + 1
+        def fetch():
+            return sys.argv[1:]
+      test_t652.py: |
+        from prod import bump, fetch
+        def test_case():
+            for item in fetch():
+                assert bump(1) == 2
   - name: py_control
     surface: py
     expect: clear
@@ -2093,9 +2145,9 @@ rules:
   - name: go_match
     surface: go
     expect: match
-    span: case_test.go:3
+    span: case_test.go:4
     witness_type: "revision_pair"
-    witness_value: "TestCase \u2192 TestCase"
+    witness_value: "TestCase \u2192 TestCase: branch muted = true, early return, no modeled checks"
     before:
       prod.go: |
         package p
@@ -2156,9 +2208,9 @@ rules:
   - name: js_match
     surface: js
     expect: match
-    span: case.test.js:2
+    span: case.test.js:3
     witness_type: "revision_pair"
-    witness_value: "case \u2192 case"
+    witness_value: "case \u2192 case: branch muted = true, early return, no modeled checks"
     before:
       prod.js: |
         export function bump(n) { return n + 1; }
@@ -2199,9 +2251,9 @@ rules:
   - name: ts_match
     surface: ts
     expect: match
-    span: case.test.ts:2
+    span: case.test.ts:3
     witness_type: "revision_pair"
-    witness_value: "case \u2192 case"
+    witness_value: "case \u2192 case: branch muted = true, early return, no modeled checks"
     before:
       prod.ts: |
         export function bump(n: number): number { return n + 1; }
@@ -2242,9 +2294,9 @@ rules:
   - name: tsx_match
     surface: tsx
     expect: match
-    span: case.test.tsx:2
+    span: case.test.tsx:3
     witness_type: "revision_pair"
-    witness_value: "case \u2192 case"
+    witness_value: "case \u2192 case: branch muted = true, early return, no modeled checks"
     before:
       prod.ts: |
         export function bump(n: number): number { return n + 1; }
@@ -2285,9 +2337,9 @@ rules:
   - name: rs_match
     surface: rs
     expect: match
-    span: case.rs:3
+    span: case.rs:4
     witness_type: "revision_pair"
-    witness_value: "case_test \u2192 case_test"
+    witness_value: "case_test \u2192 case_test: branch muted = true, early return, no modeled checks"
     before:
       case.rs: |
         fn bump(n: i32) -> i32 { n + 1 }

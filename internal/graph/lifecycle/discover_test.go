@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 	st "github.com/paintedwolf-ai/thinmint/internal/syntax/syntaxtest"
 )
 
@@ -48,6 +50,39 @@ func TestRegistration(t *testing.T) {
 		if got := summary(tests); got != c.want {
 			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}
+	}
+}
+
+func TestGoFuzzCallbackIsNestedTestCode(t *testing.T) {
+	t.Parallel()
+	const src = `package sample
+
+import "testing"
+
+func FuzzSample(f *testing.F) {
+	f.Fuzz(func(t *testing.T, x int) {
+		if x < 0 {
+			t.Fatal(x)
+		}
+	})
+}
+`
+	tree, err := syntax.Parse("sample_test.go", st.Surface(t, "go"), []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := frameworks.Builtin()
+	scan := New(resolve.New([]*syntax.Tree{tree}, nil, set, nil), set, nil)
+	tests, _, _ := scan.Discover(tree)
+	if len(tests) != 2 || tests[0].Name != "FuzzSample" {
+		t.Fatalf("got %d tests %+v, want FuzzSample and its nested fuzz callback", len(tests), tests)
+	}
+	nested := tests[1]
+	if nested.Parent != tests[0] {
+		t.Fatalf("fuzz callback Parent = %v, want FuzzSample (%v)", nested.Parent, tests[0])
+	}
+	if len(nested.Inputs) != 1 || nested.Inputs[0].Name != "t" {
+		t.Fatalf("fuzz callback provided inputs = %+v, want [t]", nested.Inputs)
 	}
 }
 

@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 
@@ -8,18 +9,32 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+type receiptKey struct{ at, use syntax.Node }
+
+type useRoute struct {
+	loop  syntax.Node
+	mixed bool
+}
+
+type seenKey struct {
+	at, loop syntax.Node
+	mixed    bool
+}
+
 // holding follows a list or record through every name that comes to stand for
 // it or for a part of it.
 type holding struct {
 	*query
-	calls map[syntax.Node][]syntax.Node // receiving arguments and calls on the value
-	seen  map[Binding]map[syntax.Node]bool
+	calls  map[syntax.Node][]syntax.Node // receiving arguments and calls on the value
+	routes map[receiptKey]syntax.Node    // unique loop node for every path to a call
+	seen   map[Binding]map[seenKey]bool
 }
 
 // receipt tracks where a value was passed and whether anything else can change it.
 type receipt struct {
-	calls map[syntax.Node][]syntax.Node
-	ok    bool
+	calls  map[syntax.Node][]syntax.Node
+	routes map[receiptKey]syntax.Node
+	ok     bool
 }
 
 // receives attaches the uses of a value and its nested items. It is
@@ -32,7 +47,7 @@ func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Co
 	if !got.ok {
 		return Constant{}, false
 	}
-	h := holding{query: q.query, calls: got.calls}
+	h := holding{query: q.query, calls: got.calls, routes: got.routes}
 	if !again(at, d.from) {
 		h.calls = map[syntax.Node][]syntax.Node{}
 		for of, uses := range got.calls {
@@ -47,11 +62,11 @@ func (q evaluation) receives(at syntax.Node, b Binding, d *decl, c Constant) (Co
 }
 
 func (q evaluation) held(b Binding, d *decl, c Constant) receipt {
-	h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[Binding]map[syntax.Node]bool{}}
+	h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[receiptKey]syntax.Node{}, map[Binding]map[seenKey]bool{}}
 	held := []Constant{c}
 	// An assignment can be a value itself, as in a = b = [] and f(b := []).
-	ok := h.name(b, d.node(), held) && (d.from.Kind() != syntax.Binding || h.use(d.from, held))
-	return receipt{h.calls, ok}
+	ok := h.name(b, d.node(), held, useRoute{}) && (d.from.Kind() != syntax.Binding || h.use(d.from, held, useRoute{}))
+	return receipt{h.calls, h.routes, ok}
 }
 
 // HoldsCall reports whether a binding still holds the result of one call.
@@ -212,6 +227,33 @@ func jumpsAfter(n, at syntax.Node) bool {
 func (h holding) shared(c Constant) Constant {
 	if calls := h.calls[c.At]; len(calls) > 0 {
 		c.Shared = append(slices.Clone(c.Shared), calls...)
+		var via map[syntax.Node]syntax.Node
+		ensure := func() {
+			if via == nil {
+				via = maps.Clone(c.SharedVia)
+				if via == nil {
+					via = map[syntax.Node]syntax.Node{}
+				}
+			}
+		}
+		for _, use := range calls {
+			loop, ok := h.routes[receiptKey{c.At, use}]
+			if ok && loop.Valid() {
+				if prev, had := c.SharedVia[use]; had && prev != loop {
+					ensure()
+					delete(via, use)
+				} else if !had {
+					ensure()
+					via[use] = loop
+				}
+			} else if _, had := c.SharedVia[use]; had {
+				ensure()
+				delete(via, use)
+			}
+		}
+		if via != nil {
+			c.SharedVia = via
+		}
 	}
 	inside := func(cs []Constant) []Constant {
 		cs = slices.Clone(cs)
@@ -227,18 +269,20 @@ func (h holding) shared(c Constant) Constant {
 }
 
 // name checks every use of a variable that holds one of several lists.
-func (h holding) name(b Binding, decl syntax.Node, held []Constant) bool {
+func (h holding) name(b Binding, decl syntax.Node, held []Constant, r useRoute) bool {
 	seen := h.seen[b]
 	if seen == nil {
-		seen = map[syntax.Node]bool{}
+		seen = map[seenKey]bool{}
 		h.seen[b] = seen
 	}
-	held = slices.DeleteFunc(slices.Clone(held), func(c Constant) bool { return seen[c.At] })
+	held = slices.DeleteFunc(slices.Clone(held), func(c Constant) bool {
+		return seen[seenKey{c.At, r.loop, r.mixed}]
+	})
 	if len(held) == 0 {
 		return true
 	}
 	for _, c := range held {
-		seen[c.At] = true
+		seen[seenKey{c.At, r.loop, r.mixed}] = true
 	}
 	index := h.words()
 	for _, o := range index.that(b) {
@@ -252,7 +296,7 @@ func (h holding) name(b Binding, decl syntax.Node, held []Constant) bool {
 		if by, depth := target(n); by.Valid() && depth == 0 {
 			continue // the name gets another value, and the list stays
 		}
-		if !h.use(n, held) {
+		if !h.use(n, held, r) {
 			return false
 		}
 	}
@@ -273,7 +317,7 @@ func (h holding) means(n syntax.Node, b Binding, decl syntax.Node) bool {
 
 // use follows one value outwards from the place that reads it, for as long as
 // it can be the list or a part of it.
-func (h holding) use(at syntax.Node, held []Constant) bool {
+func (h holding) use(at syntax.Node, held []Constant, r useRoute) bool {
 	for {
 		if by, _ := target(at); by.Valid() {
 			return false
@@ -284,21 +328,22 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 		}
 		field := up.Kind() == syntax.Member && h.isField(held, up)
 		if up.Kind() == syntax.Member && !field && h.copies(up, language.Record) {
-			if !h.getsCopy(up) {
+			if h.getsCopy(up) {
+				held = slices.DeleteFunc(slices.Clone(held), func(c Constant) bool { return !h.shares(c, true) })
+			} else if call := up.Parent(); call.Kind() != syntax.Call || call.One(syntax.PartCallee) != up || slices.ContainsFunc(held, func(c Constant) bool { return !c.opaque }) {
 				return false
 			}
-			held = slices.DeleteFunc(slices.Clone(held), func(c Constant) bool { return !h.shares(c, true) })
 		}
 		if held = slices.DeleteFunc(slices.Clone(held), func(c Constant) bool { return !changes(c) }); len(held) == 0 {
 			return true
 		}
 		switch up.Kind() {
 		case syntax.Argument:
-			h.received(up, slices.DeleteFunc(held, func(c Constant) bool { return !h.shares(c, true) }))
+			h.received(up, slices.DeleteFunc(held, func(c Constant) bool { return !h.shares(c, true) }), r)
 			return true
 		case syntax.Member:
 			if call := up.Parent(); call.Kind() == syntax.Call && call.One(syntax.PartCallee) == up {
-				h.received(call, held)
+				h.received(call, held, r)
 				return true
 			}
 			if field {
@@ -333,7 +378,7 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 				return false
 			}
 		case syntax.Call:
-			h.received(up, held)
+			h.received(up, held, r)
 			return up.One(syntax.PartCallee) == at
 		case syntax.Template, syntax.Range, syntax.Pattern, syntax.Module, syntax.Class:
 			return true
@@ -342,7 +387,11 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 			if up.One(syntax.PartOver) != at || !item.Valid() {
 				return true
 			}
-			return h.given(item, items(held))
+			next := useRoute{loop: up}
+			if r.loop.Valid() || r.mixed {
+				next = useRoute{mixed: true}
+			}
+			return h.given(item, items(held), next, true)
 		case syntax.Arm:
 			if up.One(syntax.PartBody) != at {
 				return true
@@ -365,13 +414,13 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 				return !h.anyShares(items(held))
 			}
 			values, targets := up.All(syntax.PartValues), up.All(syntax.PartTargets)
-			if i := slices.Index(values, at); h.anyShares(held) && (i < 0 || len(values) != len(targets) || !h.given(targets[i], held)) {
+			if i := slices.Index(values, at); h.anyShares(held) && (i < 0 || len(values) != len(targets) || !h.given(targets[i], held, r, false)) {
 				return false
 			}
 		case syntax.Entry:
 			switch {
 			case up.Parent().Kind() == syntax.Import:
-				return h.given(up.One(syntax.PartValue), held)
+				return h.given(up.One(syntax.PartValue), held, r, false)
 			case up.Attr(syntax.AttrSpread) != "":
 				return !h.anyShares(items(held))
 			}
@@ -384,35 +433,60 @@ func (h holding) use(at syntax.Node, held []Constant) bool {
 }
 
 // given follows a list into the names that a target or an import binds.
-func (h holding) given(t syntax.Node, held []Constant) bool {
+// inLoop is true only for the loop's own iteration target.
+func (h holding) given(t syntax.Node, held []Constant, r useRoute, inLoop bool) bool {
 	if !t.Valid() || !h.anyShares(held) {
 		return true
 	}
 	switch t.Kind() {
 	case syntax.Name:
+		var (
+			b    Binding
+			decl syntax.Node
+		)
 		if d := h.fileOf(t).saidAt(t); d != nil {
-			return h.name(d.binding(h.fileOf(t).rules), d.node(), held)
+			b, decl = d.binding(h.fileOf(t).rules), d.node()
+		} else {
+			id := h.identity(t)
+			if !id.Binding.Scope.Valid() {
+				return false
+			}
+			b, decl = id.Binding, id.Decl
 		}
-		id := h.identity(t)
-		return id.Binding.Scope.Valid() && h.name(id.Binding, id.Decl, held)
+		if r.loop.Valid() && !r.mixed {
+			scope := r.loop.One(syntax.PartBody)
+			if inLoop {
+				scope = r.loop
+			}
+			if !b.Scope.Valid() || !within(b.Scope, scope) {
+				r = useRoute{mixed: true}
+			}
+		}
+		return h.name(b, decl, held, r)
 	case syntax.Binding:
-		return all(t.All(syntax.PartTargets), func(n syntax.Node) bool { return h.given(n, held) })
+		return all(t.All(syntax.PartTargets), func(n syntax.Node) bool { return h.given(n, held, r, inLoop) })
 	case syntax.Entry: // the value beside its index
-		return h.given(t.One(syntax.PartValue), held)
+		return h.given(t.One(syntax.PartValue), held, r, inLoop)
 	case syntax.Pattern:
 		held = append(slices.Clone(held), items(held)...)
 		if h.fileOf(t).saidAt(t) != nil {
 			return false
 		}
-		return all(t.All(syntax.PartParts), func(n syntax.Node) bool { return h.given(n, held) })
+		return all(t.All(syntax.PartParts), func(n syntax.Node) bool { return h.given(n, held, r, inLoop) })
 	}
 	return false
 }
 
-func (h holding) received(call syntax.Node, held []Constant) {
+func (h holding) received(call syntax.Node, held []Constant, r useRoute) {
 	for _, c := range held {
+		k := receiptKey{c.At, call}
 		if !slices.Contains(h.calls[c.At], call) {
 			h.calls[c.At] = append(h.calls[c.At], call)
+			if r.loop.Valid() && !r.mixed {
+				h.routes[k] = r.loop
+			}
+		} else if h.routes[k] != r.loop || r.mixed {
+			delete(h.routes, k)
 		}
 	}
 }

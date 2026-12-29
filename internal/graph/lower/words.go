@@ -81,7 +81,7 @@ func lacks(s checks.Step) []string {
 		if s.Kind == frameworks.Interaction && describing(o) {
 			continue
 		}
-		bound := o.Role == frameworks.AsBound && len(s.Operands) == 1 &&
+		bound := o.Role == frameworks.AsBound && len(s.ValueOperands()) == 1 &&
 			slices.Contains([]frameworks.Kind{frameworks.Lt, frameworks.Le, frameworks.Gt, frameworks.Ge}, s.Kind)
 		if !bound && !slices.Contains(builtRoles, o.Role) || says(o.Row) {
 			out = append(out, "operands")
@@ -188,6 +188,7 @@ func (r *reading) opened(s checks.Step, subject *graph.Value, operands []*graph.
 		c := r.newCheck(s.At, string(s.Kind))
 		c.Fatal = failing(s.Row)
 		r.states(c, s, subject, operands, false)
+		recordRelation(c, s, false)
 		r.record(c)
 	}
 	v := r.effect(s, subject, operands)
