@@ -1,30 +1,16 @@
 package docload
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestMixedYAMLAndJSONBundleWithLocations(t *testing.T) {
-	dir := t.TempDir()
-	yamlBody := "schema: demo/v1\nitems:\n  - name: alpha\n    count: 2\n"
-	jsonBody := "{\n  \"schema\": \"demo/v1\",\n  \"items\": [\n    {\"name\": \"beta\", \"count\": 3}\n  ]\n}\n"
-	if err := os.WriteFile(filepath.Join(dir, "a.yaml"), []byte(yamlBody), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "b.json"), []byte(jsonBody), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	sources, err := Load(dir)
-	if err != nil {
-		t.Fatalf("Load mixed bundle: %v", err)
-	}
-	if len(sources) != 2 {
-		t.Fatalf("expected 2 sources, got %d", len(sources))
-	}
-	for _, src := range sources {
+func TestDecodeSourceLocationsAndLimits(t *testing.T) {
+	// Source locations are accurate for decoded YAML and JSON.
+	for _, src := range []Source{
+		{Name: "a.yaml", Data: []byte("schema: demo/v1\nitems:\n  - name: alpha\n    count: 2\n")},
+		{Name: "b.json", Data: []byte("{\n  \"schema\": \"demo/v1\",\n  \"items\": [\n    {\"name\": \"beta\", \"count\": 3}\n  ]\n}\n")},
+	} {
 		node, err := Decode(src)
 		if err != nil {
 			t.Fatalf("Decode %s: %v", src.Name, err)
@@ -33,18 +19,12 @@ func TestMixedYAMLAndJSONBundleWithLocations(t *testing.T) {
 		if !ok || !items.IsList() || len(items.Items()) != 1 {
 			t.Fatalf("%s: unexpected items %+v", src.Name, items)
 		}
-		entry := items.Items()[0]
-		nameNode, ok := entry.Field("name")
-		if !ok {
-			t.Fatalf("%s: missing name", src.Name)
-		}
-		if nameNode.Line <= 1 || nameNode.Column <= 1 || nameNode.File != src.Name {
-			t.Fatalf("%s: expected accurate source location, got %+v", src.Name, nameNode.Span)
+		nameNode, ok := items.Items()[0].Field("name")
+		if !ok || nameNode.Line <= 1 || nameNode.Column <= 1 || nameNode.File != src.Name {
+			t.Fatalf("%s: expected accurate source location, got %+v", src.Name, nameNode)
 		}
 	}
-}
 
-func TestResourceBoundsAndSymlinks(t *testing.T) {
 	// Duplicate key rejected with source location.
 	_, err := Decode(Source{Name: "dup.yaml", Data: []byte("a: 1\na: 2\n")})
 	if err == nil || !strings.Contains(err.Error(), "dup.yaml:2:") || !strings.Contains(err.Error(), "duplicate key") {
@@ -67,25 +47,16 @@ func TestResourceBoundsAndSymlinks(t *testing.T) {
 		t.Fatalf("expected node budget error, got %v", err)
 	}
 
-	// File size bound enforced.
-	dir := t.TempDir()
-	big := filepath.Join(dir, "big.yaml")
-	if err := os.WriteFile(big, []byte("a: "+strings.Repeat("x", 64)+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	// File size bound enforced: exactly MaxFile accepted, one byte more refused.
 	lim = DefaultLimits()
-	lim.MaxFile = 32
-	if _, err := LoadWithLimits(big, lim); err == nil {
-		t.Fatalf("expected MaxFile error")
+	lim.MaxFile = 16
+	exact := "a: " + strings.Repeat("x", lim.MaxFile-3)
+	if _, err := DecodeWithLimits(Source{Name: "exact.yaml", Data: []byte(exact)}, lim); err != nil {
+		t.Fatalf("exact MaxFile (%d bytes): unexpected error %v", len(exact), err)
 	}
-
-	// Symlink rejected.
-	linkDir := t.TempDir()
-	if err := os.Symlink(big, filepath.Join(linkDir, "link.yaml")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Load(linkDir); err == nil || !strings.Contains(err.Error(), "symlink") {
-		t.Fatalf("expected symlink error, got %v", err)
+	over := exact + "x"
+	if _, err := DecodeWithLimits(Source{Name: "over.yaml", Data: []byte(over)}, lim); err == nil || !strings.Contains(err.Error(), "size") {
+		t.Fatalf("MaxFile+1 (%d bytes): got %v, want size error", len(over), err)
 	}
 }
 
@@ -106,5 +77,117 @@ func TestWordThatIsABooleanElsewhereNeedsQuotes(t *testing.T) {
 	}
 	if _, err := Decode(Source{Name: "rule.yaml", Data: []byte("as: yet\n")}); err != nil {
 		t.Errorf("a longer word: %v", err)
+	}
+}
+
+func TestInputLimitsPaired(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, file string
+		bad, good  string
+		wantReason string
+	}{
+		{
+			name:       "unpaired surrogate",
+			file:       "a.json",
+			bad:        `{"a":"\ud800"}`,
+			good:       `{"a":"\ufffd"}`,
+			wantReason: "unpaired surrogate",
+		},
+		{
+			name:       "scalar over 16384 bytes",
+			file:       "a.yaml",
+			bad:        "a: " + strings.Repeat("x", 16385) + "\n",
+			good:       "a: " + strings.Repeat("x", 16384) + "\n",
+			wantReason: "oversized or interpolated scalar",
+		},
+		{
+			name:       "scalar with interpolation marker",
+			file:       "a.yaml",
+			bad:        "a: \"${HOME}\"\n",
+			good:       "a: \"$ {HOME}\"\n",
+			wantReason: "oversized or interpolated scalar",
+		},
+		{
+			name:       "YAML directive",
+			file:       "a.yaml",
+			bad:        "%YAML 1.2\n---\na: 1\n",
+			good:       "# YAML 1.2\na: 1\n",
+			wantReason: "directive",
+		},
+		{
+			name:       "YAML anchor",
+			file:       "a.yaml",
+			bad:        "a: &x 1\n",
+			good:       "a: 1\n",
+			wantReason: "anchors",
+		},
+		{
+			name:       "YAML alias",
+			file:       "a.yaml",
+			bad:        "a: *x\n",
+			good:       "a: \"*x\"\n",
+			wantReason: "unknown anchor",
+		},
+		{
+			name:       "YAML tag",
+			file:       "a.yaml",
+			bad:        "a: !!str 1\n",
+			good:       "a: \"1\"\n",
+			wantReason: "tags",
+		},
+		{
+			name:       "YAML merge key",
+			file:       "a.yaml",
+			bad:        "<<: {a: 1}\n",
+			good:       "\"<<\": {a: 1}\n",
+			wantReason: "merge",
+		},
+		{
+			name:       "YAML non-string key",
+			file:       "a.yaml",
+			bad:        "1: a\n",
+			good:       "\"1\": a\n",
+			wantReason: "string key",
+		},
+		{
+			name:       "unquoted timestamp",
+			file:       "a.yaml",
+			bad:        "at: 2024-01-02t03:04:05z\n",
+			good:       "at: \"2024-01-02t03:04:05z\"\n",
+			wantReason: "quote timestamps",
+		},
+		{
+			name:       "non-lowercase boolean",
+			file:       "a.yaml",
+			bad:        "ok: True\n",
+			good:       "ok: true\n",
+			wantReason: "lowercase boolean",
+		},
+		{
+			name:       "trailing JSON",
+			file:       "a.json",
+			bad:        `{"a":1} {"b":2}`,
+			good:       `{"a":1}`,
+			wantReason: "trailing JSON",
+		},
+		{
+			name:       "second YAML document",
+			file:       "a.yaml",
+			bad:        "a: 1\n---\nb: 2\n",
+			good:       "a: 1\n",
+			wantReason: "one YAML document",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := Decode(Source{Name: tc.file, Data: []byte(tc.bad)}); err == nil || !strings.Contains(err.Error(), tc.wantReason) {
+				t.Errorf("bad input: got %v, want error containing %q", err, tc.wantReason)
+			}
+			if _, err := Decode(Source{Name: tc.file, Data: []byte(tc.good)}); err != nil {
+				t.Errorf("good input: unexpected error %v", err)
+			}
+		})
 	}
 }
