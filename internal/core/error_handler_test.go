@@ -347,16 +347,24 @@ test("shouldChain", () => {
 		expect(e.message).toContain("boom");
 	}
 });
-test("unresolvedAssertFail", () => {
+test("expectNotToBeNull", () => {
+	expect(ready()).not.toBeNull();
 	try {
-		shallow();
-		assert.fail();
+		extCall();
 	} catch (e) {
 		expect(e.message).toContain("boom");
 	}
 });
-test("unresolvedBareAssert", () => {
-	assert(ready());
+test("expectResolvesToBe", async () => {
+	await expect(extCall()).resolves.toBe(1);
+	try {
+		extCall2();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("chaiExpectChain", () => {
+	expect(val).to.equal(1);
 	try {
 		extCall();
 	} catch (e) {
@@ -511,6 +519,30 @@ test("falsyerr", () => {
 `, WebConfig{HasVitest: true})
 	if hasRule(quiet, "T410") {
 		t.Fatalf("js/ts quiet controls must not trigger T410: %+v", quiet.Findings)
+	}
+
+	// Separate file WITHOUT `import assert` so unresolved assert controls are real.
+	unresolved := scanLang(t, "u.test.ts", `
+import { expect, test } from "vitest";
+test("unresolvedAssertFail", () => {
+	try {
+		shallow();
+		assert.fail();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("unresolvedBareAssert", () => {
+	assert(ready());
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+`, WebConfig{HasVitest: true})
+	if hasRule(unresolved, "T410") {
+		t.Fatalf("unresolved assert controls must not trigger T410: %+v", unresolved.Findings)
 	}
 }
 

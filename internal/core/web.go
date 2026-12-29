@@ -569,28 +569,29 @@ func isWebTrackerOnlyCheck(call syntax.Node, env webEnv, outsideHandler bool) bo
 				return true
 			}
 		}
-		// Match `expect(...).rejects.<matcher>(...)` and (outside handlers)
-		// any member chain containing an `assert*` or `should` segment.
-		hasRejects := false
+		// Outside handlers, any member chain containing `assert*` or `should`,
+		// or starting with an `expect(...)` call (e.g. Chai), suppresses the finding.
 		cur := callee
 		for cur.Valid() && cur.Kind() == syntax.Member {
-			if m := cur.One(syntax.PartName); m.Valid() {
-				if m.Name() == "rejects" {
-					hasRejects = true
-				}
-				if outsideHandler && (strings.HasPrefix(m.Name(), "assert") || m.Name() == "should") {
+			if outsideHandler {
+				if m := cur.One(syntax.PartName); m.Valid() && (strings.HasPrefix(m.Name(), "assert") || m.Name() == "should") {
 					return true
 				}
 			}
 			cur = cur.One(syntax.PartObject)
 		}
-		if outsideHandler && cur.Valid() && cur.Kind() == syntax.Name && strings.HasPrefix(cur.Name(), "assert") {
-			return true
-		}
-		if hasRejects && cur.Valid() && cur.Kind() == syntax.Call {
-			if ec := cur.One(syntax.PartCallee); ec.Valid() && ec.Kind() == syntax.Name {
-				if _, ok := env.expectAliases[ec.Name()]; ok {
-					return true
+		if outsideHandler && cur.Valid() {
+			if cur.Kind() == syntax.Name && strings.HasPrefix(cur.Name(), "assert") {
+				return true
+			}
+			if cur.Kind() == syntax.Call {
+				if ec := cur.One(syntax.PartCallee); ec.Valid() && ec.Kind() == syntax.Name {
+					if ec.Name() == "expect" {
+						return true
+					}
+					if _, ok := env.expectAliases[ec.Name()]; ok {
+						return true
+					}
 				}
 			}
 		}
@@ -605,6 +606,20 @@ func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string, env webE
 	}
 	matcherNode := callee.One(syntax.PartName)
 	obj := callee.One(syntax.PartObject)
+	hasModifier := false
+	for obj.Valid() && obj.Kind() == syntax.Member {
+		mod := obj.One(syntax.PartName)
+		if !mod.Valid() {
+			return Check{}, false
+		}
+		switch mod.Name() {
+		case "not", "resolves", "rejects":
+			hasModifier = true
+		default:
+			return Check{}, false
+		}
+		obj = obj.One(syntax.PartObject)
+	}
 	if !matcherNode.Valid() || !obj.Valid() || obj.Kind() != syntax.Call {
 		return Check{}, false
 	}
@@ -620,7 +635,7 @@ func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string, env webE
 	matcher := matcherNode.Name()
 	constTrue := false
 	constReason := ""
-	if matcher == "toBeTruthy" && len(expectArgs) >= 1 {
+	if !hasModifier && matcher == "toBeTruthy" && len(expectArgs) >= 1 {
 		constTrue, constReason = constantTrueForm(w.lang, argValue(expectArgs[0]), false)
 	}
 	return Check{
