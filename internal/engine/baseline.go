@@ -184,8 +184,7 @@ func (r *Report) compareBase(p *query.Plan, o Options, now *revisionFile, old *s
 			switch state := c.before(t, g, &earlier, numbered[i:], hidden); state {
 			case undecided, capped:
 				r.unprovenNew[f.ID] = true
-				_, ack := o.Acknowledgements[f.ID]
-				if !ack && item.group.gates(&f.Rule) && len(f.Assumed) == 0 && (state == capped || item.group.Change == "modified") {
+				if !item.group.acknowledged(o.Acknowledgements, f.ID) && item.group.gates(&f.Rule) && len(f.Assumed) == 0 && (state == capped || item.group.Change == "modified") {
 					reason := "base comparison incomplete"
 					if state == capped {
 						reason = "base comparison capped"
