@@ -93,7 +93,7 @@ func TestLateEvaluatedStoredTableCells(t *testing.T) {
 		tests := lowerSource(t, map[string]string{
 			"a_test.go": src,
 		})
-		sawCallRow, sawLiteralRow, sawParentCall := false, false, false
+		callRows, literalRows, parentCalls := 0, 0, 0
 		wantParentArg := "1"
 		if v.name == "before" {
 			wantParentArg = "2"
@@ -102,7 +102,7 @@ func TestLateEvaluatedStoredTableCells(t *testing.T) {
 			if x.Name == "TestT" {
 				for _, op := range x.Operations {
 					if op.Name == "total" && len(op.Arguments) == 1 && op.Arguments[0].Raw == wantParentArg {
-						sawParentCall = true
+						parentCalls++
 					}
 				}
 			}
@@ -119,19 +119,19 @@ func TestLateEvaluatedStoredTableCells(t *testing.T) {
 				}
 				inOp, mostOp := ch.Operands[0], ch.Operands[1]
 				if mostOp.Kind == "number" && mostOp.Raw == "8" && !mostOp.Unknown {
-					sawLiteralRow = true
+					literalRows++
 					continue
 				}
 				if hasUnknown(inOp) && hasUnknown(mostOp) {
-					sawCallRow = true
+					callRows++
 					if !slices.Contains(x.Reasons, wantReason) {
 						t.Errorf("go total(n) %s: missing reason %q in %q", v.name, wantReason, x.Reasons)
 					}
 				}
 			}
 		}
-		if !sawCallRow || !sawLiteralRow || !sawParentCall {
-			t.Errorf("go total(n) %s: sawCall=%v sawLiteral=%v sawParentCall=%v", v.name, sawCallRow, sawLiteralRow, sawParentCall)
+		if callRows != 1 || literalRows != 1 || parentCalls != 1 {
+			t.Errorf("go total(n) %s: callRows=%d literalRows=%d parentCalls=%d, want 1/1/1", v.name, callRows, literalRows, parentCalls)
 		}
 	}
 
@@ -155,31 +155,121 @@ func TestT(t *testing.T) {
 }
 `,
 	})
-	sawFreshPtr, sawVarPtr := false, false
 	sawLost := false
 	for _, x := range tests {
 		if x.Name == "TestT/one" && slices.Contains(x.Reasons, "the rows of the test are not known") {
 			sawLost = true
 		}
 		for _, ch := range x.Checks {
-			if len(ch.Operands) != 2 {
-				continue
-			}
-			if !hasUnknown(ch.Operands[0]) && ch.Operands[0].Raw == "2" {
-				t.Errorf("go &item{v: n}: unexpectedly read late n=2")
-			}
-			if !hasUnknown(ch.Operands[0]) && ch.Operands[0].Raw == "1" {
-				sawFreshPtr = true
-			} else if hasUnknown(ch.Operands[0]) {
-				sawVarPtr = true
-				if !slices.Contains(x.Reasons, wantReason) {
-					t.Errorf("go &item{v: n}: missing reason %q in %q", wantReason, x.Reasons)
+			for _, op := range ch.Operands {
+				if !hasUnknown(op) && op.Raw == "2" {
+					t.Errorf("go &item{v: n}: unexpectedly read late n=2")
 				}
 			}
 		}
 	}
-	if !sawLost && (!sawFreshPtr || !sawVarPtr) {
-		t.Errorf("go &item two-row: sawLost=%v sawFreshPtr=%v sawVarPtr=%v", sawLost, sawFreshPtr, sawVarPtr)
+	if !sawLost {
+		t.Errorf("go &item two-row: expected table to be lost with rows unknown")
+	}
+
+	// Go: &items[i] (with i=1 after table) and &items[0] must be marked late/unknown,
+	// while &name stays known (same variable at any time).
+	tests = lowerSource(t, map[string]string{
+		"a_test.go": `package shop
+import "testing"
+func TestT(t *testing.T) {
+	items := []int{10, 20}
+	i := 0
+	cases := []struct{ p *int }{{p: &items[i]}}
+	i = 1
+	for _, tc := range cases {
+		t.Run("one", func(t *testing.T) {
+			if *tc.p != 10 {
+				t.Fatal()
+			}
+		})
+	}
+}
+`,
+	})
+	sawIdxVar := false
+	for _, x := range tests {
+		for _, ch := range x.Checks {
+			if len(ch.Operands) == 2 {
+				sawIdxVar = true
+				if !hasUnknown(ch.Operands[0]) {
+					t.Errorf("go &items[i]: expected unknown *tc.p, got kind=%s raw=%q", ch.Operands[0].Kind, ch.Operands[0].Raw)
+				}
+				if !slices.Contains(x.Reasons, wantReason) {
+					t.Errorf("go &items[i]: missing reason %q in %q", wantReason, x.Reasons)
+				}
+			}
+		}
+	}
+	if !sawIdxVar {
+		t.Errorf("go &items[i]: expected check lowered")
+	}
+
+	tests = lowerSource(t, map[string]string{
+		"a_test.go": `package shop
+import "testing"
+func TestT(t *testing.T) {
+	items := []int{10, 20}
+	cases := []struct{ p *int }{{p: &items[0]}}
+	for _, tc := range cases {
+		t.Run("one", func(t *testing.T) {
+			if *tc.p != 10 {
+				t.Fatal()
+			}
+		})
+	}
+}
+`,
+	})
+	sawIdxLit := false
+	for _, x := range tests {
+		for _, ch := range x.Checks {
+			if len(ch.Operands) == 2 {
+				sawIdxLit = true
+				if !hasUnknown(ch.Operands[0]) {
+					t.Errorf("go &items[0]: expected unknown *tc.p, got kind=%s raw=%q", ch.Operands[0].Kind, ch.Operands[0].Raw)
+				}
+			}
+		}
+	}
+	if !sawIdxLit {
+		t.Errorf("go &items[0]: expected check lowered")
+	}
+
+	tests = lowerSource(t, map[string]string{
+		"a_test.go": `package shop
+import "testing"
+func TestT(t *testing.T) {
+	base := 10
+	cases := []struct{ p *int }{{p: &base}}
+	for _, tc := range cases {
+		t.Run("one", func(t *testing.T) {
+			if *tc.p != 10 {
+				t.Fatal()
+			}
+		})
+	}
+}
+`,
+	})
+	sawAddrName := false
+	for _, x := range tests {
+		for _, ch := range x.Checks {
+			if len(ch.Operands) == 2 {
+				sawAddrName = true
+				if hasUnknown(ch.Operands[0]) {
+					t.Errorf("go &base: expected known *tc.p, got unknown (%v)", ch.Operands[0])
+				}
+			}
+		}
+	}
+	if !sawAddrName {
+		t.Errorf("go &base: expected check lowered")
 	}
 
 	// JS: const cases = [{most: f(n)}] with n changed after table.
@@ -279,5 +369,36 @@ test('wrap', () => {
 	}
 	if !sawRun {
 		t.Errorf("js control {run: () => f()}: expected inner check lowered")
+	}
+
+	// Nested test.each with a call goes through the single markLateOpaque owner.
+	tests = lowerSource(t, map[string]string{
+		"a.test.ts": `import {test, expect} from 'vitest'
+let n = 1
+const cases = [[f(n)]]
+n = 2
+test('wrap', () => {
+  test.each(cases)('one', (v) => {
+    expect(v).toBe(1)
+  })
+})
+`,
+	})
+	sawNestedEach := false
+	for _, x := range tests {
+		for _, ch := range x.Checks {
+			if x.Name != "wrap" && len(ch.Operands) >= 1 {
+				sawNestedEach = true
+				if !hasUnknown(ch.Operands[0]) {
+					t.Errorf("nested test.each f(n): expected unknown v, got kind=%s raw=%q", ch.Operands[0].Kind, ch.Operands[0].Raw)
+				}
+				if !slices.Contains(x.Reasons, wantReason) {
+					t.Errorf("nested test.each f(n): missing reason %q in %q", wantReason, x.Reasons)
+				}
+			}
+		}
+	}
+	if !sawNestedEach {
+		t.Errorf("nested test.each f(n): expected inner check lowered")
 	}
 }

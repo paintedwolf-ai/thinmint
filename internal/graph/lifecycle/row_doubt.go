@@ -20,7 +20,7 @@ func applyLoopDoubts(e *reader, t *Test, f *found, loop iteration, rows []Row, s
 	)
 	for i := range rows {
 		item := loop.table.consts[i]
-		rows[i].Cells[0].Opaque = hasLateOpaque(e, item)
+		markLateOpaque(e, &rows[i], item, true)
 		var all []CellDoubt
 		collectDoubt(e, item, true, nil, &all)
 		if len(all) == 0 {
@@ -46,8 +46,38 @@ func applyLoopDoubts(e *reader, t *Test, f *found, loop iteration, rows []Row, s
 	}
 }
 
-// hasLateOpaque reports whether a stored table cell contains a call or a
-// non-fresh address expression that must not be re-evaluated at subtest start.
+// markLateOpaque flags cells whose constant contains a call or non-fresh
+// address expression so lowering will not re-evaluate them at subtest start.
+func markLateOpaque(e *reader, row *Row, item resolve.Constant, whole bool) {
+	for j := range row.Cells {
+		c := &row.Cells[j]
+		if got, ok := cellConst(e, item, *c, j, whole); ok {
+			c.Opaque = hasLateOpaque(e, got)
+		}
+	}
+}
+
+func cellConst(e *reader, item resolve.Constant, c Cell, j int, whole bool) (resolve.Constant, bool) {
+	if whole && item.At == c.Value {
+		return item, true
+	}
+	if !whole && j < len(item.Items) && item.Items[j].At == c.Value {
+		return item.Items[j], true
+	}
+	if found, ok := findConst(item, c.Value); ok {
+		return found, true
+	}
+	if c.Value.Valid() && (c.Value.Kind() == syntax.Name || c.Value.Kind() == syntax.Member) {
+		if resolved, ok := e.Constant(c.Value); ok {
+			return findConst(item, resolved.At)
+		}
+	}
+	return resolve.Constant{}, false
+}
+
+// hasLateOpaque reports whether a stored table cell contains a call or an
+// address expression that may resolve differently at subtest start.
+// Unary & of a plain name or of a fresh collection stays known.
 func hasLateOpaque(e *reader, c resolve.Constant) bool {
 	if c.At.Valid() {
 		switch c.At.Kind() {
@@ -57,7 +87,10 @@ func hasLateOpaque(e *reader, c resolve.Constant) bool {
 			return false
 		case syntax.OperatorNode:
 			ops, operands := c.At.Ops(), c.At.All(syntax.PartOperands)
-			if len(ops) == 1 && ops[0] == syntax.OpAddress && len(operands) == 1 && operands[0].Kind() == syntax.Collection {
+			if len(ops) == 1 && ops[0] == syntax.OpAddress && len(operands) == 1 {
+				if operands[0].Kind() == syntax.Name {
+					return false
+				}
 				return !freshCell(e, c.At)
 			}
 		}
@@ -107,6 +140,7 @@ func freshCell(e *reader, n syntax.Node) bool {
 }
 
 func attachRowDoubts(e *reader, row *Row, item resolve.Constant, targets []syntax.Node, whole bool) bool {
+	markLateOpaque(e, row, item, whole)
 	var rowDoubts []CellDoubt
 	for _, use := range item.Shared {
 		if !e.mayWrite(use, item) {
@@ -130,20 +164,7 @@ func attachRowDoubts(e *reader, row *Row, item resolve.Constant, targets []synta
 	}
 	for j := range row.Cells {
 		c := &row.Cells[j]
-		if whole && item.At == c.Value {
-			collectDoubt(e, item, true, nil, &c.Doubt)
-			continue
-		}
-		if !whole && j < len(item.Items) && item.Items[j].At == c.Value {
-			collectDoubt(e, item.Items[j], true, nil, &c.Doubt)
-			continue
-		}
-		found, ok := findConst(item, c.Value)
-		if !ok && c.Value.Valid() && (c.Value.Kind() == syntax.Name || c.Value.Kind() == syntax.Member) {
-			if resolved, rok := e.Constant(c.Value); rok {
-				found, ok = findConst(item, resolved.At)
-			}
-		}
+		found, ok := cellConst(e, item, *c, j, whole)
 		if !ok {
 			if anyMayChange(e, item) {
 				return false

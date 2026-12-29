@@ -672,7 +672,7 @@ func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 			t.Fatalf("%s: readCore: %v", name, err)
 		}
 		var pairs []rowPair
-		checks := 0
+		checks, knownCount, callCount := 0, 0, 0
 		for _, x := range r.all() {
 			for _, check := range x.Checks {
 				checks++
@@ -696,12 +696,14 @@ func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 						continue
 					}
 					if callOp.Args[0].Kind == "number" && !callOp.Args[0].Unknown && callOp.Args[0].Raw == "1" {
+						knownCount++
 						if limitOp.Kind != "number" || limitOp.Unknown || limitOp.Raw != "9" {
 							t.Errorf("%s: %s expected known limit 9 for row 1, got kind=%s raw=%q unknown=%v", name, x.Name, limitOp.Kind, limitOp.Raw, limitOp.Unknown)
 						}
 					} else {
-						if !limitOp.Unknown && (len(limitOp.Args) == 0 || !limitOp.Args[0].Unknown) {
-							t.Errorf("%s: %s expected unknown limit for call row, got kind=%s raw=%q unknown=%v args=%v", name, x.Name, limitOp.Kind, limitOp.Raw, limitOp.Unknown, limitOp.Args)
+						callCount++
+						if limitOp.Kind != "member" || limitOp.Unknown || len(limitOp.Args) != 1 || !limitOp.Args[0].Unknown {
+							t.Errorf("%s: %s expected member limit with unknown arg for call row, got kind=%s raw=%q unknown=%v args=%v", name, x.Name, limitOp.Kind, limitOp.Raw, limitOp.Unknown, limitOp.Args)
 						}
 						if !slices.Contains(x.Reasons, "the value computed while registering a row is not known") {
 							t.Errorf("%s: %s missing registration reason, got %q", name, x.Name, x.Reasons)
@@ -721,8 +723,8 @@ func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 			if !slices.Equal(pairs, want) {
 				t.Errorf("%s: got row input/limit pairs %v, want %v", name, pairs, want)
 			}
-		} else if checks == 0 {
-			t.Errorf("%s: no check", name)
+		} else if checks != 2 || knownCount != 1 || callCount != 1 {
+			t.Errorf("%s: got checks=%d known=%d call=%d, want 2/1/1", name, checks, knownCount, callCount)
 		}
 	}
 }
