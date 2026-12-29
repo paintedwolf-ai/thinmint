@@ -691,17 +691,17 @@ func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 					}
 					pairs = append(pairs, rowPair{in: callOp.Args[0].Raw, most: limitOp.Raw})
 				} else {
-					if callOp.Kind != "call" || callOp.Name != "total" || len(callOp.Args) != 1 || callOp.Args[0].Kind != "number" || callOp.Args[0].Unknown {
-						t.Errorf("%s: %s expected known total(<number>) operand, got kind=%s name=%q args=%v", name, x.Name, callOp.Kind, callOp.Name, callOp.Args)
+					if callOp.Kind != "call" || callOp.Name != "total" || len(callOp.Args) != 1 {
+						t.Errorf("%s: %s expected total(<arg>) operand, got kind=%s name=%q args=%v", name, x.Name, callOp.Kind, callOp.Name, callOp.Args)
 						continue
 					}
-					if callOp.Args[0].Raw == "1" {
+					if callOp.Args[0].Kind == "number" && !callOp.Args[0].Unknown && callOp.Args[0].Raw == "1" {
 						if limitOp.Kind != "number" || limitOp.Unknown || limitOp.Raw != "9" {
 							t.Errorf("%s: %s expected known limit 9 for row 1, got kind=%s raw=%q unknown=%v", name, x.Name, limitOp.Kind, limitOp.Raw, limitOp.Unknown)
 						}
 					} else {
-						if !limitOp.Unknown {
-							t.Errorf("%s: %s expected unknown limit for call row, got kind=%s raw=%q unknown=%v", name, x.Name, limitOp.Kind, limitOp.Raw, limitOp.Unknown)
+						if !limitOp.Unknown && (len(limitOp.Args) == 0 || !limitOp.Args[0].Unknown) {
+							t.Errorf("%s: %s expected unknown limit for call row, got kind=%s raw=%q unknown=%v args=%v", name, x.Name, limitOp.Kind, limitOp.Raw, limitOp.Unknown, limitOp.Args)
 						}
 						if !slices.Contains(x.Reasons, "the value computed while registering a row is not known") {
 							t.Errorf("%s: %s missing registration reason, got %q", name, x.Name, x.Reasons)

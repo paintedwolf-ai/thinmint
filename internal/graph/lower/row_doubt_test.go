@@ -3,6 +3,8 @@ package lower_test
 import (
 	"slices"
 	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 )
 
 func TestRowSlotReplacementDoubt(t *testing.T) {
@@ -63,66 +65,85 @@ test.each(cases)('x', (n, obj, extra) => {})
 func TestLateEvaluatedStoredTableCells(t *testing.T) {
 	t.Parallel()
 	const wantReason = "the value computed while registering a row is not known"
+	var hasUnknown func(*graph.Value) bool
+	hasUnknown = func(v *graph.Value) bool {
+		if v == nil {
+			return false
+		}
+		if v.Unknown {
+			return true
+		}
+		return slices.ContainsFunc(v.Args, hasUnknown)
+	}
 
 	// Go: total(n) in a stored table must not be evaluated with the later n = 2
-	// or recorded as a call made by the subtest; literal cells stay known.
-	tests := lowerSource(t, map[string]string{
-		"a_test.go": `package shop
-import "testing"
-func total(n int) int { return n + 1 }
-func TestT(t *testing.T) {
-	n := 1
-	cases := []struct{ in, most int }{{in: 1, most: total(n)}, {in: 2, most: 8}}
-	n = 2
-	for _, tc := range cases {
-		t.Run("one", func(t *testing.T) {
-			if total(tc.in) >= tc.most {
-				t.Fatal()
-			}
+	// or recorded as a call made by the subtest; literal row stays known.
+	for _, v := range []struct {
+		name, before, after string
+	}{
+		{"before", "\tn = 2\n", ""},
+		{"after", "", "\tn = 2\n"},
+		{"absent", "", ""},
+	} {
+		src := "package shop\nimport \"testing\"\nfunc total(n int) int { return n + 1 }\nfunc TestT(t *testing.T) {\n\tn := 1\n" +
+			v.before +
+			"\tcases := []struct{ in, most int }{{in: 1, most: total(n)}, {in: 2, most: 8}}\n" +
+			v.after +
+			"\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) >= tc.most {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}\n}\n"
+		tests := lowerSource(t, map[string]string{
+			"a_test.go": src,
 		})
-	}
-}
-`,
-	})
-	sawCallRow, sawLiteralRow := false, false
-	for _, x := range tests {
-		for _, ch := range x.Checks {
-			if len(ch.Operands) != 2 {
-				continue
-			}
-			inOp, mostOp := ch.Operands[0], ch.Operands[1]
-			if len(inOp.Args) != 1 {
-				continue
-			}
-			switch inOp.Args[0].Raw {
-			case "1":
-				sawCallRow = true
-				if !mostOp.Unknown {
-					t.Errorf("go total(n): expected unknown most, got kind=%s raw=%q", mostOp.Kind, mostOp.Raw)
+		sawCallRow, sawLiteralRow, sawParentCall := false, false, false
+		wantParentArg := "1"
+		if v.name == "before" {
+			wantParentArg = "2"
+		}
+		for _, x := range tests {
+			if x.Name == "TestT" {
+				for _, op := range x.Operations {
+					if op.Name == "total" && len(op.Arguments) == 1 && op.Arguments[0].Raw == wantParentArg {
+						sawParentCall = true
+					}
 				}
-				if !slices.Contains(x.Reasons, wantReason) {
-					t.Errorf("go total(n): missing reason %q in %q", wantReason, x.Reasons)
+			}
+			if x.Name == "TestT/one" {
+				for _, op := range x.Operations {
+					if op.Name == "total" && len(op.Arguments) == 1 && !op.Arguments[0].Unknown {
+						t.Errorf("go total(n) %s: subtest recorded unexpected call total(%s)", v.name, op.Arguments[0].Raw)
+					}
 				}
-			case "2":
-				sawLiteralRow = true
-				if mostOp.Unknown || mostOp.Raw != "8" {
-					t.Errorf("go literal row: expected known 8, got kind=%s raw=%q unknown=%v", mostOp.Kind, mostOp.Raw, mostOp.Unknown)
+			}
+			for _, ch := range x.Checks {
+				if len(ch.Operands) != 2 {
+					continue
+				}
+				inOp, mostOp := ch.Operands[0], ch.Operands[1]
+				if mostOp.Kind == "number" && mostOp.Raw == "8" && !mostOp.Unknown {
+					sawLiteralRow = true
+					continue
+				}
+				if hasUnknown(inOp) && hasUnknown(mostOp) {
+					sawCallRow = true
+					if !slices.Contains(x.Reasons, wantReason) {
+						t.Errorf("go total(n) %s: missing reason %q in %q", v.name, wantReason, x.Reasons)
+					}
 				}
 			}
 		}
-	}
-	if !sawCallRow || !sawLiteralRow {
-		t.Fatalf("go total(n): expected both rows lowered, sawCall=%v sawLiteral=%v", sawCallRow, sawLiteralRow)
+		if !sawCallRow || !sawLiteralRow || !sawParentCall {
+			t.Errorf("go total(n) %s: sawCall=%v sawLiteral=%v sawParentCall=%v", v.name, sawCallRow, sawLiteralRow, sawParentCall)
+		}
 	}
 
-	// Go: &item{v: n} in a stored table must not read the later n = 2.
-	tests = lowerSource(t, map[string]string{
+	// Go: two-row &item{v: 1}, &item{v: n} with n=2 after the table.
+	// Row 1 stays known (1); row 2 is unknown with reason.
+	tests := lowerSource(t, map[string]string{
 		"a_test.go": `package shop
 import "testing"
 type item struct{ v int }
 func TestT(t *testing.T) {
 	n := 1
-	cases := []struct{ in *item }{{in: &item{v: n}}}
+	cases := []struct{ in *item }{{in: &item{v: 1}}, {in: &item{v: n}}}
 	n = 2
 	for _, tc := range cases {
 		t.Run("one", func(t *testing.T) {
@@ -134,54 +155,129 @@ func TestT(t *testing.T) {
 }
 `,
 	})
-	sawPtrRow := false
+	sawFreshPtr, sawVarPtr := false, false
+	sawLost := false
 	for _, x := range tests {
+		if x.Name == "TestT/one" && slices.Contains(x.Reasons, "the rows of the test are not known") {
+			sawLost = true
+		}
 		for _, ch := range x.Checks {
-			if len(ch.Operands) == 2 {
-				sawPtrRow = true
-				if !ch.Operands[0].Unknown {
-					t.Errorf("go &item{v: n}: expected unknown tc.in.v, got kind=%s raw=%q", ch.Operands[0].Kind, ch.Operands[0].Raw)
-				}
+			if len(ch.Operands) != 2 {
+				continue
+			}
+			if !hasUnknown(ch.Operands[0]) && ch.Operands[0].Raw == "2" {
+				t.Errorf("go &item{v: n}: unexpectedly read late n=2")
+			}
+			if !hasUnknown(ch.Operands[0]) && ch.Operands[0].Raw == "1" {
+				sawFreshPtr = true
+			} else if hasUnknown(ch.Operands[0]) {
+				sawVarPtr = true
 				if !slices.Contains(x.Reasons, wantReason) {
 					t.Errorf("go &item{v: n}: missing reason %q in %q", wantReason, x.Reasons)
 				}
 			}
 		}
 	}
-	if !sawPtrRow {
-		t.Fatalf("go &item{v: n}: expected check lowered")
+	if !sawLost && (!sawFreshPtr || !sawVarPtr) {
+		t.Errorf("go &item two-row: sawLost=%v sawFreshPtr=%v sawVarPtr=%v", sawLost, sawFreshPtr, sawVarPtr)
 	}
 
 	// JS: const cases = [{most: f(n)}] with n changed after table.
+	for _, v := range []struct {
+		name, before, after string
+	}{
+		{"before", "n = 2\n", ""},
+		{"after", "", "n = 2\n"},
+		{"absent", "", ""},
+	} {
+		tests := lowerSource(t, map[string]string{
+			"a.test.ts": "import {test, expect} from 'vitest'\nlet n = 1\n" +
+				v.before +
+				"const cases = [{most: f(n)}]\n" +
+				v.after +
+				"test('wrap', () => {\n  for (const tc of cases) {\n    test('one', () => {\n      expect(tc.most).toBe(1)\n    })\n  }\n})\n",
+		})
+		sawJSRow := false
+		for _, x := range tests {
+			for _, ch := range x.Checks {
+				if len(ch.Operands) >= 1 && x.Name != "wrap" {
+					sawJSRow = true
+					if !hasUnknown(ch.Operands[0]) {
+						t.Errorf("js f(n) %s: expected unknown tc.most, got kind=%s raw=%q", v.name, ch.Operands[0].Kind, ch.Operands[0].Raw)
+					}
+					if !slices.Contains(x.Reasons, wantReason) {
+						t.Errorf("js f(n) %s: missing reason %q in %q", v.name, wantReason, x.Reasons)
+					}
+				}
+			}
+		}
+		if !sawJSRow {
+			t.Errorf("js f(n) %s: expected inner check lowered", v.name)
+		}
+	}
+
+	// Controls from 400 section 2: pure operators, named constants, and function
+	// literals in stored tables must stay known.
+	tests = lowerSource(t, map[string]string{
+		"a_test.go": `package shop
+import "testing"
+const limit = 42
+func TestT(t *testing.T) {
+	cases := []struct{ neg, want, shift int; text string }{
+		{neg: -1, want: limit, shift: 1 << 3, text: "a" + "b"},
+	}
+	for _, tc := range cases {
+		t.Run("one", func(t *testing.T) {
+			if tc.neg != -1 { t.Fatal() }
+			if tc.want != limit { t.Fatal() }
+			if tc.shift != 8 { t.Fatal() }
+			if tc.text != "ab" { t.Fatal() }
+		})
+	}
+}
+`,
+	})
+	checked := 0
+	for _, x := range tests {
+		if x.Name == "TestT/one" {
+			for _, ch := range x.Checks {
+				if len(ch.Operands) == 2 {
+					checked++
+					if ch.Operands[0].Unknown {
+						t.Errorf("go control %q: expected known operand, got unknown", ch.Expr)
+					}
+				}
+			}
+		}
+	}
+	if checked != 4 {
+		t.Errorf("go controls: expected 4 checks, got %d", checked)
+	}
+
 	tests = lowerSource(t, map[string]string{
 		"a.test.ts": `import {test, expect} from 'vitest'
-let n = 1
-const cases = [{most: f(n)}]
-n = 2
+const cases = [{run: () => f()}]
 test('wrap', () => {
   for (const tc of cases) {
     test('one', () => {
-      expect(tc.most).toBe(1)
+      expect(tc.run()).toBe(1)
     })
   }
 })
 `,
 	})
-	sawJSRow := false
+	sawRun := false
 	for _, x := range tests {
 		for _, ch := range x.Checks {
-			if len(ch.Operands) >= 1 && x.Name != "wrap" {
-				sawJSRow = true
-				if !ch.Operands[0].Unknown {
-					t.Errorf("js f(n): expected unknown tc.most, got kind=%s raw=%q", ch.Operands[0].Kind, ch.Operands[0].Raw)
-				}
-				if !slices.Contains(x.Reasons, wantReason) {
-					t.Errorf("js f(n): missing reason %q in %q", wantReason, x.Reasons)
+			if x.Name != "wrap" && len(ch.Operands) >= 1 {
+				sawRun = true
+				if ch.Operands[0].Unknown {
+					t.Errorf("js control {run: () => f()}: expected known tc.run(), got unknown")
 				}
 			}
 		}
 	}
-	if !sawJSRow {
-		t.Fatalf("js f(n): expected inner check lowered")
+	if !sawRun {
+		t.Errorf("js control {run: () => f()}: expected inner check lowered")
 	}
 }

@@ -128,6 +128,7 @@ type Cell struct {
 	Key           *LoopKey
 	Name          string      // resolved key of a named binding, empty for ordered inputs
 	Doubt         []CellDoubt // calls that may have mutated this cell or a part of it before the row runs
+	Opaque        bool        // stored table cell contains a runtime value that must not be re-evaluated at subtest start
 }
 
 // CellDoubt records a call or argument that may have changed a cell (or a
