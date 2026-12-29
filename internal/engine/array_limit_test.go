@@ -101,6 +101,15 @@ func TestPerFileArrayLimitDependencyAndUnknownImport(t *testing.T) {
 	if rep.Run.Unresolved == 0 {
 		t.Fatalf("refused dependency import was resolved instead of staying unknown: unresolved=%d", rep.Run.Unresolved)
 	}
+	facts, err := inspectFactsWithStorage(opts, "test_app.py::test_app", "", "", syntax.NewStorage(syntax.StorageLimit, limit))
+	if err != nil {
+		t.Fatalf("inspectFactsWithStorage failed: %v", err)
+	}
+	if !slices.ContainsFunc(facts.Unknowns, func(u UnknownEntry) bool {
+		return u.Reason == "unresolved call" && u.Call == "helper"
+	}) {
+		t.Fatalf("expected unresolved call for imported helper in unknowns, got %+v", facts.Unknowns)
+	}
 }
 
 func TestPerFileArrayLimitTestFile(t *testing.T) {
@@ -150,13 +159,21 @@ func TestPerFileArrayLimitBaseOnlyTestFile(t *testing.T) {
 
 	const smallSrc = "def test_case():\n    assert compute() == 2\n"
 	bigSrc := paddedPython("def test_case():\n    assert compute() == 2\n", 120)
+	const baseWeakened = "def test_weak():\n    assert compute() == 2\n"
+	const headWeakened = "def test_weak():\n    assert compute() >= 2\n"
 	if err := os.WriteFile("test_case.py", []byte(bigSrc), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile("test_weak.py", []byte(baseWeakened), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	testgit.Run(t, dir, "init", "-q")
-	testgit.Run(t, dir, "add", "test_case.py")
+	testgit.Run(t, dir, "add", "test_case.py", "test_weak.py")
 	testgit.Run(t, dir, "commit", "-qm", "base")
 	if err := os.WriteFile("test_case.py", []byte(smallSrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("test_weak.py", []byte(headWeakened), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -165,6 +182,9 @@ func TestPerFileArrayLimitBaseOnlyTestFile(t *testing.T) {
 	rep, err := scan(plan, opts, syntax.NewStorage(syntax.StorageLimit, limit), graph.FileLimit)
 	if err != nil {
 		t.Fatalf("changed scan aborted on base-only array limit: %v", err)
+	}
+	if rep.Run.Tests != 2 {
+		t.Fatalf("tests=%d, want 2 (test_case.py and test_weak.py)", rep.Run.Tests)
 	}
 	if len(rep.Run.Errors) != 0 {
 		t.Fatalf("unexpected scanner errors: %+v", rep.Run.Errors)
@@ -187,12 +207,22 @@ func TestPerFileArrayLimitBaseOnlyTestFile(t *testing.T) {
 	if !rep.Run.Incomplete(true) {
 		t.Fatalf("expected gate scan to be marked incomplete for base-only refused test file")
 	}
+	sawReadableChange := false
 	for _, g := range rep.Groups {
 		for _, f := range g.Findings {
-			if f.Rule.Scope == "change" {
+			if f.Rule.Scope != "change" {
+				continue
+			}
+			if g.Declaration.Path == "test_case.py" {
 				t.Fatalf("unexpected change finding from base-only refused test file: %+v", f)
 			}
+			if g.Declaration.Path == "test_weak.py" {
+				sawReadableChange = true
+			}
 		}
+	}
+	if !sawReadableChange {
+		t.Fatalf("expected readable pair test_weak.py to produce a change finding, got groups=%+v", rep.Groups)
 	}
 }
 
@@ -225,6 +255,11 @@ func TestPerFileArrayLimitBaseOnlyNonTestFile(t *testing.T) {
 	}
 	if len(rep.Run.Errors) != 0 {
 		t.Fatalf("unexpected scanner errors: %+v", rep.Run.Errors)
+	}
+	if !slices.ContainsFunc(rep.Run.Warnings, func(w string) bool {
+		return strings.HasPrefix(w, "base ") && strings.Contains(w, "dep.py") && strings.Contains(w, syntax.ErrArrayLimit.Error())
+	}) {
+		t.Fatalf("expected base array-limit warning for dep.py, got %+v", rep.Run.Warnings)
 	}
 	if len(rep.Run.UnanalyzedPaths) != 0 {
 		t.Fatalf("expected non-test base refusal to stay out of UnanalyzedPaths, got %+v", rep.Run.UnanalyzedPaths)
@@ -266,11 +301,165 @@ func TestPerFileArrayLimitBaseOnlyUnselectedTestFile(t *testing.T) {
 	if len(rep.Run.Errors) != 0 {
 		t.Fatalf("unexpected scanner errors: %+v", rep.Run.Errors)
 	}
+	if !slices.ContainsFunc(rep.Run.Warnings, func(w string) bool {
+		return strings.HasPrefix(w, "base ") && strings.Contains(w, "test_other.py") && strings.Contains(w, syntax.ErrArrayLimit.Error())
+	}) {
+		t.Fatalf("expected base array-limit warning for test_other.py, got %+v", rep.Run.Warnings)
+	}
 	if len(rep.Run.UnanalyzedPaths) != 0 {
 		t.Fatalf("expected unselected test base refusal to stay out of UnanalyzedPaths, got %+v", rep.Run.UnanalyzedPaths)
 	}
 	if rep.Run.Incomplete(true) {
 		t.Fatalf("expected gate scan to stay complete for unselected base-only test refusal")
+	}
+}
+
+func TestPerFileArrayLimitUnchangedTestWithChangedHelper(t *testing.T) {
+	testgit.IsolateProcess(t)
+	plan := compileBuiltinPlan(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	const baseHelper = "def helper():\n    return 1\n"
+	const headHelper = "def helper():\n    return 2\n"
+	const smallTest = "from helper import helper\n\ndef test_small():\n    assert helper() == 2\n"
+	bigTest := paddedPython("from helper import helper\n\ndef test_big():\n    assert helper() == 1\n", 120)
+	if err := os.WriteFile("helper.py", []byte(baseHelper), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("test_small.py", []byte(smallTest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("test_big.py", []byte(bigTest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testgit.Run(t, dir, "init", "-q")
+	testgit.Run(t, dir, "add", "helper.py", "test_small.py", "test_big.py")
+	testgit.Run(t, dir, "commit", "-qm", "base")
+	if err := os.WriteFile("helper.py", []byte(headHelper), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	limit := arrayLimitBetween(t, "test_big.py", smallTest, bigTest)
+	opts := Options{Frameworks: frameworks.Builtin(), Severity: "low", Workers: 1, Base: "HEAD"}
+	rep, err := scan(plan, opts, syntax.NewStorage(syntax.StorageLimit, limit), graph.FileLimit)
+	if err != nil {
+		t.Fatalf("changed scan aborted: %v", err)
+	}
+	if rep.Run.Tests != 1 {
+		t.Fatalf("tests=%d, want 1 (readable neighbour test_small.py)", rep.Run.Tests)
+	}
+	if !slices.ContainsFunc(rep.Run.Warnings, func(w string) bool {
+		return strings.Contains(w, "test_big.py") && strings.Contains(w, syntax.ErrArrayLimit.Error())
+	}) {
+		t.Fatalf("expected array-limit warning for unchanged test_big.py, got %+v", rep.Run.Warnings)
+	}
+	if len(rep.Run.UnanalyzedPaths) != 0 {
+		t.Fatalf("expected unchanged unread test_big.py to stay out of UnanalyzedPaths, got %+v", rep.Run.UnanalyzedPaths)
+	}
+	if rep.Run.Incomplete(true) {
+		t.Fatalf("expected gate scan to stay complete when unread file was not changed")
+	}
+
+	// Control: naming the unchanged unread file explicitly reports it as a gap.
+	explicitOpts := Options{Frameworks: frameworks.Builtin(), Severity: "low", Workers: 1, Base: "HEAD", Paths: []string{"test_big.py"}}
+	explicit, err := scan(plan, explicitOpts, syntax.NewStorage(syntax.StorageLimit, limit), graph.FileLimit)
+	if err != nil {
+		t.Fatalf("explicit changed scan aborted: %v", err)
+	}
+	if !slices.ContainsFunc(explicit.Run.UnanalyzedPaths, func(u Unanalyzed) bool {
+		return u.Path == "test_big.py" && strings.Contains(u.Reason, syntax.ErrArrayLimit.Error())
+	}) {
+		t.Fatalf("expected explicitly named test_big.py in UnanalyzedPaths, got %+v", explicit.Run.UnanalyzedPaths)
+	}
+	if !explicit.Run.Incomplete(true) {
+		t.Fatalf("expected gate scan to be marked incomplete when unread file is explicitly named")
+	}
+}
+
+func TestPerFileArrayLimitInspectDiffAndExplain(t *testing.T) {
+	testgit.IsolateProcess(t)
+	plan := compileBuiltinPlan(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	const smallSrc = "def test_small():\n    assert True\n"
+	bigSrc := paddedPython("def test_big():\n    assert True\n", 120)
+	if err := os.WriteFile("test_small.py", []byte(smallSrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("test_big.py", []byte(bigSrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testgit.Run(t, dir, "init", "-q")
+	testgit.Run(t, dir, "add", "test_small.py", "test_big.py")
+	testgit.Run(t, dir, "commit", "-qm", "base")
+
+	limit := arrayLimitBetween(t, "test_big.py", smallSrc, bigSrc)
+	opts := Options{Frameworks: frameworks.Builtin(), Workers: 1}
+	newLimited := func() *syntax.Storage { return syntax.NewStorage(syntax.StorageLimit, limit) }
+
+	// Inspect, comparison, and explain must report why the file was not read (not "test ... not found").
+	for _, tc := range []struct {
+		name string
+		run  func() error
+	}{
+		{"inspect", func() error {
+			_, err := inspectFactsWithStorage(opts, "test_big.py::test_big", "", "", newLimited())
+			return err
+		}},
+		{"diff_left", func() error {
+			_, err := inspectFactsDiffWithStorage(opts, "test_big.py::test_big", "test_small.py::test_small", "", "", newLimited())
+			return err
+		}},
+		{"diff_right", func() error {
+			_, err := inspectFactsDiffWithStorage(opts, "test_small.py::test_small", "test_big.py::test_big", "", "", newLimited())
+			return err
+		}},
+		{"explain", func() error {
+			_, err := explainRuleWithStorage(plan, opts, "T405", "test_big.py::test_big", newLimited())
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.run()
+			if err == nil {
+				t.Fatalf("%s unexpectedly succeeded on file over array limit", tc.name)
+			}
+			if !strings.Contains(err.Error(), syntax.ErrArrayLimit.Error()) {
+				t.Fatalf("%s error = %q, want array-limit reason", tc.name, err.Error())
+			}
+			if strings.Contains(err.Error(), "not found") {
+				t.Fatalf("%s error = %q, must not say test was not found", tc.name, err.Error())
+			}
+		})
+	}
+
+	// Control: a missing test in a readable file keeps its present message.
+	const wantMissing = `test "test_missing" not found in test_small.py`
+	for _, tc := range []struct {
+		name string
+		run  func() error
+	}{
+		{"inspect_missing", func() error {
+			_, err := inspectFactsWithStorage(opts, "test_small.py::test_missing", "", "", newLimited())
+			return err
+		}},
+		{"diff_missing", func() error {
+			_, err := inspectFactsDiffWithStorage(opts, "test_small.py::test_small", "test_small.py::test_missing", "", "", newLimited())
+			return err
+		}},
+		{"explain_missing", func() error {
+			_, err := explainRuleWithStorage(plan, opts, "T405", "test_small.py::test_missing", newLimited())
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.run()
+			if err == nil || err.Error() != wantMissing {
+				t.Fatalf("%s error = %v, want %q", tc.name, err, wantMissing)
+			}
+		})
 	}
 }
 
