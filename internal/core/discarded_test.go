@@ -283,7 +283,7 @@ fn ok() {
 	}
 
 	// Control: qualified my_crate::matches! stays quiet; std::matches! and core::matches! report.
-	// Also #[should_panic] and #[bench] stay quiet (619.3).
+	// Also #[should_panic] and #[bench] stay quiet.
 	qual := scanLang(t, "qual.rs", `
 #[test]
 fn q() {
