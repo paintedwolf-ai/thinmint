@@ -55,7 +55,7 @@ it("changed",()=>{const value: string = render(2); expect(value.length).toBe(2)}
 		relatedLine []int
 	}{
 		"render_test.go": {spanLine: 3, relatedLine: []int{3}},
-		"test_render.py": {spanLine: 4, relatedLine: []int{3, 4}},
+		"test_render.py": {spanLine: 4, relatedLine: []int{2, 3, 4}},
 	}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
@@ -123,10 +123,10 @@ func TestSequenceRevisionRequiresPreservation(t *testing.T) {
 		spanLine    int
 		relatedLine []int
 	}{
-		"test_membership": {spanLine: 4, relatedLine: []int{3, 4}},
-		"test_presence":   {spanLine: 4, relatedLine: []int{3, 4}},
-		"test_joint":      {spanLine: 4, relatedLine: []int{3, 4, 5}},
-		"test_reversed":   {spanLine: 4, relatedLine: []int{3, 4, 5}},
+		"test_membership": {spanLine: 4, relatedLine: []int{2, 3, 4}},
+		"test_presence":   {spanLine: 4, relatedLine: []int{2, 3, 4}},
+		"test_joint":      {spanLine: 4, relatedLine: []int{2, 3, 4, 5}},
+		"test_reversed":   {spanLine: 4, relatedLine: []int{2, 3, 4, 5}},
 	}
 	r := scanRevisions(t, base, now, "T501", "T504", "T654")
 	for _, g := range r.Groups {
@@ -326,14 +326,15 @@ func TestDeclaredSequenceWitnesses(t *testing.T) {
 	t.Run("changed", func(t *testing.T) {
 		r := scanRevisions(t, sequenceTests(old), sequenceTests(now), "T654")
 		want := map[string]struct {
-			orig   []int
-			admits func([]int) bool
+			callName string
+			orig     []int
+			admits   func([]int) bool
 		}{
-			"TestExplicit": {[]int{1, 0}, func(v []int) bool { return len(v) == 2 }},
-			"TestNamed":    {[]int{1, 1}, func(v []int) bool { return len(v) == 2 && slices.Contains(v, 1) }},
-			"TestAlias":    {[]int{1, 1}, func(v []int) bool { return len(v) == 2 && slices.Contains(v, 1) }},
-			"TestList":     {[]int{1}, func(v []int) bool { return slices.Contains(v, 1) }},
-			"TestVariable": {[]int{1}, func(v []int) bool { return len(v) == 1 }},
+			"TestExplicit": {"fixed", []int{1, 0}, func(v []int) bool { return len(v) == 2 }},
+			"TestNamed":    {"named", []int{1, 1}, func(v []int) bool { return len(v) == 2 && slices.Contains(v, 1) }},
+			"TestAlias":    {"alias", []int{1, 1}, func(v []int) bool { return len(v) == 2 && slices.Contains(v, 1) }},
+			"TestList":     {"list", []int{1}, func(v []int) bool { return slices.Contains(v, 1) }},
+			"TestVariable": {"variable", []int{1}, func(v []int) bool { return len(v) == 1 }},
 		}
 		for _, g := range r.Groups {
 			for _, f := range g.Findings {
@@ -348,8 +349,8 @@ func TestDeclaredSequenceWitnesses(t *testing.T) {
 					delete(want, g.Test)
 					continue
 				}
-				if f.Witness.CallName != "items" || f.Span.Path != g.Declaration.Path || f.Span.Line != g.Declaration.Line || len(f.Related) == 0 {
-					t.Errorf("%s: unexpected attribution span=%+v related=%+v call=%q", g.Test, f.Span, f.Related, f.Witness.CallName)
+				if f.Witness.CallName != w.callName || f.Span.Path != g.Declaration.Path || f.Span.Line != g.Declaration.Line || len(f.Related) == 0 {
+					t.Errorf("%s: unexpected attribution span=%+v related=%+v call=%q want=%q", g.Test, f.Span, f.Related, f.Witness.CallName, w.callName)
 				}
 				for _, rel := range f.Related {
 					if rel.Path != g.Declaration.Path || rel.Line != g.Declaration.Line {
