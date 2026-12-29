@@ -93,6 +93,9 @@ func (s *handlerTracker) evaluate(tree *syntax.Tree) []Check {
 		if isWebLang(h.lang) && handlerCallsTestParam(h.testRoot, h.body) {
 			continue
 		}
+		if h.lang == "go" && !goHandlerProvesError(h.body, h.errName) {
+			continue
+		}
 		if hasCheckOutside(s.checks, h.testID, spansByTest[h.testID]) {
 			continue
 		}
@@ -335,6 +338,49 @@ func extractHandlerErrName(h syntax.Node) string {
 		return t.Name()
 	}
 	return ""
+}
+
+func goHandlerProvesError(body syntax.Node, errName string) bool {
+	found := false
+	var visit func(syntax.Node)
+	visit = func(n syntax.Node) {
+		if !n.Valid() || found {
+			return
+		}
+		if n.Kind() == syntax.Call {
+			callee := n.One(syntax.PartCallee)
+			if callee.Valid() && callee.Kind() == syntax.Member {
+				obj := callee.One(syntax.PartObject)
+				name := callee.One(syntax.PartName)
+				if obj.Valid() && name.Valid() {
+					if obj.Kind() == syntax.Name && obj.Name() == errName && name.Name() == "Error" {
+						found = true
+						return
+					}
+					if obj.Kind() == syntax.Name && obj.Name() == "errors" && (name.Name() == "Is" || name.Name() == "As") {
+						if args := n.All(syntax.PartArguments); len(args) > 0 && astReadsName(argValue(args[0]), errName) {
+							found = true
+							return
+						}
+					}
+					switch name.Name() {
+					case "Error", "ErrorIs", "ErrorAs", "ErrorContains", "EqualError":
+						for _, a := range n.All(syntax.PartArguments) {
+							if astReadsName(argValue(a), errName) {
+								found = true
+								return
+							}
+						}
+					}
+				}
+			}
+		}
+		for _, ch := range n.Children() {
+			visit(ch)
+		}
+	}
+	visit(body)
+	return found
 }
 
 func isWebLang(lang string) bool {

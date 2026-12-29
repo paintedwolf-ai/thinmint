@@ -52,8 +52,13 @@ func DefaultPlan() (*query.Plan, error) {
 
 // EvaluateChecks runs plan against the recognized checks of one file.
 func EvaluateChecks(plan *query.Plan, checks []Check) []Finding {
+	findings, _, _ := evaluateChecksFull(plan, checks)
+	return findings
+}
+
+func evaluateChecksFull(plan *query.Plan, checks []Check) ([]Finding, int, []query.Cut) {
 	if len(checks) == 0 || plan == nil {
-		return nil
+		return nil, 0, nil
 	}
 	checkNodes := make([]*query.Node, 0, len(checks))
 	for i := range checks {
@@ -66,7 +71,7 @@ func EvaluateChecks(plan *query.Plan, checks []Check) []Finding {
 		})
 	}
 	if len(checkNodes) == 0 {
-		return nil
+		return nil, 0, nil
 	}
 	fileNode := &query.Node{
 		ID: "file:0",
@@ -76,7 +81,7 @@ func EvaluateChecks(plan *query.Plan, checks []Check) []Finding {
 	}
 	res := plan.Eval("file", map[string]any{"file": fileNode}, evalFact)
 	if len(res.Matches) == 0 {
-		return nil
+		return nil, res.Unknown, res.Cuts
 	}
 	findings := make([]Finding, 0, len(res.Matches))
 	for _, m := range res.Matches {
@@ -105,7 +110,7 @@ func EvaluateChecks(plan *query.Plan, checks []Check) []Finding {
 			Function:  c.Function,
 		})
 	}
-	return findings
+	return findings, res.Unknown, res.Cuts
 }
 
 func evalFact(name string, args []any) query.Truth {

@@ -34,7 +34,7 @@ func scanBytesInternal(plan *query.Plan, path string, surface *language.Surface,
 	if err != nil {
 		return FileResult{
 			Path:   path,
-			Unread: &Unread{Path: path, Reason: fmt.Sprintf("parse error: %v", err)},
+			Unread: &Unread{Path: path, Reason: fmt.Sprintf("not judged: parse error: %v", err), NotJudged: true},
 		}
 	}
 	var checks []Check
@@ -80,7 +80,14 @@ func scanBytesInternal(plan *query.Plan, path string, surface *language.Surface,
 	if tree.HasLoss() {
 		unread = &Unread{Path: path, Reason: fmt.Sprintf("parse error: %d unreadable syntax region(s)", tree.LossCount())}
 	}
-	findings := EvaluateChecks(plan, checks)
+	findings, unknown, cuts := evaluateChecksFull(plan, checks)
+	if unknown > 0 || len(cuts) > 0 {
+		unread = &Unread{
+			Path:      path,
+			Reason:    fmt.Sprintf("not judged: %d undecided check(s), %d evaluation limit(s)", unknown, len(cuts)),
+			NotJudged: true,
+		}
+	}
 	return FileResult{
 		Path:     path,
 		Checks:   checks,
@@ -115,7 +122,7 @@ func ScanPathsWithConfig(plan *query.Plan, files []FileEntry, webCfg WebConfig) 
 		rep.FilesScanned++
 		fr, err := ScanFileWithConfig(plan, f.AbsPath, f.Surface, webCfg)
 		if err != nil {
-			rep.Unread = append(rep.Unread, Unread{Path: f.RelPath, Reason: fmt.Sprintf("read error: %v", err)})
+			rep.Unread = append(rep.Unread, Unread{Path: f.RelPath, Reason: fmt.Sprintf("read error: %v", err), NotJudged: true})
 			continue
 		}
 		rep.ChecksRecognized += len(fr.Checks)

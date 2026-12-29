@@ -231,7 +231,21 @@ func parsePytestPythonFiles(filename string, data []byte) ([]string, bool) {
 			return pats, len(pats) > 0
 		}
 		val = strings.Trim(val, `"'`)
-		pats := strings.Fields(val)
+		buf := val
+		for i+1 < len(lines) {
+			next := lines[i+1]
+			if next == "" || (next[0] != ' ' && next[0] != '\t') {
+				break
+			}
+			trimmed := strings.TrimSpace(next)
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
+				i++
+				continue
+			}
+			buf += " " + strings.Trim(trimmed, `"'`)
+			i++
+		}
+		pats := strings.Fields(buf)
 		return pats, len(pats) > 0
 	}
 	return nil, false
@@ -269,7 +283,14 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 		if !tbl.CaseSensitive {
 			pat = strings.ToLower(pat)
 		}
-		if matched, err := path.Match(pat, matchBase); err == nil && matched {
+		target := matchBase
+		if strings.Contains(pat, "/") {
+			target = relSlash
+			if !tbl.CaseSensitive {
+				target = strings.ToLower(relSlash)
+			}
+		}
+		if matched, err := path.Match(pat, target); err == nil && matched {
 			return true
 		}
 	}
