@@ -124,7 +124,7 @@ func (r lossRule) matches(src string, summary lossSummary) bool {
 	for _, sp := range all {
 		inside := false
 		for _, m := range matches {
-			if (sp.Start >= m[0] && sp.Start < m[1]) || (sp.Start <= m[0] && sp.End >= m[1]) {
+			if sp.Start < m[1] && sp.End > m[0] {
 				inside = true
 				break
 			}
@@ -283,7 +283,7 @@ var surfaces = map[string]*expressions{
 		means: `as T <|&&\S`,
 		allowLoss: []lossRule{
 			{pattern: `\.\. <T as D>::e\(a\)`, kind: lossEither},
-			{pattern: `\.\. &mut `, kind: lossEither},
+			{pattern: `\.\. &mut \S+`, kind: lossEither},
 		},
 	},
 }
