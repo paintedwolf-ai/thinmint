@@ -15,5 +15,6 @@ func escapeNamed(name string) escape {
 		"rust_token_tree":   rustTokenTree,
 		"python_parameters": pythonParameters,
 		"python_spread":     pythonSpread,
+		"ts_typeof_import":  tsTypeofImport,
 	}[name]
 }
