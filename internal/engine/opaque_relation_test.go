@@ -27,7 +27,7 @@ func loadRevisionPlan(t *testing.T) *query.Plan {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sources = append(sources, query.Source{Name: entry.Name(), Data: data})
+		sources = append(sources, query.Source{Name: filepath.Join("predicates", entry.Name()), Data: data})
 	}
 	for _, ruleFile := range []string{"changes.yaml", "lost.yaml"} {
 		path := filepath.Join("..", "..", "rules", ruleFile)
@@ -35,7 +35,7 @@ func loadRevisionPlan(t *testing.T) *query.Plan {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sources = append(sources, query.Source{Name: ruleFile, Data: data})
+		sources = append(sources, query.Source{Name: filepath.Join("rules", ruleFile), Data: data})
 	}
 	plan, err := query.Compile(sources, Registry())
 	if err != nil {
@@ -419,13 +419,13 @@ test('case', () => { const got = read(); %s });`
 }
 
 func TestOpaqueRelationNotUsedForReplayOrConstantProof(t *testing.T) {
-	_, test := traceTest(t, "sample.test.ts", "import { test, expect } from 'vitest'; test('case', () => { const x = read(); expect(x).toBeGreaterThan(0); });")
+	_, test := traceTest(t, "sample.test.ts", "import { test, expect } from 'vitest'; test('case', () => { const x = read(); expect(x).toBeGreaterThan(limit()); });")
 	if len(test.Checks) != 1 {
 		t.Fatalf("expected 1 check, got %d", len(test.Checks))
 	}
 	c := test.Checks[0]
-	if c.Kind != "condition" || !c.Relation.Present || c.Relation.Kind != "gt" {
-		t.Fatalf("unexpected check: kind=%q relation=%+v", c.Kind, c.Relation)
+	if c.Kind != "condition" || c.Variant != "" || !c.Relation.Present || c.Relation.Kind != "gt" {
+		t.Fatalf("unexpected check: kind=%q variant=%q relation=%+v", c.Kind, c.Variant, c.Relation)
 	}
 	if _, _, ok := revisionConstraint(c); ok {
 		t.Fatal("revisionConstraint used opaque check relation")
@@ -487,6 +487,91 @@ test('case', () => { const a = read(), b = other(), y = other(); %s });`
 		}
 		if got := ruleTruth(t, plan, "T504", a, c); got != query.True {
 			t.Fatalf("T504 = %v, want true for removed exact check beside unchanged open check", got)
+		}
+	})
+}
+
+func TestOpaqueRelationOpenThrows(t *testing.T) {
+	plan := loadRevisionPlan(t)
+	const (
+		pyTpl = `import pytest
+def test_case():
+    y = other()
+    %s
+`
+		jsTpl = `import { test, expect } from 'vitest';
+test('case', () => { const y = other(); %s });`
+	)
+
+	t.Run("py_changed_unread_arg", func(t *testing.T) {
+		_, c, before, after := traceOpaquePair(t, "test_sample.py", pyTpl,
+			"with pytest.raises(ValueError, unknown=1):\n        boom()",
+			"with pytest.raises(ValueError, unknown=2):\n        boom()",
+		)
+		bc, ac := before.Checks[0], after.Checks[0]
+		if bc.Kind != "throws" || !bc.Relation.Open || !ac.Relation.Open {
+			t.Fatalf("expected open throws checks, got before=(%s,%+v) after=(%s,%+v)", bc.Kind, bc.Relation, ac.Kind, ac.Relation)
+		}
+		if len(c.removed) != 1 || len(c.added) != 1 {
+			t.Fatalf("open throws with changed unread arg canceled: removed=%d added=%d", len(c.removed), len(c.added))
+		}
+	})
+
+	t.Run("js_changed_unread_arg", func(t *testing.T) {
+		_, c, before, after := traceOpaquePair(t, "sample.test.js", jsTpl,
+			"expect(() => boom()).toThrow(Error, {flag: true});",
+			"expect(() => boom()).toThrow(Error, {flag: false});",
+		)
+		bc, ac := before.Checks[0], after.Checks[0]
+		if bc.Kind != "throws" || !bc.Relation.Open || !ac.Relation.Open {
+			t.Fatalf("expected open throws checks, got before=(%s,%+v) after=(%s,%+v)", bc.Kind, bc.Relation, ac.Kind, ac.Relation)
+		}
+		if len(c.removed) != 1 || len(c.added) != 1 {
+			t.Fatalf("JS open throws with changed unread arg canceled: removed=%d added=%d", len(c.removed), len(c.added))
+		}
+	})
+
+	t.Run("py_unchanged_open_throws_with_removed_exact", func(t *testing.T) {
+		a, c, before, after := traceOpaquePair(t, "test_sample.py", pyTpl,
+			"with pytest.raises(ValueError, unknown=1):\n        boom()\n    assert y == 2",
+			"with pytest.raises(ValueError, unknown=1):\n        boom()",
+		)
+		if !before.Checks[0].Relation.Open || !after.Checks[0].Relation.Open {
+			t.Fatalf("expected open throws checks, got before=%+v after=%+v", before.Checks[0].Relation, after.Checks[0].Relation)
+		}
+		if len(c.removed) != 1 || len(c.added) != 0 {
+			t.Fatalf("expected removed=1 added=0, got removed=%d added=%d", len(c.removed), len(c.added))
+		}
+		if got := ruleTruth(t, plan, "T504", a, c); got != query.True {
+			t.Fatalf("T504 = %v, want true for removed exact check beside unchanged open throws", got)
+		}
+	})
+
+	t.Run("py_body_edit_open_throws_unchanged", func(t *testing.T) {
+		_, c, before, after := traceOpaquePair(t, "test_sample.py", pyTpl,
+			"with pytest.raises(ValueError, unknown=1):\n        boom(1)",
+			"with pytest.raises(ValueError, unknown=1):\n        boom(2)",
+		)
+		if !before.Checks[0].Relation.Open || !after.Checks[0].Relation.Open {
+			t.Fatalf("expected open throws checks, got before=%+v after=%+v", before.Checks[0].Relation, after.Checks[0].Relation)
+		}
+		// Python's with-statement body is outside pytest.raises(...), so ExpressionHash agrees.
+		if len(c.removed) != 0 || len(c.added) != 0 {
+			t.Fatalf("Python open throws with only body edit failed to cancel: removed=%d added=%d", len(c.removed), len(c.added))
+		}
+	})
+
+	t.Run("js_body_edit_open_throws_unchanged", func(t *testing.T) {
+		_, c, before, after := traceOpaquePair(t, "sample.test.js", jsTpl,
+			"expect(() => boom(1)).toThrow(Error, {flag: true});",
+			"expect(() => boom(2)).toThrow(Error, {flag: true});",
+		)
+		if !before.Checks[0].Relation.Open || !after.Checks[0].Relation.Open {
+			t.Fatalf("expected open throws checks, got before=%+v after=%+v", before.Checks[0].Relation, after.Checks[0].Relation)
+		}
+		// JS ExpressionHash includes the wrapped arrow-function body inside expect(...).toThrow(...).
+		if len(c.removed) != 1 || len(c.added) != 1 {
+			t.Fatalf("expected JS wrapped body edit to change ExpressionHash: removed=%d added=%d", len(c.removed), len(c.added))
 		}
 	})
 }
