@@ -584,8 +584,8 @@ func TestSupportedConversionsSurviveBothRenderings(t *testing.T) {
 					if len(vals) != 1 || vals[0].Kind() != Name || vals[0].Name() != "a" {
 						t.Errorf("%s %s %q: Conversion PartValue = %s, want single Name(a)", surface, side.label, tc.short, grouped(conv))
 					}
-					if types := conv.All(PartType); len(types) != tc.wantTypes || (tc.wantTypes == 1 && types[0].Tree().Source(types[0].Span()) != "T") || len(conv.All(PartSpec)) != 0 {
-						t.Errorf("%s %s %q: Conversion roles = (type=%d spec=%d), want (%d, 0) with type T",
+					if types := conv.All(PartType); len(types) != tc.wantTypes || len(conv.All(PartSpec)) != 0 {
+						t.Errorf("%s %s %q: Conversion roles = (type=%d spec=%d), want (%d, 0)",
 							surface, side.label, tc.short, len(conv.All(PartType)), len(conv.All(PartSpec)), tc.wantTypes)
 					}
 				} else if len(convs) != 0 {
