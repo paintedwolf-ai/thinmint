@@ -22,7 +22,7 @@ func branchSide(v *graph.Value, taken bool) (*graph.Value, bool) {
 // such as the message of an error is distinct from the error itself.
 func guardConflict(c *graph.Check, p *graph.Path) query.Truth {
 	guard, taken := branchSide(p.Guard, p.TookThen)
-	input, _, constant := branchValues(guard)
+	input, constant := branchValues(guard)
 	if input == nil || c.Kind == "condition" || !completeTurns(p) {
 		return query.Unknown
 	}

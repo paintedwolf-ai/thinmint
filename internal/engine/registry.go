@@ -36,7 +36,7 @@ func Registry() query.Registry {
 			"Exit":                  {"region": "Region", "handler_checks": "[]Check"},
 			"Unknown":               {"call": "Operation", "reach": "[]Value"},
 			"Check":                 {"slice": "Slice", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},
-			"Path":                  {"checks": "[]Check", "guard": "Value", "guard_input": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
+			"Path":                  {"checks": "[]Check", "guard": "Value", "guard_input": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
 			"Loop":                  {"element": "Value", "checks": "[]Check"},
 			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value", "iterable": "Value"},
@@ -117,7 +117,6 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "has_subject", "Effect")
 	add(FactClassPrimitive, "opposite_branches", "Path", "Path")
 	add(FactClassPrimitive, "branches_decided", "Path")
-	add(FactClassPrimitive, "item_iteration", "Loop")
 
 	// Replay facts (static witness replay and alternative-answer simulation).
 	add(FactClassReplay, "accepts", "Test", "Value", "ScalarSubstitute")
@@ -224,7 +223,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same_inputs", qEffect, "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")
 	doc("same_state", qEffect, "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
 	doc("has_subject", qEffect, "Side effect targets a modeled subject value.", "never")
-	doc("item_iteration", qEffect, "Loop iterates over elements of a collection or iterable.", "never")
 	doc("observes_effect", qEffect, "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
 
 	// What is not known
