@@ -109,7 +109,11 @@ func effectiveWorkers(n int) (int, error) {
 
 func validateOptions(opts Options) (map[string]bool, error) {
 	for _, pat := range opts.Excludes {
-		if !supportedMochaPattern(pat) {
+		norm := pat
+		if strings.HasSuffix(norm, "/") {
+			norm = strings.TrimSuffix(norm, "/") + "/**"
+		}
+		if !supportedMochaPattern(norm) {
 			return nil, fmt.Errorf("invalid exclude pattern %q", pat)
 		}
 	}
@@ -128,7 +132,16 @@ func validateOptions(opts Options) (map[string]bool, error) {
 
 func isExcludedByUser(relSlash string, excludes []string) bool {
 	for _, pat := range excludes {
+		if strings.HasSuffix(pat, "/") {
+			if matchMochaPattern(strings.TrimSuffix(pat, "/")+"/**", relSlash) {
+				return true
+			}
+			continue
+		}
 		if matchMochaPattern(pat, relSlash) {
+			return true
+		}
+		if !strings.HasSuffix(pat, "/**") && matchMochaPattern(pat+"/**", relSlash) {
 			return true
 		}
 	}

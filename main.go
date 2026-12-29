@@ -75,7 +75,8 @@ func main() {
 	}
 
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
-	fs.SetOutput(os.Stdout)
+	fs.SetOutput(os.Stderr)
+	fs.Usage = func() {}
 	changed := fs.String("changed", "", "compare changed files against a Git revision")
 	acked := fs.String("acknowledged", "", "YAML/JSON acknowledgements file (rule, path, text) read from base on --changed")
 	gate := fs.Bool("gate", false, "exit 1 on any new finding; exit 2 on any unreadable file or git error")
@@ -131,25 +132,37 @@ func main() {
 				escapeGitHubProp(f.RuleID+" "+f.Title),
 				escapeGitHubData(msg))
 		}
-	case "text":
-		for _, f := range res.Report.Findings {
-			status := ""
-			if f.Status != "" {
-				status = " [" + f.Status + "]"
-			}
-			fmt.Printf("%s:%d:%d: %s%s %s\n", f.Path, f.Line, f.Column, f.RuleID, status, core.NormalizeText(f.CheckText))
-			if f.Reason != "" {
-				fmt.Printf("  %s\n", f.Reason)
-			}
-		}
 		for _, u := range res.Report.Unread {
-			fmt.Printf("%s: unread: %s\n", u.Path, u.Reason)
+			level := "warning"
+			if u.NotJudged {
+				level = "error"
+			}
+			fmt.Printf("::%s file=%s::%s\n", level, escapeGitHubProp(u.Path), escapeGitHubData(u.Reason))
 		}
-		fmt.Printf("scanned=%d checks=%d findings=%d unread=%d\n",
-			res.Report.FilesScanned, res.Report.ChecksRecognized, len(res.Report.Findings), len(res.Report.Unread))
+		writeTextReport(res.Report)
+	case "text":
+		writeTextReport(res.Report)
 	default:
 		fmt.Fprintf(os.Stderr, "error: unknown format %q\n", *format)
 		os.Exit(2)
 	}
 	os.Exit(res.ExitCode)
+}
+
+func writeTextReport(rep core.Report) {
+	for _, f := range rep.Findings {
+		status := ""
+		if f.Status != "" {
+			status = " [" + f.Status + "]"
+		}
+		fmt.Printf("%s:%d:%d: %s%s %s\n", f.Path, f.Line, f.Column, f.RuleID, status, core.NormalizeText(f.CheckText))
+		if f.Reason != "" {
+			fmt.Printf("  %s\n", f.Reason)
+		}
+	}
+	for _, u := range rep.Unread {
+		fmt.Printf("%s: unread: %s\n", u.Path, u.Reason)
+	}
+	fmt.Printf("scanned=%d checks=%d findings=%d unread=%d\n",
+		rep.FilesScanned, rep.ChecksRecognized, len(rep.Findings), len(rep.Unread))
 }

@@ -223,7 +223,7 @@ scanned=1 checks=1 findings=1 unread=0
 - `--exclude PATTERN`: exclude files matching `PATTERN` relative to `--root` (supports `**`; repeatable). Invalid patterns exit `2`.
 - `--disable RULE`: disable a rule ID (repeatable). Unknown rule IDs exit `2`.
 - `--gate`: fails the command using the exit codes below.
-- `--format FORMAT`: output format: `text` (default), `json`, or `github` (workflow annotations for new findings).
+- `--format FORMAT`: output format: `text` (default), `json`, or `github` (workflow `::error`/`::warning` annotations plus full text lines so nothing is lost if GitHub caps annotations at 10 errors and 10 warnings per step). Pass `--root .` from the repository root so annotation paths match repository paths.
 - `--workers N`: number of parser workers (`1–6`, or `0` for automatic).
 - `thinmint help`, `--help`, `-h`, `scan --help`: print usage to stdout and exit `0`; `--version` behaves like `version`.
 

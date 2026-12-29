@@ -81,7 +81,7 @@ func scanBytesInternal(path string, surface *language.Surface, src []byte, webCf
 		unread = &Unread{Path: path, Reason: fmt.Sprintf("parse error: %d unreadable syntax region(s)", tree.LossCount())}
 	}
 	findings := evaluateChecksFiltered(checks, disabled)
-	notices := applyAllowComments(tree, src, findings, path, reportNoCheck)
+	notices := applyAllowComments(tree, src, checks, findings, path, disabled, reportNoCheck)
 	return FileResult{
 		Path:     path,
 		Checks:   checks,

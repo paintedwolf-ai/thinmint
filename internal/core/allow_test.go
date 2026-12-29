@@ -269,4 +269,233 @@ func TestExcludeAndDisableOptions(t *testing.T) {
 	if _, err := Run(Options{Root: dir, Disabled: []string{"T999"}}); err == nil {
 		t.Fatalf("expected error for unknown --disable rule ID")
 	}
+
+	// --exclude gen and --exclude gen/ both exclude files beneath gen/.
+	for _, pat := range []string{"gen", "gen/"} {
+		res, err := Run(Options{Root: dir, Excludes: []string{pat}, Gate: true})
+		if err != nil {
+			t.Fatalf("exclude %q: %v", pat, err)
+		}
+		if res.Report.FilesScanned != 1 || len(res.Report.Findings) != 1 {
+			t.Fatalf("exclude %q: scanned=%d findings=%d, want 1/1", pat, res.Report.FilesScanned, len(res.Report.Findings))
+		}
+	}
+}
+
+func TestAllowInlineDoesNotCoverNextLine(t *testing.T) {
+	jsRes := scanAllowFile(t, "inline.test.js", `import { expect, test } from "vitest";
+
+test("two", () => {
+  expect(a()); // thinmint: allow T411 first only
+  expect(b());
+});
+`)
+	if len(jsRes.Findings) != 2 {
+		t.Fatalf("expected 2 findings, got %+v", jsRes.Findings)
+	}
+	if jsRes.Findings[0].Status != "allowed" {
+		t.Errorf("first finding status = %q, want allowed", jsRes.Findings[0].Status)
+	}
+	if jsRes.Findings[1].Status != "" {
+		t.Errorf("second finding status = %q, want empty (inline comment must not cover next line)", jsRes.Findings[1].Status)
+	}
+
+	pyRes := scanAllowFile(t, "inline_before_def.py", `x = 1  # thinmint: allow T405 not for next test
+def test_next():
+    assert len(items) >= 0
+`)
+	if len(pyRes.Findings) != 1 || pyRes.Findings[0].Status != "" {
+		t.Errorf("inline comment before def covered test: %+v", pyRes.Findings)
+	}
+}
+
+func TestAllowCompareAccounting(t *testing.T) {
+	openA := Finding{RuleID: "T405", Path: "test_a.py", Function: "test_a", Line: 2, Column: 5, CheckText: "assert len(x) >= 0"}
+	allowedA := Finding{RuleID: "T405", Path: "test_a.py", Function: "test_a", Line: 2, Column: 5, CheckText: "assert len(x) >= 0", Status: "allowed"}
+	openA2 := Finding{RuleID: "T405", Path: "test_a.py", Function: "test_b", Line: 6, Column: 5, CheckText: "assert len(x) >= 0"}
+	allowedRenamed := Finding{RuleID: "T405", Path: "test_a.py", Function: "test_renamed", Line: 2, Column: 5, CheckText: "assert len(x) >= 0", Status: "allowed"}
+
+	// Base open A; head allowed A + duplicate open A -> open A is new.
+	c1 := Compare([]Finding{openA}, []Finding{allowedA, openA2}, nil)
+	if c1.NewCount != 1 || c1.Findings[0].Status != "allowed" || c1.Findings[1].Status != "new" {
+		t.Errorf("duplicate open after allow: new=%d findings=%+v", c1.NewCount, c1.Findings)
+	}
+
+	// Base open A; head renamed allowed A + new open A -> new open A is new (663).
+	c2 := Compare([]Finding{openA}, []Finding{allowedRenamed, openA2}, nil)
+	if c2.NewCount != 1 || c2.Findings[0].Status != "allowed" || c2.Findings[1].Status != "new" {
+		t.Errorf("renamed allow + new open: new=%d findings=%+v", c2.NewCount, c2.Findings)
+	}
+
+	// Base allowed A; head open A (comment removed) -> new.
+	c3 := Compare([]Finding{allowedA}, []Finding{openA}, nil)
+	if c3.NewCount != 1 || c3.Findings[0].Status != "new" {
+		t.Errorf("comment removed: new=%d findings=%+v", c3.NewCount, c3.Findings)
+	}
+
+	// Base allowed A; head allowed A (unchanged) -> stays allowed and does not consume ack (663).
+	ack := Ack{Rule: "T405", Path: "test_a.py", Text: "assert len(x) >= 0"}
+	c4 := Compare([]Finding{allowedA}, []Finding{allowedA, openA2}, []Ack{ack})
+	if c4.Findings[0].Status != "allowed" || c4.Findings[1].Status != "acknowledged" || c4.AckCount != 1 || c4.OldCount != 0 {
+		t.Errorf("unchanged allowed with ack: %+v", c4)
+	}
+}
+
+func TestAllowMultilineDecoratorsAndSubtestsAndMultilineChecks(t *testing.T) {
+	// Python multi-line decorator: above decorator, between decorator and def, and end of def line.
+	pyRes := scanAllowFile(t, "test_dec.py", `import pytest
+
+# thinmint: allow T405 above multiline decorator
+@pytest.mark.parametrize(
+    "x",
+    [1, 2],
+)
+def test_above_multi(x):
+    assert len(x) >= 0
+
+@pytest.mark.parametrize(
+    "x",
+    [1, 2],
+)
+# thinmint: allow T405 between decorator and def
+def test_between(x):
+    assert len(x) >= 0
+
+@pytest.mark.parametrize(
+    "x",
+    [1, 2],
+)
+def test_eol_decorated(x):  # thinmint: allow T405 eol on decorated def
+    assert len(x) >= 0
+`)
+	if len(pyRes.Findings) != 3 {
+		t.Fatalf("python multiline dec expected 3 findings, got %+v", pyRes.Findings)
+	}
+	for _, f := range pyRes.Findings {
+		if f.Status != "allowed" {
+			t.Errorf("python %s status = %q, want allowed", f.Function, f.Status)
+		}
+	}
+
+	// Rust multi-line attribute.
+	rsRes := scanAllowFile(t, "attr.rs", `#[cfg(test)]
+mod tests {
+    // thinmint: allow T411 above multiline attr
+    #[case(
+        1,
+        2,
+    )]
+    #[test]
+    fn above_multi_attr() {
+        matches!(val, Some(_));
+    }
+
+    #[case(
+        1,
+        2,
+    )]
+    // thinmint: allow T411 between attr and fn
+    #[test]
+    fn between_attr() {
+        matches!(val, Some(_));
+    }
+}
+`)
+	if len(rsRes.Findings) != 2 {
+		t.Fatalf("rust multiline attr expected 2 findings, got %+v", rsRes.Findings)
+	}
+	for _, f := range rsRes.Findings {
+		if f.Status != "allowed" {
+			t.Errorf("rust %s status = %q, want allowed", f.Function, f.Status)
+		}
+	}
+
+	// Go subtest t.Run and multi-line check (end of first line and end of last line).
+	goRes := scanAllowFile(t, "sub_test.go", `package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestSub(t *testing.T) {
+	// thinmint: allow T405 subtest ok
+	t.Run("case", func(t *testing.T) {
+		assert.True(t, len(items) >= 0)
+	})
+	assert.True( // thinmint: allow T405 first line
+		t,
+		len(items) >= 0,
+	)
+	assert.True(
+		t,
+		len(items) >= 0,
+	) // thinmint: allow T405 last line
+}
+`)
+	if len(goRes.Findings) != 3 {
+		t.Fatalf("go subtest/multiline expected 3 findings, got %+v", goRes.Findings)
+	}
+	for _, f := range goRes.Findings {
+		if f.Status != "allowed" {
+			t.Errorf("go finding line %d status = %q, want allowed", f.Line, f.Status)
+		}
+	}
+
+	// JS test.each and it.each.
+	jsRes := scanAllowFile(t, "each.test.js", `import { expect, test, it } from "vitest";
+
+// thinmint: allow T411 test.each ok
+test.each([1, 2])("case %i", (x) => {
+  expect(x);
+});
+
+// thinmint: allow T411 it.each ok
+it.each([1, 2])("case %i", (x) => {
+  expect(x);
+});
+`)
+	if len(jsRes.Findings) != 2 {
+		t.Fatalf("js each expected 2 findings, got %+v", jsRes.Findings)
+	}
+	for _, f := range jsRes.Findings {
+		if f.Status != "allowed" {
+			t.Errorf("js finding line %d status = %q, want allowed", f.Line, f.Status)
+		}
+	}
+}
+
+func TestAllowMalformedAndDisabledNotices(t *testing.T) {
+	// Malformed thinmint: comments emit notices instead of silence.
+	jsRes := scanAllowFile(t, "bad.test.js", `import { expect, test } from "vitest";
+
+// thinmint: allow
+// thinmint: ignore T411 wrong verb
+/* thinmint: allow T411 block comment */
+test("a", () => {
+  expect(a());
+});
+`)
+	invalidCount := 0
+	for _, n := range jsRes.Notices {
+		if strings.Contains(n.Reason, "invalid thinmint: directive") {
+			invalidCount++
+		}
+	}
+	if invalidCount != 3 {
+		t.Errorf("expected 3 invalid thinmint: directive notices, got %d: %+v", invalidCount, jsRes.Notices)
+	}
+
+	// Allow comment for a rule turned off by --disable gives no "covers no finding" notice.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "test_dis.py"), []byte("# thinmint: allow T405 disabled rule\ndef test_a():\n    assert len(items) >= 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Run(Options{Root: dir, Disabled: []string{"T405"}, Gate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasAllowNotice(res.Report.Unread, "covers no finding") {
+		t.Errorf("disabled rule should not emit covers-no-finding notice: %+v", res.Report.Unread)
+	}
 }
