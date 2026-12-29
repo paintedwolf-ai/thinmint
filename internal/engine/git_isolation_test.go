@@ -440,10 +440,10 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(dir, "other"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "keep", "test_a.py"), []byte(testA), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "keep", "suite_a.py"), []byte(testA), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "other", "test_b.py"), []byte(testB), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "other", "suite_b.py"), []byte(testB), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, "keep", "plain.py"), []byte(plain), 0o600); err != nil {
@@ -456,7 +456,7 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 
 	t.Run("deleting committed test file sets UncommittedTestChanges", func(t *testing.T) {
 		dir := newRepo(t)
-		if err := os.Remove(filepath.Join(dir, "other", "test_b.py")); err != nil {
+		if err := os.Remove(filepath.Join(dir, "other", "suite_b.py")); err != nil {
 			t.Fatal(err)
 		}
 		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
@@ -484,7 +484,7 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 
 	t.Run("removing all tests from committed test file sets UncommittedTestChanges", func(t *testing.T) {
 		dir := newRepo(t)
-		if err := os.WriteFile(filepath.Join(dir, "keep", "test_a.py"), []byte(plain), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "keep", "suite_a.py"), []byte(plain), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
@@ -498,7 +498,7 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 
 	t.Run("deleting test file outside Paths keeps UncommittedTestChanges false", func(t *testing.T) {
 		dir := newRepo(t)
-		if err := os.Remove(filepath.Join(dir, "other", "test_b.py")); err != nil {
+		if err := os.Remove(filepath.Join(dir, "other", "suite_b.py")); err != nil {
 			t.Fatal(err)
 		}
 		rep, err := Scan(plan, Options{Dir: dir, Paths: []string{"keep"}, Severity: "low"})
