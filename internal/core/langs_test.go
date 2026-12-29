@@ -57,9 +57,75 @@ func TestComputed(t *testing.T) {
 }
 `, WebConfig{})
 	assertQuietAndRead(t, ctrl, "T405")
+	// 584.1: assert := assert.New(t) object form shifts args by 1 (condition at index 0).
+	objMatch := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestObj(t *testing.T) {
+	a := assert.New(t)
+	a.Equal(1, 1)
+}
+`, WebConfig{})
+	if !hasRule(objMatch, "T405") {
+		t.Fatalf("expected T405 on assert.New(t).Equal(1, 1), got %+v (checks=%d)", objMatch.Findings, len(objMatch.Checks))
+	}
+
+	objMsgQuiet := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestObjMsg(t *testing.T) {
+	assert := assert.New(t)
+	ok := compute()
+	assert.True(ok, "case %d", 1)
+}
+`, WebConfig{})
+	assertQuietAndRead(t, objMsgQuiet, "T405")
+
+	// 584.2: local shadowing of testify package name keeps it quiet.
+	shadow := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestShadow(t *testing.T, assert any) {
+	assert.Equal(t, 1, 1)
+}
+`, WebConfig{})
+	if hasRule(shadow, "T405") {
+		t.Fatalf("shadowed parameter assert must stay quiet, got %+v", shadow.Findings)
+	}
 }
 
 func TestWebChecksAndT405(t *testing.T) {
+	// 584.4: CommonJS require('assert') and require('chai').assert.
+	cjsAssert := scanLang(t, "a.test.js", `const assert = require("assert");
+test("cjs", () => {
+  assert.strictEqual(1, 1);
+});
+`, WebConfig{})
+	if !hasRule(cjsAssert, "T405") {
+		t.Fatalf("expected T405 on CommonJS require('assert'), got %+v (checks=%d)", cjsAssert.Findings, len(cjsAssert.Checks))
+	}
+	cjsChai := scanLang(t, "a.test.js", `const assert = require("chai").assert;
+test("cjs-chai", () => {
+  assert.equal(1, 1);
+});
+`, WebConfig{})
+	if !hasRule(cjsChai, "T405") {
+		t.Fatalf("expected T405 on CommonJS require('chai').assert, got %+v (checks=%d)", cjsChai.Findings, len(cjsChai.Checks))
+	}
+	// 584.2: shadowed expect parameter stays quiet.
+	shadowWeb := scanLang(t, "a.test.ts", `test("shadow", (expect) => {
+  expect(1).toBe(1);
+});
+`, WebConfig{HasVitest: true})
+	if hasRule(shadowWeb, "T405") {
+		t.Fatalf("shadowed expect parameter must stay quiet, got %+v", shadowWeb.Findings)
+	}
 	// JS empty array is truthy (581.1).
 	jsEmptyArr := scanLang(t, "a.test.js", `import assert from "node:assert";
 test("arr", () => {

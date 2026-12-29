@@ -197,8 +197,8 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 	slices.SortFunc(files, func(a, b FileEntry) int {
 		return strings.Compare(a.RelPath, b.RelPath)
 	})
-	webCfg := detectWebConfig(absRoot)
-	rep := scanFilesParallel(plan, absRoot, files, webCfg, workers)
+	webCfgCache := newWebConfigCache(absRoot)
+	rep := scanFilesParallel(plan, absRoot, files, webCfgCache, workers)
 	if len(preUnread) > 0 {
 		rep.Unread = append(preUnread, rep.Unread...)
 	}
@@ -220,7 +220,32 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 	return RunResult{Report: rep, ExitCode: exitCode}, nil
 }
 
-func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg WebConfig, workers int) Report {
+type webConfigCache struct {
+	root  string
+	mu    sync.Mutex
+	byDir map[string]WebConfig
+}
+
+func newWebConfigCache(root string) *webConfigCache {
+	return &webConfigCache{root: root, byDir: map[string]WebConfig{}}
+}
+
+func (c *webConfigCache) forFile(relPath string) WebConfig {
+	dir := filepath.ToSlash(filepath.Dir(relPath))
+	if dir == "" {
+		dir = "."
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if cfg, ok := c.byDir[dir]; ok {
+		return cfg
+	}
+	cfg := detectWebConfigForFile(c.root, relPath)
+	c.byDir[dir] = cfg
+	return cfg
+}
+
+func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg *webConfigCache, workers int) Report {
 	results := make([]FileResult, len(files))
 	readErrs := make([]error, len(files))
 	if workers <= 1 || len(files) <= 1 {
@@ -230,7 +255,11 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 				readErrs[i] = err
 				continue
 			}
-			results[i] = ScanBytesWithConfig(plan, f.RelPath, f.Surface, data, webCfg)
+			var cfg WebConfig
+			if f.Surface.Name == "js" || f.Surface.Name == "ts" || f.Surface.Name == "tsx" {
+				cfg = webCfg.forFile(f.RelPath)
+			}
+			results[i] = ScanBytesWithConfig(plan, f.RelPath, f.Surface, data, cfg)
 		}
 	} else {
 		jobs := make(chan int, len(files))
@@ -250,7 +279,11 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 						readErrs[i] = err
 						continue
 					}
-					results[i] = ScanBytesWithConfig(plan, f.RelPath, f.Surface, data, webCfg)
+					var cfg WebConfig
+					if f.Surface.Name == "js" || f.Surface.Name == "ts" || f.Surface.Name == "tsx" {
+						cfg = webCfg.forFile(f.RelPath)
+					}
+					results[i] = ScanBytesWithConfig(plan, f.RelPath, f.Surface, data, cfg)
 				}
 			}()
 		}
@@ -301,7 +334,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	var candidates []string
 	for entry := range strings.SplitSeq(list, "\x00") {
 		_, rel, ok := strings.Cut(entry, "\t")
-		if !ok || rel == "" || excluded(rel) {
+		if !ok || rel == "" || excluded(rel) || seenPaths[rel] {
 			continue
 		}
 		seenPaths[rel] = true
@@ -315,7 +348,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	}
 	slices.Sort(candidates)
 
-	webCfg := detectWebConfig(c.root)
+	webCfgCache := newWebConfigCache(c.root)
 	var baseFindings, headFindings []Finding
 	var unread []Unread
 	filesScanned := 0
@@ -385,12 +418,16 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	_ = workers // single-file parsing for changed items is fast; full scans use parallel pool
 	for i, it := range items {
 		filesScanned++
+		var cfg WebConfig
+		if it.surf.Name == "js" || it.surf.Name == "ts" || it.surf.Name == "tsx" {
+			cfg = webCfgCache.forFile(it.rel)
+		}
 		if it.hasBase {
 			if it.baseEnt.err != nil {
 				hasUnreadable = true
 				unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error (base): %v", it.baseEnt.err)})
 			} else {
-				bRes := ScanBytesWithConfig(plan, it.rel, it.surf, baseBlobs[i], webCfg)
+				bRes := ScanBytesWithConfig(plan, it.rel, it.surf, baseBlobs[i], cfg)
 				baseFindings = append(baseFindings, bRes.Findings...)
 				if bRes.Unread != nil && strings.HasPrefix(bRes.Unread.Reason, "parse error:") {
 					hasUnreadable = true
@@ -406,7 +443,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 			unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error: %v", it.headErr)})
 			continue
 		}
-		hRes := ScanBytesWithConfig(plan, it.rel, it.surf, it.headData, webCfg)
+		hRes := ScanBytesWithConfig(plan, it.rel, it.surf, it.headData, cfg)
 		checksRecognized += len(hRes.Checks)
 		headFindings = append(headFindings, hRes.Findings...)
 		if hRes.Unread != nil {
