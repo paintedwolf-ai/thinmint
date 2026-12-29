@@ -505,4 +505,70 @@ def test_shadowed(pytest):
 			t.Fatalf("shadowed pytest param must not record a pytest check: %+v", c)
 		}
 	}
+
+	// Control: import alias shadowed as parameter drops it.
+	shadowAlias := scanPy(t, `import pytest as pt
+def test_alias(pt):
+    with pt.raises(ValueError) as e:
+        pt.do_work()
+        assert e.value
+`)
+	if hasRule(shadowAlias, "T409") {
+		t.Fatalf("shadowed pytest alias param must not trigger T409: %+v", shadowAlias.Findings)
+	}
+
+	// Control: imported raises shadowed as parameter drops it.
+	shadowRaises := scanPy(t, `from pytest import raises
+def test_raises(raises):
+    with raises(ValueError) as e:
+        raises.do_work()
+        assert e.value
+`)
+	if hasRule(shadowRaises, "T409") {
+		t.Fatalf("shadowed raises param must not trigger T409: %+v", shadowRaises.Findings)
+	}
+
+	// Control: module-level rebinding `pytest = Fake()` drops pytest for the file.
+	rebindMod := scanPy(t, `import pytest
+pytest = Fake()
+def test_rebound(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`)
+	if hasRule(rebindMod, "T409") {
+		t.Fatalf("module-level pytest rebinding must not trigger T409: %+v", rebindMod.Findings)
+	}
+
+	// Positive: `import pytest` inside a function makes pytest known in that scope.
+	localImport := scanPy(t, `def test_local(fn):
+    import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`)
+	if !hasRule(localImport, "T409") {
+		t.Fatalf("local import pytest inside function must still trigger T409: %+v", localImport.Findings)
+	}
+
+	// Positive: `import pytest` inside an `if` makes pytest known in that block.
+	ifImport := scanPy(t, `def test_if_import(cond, fn):
+    if cond:
+        import pytest
+        with pytest.raises(ValueError) as e:
+            fn()
+            assert e.value
+`)
+	if !hasRule(ifImport, "T409") {
+		t.Fatalf("import pytest inside if block must still trigger T409: %+v", ifImport.Findings)
+	}
+
+	// Control: `from custom import *` at module level drops builtin len.
+	starLen := scanPy(t, `from custom import *
+def test_star_len(xs):
+    len(xs) == 0
+`)
+	if hasRule(starLen, "T411") {
+		t.Fatalf("star import must drop builtin len for T411: %+v", starLen.Findings)
+	}
 }

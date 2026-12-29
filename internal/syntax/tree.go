@@ -8,6 +8,8 @@ import (
 	"iter"
 	"math/bits"
 	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
 // Span locates source text. Lines and columns start at 1, and columns count

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -22,25 +23,92 @@ type pyEnv struct {
 func newPyEnv() *pyEnv {
 	return &pyEnv{
 		moduleAliases:   map[string]string{},
-		symbolAliases:   map[string]string{},
+		symbolAliases:   map[string]string{"len": "builtins.len"},
 		testCaseClasses: map[string]string{},
 	}
 }
 
+func (e *pyEnv) clone() *pyEnv {
+	return &pyEnv{
+		moduleAliases:   maps.Clone(e.moduleAliases),
+		symbolAliases:   maps.Clone(e.symbolAliases),
+		testCaseClasses: e.testCaseClasses,
+	}
+}
+
+func (e *pyEnv) hasBuiltinLen() bool {
+	return e != nil && e.symbolAliases["len"] == "builtins.len"
+}
+
+// dropNamesIfPresent returns e unchanged when no name is currently bound in e;
+// otherwise it clones e and deletes those names.
+func (e *pyEnv) dropNamesIfPresent(names []string) *pyEnv {
+	var out *pyEnv
+	for _, name := range names {
+		_, inMod := e.moduleAliases[name]
+		_, inSym := e.symbolAliases[name]
+		if !inMod && !inSym {
+			continue
+		}
+		if out == nil {
+			out = e.clone()
+		}
+		delete(out.moduleAliases, name)
+		delete(out.symbolAliases, name)
+	}
+	if out != nil {
+		return out
+	}
+	return e
+}
+
+// applyImport returns a cloned pyEnv with the import's bindings applied (or e
+// unchanged if the import binds nothing relevant).
+func (e *pyEnv) applyImport(n syntax.Node) *pyEnv {
+	bindings := pyImportBindings(n)
+	if len(bindings) == 0 {
+		return e
+	}
+	out := e.clone()
+	for _, b := range bindings {
+		delete(out.moduleAliases, b.local)
+		delete(out.symbolAliases, b.local)
+		if b.module {
+			out.moduleAliases[b.local] = b.target
+		} else {
+			out.symbolAliases[b.local] = b.target
+		}
+	}
+	return out
+}
+
 func collectPyEnv(root syntax.Node) *pyEnv {
 	env := newPyEnv()
-	// Pass 1: imports at module scope (and also tolerate guarded top-level imports inside if/try).
+	// Pass 1: imports and rebindings at module scope (tolerate guarded top-level imports inside if/try).
 	collectPyImports(root, env)
-	// Pass 2: direct module-level aliases like `r = pytest.raises`.
+	// Pass 2: direct module-level aliases like `r = pytest.raises`, and drop
+	// module-level rebindings of names already in env.
 	for _, item := range root.All(syntax.PartItems) {
 		if item.Kind() != syntax.Binding {
+			if item.Kind() == syntax.Function || item.Kind() == syntax.Class || item.Kind() == syntax.Loop || item.Kind() == syntax.Handler || item.Kind() == syntax.Resource {
+				for _, name := range pyBoundNames(item) {
+					delete(env.moduleAliases, name)
+					delete(env.symbolAliases, name)
+				}
+			}
 			continue
 		}
 		target := item.One(syntax.PartTargets)
 		value := item.One(syntax.PartValues)
 		if !target.Valid() || target.Kind() != syntax.Name || !value.Valid() {
+			for _, name := range pyBoundNames(item) {
+				delete(env.moduleAliases, name)
+				delete(env.symbolAliases, name)
+			}
 			continue
 		}
+		delete(env.moduleAliases, target.Name())
+		delete(env.symbolAliases, target.Name())
 		if q := env.resolveRef(value); q != "" {
 			env.symbolAliases[target.Name()] = q
 		}
@@ -207,7 +275,13 @@ func collectPyImports(n syntax.Node, env *pyEnv) {
 		// Do not hoist function- or class-local imports to module scope.
 		return
 	case syntax.Import:
+		if n.Attr(syntax.AttrForm) == "wildcard" {
+			delete(env.symbolAliases, "len")
+			return
+		}
 		for _, b := range pyImportBindings(n) {
+			delete(env.moduleAliases, b.local)
+			delete(env.symbolAliases, b.local)
 			if b.module {
 				env.moduleAliases[b.local] = b.target
 			} else {
