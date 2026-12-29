@@ -330,7 +330,7 @@ func (h holding) use(at syntax.Node, held []Constant, r useRoute) bool {
 		if up.Kind() == syntax.Member && !field && h.copies(up, language.Record) {
 			if h.getsCopy(up) {
 				held = slices.DeleteFunc(slices.Clone(held), func(c Constant) bool { return !h.shares(c, true) })
-			} else if call := up.Parent(); call.Kind() != syntax.Call || call.One(syntax.PartCallee) != up {
+			} else if call := up.Parent(); call.Kind() != syntax.Call || call.One(syntax.PartCallee) != up || slices.ContainsFunc(held, func(c Constant) bool { return !c.opaque }) {
 				return false
 			}
 		}
