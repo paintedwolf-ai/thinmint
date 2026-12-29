@@ -94,6 +94,7 @@ func (b *branching) firstArm(arms []syntax.Node) {
 		b.in("branch", b.n, true, func() {})
 		ended = append(ended, b.now)
 	}
+	outFrom := len(b.out)
 	var falling flow
 	for i, arm := range arms {
 		b.now = entered[i]
@@ -105,12 +106,16 @@ func (b *branching) firstArm(arms []syntax.Node) {
 		if i == last && !slices.ContainsFunc(arms, func(a syntax.Node) bool { return a.Has(syntax.IsFalls) }) {
 			avoided = otherwise
 		}
+		armOut := len(b.out)
 		if checks := b.arm(arm, guards[i], avoided, certain[i]); len(checks) > 0 {
 			stated := guards[i : i+1]
 			if i == last {
 				stated = guards
 			}
 			b.recordOnOthers(checks, stated, entered[i+1:], ended)
+			for k := outFrom; k < armOut; k++ {
+				b.recordOnOthers(checks, stated, []flow{b.out[k].flow})
+			}
 		}
 		if arm.Has(syntax.IsFalls) {
 			falling = b.now

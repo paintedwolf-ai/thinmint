@@ -651,7 +651,9 @@ func (b binder) matches(p syntax.Node, v *graph.Value) *graph.Value {
 		}
 		return out
 	}
-	return b.expression(p, "matches", v)
+	res := b.expression(p, "matches", v)
+	res.Unknown = true
+	return res
 }
 
 func (b binder) matchesValue(p syntax.Node, v *graph.Value) *graph.Value {
@@ -660,7 +662,9 @@ func (b binder) matchesValue(p syntax.Node, v *graph.Value) *graph.Value {
 		return value // without a subject, the pattern is a test
 	}
 	if value == nil {
-		return b.expression(p, "matches", v)
+		res := b.expression(p, "matches", v)
+		res.Unknown = true
+		return res
 	}
 	op := syntax.OpEq
 	if s := p.Attr(syntax.AttrOp); s != "" {
