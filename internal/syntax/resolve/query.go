@@ -56,9 +56,6 @@ func (q *query) resolve(n syntax.Node) Identity {
 		return unknown("a type without a name")
 	case syntax.Call:
 		callee := n.One(syntax.PartCallee)
-		if !callee.Valid() {
-			return unknown("a call without a callee")
-		}
 		id := q.identity(callee)
 		if types := n.All(syntax.PartTypeArguments); len(types) > 0 && id.Outcome == Definite && !id.names() && q.holdsItems(callee, types) {
 			return unknown(anItem)
