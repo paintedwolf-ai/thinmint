@@ -693,8 +693,10 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 				repElsewhere.Run.UnanalyzedPaths)
 		}
 
-		// Plain untracked Python file below the broken pyproject.toml IS unknown (possible test).
-		if err := os.WriteFile(filepath.Join(dir, "fixtures", "broken", "util.py"), []byte(plain), 0o600); err != nil {
+		// Plain untracked Python file (non-test_* name containing a test_ function whose
+		// selection depends on python_files) below the broken pyproject.toml IS unknown.
+		const candidatePy = "def test_under_broken_config():\n    assert 1 + 1 == 2\n"
+		if err := os.WriteFile(filepath.Join(dir, "fixtures", "broken", "util.py"), []byte(candidatePy), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		repBroken, err := Scan(plan, Options{Dir: dir, Paths: []string{"fixtures/broken"}, Severity: "low"})
