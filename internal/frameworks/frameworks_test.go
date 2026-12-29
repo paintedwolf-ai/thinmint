@@ -67,6 +67,7 @@ func TestLoad(t *testing.T) {
 		{"marks declared without settings", "", head + "  T: {by: annotation, marks: {declared: {option: marks}}}", "no table states the settings of a"},
 		{"marks that nothing reads", "", set + "  T: {by: annotation, marks: {declared: {option: marks}}}", "no table states who reads the marks of a"},
 		{"option marks declared without settings", "", head + "  T: {by: annotation, modifies: [tag], options: [{at: {argument: x}, is: [true], then: {marks: {declared: {option: marks}}}}]}", "no table states the settings of a"},
+		{"option marks given without settings", "", head + "  T: {by: annotation, modifies: [tag], options: [{at: {argument: x}, is: [true], then: {marks: {given: {option: mode, value: auto}}}}]}", "no table states the settings of a"},
 		{"option marks that nothing reads", "", set + "  T: {by: annotation, modifies: [tag], options: [{at: {argument: x}, is: [true], then: {marks: {declared: {option: marks}}}}]}", "no table states who reads the marks of a"},
 		{"marks read by no member", "", strings.Replace(marks, "read_by: [get], ", "", 1) + "  T: {by: annotation}", "read_by"},
 		{"option without settings", "", strings.Replace(head, "names:", "marks: {read_by: [get], objects: [a.B], configured: [-m]}\nnames:", 1) + "  T: {by: annotation, modifies: [tag]}", "no table states the settings of a"},
@@ -334,11 +335,13 @@ func TestNegateIsItsOwnInverse(t *testing.T) {
 		Unmodeled:   {Unmodeled, false},
 	}
 	values := Kind("").Values()
-	if len(want) != len(values) {
-		t.Fatalf("fixed negation table covers %d kinds, want %d", len(want), len(values))
-	}
+	seen := make(map[Kind]bool, len(values))
 	for _, name := range values {
 		k := Kind(name)
+		if seen[k] {
+			t.Fatalf("duplicate kind %q in Kind.Values()", k)
+		}
+		seen[k] = true
 		expected, exists := want[k]
 		if !exists {
 			t.Fatalf("missing fixed truth entry for kind %q", k)
@@ -352,6 +355,9 @@ func TestNegateIsItsOwnInverse(t *testing.T) {
 				t.Errorf("%s negates to %s and back to %s (ok=%v)", k, opposite, back, backOK)
 			}
 		}
+	}
+	if len(seen) != len(want) {
+		t.Fatalf("fixed negation table covers %d kinds, want %d unique kinds", len(want), len(seen))
 	}
 }
 

@@ -26,7 +26,10 @@ func TestCommandOptions(t *testing.T) {
 	t.Parallel()
 	bin := buildThinmintBinary(t)
 	const target = "test_choice.py::test_choice"
-	dir := initGitFixture(t, map[string]string{"test_choice.py": "def test_choice():\n    assert True\n"})
+	dir := initGitFixture(t, map[string]string{
+		"test_choice.py":  "def test_choice():\n    assert True\n",
+		"valid_rule.yaml": "schema: thinmint.rules/v1\nrules:\n- id: V1\n  title: Valid\n  scope: test\n  severity: low\n  claim: cannot_fail\n  select:\n    from: test.checks\n    as: c\n    where: {fact: [check_operator, c, constant]}\n  witness: source_span\n  risk: Constant check.\n  advice: Check real output.\n",
+	})
 	for _, args := range [][]string{
 		{"scan", "--diff=false"},
 		{"scan", "--entity", "Check"},
@@ -36,6 +39,7 @@ func TestCommandOptions(t *testing.T) {
 		{"rules", "--format", "json", "schema"},
 		{"rules", "schema", "--gate"},
 		{"rules", "validate", "--format", "json"},
+		{"rules", "validate", "--format", "json", "valid_rule.yaml"},
 		{"rules", "reference", "--gate"},
 		{"rules", "--by", "question", "test"},
 		{"rules", "test", "--by", "entity"},
