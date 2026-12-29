@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
@@ -720,11 +721,25 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 	})
 
 	t.Run("deleting file whose test class inherits from another file warns instead of staying silent", func(t *testing.T) {
-		dir := newRepo(t)
 		const (
 			baseCase    = "import unittest\nclass SharedCase(unittest.TestCase):\n    pass\n"
 			derivedCase = "from shared_case import SharedCase\nclass DerivedCase(SharedCase):\n    def test_inherited(self):\n        self.assertTrue(True)\n"
+			wantWarn    = "could not determine whether it held tests at HEAD"
 		)
+		checkWarnOrFlag := func(t *testing.T, label string, rep *Report) {
+			t.Helper()
+			if rep.Run.UncommittedTestChanges {
+				return
+			}
+			for _, w := range rep.Run.Warnings {
+				if strings.Contains(w, "keep/derived_case.py") && strings.Contains(w, wantWarn) {
+					return
+				}
+			}
+			t.Fatalf("%s: UncommittedTestChanges = false and Warnings = %v, want warning naming keep/derived_case.py with %q or flag true", label, rep.Run.Warnings, wantWarn)
+		}
+
+		dir := newRepo(t)
 		if err := os.WriteFile(filepath.Join(dir, "keep", "shared_case.py"), []byte(baseCase), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -734,102 +749,193 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		testgit.Run(t, dir, "add", ".")
 		testgit.Run(t, dir, "commit", "-qm", "add inherited test class")
 
-		testgit.Run(t, dir, "rm", "-q", "keep/derived_case.py")
-		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		// Unstaged deletion must still emit the exact HEAD uncertainty warning (or flag true).
+		if err := os.Remove(filepath.Join(dir, "keep", "derived_case.py")); err != nil {
+			t.Fatal(err)
+		}
+		repUnstaged, err := Scan(plan, Options{Dir: dir, Severity: "low"})
 		if err != nil {
-			t.Fatalf("Scan after deleting inherited test file failed: %v", err)
+			t.Fatalf("Scan after unstaged deletion of inherited test file failed: %v", err)
 		}
-		if !rep.Run.UncommittedTestChanges {
-			const wantWarn = "could not determine whether it held tests at HEAD"
-			foundWarning := false
-			for _, w := range rep.Run.Warnings {
-				if strings.Contains(w, "keep/derived_case.py") && strings.Contains(w, wantWarn) {
-					foundWarning = true
-					break
-				}
-			}
-			if !foundWarning {
-				t.Fatalf("UncommittedTestChanges = false and Warnings = %v, want warning naming keep/derived_case.py with %q or flag true", rep.Run.Warnings, wantWarn)
-			}
+		checkWarnOrFlag(t, "unstaged deletion", repUnstaged)
+
+		// Staged deletion must also emit the exact HEAD uncertainty warning (or flag true).
+		testgit.Run(t, dir, "rm", "-q", "keep/derived_case.py")
+		repStaged, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after staged deletion of inherited test file failed: %v", err)
 		}
+		checkWarnOrFlag(t, "staged deletion", repStaged)
 	})
 
-	t.Run("unstaged deleted pytest.ini leaves governed untracked test_api.py unknown and incomplete", func(t *testing.T) {
+	t.Run("unstaged deleted pytest.ini leaves governed untracked files unknown and incomplete", func(t *testing.T) {
 		dir := newRepo(t)
 		const (
 			pytestIni = "[pytest]\npython_files = check_*.py\n"
 			testAPI   = "def test_api():\n    assert 1 + 1 == 2\n"
 		)
-		if err := os.MkdirAll(filepath.Join(dir, "pkg"), 0o755); err != nil {
-			t.Fatal(err)
+		for _, sub := range []string{"pkg", "util_pkg"} {
+			if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, sub, "helper.py"), []byte(plain), 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if err := os.WriteFile(filepath.Join(dir, "pytest.ini"), []byte(pytestIni), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "pkg", "helper.py"), []byte(plain), 0o600); err != nil {
-			t.Fatal(err)
-		}
 		testgit.Run(t, dir, "add", ".")
-		testgit.Run(t, dir, "commit", "-qm", "add pytest.ini and pkg/helper.py")
+		testgit.Run(t, dir, "commit", "-qm", "add pytest.ini and tracked helper files")
 
 		if err := os.WriteFile(filepath.Join(dir, "pkg", "test_api.py"), []byte(testAPI), 0o600); err != nil {
 			t.Fatal(err)
 		}
-
-		// Control 1: with pytest.ini still present, test_api.py does not match check_*.py
-		// and is rightly left out of UnanalyzedPaths.
-		repPresent, err := Scan(plan, Options{Dir: dir, Paths: []string{"pkg"}, Severity: "low"})
-		if err != nil {
-			t.Fatalf("Scan with pytest.ini present failed: %v", err)
+		// util.py is left out by pytest defaults (test_*.py), distinguishing
+		// "unknown due to missing settings" from "default pytest settings".
+		if err := os.WriteFile(filepath.Join(dir, "util_pkg", "util.py"), []byte(testAPI), 0o600); err != nil {
+			t.Fatal(err)
 		}
-		for _, u := range repPresent.Run.UnanalyzedPaths {
-			if strings.Contains(u.Reason, "pkg/test_api.py") {
-				t.Fatalf("with pytest.ini present, pkg/test_api.py was unexpectedly reported: %+v", repPresent.Run.UnanalyzedPaths)
+
+		hasUnanalyzed := func(rep *Report, needle string) bool {
+			for _, u := range rep.Run.UnanalyzedPaths {
+				if strings.Contains(u.Reason, needle) {
+					return true
+				}
+			}
+			return false
+		}
+
+		// Control 1: with pytest.ini (check_*.py) present, neither test_api.py nor util.py is reported.
+		for _, tc := range []struct{ folder, file string }{
+			{"pkg", "pkg/test_api.py"},
+			{"util_pkg", "util_pkg/util.py"},
+		} {
+			rep, err := Scan(plan, Options{Dir: dir, Paths: []string{tc.folder}, Severity: "low"})
+			if err != nil {
+				t.Fatalf("Scan %s with pytest.ini present failed: %v", tc.folder, err)
+			}
+			if hasUnanalyzed(rep, tc.file) {
+				t.Fatalf("with pytest.ini present, %s was unexpectedly reported: %+v", tc.file, rep.Run.UnanalyzedPaths)
 			}
 		}
 
-		// Control 2 (step-back case): delete pytest.ini from working tree without staging.
-		// Working settings must NOT fall back to the index; pkg/test_api.py must be reported
-		// in UnanalyzedPaths and the run must count as incomplete.
+		// Control 2: delete pytest.ini from working tree without staging.
+		// Working settings must record nil (unknown) rather than falling back to index or defaults:
+		// BOTH pkg/test_api.py AND util_pkg/util.py must be reported and mark the run incomplete.
 		if err := os.Remove(filepath.Join(dir, "pytest.ini")); err != nil {
 			t.Fatal(err)
 		}
-		repUnstaged, err := Scan(plan, Options{Dir: dir, Paths: []string{"pkg"}, Severity: "low"})
-		if err != nil {
-			t.Fatalf("Scan after unstaged deletion of pytest.ini failed: %v", err)
-		}
-		foundUnstaged := false
-		for _, u := range repUnstaged.Run.UnanalyzedPaths {
-			if strings.Contains(u.Reason, "pkg/test_api.py") {
-				foundUnstaged = true
-				break
+		for _, tc := range []struct{ folder, file string }{
+			{"pkg", "pkg/test_api.py"},
+			{"util_pkg", "util_pkg/util.py"},
+		} {
+			rep, err := Scan(plan, Options{Dir: dir, Paths: []string{tc.folder}, Severity: "low"})
+			if err != nil {
+				t.Fatalf("Scan %s after unstaged deletion of pytest.ini failed: %v", tc.folder, err)
 			}
-		}
-		if !foundUnstaged {
-			t.Fatalf("after unstaged deletion of pytest.ini, pkg/test_api.py was not reported in UnanalyzedPaths: %+v", repUnstaged.Run.UnanalyzedPaths)
-		}
-		if !repUnstaged.Run.Incomplete(true) {
-			t.Fatalf("after unstaged deletion of pytest.ini, Run.Incomplete(true) = false, want true")
+			if !hasUnanalyzed(rep, tc.file) {
+				t.Fatalf("after unstaged deletion of pytest.ini, %s was not reported in UnanalyzedPaths: %+v", tc.file, rep.Run.UnanalyzedPaths)
+			}
+			if !rep.Run.Incomplete(true) {
+				t.Fatalf("after unstaged deletion of pytest.ini on %s, Run.Incomplete(true) = false, want true", tc.folder)
+			}
 		}
 
-		// Control 3: stage the deletion of pytest.ini -> defaults apply and pkg/test_api.py is reported.
+		// Control 3: stage the deletion of pytest.ini -> pytest defaults apply:
+		// pkg/test_api.py is reported, while util_pkg/util.py is left out.
 		testgit.Run(t, dir, "rm", "-q", "pytest.ini")
-		repStaged, err := Scan(plan, Options{Dir: dir, Paths: []string{"pkg"}, Severity: "low"})
+		repPkg, err := Scan(plan, Options{Dir: dir, Paths: []string{"pkg"}, Severity: "low"})
 		if err != nil {
-			t.Fatalf("Scan after staged deletion of pytest.ini failed: %v", err)
+			t.Fatalf("Scan pkg after staged deletion of pytest.ini failed: %v", err)
 		}
-		foundStaged := false
-		for _, u := range repStaged.Run.UnanalyzedPaths {
-			if strings.Contains(u.Reason, "pkg/test_api.py") {
-				foundStaged = true
+		if !hasUnanalyzed(repPkg, "pkg/test_api.py") {
+			t.Fatalf("after staged deletion of pytest.ini, pkg/test_api.py was not reported in UnanalyzedPaths: %+v", repPkg.Run.UnanalyzedPaths)
+		}
+		if !repPkg.Run.Incomplete(true) {
+			t.Fatalf("after staged deletion of pytest.ini on pkg, Run.Incomplete(true) = false, want true")
+		}
+		repUtil, err := Scan(plan, Options{Dir: dir, Paths: []string{"util_pkg"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan util_pkg after staged deletion of pytest.ini failed: %v", err)
+		}
+		if hasUnanalyzed(repUtil, "util_pkg/util.py") {
+			t.Fatalf("after staged deletion of pytest.ini, util_pkg/util.py was unexpectedly reported under defaults: %+v", repUtil.Run.UnanalyzedPaths)
+		}
+	})
+
+	t.Run("missing working file read from index uses index settings rather than working settings", func(t *testing.T) {
+		const testAPI = "def test_api():\n    assert 1 + 1 == 2\n"
+
+		// Forward: index has check_api.py + python_files=check_*.py; working tree deletes
+		// check_api.py and changes pytest.ini to test_*.py. Naming check_api.py must use
+		// index settings -> named gap and incomplete run.
+		dirFwd := newRepo(t)
+		if err := os.MkdirAll(filepath.Join(dirFwd, "idxpkg"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirFwd, "pytest.ini"), []byte("[pytest]\npython_files = check_*.py\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirFwd, "idxpkg", "check_api.py"), []byte(testAPI), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dirFwd, "add", ".")
+		testgit.Run(t, dirFwd, "commit", "-qm", "commit check_api.py with check_*.py")
+		if err := os.Remove(filepath.Join(dirFwd, "idxpkg", "check_api.py")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirFwd, "pytest.ini"), []byte("[pytest]\npython_files = test_*.py\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repFwd, err := Scan(plan, Options{Dir: dirFwd, Paths: []string{"idxpkg/check_api.py"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("forward Scan failed: %v", err)
+		}
+		foundNamed := false
+		for _, u := range repFwd.Run.UnanalyzedPaths {
+			if u.Path == "idxpkg/check_api.py" {
+				foundNamed = true
 				break
 			}
 		}
-		if !foundStaged {
-			t.Fatalf("after staged deletion of pytest.ini, pkg/test_api.py was not reported in UnanalyzedPaths: %+v", repStaged.Run.UnanalyzedPaths)
+		if !foundNamed {
+			t.Fatalf("forward: expected idxpkg/check_api.py in UnanalyzedPaths using index settings, got %+v", repFwd.Run.UnanalyzedPaths)
 		}
-		if !repStaged.Run.Incomplete(true) {
-			t.Fatalf("after staged deletion of pytest.ini, Run.Incomplete(true) = false, want true")
+		if !repFwd.Run.Incomplete(true) {
+			t.Fatalf("forward: Run.Incomplete(true) = false, want true")
+		}
+
+		// Reverse: index has check_api.py + python_files=test_*.py; working tree deletes
+		// check_api.py and changes pytest.ini to check_*.py. Index settings leave check_api.py
+		// out -> no gap and complete run.
+		dirRev := newRepo(t)
+		if err := os.MkdirAll(filepath.Join(dirRev, "idxpkg"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirRev, "pytest.ini"), []byte("[pytest]\npython_files = test_*.py\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirRev, "idxpkg", "check_api.py"), []byte(testAPI), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dirRev, "add", ".")
+		testgit.Run(t, dirRev, "commit", "-qm", "commit check_api.py with test_*.py")
+		if err := os.Remove(filepath.Join(dirRev, "idxpkg", "check_api.py")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirRev, "pytest.ini"), []byte("[pytest]\npython_files = check_*.py\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repRev, err := Scan(plan, Options{Dir: dirRev, Paths: []string{"idxpkg/check_api.py"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("reverse Scan failed: %v", err)
+		}
+		if len(repRev.Run.UnanalyzedPaths) != 0 {
+			t.Fatalf("reverse: expected no UnanalyzedPaths when index settings exclude check_api.py, got %+v", repRev.Run.UnanalyzedPaths)
+		}
+		if repRev.Run.Incomplete(true) {
+			t.Fatalf("reverse: Run.Incomplete(true) = true, want false")
 		}
 	})
 
@@ -860,27 +966,41 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 			t.Fatalf("snapshotOf failed: %v", err)
 		}
 
-		// Measure peak simultaneously live blob buffers delivered by blobs().
+		// After each delivered blob, wait up to a bounded deadline for earlier buffers'
+		// asynchronous cleanups to run; fail only if the deadline expires with >1 live.
+		waitUntilReleased := func(live *atomic.Int64, limit int64, timeout time.Duration) bool {
+			deadline := time.Now().Add(timeout)
+			for live.Load() > limit {
+				runtime.GC()
+				runtime.Gosched()
+				if live.Load() <= limit {
+					return true
+				}
+				if time.Now().After(deadline) {
+					return false
+				}
+				time.Sleep(time.Millisecond)
+			}
+			return true
+		}
+
 		var live atomic.Int64
-		var peak atomic.Int64
 		var delivered atomic.Int64
+		var unreleased bool
 		trackingReader := func(d string, count int, source func(int) (string, int), emit func(int, []byte) error) error {
 			return blobs(d, count, source, func(i int, b []byte) error {
 				delivered.Add(1)
 				if len(b) > 0 {
-					n := live.Add(1)
-					for {
-						prev := peak.Load()
-						if n <= prev || peak.CompareAndSwap(prev, n) {
-							break
-						}
-					}
+					live.Add(1)
 					runtime.AddCleanup(&b[0], func(_ struct{}) {
 						live.Add(-1)
 					}, struct{}{})
 				}
 				err := emit(i, b)
-				runtime.GC()
+				b = nil
+				if err == nil && !waitUntilReleased(&live, 1, 2*time.Second) {
+					unreleased = true
+				}
 				return err
 			})
 		}
@@ -895,8 +1015,8 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		if got := delivered.Load(); got != totalFiles {
 			t.Fatalf("delivered = %d, want %d", got, totalFiles)
 		}
-		if gotPeak := peak.Load(); gotPeak > 4 {
-			t.Fatalf("peak simultaneously held HEAD blob contents = %d across %d changed files, want <= 4 (O(1) streaming)", gotPeak, totalFiles)
+		if unreleased {
+			t.Fatalf("earlier HEAD blob buffers were not released within deadline (live=%d across %d changed files)", live.Load(), totalFiles)
 		}
 
 		// Early-stop check: delete the first test file (keep/suite_a.py sorts before other/mod_00.py)
