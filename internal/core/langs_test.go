@@ -376,3 +376,73 @@ test("shadow", () => {
 		t.Fatalf("jest test callback ({ expect }) must shadow expect, got %+v", jestExpect.Findings)
 	}
 }
+
+func TestGoCheckRecognitionControls(t *testing.T) {
+	// Chained `assert.New(t).True(...)` is recognized and judged.
+	chained := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestChained(t *testing.T) {
+	assert.New(t).True(compute() || true)
+}
+`, WebConfig{})
+	if len(chained.Checks) != 1 || !hasRule(chained, "T405") {
+		t.Fatalf("expected 1 check and T405 on assert.New(t).True(compute() || true), got checks=%d findings=%+v", len(chained.Checks), chained.Findings)
+	}
+
+	// `assert.New(t)` alone is NOT a check.
+	newOnly := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestNewOnly(t *testing.T) {
+	_ = assert.New(t)
+}
+`, WebConfig{})
+	if len(newOnly.Checks) != 0 {
+		t.Fatalf("assert.New(t) alone must not count as a check, got %d checks: %+v", len(newOnly.Checks), newOnly.Checks)
+	}
+
+	// Guard in `else` branch counts as read.
+	elseGuard := scanLang(t, "a_test.go", `package p
+import "testing"
+func TestElse(t *testing.T) {
+	if ok() {
+		return
+	} else {
+		t.Fatal("failed")
+	}
+}
+`, WebConfig{})
+	assertQuietAndRead(t, elseGuard, "T405")
+
+	// `"testing"` imported under an alias counts as read.
+	aliasedTesting := scanLang(t, "a_test.go", `package p
+import tpkg "testing"
+func TestAliased(t *tpkg.T) {
+	if bad() {
+		t.Fatalf("bad")
+	}
+}
+`, WebConfig{})
+	assertQuietAndRead(t, aliasedTesting, "T405")
+
+	// Shadowed `t` in nested closure does NOT count as a testing guard.
+	shadowedTParam := scanLang(t, "a_test.go", `package p
+import "testing"
+func TestShadowed(t *testing.T) {
+	fn := func(t myFakeT) {
+		if bad() {
+			t.Fatal("not testing.T")
+		}
+	}
+	fn(myFakeT{})
+}
+`, WebConfig{})
+	if len(shadowedTParam.Checks) != 0 {
+		t.Fatalf("shadowed t parameter must not count as a testing guard, got %d checks: %+v", len(shadowedTParam.Checks), shadowedTParam.Checks)
+	}
+}
