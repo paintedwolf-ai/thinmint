@@ -359,9 +359,38 @@ func pairFileTests(old, current *snapshot, moves fileMoves, from, path string, b
 	return sites, settled, residual, pairTests(before, after, sites, settled)
 }
 
+func pairUntouchedTests(before, after []*graph.Test) map[*graph.Test]*graph.Test {
+	if len(before) == 0 || len(before) != len(after) {
+		return nil
+	}
+	type declSpan struct{ start, end int }
+	bySpan := make(map[declSpan][]*graph.Test, len(before))
+	for _, t := range before {
+		k := declSpan{t.Span.Start, t.Span.End}
+		bySpan[k] = append(bySpan[k], t)
+	}
+	paired := make(map[*graph.Test]*graph.Test, len(after))
+	for _, t := range after {
+		k := declSpan{t.Span.Start, t.Span.End}
+		list := bySpan[k]
+		if len(list) == 0 {
+			return nil
+		}
+		paired[t] = list[0]
+		bySpan[k] = list[1:]
+	}
+	return paired
+}
+
 // pair resolves shared uncertainty once per file. Identical bytes permit
 // site comparisons. Across edits an unresolved row leaves its family open.
 func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
+	if from == path && old.files[path] != "" && old.files[path] == current.files[path] && !old.bad[path] && !current.bad[path] {
+		if paired := pairUntouchedTests(p.tests, tests); paired != nil {
+			p.paired = paired
+			return nil
+		}
+	}
 	var settled map[registration]enrollment
 	var residual map[string]*graph.Test
 	p.sites, settled, residual, p.paired = pairFileTests(old, current, moves, from, path, p.tests, tests)
