@@ -134,6 +134,51 @@ func TestNestedSpreadReceiverWriteReachesLiveOccupants(t *testing.T) {
 			}
 		})
 	}
+
+	for _, tc := range []struct {
+		name, body, subject string
+	}{
+		{"uncertain plain argument nested write via maybe spread", "x[0][0] = 2", "inner"},
+		{"uncertain plain argument outer then nested write via maybe spread", "outer[0] = peer\n        x[0][0] = 2", "peer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := lowerPythonTest(t, fmt.Sprintf(`def test_case(flag):
+    def put(x, *rest):
+        %s
+    inner = [1]
+    peer = [1]
+    other = [1]
+    outer = [inner]
+    maybe = [] if flag else [[[9]]]
+    put(*maybe, outer)
+    if other[0] == 1:
+        assert other
+    if %s[0] == 1:
+        assert %s
+    else:
+        assert %s[0] == 2
+`, tc.body, tc.subject, tc.subject, tc.subject))
+			if len(g.Checks) != 3 {
+				t.Fatalf("checks=%d, want 3", len(g.Checks))
+			}
+			var gotIf, gotElse bool
+			for _, path := range g.Paths {
+				if !slices.Contains(path.Checks, g.Checks[0]) {
+					t.Fatal("unrelated other list lost its known value")
+				}
+				hasIf := slices.Contains(path.Checks, g.Checks[1])
+				hasElse := slices.Contains(path.Checks, g.Checks[2])
+				if hasIf && hasElse {
+					t.Fatal("one path carried mutually exclusive if/else checks")
+				}
+				gotIf = gotIf || hasIf
+				gotElse = gotElse || hasElse
+			}
+			if !gotIf || !gotElse {
+				t.Errorf("branches if=%t else=%t, want both reachable", gotIf, gotElse)
+			}
+		})
+	}
 }
 
 func TestPythonSpreadMutationProjection(t *testing.T) {
