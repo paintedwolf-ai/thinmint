@@ -89,6 +89,20 @@ def test_pytest_fail():
 	except ValueError as e:
 		pytest.fail(f"unexpected: {e}")
 
+def test_pytest_raises_call_form():
+	pytest.raises(TypeError, ext_call, x="bad")
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+
+def test_pytest_warns_call_form():
+	pytest.warns(UserWarning, ext_call)
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+
 def test_pytest_fail_in_try():
 	try:
 		ext_call()
@@ -264,6 +278,30 @@ test("bad assert", () => {
 	quiet := scanLang(t, "q.test.ts", `
 import assert from "node:assert";
 import { expect, test } from "vitest";
+test("unresolvedAssertFail", () => {
+	try {
+		shallow();
+		assert.fail();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("unresolvedBareAssert", () => {
+	assert(ready());
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("expectRejectsToThrow", async () => {
+	await expect(extCall()).rejects.toThrow("boom");
+	try {
+		extCall2();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
 test("expectFailInTry", () => {
 	try {
 		compile();

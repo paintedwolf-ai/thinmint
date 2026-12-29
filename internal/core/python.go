@@ -180,10 +180,38 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, tc testScope
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
 		}
+		if tc.testID != 0 && w.isPyExpectedErrorCall(n, classLib) {
+			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
+		}
 	}
 	for _, ch := range n.Children() {
 		w.walkNode(ch, fnName, classLib, tc)
 	}
+}
+
+func (w *pyWalker) isPyExpectedErrorCall(call syntax.Node, classLib string) bool {
+	if !call.Valid() || call.Kind() != syntax.Call {
+		return false
+	}
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return false
+	}
+	switch w.env.resolveRef(callee) {
+	case "pytest.raises", "pytest.warns":
+		return true
+	}
+	if classLib != "" && callee.Kind() == syntax.Member {
+		obj := callee.One(syntax.PartObject)
+		name := callee.One(syntax.PartName)
+		if obj.Valid() && obj.Kind() == syntax.Name && obj.Name() == "self" && name.Valid() {
+			switch name.Name() {
+			case "assertRaises", "assertRaisesRegex", "assertWarns", "assertWarnsRegex", "assertLogs":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (w *pyWalker) pyHasHypothesisGiven(fn syntax.Node) bool {

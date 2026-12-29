@@ -540,20 +540,41 @@ func isWebExplicitFailCall(call syntax.Node, env webEnv) bool {
 	if !callee.Valid() {
 		return false
 	}
-	if callee.Kind() == syntax.Name && callee.Name() == "fail" {
+	if callee.Kind() == syntax.Name && (callee.Name() == "fail" || callee.Name() == "assert") {
 		return true
 	}
 	if callee.Kind() == syntax.Member {
 		obj := callee.One(syntax.PartObject)
 		name := callee.One(syntax.PartName)
-		if !obj.Valid() || obj.Kind() != syntax.Name || !name.Valid() {
+		if !obj.Valid() || !name.Valid() {
 			return false
 		}
-		if _, ok := env.expectAliases[obj.Name()]; ok && (name.Name() == "fail" || name.Name() == "unreachable") {
-			return true
+		if obj.Kind() == syntax.Name {
+			if obj.Name() == "assert" {
+				return true
+			}
+			if _, ok := env.expectAliases[obj.Name()]; ok && (name.Name() == "fail" || name.Name() == "unreachable") {
+				return true
+			}
+			if obj.Name() == "done" && name.Name() == "fail" {
+				return true
+			}
 		}
-		if obj.Name() == "done" && name.Name() == "fail" {
-			return true
+		// Match `expect(...).rejects.<matcher>(...)` chains.
+		hasRejects := false
+		cur := obj
+		for cur.Valid() && cur.Kind() == syntax.Member {
+			if m := cur.One(syntax.PartName); m.Valid() && m.Name() == "rejects" {
+				hasRejects = true
+			}
+			cur = cur.One(syntax.PartObject)
+		}
+		if hasRejects && cur.Valid() && cur.Kind() == syntax.Call {
+			if ec := cur.One(syntax.PartCallee); ec.Valid() && ec.Kind() == syntax.Name {
+				if _, ok := env.expectAliases[ec.Name()]; ok {
+					return true
+				}
+			}
 		}
 	}
 	return false

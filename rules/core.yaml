@@ -44,4 +44,4 @@ rules:
       fact: [error_handler_only, item]
   detail: error_handler_reason
   risk: The check runs only inside an error handler; if no error occurs, this test checks nothing.
-  advice: Fail the test when no error occurs (for example, assert an error is raised or add an unconditional fail after the call).
+  advice: Require the error (for example with pytest.raises or toThrow). If no error is fine too, check the result instead.
