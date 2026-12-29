@@ -1,10 +1,11 @@
 obligation: "An example that states no output is compiled and never run, and so is what it registers."
 pairs:
 - surface: go
-  rule: runs
+  rule: reached_check
   positive:
     expect: clear
   control:
+    target: "a_test.go::ExampleCompute"
     expect: match
   settled: "go test decides by the last comment of the body, which is always there to read."
 -- go/positive/a_test.go --

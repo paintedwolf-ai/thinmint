@@ -242,3 +242,19 @@ rules:
   witness: source_span
   risk: Probe.
   advice: Probe.
+- id: reached_check
+  title: A modeled path reaches a check in a test that is not skipped
+  scope: test
+  severity: low
+  claim: cannot_fail
+  select:
+    from: test.checks
+    as: c
+    where:
+      all:
+      - not:
+          fact: [skipped, test]
+      - fact: [on_modeled_path, test, c]
+  witness: source_span
+  risk: Probe.
+  advice: Probe.
