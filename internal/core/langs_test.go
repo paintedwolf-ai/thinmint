@@ -221,4 +221,26 @@ fn computed_eq() {
 }
 `, WebConfig{})
 	assertQuietAndRead(t, ctrl, "T405")
+
+	// 588.1: assertion in product code (src/lib.rs) is NOT judged;
+	// assertion inside #[cfg(test)] mod tests or #[test] fn IS judged.
+	prod := scanLang(t, "src/lib.rs", `pub fn run() {
+    assert_eq!(1, 1);
+}
+`, WebConfig{})
+	if len(prod.Checks) != 0 || hasRule(prod, "T405") {
+		t.Fatalf("product assert! in src/lib.rs must not be judged (588.1), got checks=%d findings=%+v", len(prod.Checks), prod.Findings)
+	}
+	modTest := scanLang(t, "src/lib.rs", `pub fn run() {}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn bad() {
+        assert_eq!(1, 1);
+    }
+}
+`, WebConfig{})
+	if !hasRule(modTest, "T405") {
+		t.Fatalf("expected T405 inside #[cfg(test)] mod tests in src/lib.rs (588.1), got %+v (checks=%d)", modTest.Findings, len(modTest.Checks))
+	}
 }
