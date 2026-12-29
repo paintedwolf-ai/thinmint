@@ -51,7 +51,6 @@ func TestPythonFormatSpecEscapes(t *testing.T) {
 			var got []string
 			var specSpan Span
 			allComplete := true
-			sawRequiredHole := false
 			var wantHoleStart, wantHoleEnd int
 			if tc.requireHole != "" {
 				idx := strings.Index(tc.src, "{"+tc.requireHole)
@@ -61,11 +60,32 @@ func TestPythonFormatSpecEscapes(t *testing.T) {
 				wantHoleStart = idx + 1
 				wantHoleEnd = wantHoleStart + len(tc.requireHole)
 			}
-			var walk func(Node)
-			walk = func(n Node) {
-				if n.Span().Start == wantStart && specSpan.End == 0 {
-					specSpan = n.Span()
+			var specNode Node
+			var findSpec func(Node)
+			findSpec = func(n Node) {
+				if specNode.Valid() {
+					return
 				}
+				if n.Kind() == Conversion {
+					for _, sp := range n.All(PartSpec) {
+						if sp.Span().Start == wantStart {
+							specNode = sp
+							return
+						}
+					}
+				}
+				for _, ch := range n.Children() {
+					findSpec(ch)
+				}
+			}
+			findSpec(tree.Root())
+			if !specNode.Valid() {
+				t.Fatalf("missing PartSpec node starting at %d", wantStart)
+			}
+			specSpan = specNode.Span()
+			var gotHoles [][2]int
+			var walkSpec func(Node)
+			walkSpec = func(n Node) {
 				if n.Kind() == Literal {
 					lv := n.Literal()
 					allComplete = allComplete && lv.Complete
@@ -74,25 +94,26 @@ func TestPythonFormatSpecEscapes(t *testing.T) {
 				if tc.forbid != "" && n.Kind() == Name && n.Name() == tc.forbid {
 					t.Errorf("parser-split name %q emitted as runtime substitution", tc.forbid)
 				}
-				if tc.requireHole != "" && n.Kind() == Name && n.Name() == tc.requireHole {
+				if n.Kind() == Name {
 					sp := n.Span()
-					if sp.Start == wantHoleStart && sp.End == wantHoleEnd {
-						sawRequiredHole = true
-					}
+					gotHoles = append(gotHoles, [2]int{sp.Start, sp.End})
 				}
 				for _, ch := range n.Children() {
-					walk(ch)
+					walkSpec(ch)
 				}
 			}
-			walk(tree.Root())
+			walkSpec(specNode)
 			if allComplete != tc.complete {
 				t.Fatalf("complete = %v, want %v (got=%q)", allComplete, tc.complete, got)
 			}
 			if tc.complete && !slices.Equal(got, tc.want) {
 				t.Fatalf("spec literals = %q, want %q", got, tc.want)
 			}
-			if tc.requireHole != "" && !sawRequiredHole {
-				t.Errorf("missing required hole %q at span %d..%d", tc.requireHole, wantHoleStart, wantHoleEnd)
+			if tc.requireHole != "" {
+				wantHoles := [][2]int{{wantHoleStart, wantHoleEnd}}
+				if !slices.Equal(gotHoles, wantHoles) {
+					t.Errorf("spec holes = %+v, want exact %+v", gotHoles, wantHoles)
+				}
 			}
 			if tc.checkSpan {
 				wantEnd := strings.LastIndex(tc.src, "}")

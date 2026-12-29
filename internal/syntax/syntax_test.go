@@ -149,6 +149,8 @@ func TestGoCollectionForms(t *testing.T) {
 		{"map[string]struct{}{k: x}", "map", "map[string]struct{}", []entrySpec{{"k", "x"}}},
 		{"[]int{1, 2}", "list", "[]int", []entrySpec{{"", "1"}, {"", "2"}}},
 		{"[]int{2: 9}", "list", "[]int", []entrySpec{{"2", "9"}}},
+		{"[2]int{1, 2}", "list", "[2]int", []entrySpec{{"", "1"}, {"", "2"}}},
+		{"[3]int{0: 1, 2, 2: 3}", "list", "[3]int", []entrySpec{{"0", "1"}, {"", "2"}, {"2", "3"}}},
 	} {
 		src := "package p\n\nvar x = " + tc.source + "\n"
 		textOf := func(n syntax.Node) string {
@@ -187,11 +189,15 @@ func TestGoCollectionForms(t *testing.T) {
 					if keyNode.Valid() {
 						t.Errorf("%s entry %d: unexpected key %q", tc.source, i, textOf(keyNode))
 					}
-				} else if !keyNode.Valid() || textOf(keyNode) != wantEntry.key {
-					t.Errorf("%s entry %d: key = %q (valid=%v), want %q", tc.source, i, textOf(keyNode), keyNode.Valid(), wantEntry.key)
+				} else if !keyNode.Valid() {
+					t.Errorf("%s entry %d: missing key, want %q", tc.source, i, wantEntry.key)
+				} else if gotKey := textOf(keyNode); gotKey != wantEntry.key {
+					t.Errorf("%s entry %d: key = %q, want %q", tc.source, i, gotKey, wantEntry.key)
 				}
-				if !valNode.Valid() || textOf(valNode) != wantEntry.value {
-					t.Errorf("%s entry %d: value = %q (valid=%v), want %q", tc.source, i, textOf(valNode), valNode.Valid(), wantEntry.value)
+				if !valNode.Valid() {
+					t.Errorf("%s entry %d: missing value, want %q", tc.source, i, wantEntry.value)
+				} else if gotVal := textOf(valNode); gotVal != wantEntry.value {
+					t.Errorf("%s entry %d: value = %q, want %q", tc.source, i, gotVal, wantEntry.value)
 				}
 			}
 		})
@@ -299,6 +305,36 @@ func TestModuleLossSkipsFunctionBodies(t *testing.T) {
 			}
 		} else if !at.Valid() || at.Span().Line != 3 || !slices.Contains(losses, at) {
 			t.Fatalf("did not locate the damaged initializer: %v", at)
+		}
+	}
+}
+
+func TestPositionCompare(t *testing.T) {
+	tree := parse(t, "package p\n\nfunc f() { a := 1; b := 2; _ = a + b }\n")
+	nodes := tree.Preorder()
+	if len(nodes) < 4 {
+		t.Fatalf("expected at least 4 nodes in preorder, got %d", len(nodes))
+	}
+	var zero syntax.Position
+	if got := zero.Compare(zero); got != 0 {
+		t.Fatalf("zero.Compare(zero) = %d, want 0", got)
+	}
+	for i := range nodes {
+		pi := tree.Position(nodes[i])
+		if got := zero.Compare(pi); got >= 0 {
+			t.Fatalf("zero.Compare(pos[%d]) = %d, want < 0", i, got)
+		}
+		if got := pi.Compare(pi); got != 0 {
+			t.Fatalf("pos[%d].Compare(pos[%d]) = %d, want 0", i, i, got)
+		}
+		for j := i + 1; j < len(nodes); j++ {
+			pj := tree.Position(nodes[j])
+			if got := pi.Compare(pj); got >= 0 {
+				t.Fatalf("pos[%d].Compare(pos[%d]) = %d, want < 0", i, j, got)
+			}
+			if got := pj.Compare(pi); got <= 0 {
+				t.Fatalf("pos[%d].Compare(pos[%d]) = %d, want > 0", j, i, got)
+			}
 		}
 	}
 }

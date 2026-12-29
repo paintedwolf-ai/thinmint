@@ -199,6 +199,8 @@ func TestSpanOrigins(t *testing.T) {
 	}{
 		{3, 0, 0, false, false}, // saving two narrow pairs would only pay for the mask and base
 		{4, 0, 0, false, true},
+		{3, 65536, 0x100000, false, true},  // wide coordinates: 3 nodes with one origin are indexed
+		{2, 65536, 0x100000, false, false}, // neighbour: 2 nodes (only 1 non-root) are not indexed
 		{67, 1, 0, true, false},
 		{67, 65536, 0, true, false},
 		{67, 3, 65530, false, true},
@@ -248,12 +250,36 @@ func TestSpanOrigins(t *testing.T) {
 func TestCallCoordinatesAcrossBlocks(t *testing.T) {
 	t.Parallel()
 	eachSurface(t, func(t *testing.T, parse func(string) *Tree) {
-		args := strings.Repeat("f(\"λ\"), ", 25)
-		tree := parse("target(" + args + "last())")
+		type wantCall struct {
+			start, end int
+			text       string
+		}
+		var b strings.Builder
+		b.WriteString("target(\n")
+		var inner []wantCall
+		for i := range 25 {
+			b.WriteString("  ")
+			start := b.Len()
+			callText := "f(\"λ" + string(rune('a'+i)) + "\")"
+			b.WriteString(callText)
+			end := b.Len()
+			inner = append(inner, wantCall{start: start, end: end, text: callText})
+			b.WriteString(",\n")
+		}
+		b.WriteString("  ")
+		lastStart := b.Len()
+		b.WriteString("last()")
+		lastEnd := b.Len()
+		b.WriteString("\n)")
+		src := b.String()
+		want := append([]wantCall{{start: 0, end: len(src), text: src}}, inner...)
+		want = append(want, wantCall{start: lastStart, end: lastEnd, text: "last()"})
+
+		tree := parse(src)
 		if tree.HasLoss() || len(tree.blocks) < 2 {
 			t.Fatal("expected complete calls across multiple blocks")
 		}
-		count := 0
+		var got []wantCall
 		for _, n := range tree.Preorder() {
 			if n.Kind() != Call {
 				continue
@@ -261,14 +287,17 @@ func TestCallCoordinatesAcrossBlocks(t *testing.T) {
 			span := n.Span()
 			prefix := tree.source[:span.Start]
 			if span.Column != len(prefix)-strings.LastIndexByte(prefix, '\n') || span.Line != strings.Count(prefix, "\n")+1 {
-				t.Fatal("call position", span)
+				t.Fatalf("call position %+v for %q", span, tree.Source(span))
 			}
-			if tree.Source(span) == "f(\"λ\")" {
-				count++
-			}
+			got = append(got, wantCall{start: span.Start, end: span.End, text: tree.Source(span)})
 		}
-		if count != 25 {
-			t.Fatal("calls with exact source spans", count)
+		if len(got) != len(want) {
+			t.Fatalf("got %d calls, want %d", len(got), len(want))
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("call %d: got %+v, want %+v", i, got[i], want[i])
+			}
 		}
 	})
 }
