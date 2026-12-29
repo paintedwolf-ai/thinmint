@@ -248,7 +248,8 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string) (Che
 		constTrue := false
 		constReason := ""
 		if name == "assertTrue" && len(args) >= 1 {
-			constTrue, constReason = constantTrueForm("py", argValue(args[0]), hasNonLiteralArg(args[1:]))
+			cond, rest := pyUnittestAssertTrueArgs(args)
+			constTrue, constReason = constantTrueForm("py", cond, hasNonLiteralArg(rest))
 		}
 		return Check{
 			Path:           w.tree.Path(),
@@ -262,6 +263,20 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string) (Che
 		}, true
 	}
 	return Check{}, false
+}
+
+// pyUnittestAssertTrueArgs extracts the condition and remaining arguments of
+// self.assertTrue(...), honoring keyword `expr=` when present.
+func pyUnittestAssertTrueArgs(args []syntax.Node) (syntax.Node, []syntax.Node) {
+	for i, a := range args {
+		if a.Valid() && a.Kind() == syntax.Argument && a.Attr(syntax.AttrSpread) == "" && a.Attr(syntax.AttrLabel) == "expr" {
+			rest := make([]syntax.Node, 0, len(args)-1)
+			rest = append(rest, args[:i]...)
+			rest = append(rest, args[i+1:]...)
+			return a.One(syntax.PartValue), rest
+		}
+	}
+	return argValue(args[0]), args[1:]
 }
 
 // pyNameAssignedInBlock reports whether targetName is assigned anywhere inside stmts
