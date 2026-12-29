@@ -100,8 +100,9 @@ func (q *importing) targetOfImport(f *file, d *decl, entry syntax.Node, r role) 
 	} else if self := f.rules.ImportAnchors.Self; self != "" && textOf(entry.One(syntax.PartValue)) == self {
 		return of
 	}
-	// A relative export can supply distinct types and values to its users.
-	if f.rules.ImportPath.By != language.Relative {
+	// A relative export can supply distinct types and values to its users,
+	// and an ordered module can pair a runtime binding with a bare annotation.
+	if f.rules.ImportPath.By != language.Relative && (!f.ordered() || r != typeSpace) {
 		r = anySpace
 	}
 	return q.memberOf(of, name, r, entry)

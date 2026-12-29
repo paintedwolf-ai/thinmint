@@ -268,6 +268,41 @@ func TestRevisionBypassIdentity(t *testing.T) {
 	}
 }
 
+func TestRevisionLoopBypassIdentity(t *testing.T) {
+	t.Parallel()
+	files := func(prefix, iter string) map[string]string {
+		body := "    assert score(1) == 2\n"
+		if iter != "" {
+			body = prefix + "    for item in " + iter + ":\n        assert score(1) == 2\n"
+		}
+		return map[string]string{
+			"lib.py":      "import sys\ndef score(n): return n + 1\ndef items(): return sys.argv[1:]\ndef others(): return sys.argv[2:]\n",
+			"test_lib.py": "from lib import score, items, others\ndef test_result():\n" + body,
+		}
+	}
+	dir := initGitFixture(t, files("", ""))
+	scan := binaryScanner(t, buildThinmintBinary(t))
+	scanID := func(prefix, iter string) string {
+		t.Helper()
+		writeGateFiles(t, dir, files(prefix, iter))
+		r := scan(dir, "--changed", "HEAD", "--rule", "T652")
+		ids := findingIDs(&r, "T652")
+		if len(ids) != 1 || ids[0] == "" {
+			t.Fatalf("%s: loop bypass ids %v", iter, ids)
+		}
+		return ids[0]
+	}
+	itemsID := scanID("", "items()")
+	movedItemsID := scanID("\n\n", "items()")
+	if movedItemsID != itemsID {
+		t.Errorf("moving lines above loop changed bypass id: %q vs %q", movedItemsID, itemsID)
+	}
+	othersID := scanID("", "others()")
+	if othersID == itemsID {
+		t.Errorf("different loop sources shared bypass id %q", othersID)
+	}
+}
+
 func TestRevisionCompleteLoss(t *testing.T) {
 	files := func(edited bool) map[string]string {
 		g := "package p\nimport \"testing\"\n"
