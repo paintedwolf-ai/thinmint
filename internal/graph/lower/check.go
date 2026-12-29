@@ -29,10 +29,13 @@ func (r *reading) check(s checks.Step, subject *graph.Value, operands []*graph.V
 		return r.each(s, parts)
 	}
 	c := r.statedCheck(s.At, source, string(s.Kind))
+	orig := s
 	subject = readTypeTag(c, &s, subject, operands)
 	c.Fatal = failing(s.Row)
 	c.Message = r.message(s)
 	r.states(c, s, subject, operands, false)
+	// readTypeTag may rewrite s.Kind, s.Negated, and s.Compares before states runs.
+	recordRelation(c, orig, false)
 	if c.Kind == "type" && c.Variant == "" && c.Accepts == graph.PendingDomain && !r.replaced &&
 		subject != nil && subject.Kind == "pending" && !subject.Unknown && !subject.Mutated && !subject.Killed {
 		if o := r.about[subject].later; o != nil && o.eager {

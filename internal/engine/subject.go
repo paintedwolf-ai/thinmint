@@ -10,7 +10,19 @@ import (
 // A field name alone cannot tell apart the results of fetch(1) and fetch(2)
 // after the same variable has held both. Never compare a truncated key.
 func revisionCheckKey(c *graph.Check) string {
-	key, _ := operandKey(c.Operands, nil, c.Kind, c.Variant)
+	r := c.Relation
+	parts := make([]string, 0, 7+len(r.Compares))
+	parts = append(parts,
+		c.Kind,
+		c.Variant,
+		strconv.FormatBool(r.Present),
+		r.Kind,
+		strconv.FormatBool(r.Negated),
+		r.View,
+		strconv.Itoa(len(r.Compares)),
+	)
+	parts = append(parts, r.Compares...)
+	key, _ := operandKey(c.Operands, nil, parts...)
 	return key
 }
 
