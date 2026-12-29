@@ -60,6 +60,31 @@ func (m Match) Lifecycle(c Call) (*LifecycleRow, []string) {
 	return choose[LifecycleRow](m.lifecycle, c)
 }
 
+// CompletionPositions returns the distinct non-nil completion_parameter
+// positions among lifecycle candidates that could match c.
+func (m Match) CompletionPositions(c Call) []int {
+	var out []int
+	add := func(p *int) {
+		if p != nil && !slices.Contains(out, *p) {
+			out = append(out, *p)
+		}
+	}
+	for _, rows := range m.lifecycle {
+		for _, r := range rows {
+			if c.Count >= 0 && !r.fits(c) {
+				continue
+			}
+			add(r.Completion)
+			for _, o := range r.Options {
+				if o.holds(c) != no {
+					add(o.row.Completion)
+				}
+			}
+		}
+	}
+	return out
+}
+
 // ParameterHooks reports whether every candidate is a hook with at most
 // parameter inputs. An option can change what a row provides.
 func (m Match) ParameterHooks() bool {

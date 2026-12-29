@@ -23,8 +23,9 @@ type role struct {
 	at         syntax.Node // the call whose arguments the row reads, or a name without any
 	id         resolve.Identity
 	prints     *Printed
-	paramsOnly bool                // all candidate hooks supply inputs only by parameter
-	unfit      bool                // the row says only what its alternatives share
+	paramsOnly          bool                // all candidate hooks supply inputs only by parameter
+	completionPositions []int               // distinct candidate completion_parameter positions
+	unfit               bool                // the row says only what its alternatives share
 	unproven   bool                // whether the runner takes the declaration is open
 	mayFocus   bool                // a lost held registration chain still ended in a focus modifier
 	unknown    []string            // fields the source does not settle
@@ -74,6 +75,7 @@ func (e *reader) roleOf(m frameworks.Match, at syntax.Node, id resolve.Identity)
 	}
 	r.row, r.unknown = m.Lifecycle(call)
 	r.paramsOnly = r.registers("hook") && m.ParameterHooks()
+	r.completionPositions = m.CompletionPositions(call)
 	r.check, r.vague = m.Check(call)
 	r.chosen, r.changed = m.Chosen(call)
 	if r.row == nil && r.check == nil {

@@ -927,6 +927,9 @@ def dec(fn):
 		p := project(t, nil, map[string]string{
 			"a.py": `from typing import overload
 
+def f():
+    return 1
+
 class C:
     @overload
     def m(self, x: int) -> int: ...
@@ -936,8 +939,11 @@ class C:
 
     def m(self, x):
         return x
+
+def f():
+    return 2
 `,
-			"reader.py": "from a import C\nC().m(1)  #1\n",
+			"reader.py": "from a import C, f\nC().m(1)  #1\nf()  #2\n",
 		})
 		defs := funcDefs(t, p, "a.py", "m")
 		if len(defs) != 3 {
@@ -946,6 +952,73 @@ class C:
 		id := p.Identity(at(t, p, "reader.py", "#1", "m"))
 		if id.Outcome != Definite || id.Decl != defs[2] {
 			t.Errorf("got %s (%s), want %s", said(id), id.Reason, located(Identity{Outcome: Definite, Decl: defs[2]}))
+		}
+		fDefs := funcDefs(t, p, "a.py", "f")
+		if len(fDefs) != 2 {
+			t.Fatalf("got %d defs of f, want 2", len(fDefs))
+		}
+		fid := p.Identity(at(t, p, "reader.py", "#2", "f"))
+		if fid.Outcome != Definite || fid.Decl != fDefs[1] {
+			t.Errorf("class-local @overload must not count as a call; got f=%s (%s), want %s", said(fid), fid.Reason, located(Identity{Outcome: Definite, Decl: fDefs[1]}))
+		}
+	})
+
+	t.Run("project local typing_extensions module is not exempt", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"typing_extensions.py": `import a
+
+def overload(fn):
+    a.f()  #1
+    return fn
+`,
+			"a.py": `from typing_extensions import overload
+
+def f():
+    return 1
+
+@overload
+def g():
+    return 0
+
+def f():
+    return 2
+`,
+		})
+		defs := funcDefs(t, p, "a.py", "f")
+		if len(defs) != 2 {
+			t.Fatalf("got %d defs of f, want 2", len(defs))
+		}
+		id := p.Identity(at(t, p, "typing_extensions.py", "#1", "f"))
+		if id.Outcome != Unknown || id.Reason != several || !slices.Equal(id.Candidates, defs) {
+			t.Errorf("project-local typing_extensions.overload must not be exempt; got %s (%s, %d candidates), want unknown (%s, 2 candidates)", said(id), id.Reason, len(id.Candidates), several)
+		}
+	})
+
+	t.Run("external typing_extensions remains exempt", func(t *testing.T) {
+		t.Parallel()
+		p := project(t, nil, map[string]string{
+			"a.py": `from typing_extensions import overload
+
+def f():
+    return 1
+
+@overload
+def g():
+    return 0
+
+def f():
+    return 2
+`,
+			"reader.py": "from a import f\nf()  #1\n",
+		})
+		defs := funcDefs(t, p, "a.py", "f")
+		if len(defs) != 2 {
+			t.Fatalf("got %d defs of f, want 2", len(defs))
+		}
+		id := p.Identity(at(t, p, "reader.py", "#1", "f"))
+		if id.Outcome != Definite || id.Decl != defs[1] {
+			t.Errorf("external typing_extensions.overload must stay exempt; got %s (%s), want %s", said(id), id.Reason, located(Identity{Outcome: Definite, Decl: defs[1]}))
 		}
 	})
 

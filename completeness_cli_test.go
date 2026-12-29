@@ -394,8 +394,11 @@ func TestUndecidedBaseGate(t *testing.T) {
 			})
 			code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate", "--format", "json")
 			r := decodeGateReport(t, out)
-			if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 || r.Groups[0].Test != "test_x" || !r.Groups[0].Findings[0].BaseUnknown {
-				t.Fatalf("expected selected finding with unknown base, groups=%+v stderr=%q", r.Groups, stderr)
+			if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 || r.Groups[0].Test != "test_x" || r.Groups[0].Change != "dependency" || !r.Groups[0].Findings[0].BaseUnknown {
+				t.Fatalf("expected selected dependency finding with unknown base, groups=%+v stderr=%q", r.Groups, stderr)
+			}
+			if !strings.Contains(strings.Join(r.Run.Warnings, "\n"), "base comparison incomplete") {
+				t.Fatalf("expected base comparison incomplete warning, got warnings=%v", r.Run.Warnings)
 			}
 			if code != 0 || len(r.Run.GateCuts) != 0 {
 				t.Fatalf("exit %d cuts=%+v stderr=%q", code, r.Run.GateCuts, stderr)
@@ -456,6 +459,9 @@ func TestUndecidedBaseGate(t *testing.T) {
 			if !sawUnknown || !sawProven {
 				t.Fatalf("want both unknown finding (test_x.py) and proven finding (test_y.py) in JSON; groups=%+v", r.Groups)
 			}
+			if len(r.Run.GateCuts) != 1 || r.Run.GateCuts[0].Path != "test_x.py" || r.Run.GateCuts[0].Reason != "base comparison incomplete" {
+				t.Fatalf("want gate cut for test_x.py beside proven blocker, got cuts=%+v", r.Run.GateCuts)
+			}
 		})
 
 		t.Run("renamed file with equal bytes and undecided finding exits 0", func(t *testing.T) {
@@ -469,8 +475,11 @@ func TestUndecidedBaseGate(t *testing.T) {
 			})
 			code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate", "--format", "json")
 			r := decodeGateReport(t, out)
-			if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 || r.Groups[0].Test != "test_x" || !r.Groups[0].Findings[0].BaseUnknown {
-				t.Fatalf("expected selected finding with unknown base, groups=%+v stderr=%q", r.Groups, stderr)
+			if len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 || r.Groups[0].Test != "test_x" || r.Groups[0].Change != "moved" || !r.Groups[0].Findings[0].BaseUnknown {
+				t.Fatalf("expected selected moved finding with unknown base, groups=%+v stderr=%q", r.Groups, stderr)
+			}
+			if !strings.Contains(strings.Join(r.Run.Warnings, "\n"), "base comparison incomplete") {
+				t.Fatalf("expected base comparison incomplete warning, got warnings=%v", r.Run.Warnings)
 			}
 			if code != 0 || len(r.Run.GateCuts) != 0 {
 				t.Fatalf("exit %d cuts=%+v warnings=%v stderr=%q", code, r.Run.GateCuts, r.Run.Warnings, stderr)

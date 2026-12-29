@@ -693,8 +693,10 @@ func TestBlockCommentNestingInGrouping(t *testing.T) {
 		t.Fatal("missing ts surface")
 	}
 
-	// Rust nests block comments, so ')' inside the outer comment does not split '!a.b'.
-	rsTree, err := Parse("x.rs", rs, []byte("fn f() { let _ = !a /* /* ) */ */ .b; }"))
+	// Rust nests block comments, so ')' between the inner and outer '*/' is
+	// still hidden inside the outer comment (whereas non-nested rules would
+	// close at the first '*/' and expose ')').
+	rsTree, err := Parse("x.rs", rs, []byte("fn f() { let _ = !a /* /* */ ) */ .b; }"))
 	if err != nil {
 		t.Fatalf("Parse rs: %v", err)
 	}
