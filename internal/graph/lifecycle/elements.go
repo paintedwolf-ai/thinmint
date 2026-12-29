@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
-	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
@@ -77,120 +76,6 @@ func (e *reader) entryIdentity(at syntax.Node) resolve.Identity {
 	id := e.Identity(at)
 	e.relied = append(e.relied, id.Assumed...)
 	return id
-}
-
-// spineMayChange reports whether the root list/map itself may change shape or
-// contains a back-pointer to the root.
-func (e *reader) spineMayChange(root resolve.Constant) bool {
-	if e.usesMayWrite(root).Valid() {
-		return true
-	}
-	if slices.ContainsFunc(root.Keys, func(k resolve.Constant) bool { return e.usesMayWrite(k).Valid() }) {
-		return true
-	}
-	return slices.ContainsFunc(root.Keys, func(k resolve.Constant) bool { return hasAt(k, root.At) }) ||
-		slices.ContainsFunc(root.Items, func(item resolve.Constant) bool { return hasAt(item, root.At) })
-}
-
-// anyMayChange reports whether a value or any nested key/item may be written.
-// Metadata such as column names must stay completely fixed.
-func (e *reader) anyMayChange(c resolve.Constant) bool {
-	return e.usesMayWrite(c).Valid() ||
-		slices.ContainsFunc(c.Keys, e.anyMayChange) ||
-		slices.ContainsFunc(c.Items, e.anyMayChange)
-}
-
-func (e *reader) usesMayWrite(c resolve.Constant) syntax.Node {
-	for _, use := range c.Shared {
-		if e.mayWrite(use, c) {
-			return use
-		}
-	}
-	return syntax.Node{}
-}
-
-func hasAt(c resolve.Constant, target syntax.Node) bool {
-	if !target.Valid() {
-		return false
-	}
-	if c.At == target {
-		return true
-	}
-	return slices.ContainsFunc(c.Keys, func(k resolve.Constant) bool { return hasAt(k, target) }) ||
-		slices.ContainsFunc(c.Items, func(item resolve.Constant) bool { return hasAt(item, target) })
-}
-
-func doubtSite(use syntax.Node) syntax.Node {
-	if use.Valid() && use.Kind() == syntax.Argument && use.Parent().Valid() {
-		return use.Parent()
-	}
-	return use
-}
-
-// collectDoubt appends cell doubts from c and its nested keys/items.
-// Literals are never doubted directly.
-func (e *reader) collectDoubt(c resolve.Constant, whole bool, shared map[syntax.Node]bool, out *[]CellDoubt) {
-	if c.At.Valid() && c.At.Kind() == syntax.Literal {
-		return
-	}
-	if use := e.usesMayWrite(c); use.Valid() {
-		d := CellDoubt{At: doubtSite(use), Via: c.SharedVia[use], Shared: shared[c.At]}
-		if !whole {
-			d.Part = c.At
-		}
-		*out = append(*out, d)
-	}
-	for _, k := range c.Keys {
-		e.collectDoubt(k, false, shared, out)
-	}
-	for _, item := range c.Items {
-		e.collectDoubt(item, false, shared, out)
-	}
-}
-
-func (e *reader) copiesRecord(n syntax.Node) bool {
-	if !n.Valid() || n.Kind() != syntax.Collection {
-		return false
-	}
-	if !slices.Contains(n.Tree().Surface().Rules.ValueCopies, language.Record) {
-		return false
-	}
-	if n.Attr(syntax.AttrForm) == "record" {
-		return true
-	}
-	typ, pointer := resolve.CollectionShape(n, e.entryIdentity)
-	return !pointer && typ.Valid() && typ.Attr(syntax.AttrForm) == "record"
-}
-
-// sharedConstNodes returns nodes that appear in more than one row item.
-func sharedConstNodes(consts []resolve.Constant) map[syntax.Node]bool {
-	counts := map[syntax.Node]int{}
-	var mark func(c resolve.Constant, seen map[syntax.Node]bool)
-	mark = func(c resolve.Constant, seen map[syntax.Node]bool) {
-		if c.At.Valid() && c.At.Kind() != syntax.Literal && !seen[c.At] {
-			seen[c.At] = true
-			counts[c.At]++
-		}
-		for _, k := range c.Keys {
-			mark(k, seen)
-		}
-		for _, item := range c.Items {
-			mark(item, seen)
-		}
-	}
-	for _, item := range consts {
-		mark(item, map[syntax.Node]bool{})
-	}
-	var out map[syntax.Node]bool
-	for at, n := range counts {
-		if n > 1 {
-			if out == nil {
-				out = map[syntax.Node]bool{}
-			}
-			out[at] = true
-		}
-	}
-	return out
 }
 
 // A row may also read a sequence of labels. A callback at that place can run.
