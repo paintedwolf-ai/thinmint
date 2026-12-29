@@ -1,6 +1,8 @@
 package lifecycle
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -442,6 +444,75 @@ func TestDoneCallbackCompletionParameter(t *testing.T) {
 			}
 			if !tc.want && len(tests[0].Gaps) != 0 {
 				t.Errorf("unexpected gaps: %v", tests[0].Gaps)
+			}
+		})
+	}
+}
+
+func TestCompletionParameterDisagreementKeepsGap(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, sub := range []string{"checks", "lifecycle"} {
+		if err := os.Mkdir(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lifeDir := filepath.Join(dir, "lifecycle")
+	tableA := `framework: alpha
+surfaces: [js]
+bind: [{import: shared}]
+names:
+  test: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, completion_parameter: 0}
+`
+	tableB := `framework: beta
+surfaces: [js]
+bind: [{import: shared}]
+names:
+  test: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, completion_parameter: 1}
+`
+	if err := os.WriteFile(filepath.Join(lifeDir, "alpha.yaml"), []byte(tableA), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(lifeDir, "beta.yaml"), []byte(tableB), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set, err := frameworks.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const wantReason = "a callback may control test completion"
+	hasGap := func(gaps []Gap, reason string) bool {
+		for _, g := range gaps {
+			if g.Reason == reason {
+				return true
+			}
+		}
+		return false
+	}
+	for name, tc := range map[string]struct {
+		src  string
+		want bool
+	}{
+		"with parameter keeps completion gap": {
+			src:  "import {test} from 'shared'; test('t', (done) => {});\n",
+			want: true,
+		},
+		"without parameter stays clean": {
+			src:  "import {test} from 'shared'; test('t', () => {});\n",
+			want: false,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			scan, trees := scanOf(t, set, map[string]string{"a.test.js": tc.src})
+			tests, open, err := scan.Discover(trees[0])
+			if err != nil {
+				t.Fatalf("Discover error: %v", err)
+			}
+			if len(tests) != 1 || len(open) != 0 {
+				t.Fatalf("got %d tests (open %v), want 1", len(tests), open)
+			}
+			if got := hasGap(tests[0].Gaps, wantReason); got != tc.want {
+				t.Errorf("hasGap(%q)=%v, want %v (gaps: %v)", wantReason, got, tc.want, tests[0].Gaps)
 			}
 		})
 	}
