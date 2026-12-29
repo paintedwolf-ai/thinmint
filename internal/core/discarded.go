@@ -303,8 +303,23 @@ func goIsBenchmarkParam(fn syntax.Node, testingAliases map[string]bool) bool {
 	return false
 }
 
+var testingLibraryThrowingQueries = map[string]bool{
+	"getByRole": true, "getByLabelText": true, "getByPlaceholderText": true, "getByText": true,
+	"getByDisplayValue": true, "getByAltText": true, "getByTitle": true, "getByTestId": true,
+	"getAllByRole": true, "getAllByLabelText": true, "getAllByPlaceholderText": true, "getAllByText": true,
+	"getAllByDisplayValue": true, "getAllByAltText": true, "getAllByTitle": true, "getAllByTestId": true,
+	"findByRole": true, "findByLabelText": true, "findByPlaceholderText": true, "findByText": true,
+	"findByDisplayValue": true, "findByAltText": true, "findByTitle": true, "findByTestId": true,
+	"findAllByRole": true, "findAllByLabelText": true, "findAllByPlaceholderText": true, "findAllByText": true,
+	"findAllByDisplayValue": true, "findAllByAltText": true, "findAllByTitle": true, "findAllByTestId": true,
+}
+
 func argCallsThrowingQuery(n syntax.Node) bool {
 	if !n.Valid() {
+		return false
+	}
+	// Calls inside a function/lambda argument do not run unless a matcher invokes them.
+	if n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
 		return false
 	}
 	if n.Kind() == syntax.Call {
@@ -315,8 +330,7 @@ func argCallsThrowingQuery(n syntax.Node) bool {
 					name = nm.Name()
 				}
 			}
-			if strings.HasPrefix(name, "getBy") || strings.HasPrefix(name, "getAllBy") ||
-				strings.HasPrefix(name, "findBy") || strings.HasPrefix(name, "findAllBy") {
+			if testingLibraryThrowingQueries[name] {
 				return true
 			}
 		}
