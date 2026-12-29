@@ -27,19 +27,15 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: Verification entry point
+        run: sh test/task.sh
       - name: Format
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "gofmt reports unformatted files:"
-            echo "$unformatted"
-            exit 1
-          fi
+        run: ./task fmt:check
       - name: Vet
-        run: go vet ./...
+        run: ./task vet
       - name: Build
         id: build
-        run: go build ./...
+        run: ./task build
       - name: Structural budgets
         env:
           THINMINT_BUDGET_ENFORCE: "1"
@@ -60,7 +56,7 @@ jobs:
             echo "missing required git base SHA for structural budgets (event=$EVENT_NAME)"
             exit 1
           fi
-          THINMINT_BUDGET_BASE="$base" go test -count=1 -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
+          THINMINT_BUDGET_BASE="$base" ./task test -- -v ./test/invariants/maintainability -run '^TestStructuralBudgets$'
       - name: Prepare release test prerequisites
         if: matrix.os == 'ubuntu-24.04'
         run: |
@@ -76,14 +72,12 @@ jobs:
         env:
           THINMINT_REQUIRE_RELEASE_TESTS: ${{ matrix.os == 'ubuntu-24.04' && '1' || '' }}
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: go test -count=1 ./...
+        run: ./task test
       - name: Race detector
         env:
-          CGO_ENABLED: "1"
           THINMINT_REQUIRE_RELEASE_TESTS: ${{ matrix.os == 'ubuntu-24.04' && '1' || '' }}
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        # The macOS root suite can exceed twelve minutes in aggregate under -race.
-        run: go test -race -count=1 -timeout=16m ./...
+        run: ./task test:race
       - name: Generated files
         run: |
           go run . rules schema > "$RUNNER_TEMP/thinmint.rules.schema.json"

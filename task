@@ -1,0 +1,83 @@
+#!/bin/sh
+# Run from the Thinmint checkout, independent of the caller's directory.
+set -eu
+CDPATH='' cd -P "$(dirname "$0")"
+
+usage() {
+    echo 'Usage: ./task verify | fmt:check | vet | build
+       ./task test [-- GO_TEST_ARGUMENTS...]
+       ./task test:race [-- GO_TEST_ARGUMENTS...]
+       ./task test:status
+       ./task test:cancel -- TICKET --reason TEXT' >&2
+    exit 2
+}
+
+# A configured scheduler owns admission. Refusal must never run the job locally.
+if [ "${THINMINT_ADMISSION+x}" = x ]; then
+    case $THINMINT_ADMISSION in
+        /*) [ -f "$THINMINT_ADMISSION" ] && [ -x "$THINMINT_ADMISSION" ] ||
+            { echo 'THINMINT_ADMISSION is not executable' >&2; exit 2; } ;;
+        *) echo 'THINMINT_ADMISSION requires an absolute executable path' >&2; exit 2 ;;
+    esac
+fi
+
+run() (
+    export CGO_ENABLED="$1"
+    shift
+    if [ -n "${THINMINT_ADMISSION-}" ]; then
+        exec "$THINMINT_ADMISSION" run -- "$@"
+    fi
+    exec "$@"
+)
+
+task() {
+    name=$1
+    shift
+    case $name in
+        test|test:race)
+            if [ "$#" -eq 0 ]; then
+                set -- ./...
+            else
+                [ "$1" = -- ] && [ "$#" -gt 1 ] || usage
+                shift
+            fi
+            if [ "$name" = test:race ]; then
+                # The macOS root suite can exceed twelve minutes under -race.
+                run 1 go test -race -count=1 -timeout=16m "$@"
+            else
+                run 0 go test -count=1 "$@"
+            fi
+            return ;;
+        test:status|test:cancel)
+            [ -n "${THINMINT_ADMISSION-}" ] ||
+                { echo 'No scheduler configured' >&2; exit 2; }
+            if [ "$name" = test:status ]; then
+                [ "$#" -eq 0 ] || usage
+                exec "$THINMINT_ADMISSION" status
+            fi
+            [ "$#" -eq 4 ] && [ "$1" = -- ] && [ -n "$2" ] &&
+                [ "$3" = --reason ] && [ -n "$4" ] || usage
+            exec "$THINMINT_ADMISSION" cancel "$2" --reason "$4" ;;
+    esac
+    [ "$#" -eq 0 ] || usage
+    case $name in
+        fmt:check)
+            run 0 sh -ec '
+                unformatted=$(gofmt -l .)
+                if [ -n "$unformatted" ]; then
+                    printf "gofmt reports unformatted files:\n%s\n" "$unformatted" >&2
+                    exit 1
+                fi
+            ' ;;
+        vet) run 0 go vet ./... ;;
+        build) run 0 go build ./... ;;
+        verify)
+            for step in fmt:check vet build test test:race; do
+                task "$step"
+            done ;;
+        *) usage ;;
+    esac
+}
+
+[ "$#" -gt 0 ] || usage
+task "$@"
