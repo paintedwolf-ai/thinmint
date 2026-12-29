@@ -69,15 +69,16 @@ Start with the [authoring guide](docs/authoring.md) and [analysis guide](docs/an
 
 ## Develop
 
-Run the same checks as [CI](.github/workflows/ci.yml). Only the race detector needs cgo and a C compiler.
+Run `./task verify` from the checkout with a POSIX shell and Go. It checks formatting without writing, vets and builds all packages, then runs uncached tests without cgo and again with the race detector. Only the race detector needs cgo and a C compiler. [CI](.github/workflows/ci.yml) runs these steps individually and checks generated files, structural budgets and bundled examples.
+
+Run an individual step with `./task fmt:check`, `./task vet`, `./task build`, `./task test` or `./task test:race`. Pass scoped Go test arguments after `--`.
 
 ```sh
-gofmt -l .
-CGO_ENABLED=0 go vet ./...
-CGO_ENABLED=0 go build ./...
-CGO_ENABLED=0 go test ./...
-CGO_ENABLED=1 go test -race ./...
+./task test -- ./test/invariants/...
+./task test:race -- ./internal/graph/lower -run '^TestRangeViewStorage$'
 ```
+
+See [Contributing](CONTRIBUTING.md#shared-runners) for scheduler setup on shared runners.
 
 When updating the parser or grammar sources, follow the [grammar regeneration instructions](internal/syntax/grammars/README.md).
 
