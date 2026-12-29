@@ -234,22 +234,7 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, fnHa
 		constTrue := false
 		constReason := ""
 		if !fnHasLoss && len(args) >= 1 {
-			expr := args[0].One(syntax.PartValue)
-			if !expr.Valid() {
-				expr = firstChild(args[0])
-			}
-			hasNonLitFurther := false
-			for _, extra := range args[1:] {
-				ev := extra.One(syntax.PartValue)
-				if !ev.Valid() {
-					ev = firstChild(extra)
-				}
-				if ev.Valid() && ev.Kind() != syntax.Literal {
-					hasNonLitFurther = true
-					break
-				}
-			}
-			constTrue, constReason = constantTrueForm("py", expr, hasNonLitFurther)
+			constTrue, constReason = constantTrueForm("py", argValue(args[0]), hasNonLiteralArg(args[1:]))
 		}
 		return Check{
 			Path:           w.tree.Path(),
@@ -269,22 +254,7 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, fnHa
 		constTrue := false
 		constReason := ""
 		if !fnHasLoss && name == "assertTrue" && len(args) >= 1 {
-			expr := args[0].One(syntax.PartValue)
-			if !expr.Valid() {
-				expr = firstChild(args[0])
-			}
-			hasNonLitFurther := false
-			for _, extra := range args[1:] {
-				ev := extra.One(syntax.PartValue)
-				if !ev.Valid() {
-					ev = firstChild(extra)
-				}
-				if ev.Valid() && ev.Kind() != syntax.Literal {
-					hasNonLitFurther = true
-					break
-				}
-			}
-			constTrue, constReason = constantTrueForm("py", expr, hasNonLitFurther)
+			constTrue, constReason = constantTrueForm("py", argValue(args[0]), hasNonLiteralArg(args[1:]))
 		}
 		return Check{
 			Path:           w.tree.Path(),
@@ -298,14 +268,6 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, fnHa
 		}, true
 	}
 	return Check{}, false
-}
-
-func firstChild(n syntax.Node) syntax.Node {
-	ch := n.Children()
-	if len(ch) > 0 {
-		return ch[0]
-	}
-	return syntax.Node{}
 }
 
 // pyNameAssignedInBlock reports whether targetName is assigned anywhere inside stmts

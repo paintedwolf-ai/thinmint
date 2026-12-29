@@ -86,6 +86,23 @@ func TestPythonT405Controls(t *testing.T) {
 		{"nonempty_dict_quiet", "def test_a(x):\n    assert {x: 1}\n", false, true},
 		{"nonempty_set_quiet", "def test_a(x):\n    assert {x}\n", false, true},
 
+		// Tuple/list as left operand of comparisons, arithmetic, calls, index, await, comprehension.
+		{"tuple_eq_quiet", "def test_a(a, b):\n    assert (a, b) == (1, 2)\n", false, true},
+		{"tuple_ne_quiet", "def test_a(a, b):\n    assert (a, b) != (1, 2)\n", false, true},
+		{"tuple_lt_quiet", "def test_a(a, b):\n    assert (a, b) < (1, 2)\n", false, true},
+		{"tuple_in_quiet", "def test_a(x):\n    assert ('frc-dpl', 2024) in x\n", false, true},
+		{"tuple_not_in_quiet", "def test_a(x):\n    assert ('a', 1) not in x\n", false, true},
+		{"tuple_is_quiet", "def test_a(x):\n    assert (1, 2) is x\n", false, true},
+		{"list_eq_quiet", "def test_a(x):\n    assert [type(x)] == [dict]\n", false, true},
+		{"list_ne_quiet", "def test_a(x):\n    assert [x] != [1]\n", false, true},
+		{"list_lt_quiet", "def test_a(x):\n    assert [x] < [1]\n", false, true},
+		{"list_in_quiet", "def test_a(x, y):\n    assert [x] in y\n", false, true},
+		{"tuple_add_quiet", "def test_a(a, b, c):\n    assert (a, b) + c\n", false, true},
+		{"list_index_quiet", "def test_a(a, b):\n    assert [a, b][0]\n", false, true},
+		{"await_call_tuple_quiet", "async def test_a(f):\n    assert await f((1, 2))\n", false, true},
+		{"list_comprehension_quiet", "def test_a(xs):\n    assert [x for x in xs]\n", false, true},
+		{"tuple_opaque_wrapper_quiet", "def test_a(a, b):\n    assert (a, b) ^ (1, 2)\n", false, true},
+
 		// Unittest assertTrue.
 		{"unittest_else_4_match", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self, a, b, c):\n        self.assertTrue(a == b if c else 4)\n", true, true},
 		{"unittest_else_true_quiet", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self, a, b, c):\n        self.assertTrue(a == b if c else True)\n", false, true},
