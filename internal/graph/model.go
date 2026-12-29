@@ -491,7 +491,6 @@ type Operation struct {
 	Roles            *ArgumentRoles // nil for positional arguments
 	Discarded        bool
 	ResultTypes      []string // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
-	Membership       *Membership
 	Outputs          []*Output // a modeled operation can describe its result without a local definition
 	Summary          *Summary
 	Returned         *Value
@@ -635,8 +634,7 @@ type Visit struct {
 	Iterations int
 }
 type Loop struct {
-	Items      bool
-	Collection *Span
+	Items bool
 	Span
 	Guard       *Value
 	Element     *Value
@@ -708,11 +706,6 @@ type Unknown struct {
 
 	walked *walked
 	place  int
-}
-
-// Membership connects a lookup in a callee to a declared collection.
-type Membership struct {
-	Collection, Lookup Span
 }
 
 // SetOrder places a check among the others of the test, as they run.
