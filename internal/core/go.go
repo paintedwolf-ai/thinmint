@@ -35,22 +35,24 @@ func extractGoChecks(tree *syntax.Tree) []Check {
 	root := tree.Root()
 	pkgBindings, testingAliases := collectGoImports(root)
 	var out []Check
-	t410 := newT410State()
+	tracker := newHandlerTracker()
 	w := &goWalker{
 		tree:           tree,
 		testingAliases: testingAliases,
-		t410:           t410,
+		tracker:        tracker,
+		sameFileFns:    collectSameFileFnNames(root),
 		out:            &out,
 	}
-	w.walkNode(root, "", "", pkgBindings, t410Ctx{})
-	out = append(out, t410.evaluate(tree)...)
+	w.walkNode(root, "", "", pkgBindings, testScope{})
+	out = append(out, tracker.evaluate(tree)...)
 	return out
 }
 
 type goWalker struct {
 	tree           *syntax.Tree
 	testingAliases map[string]bool
-	t410           *t410State
+	tracker        *handlerTracker
+	sameFileFns    map[string]bool
 	out            *[]Check
 }
 
@@ -98,7 +100,7 @@ func collectGoImports(root syntax.Node) (map[string]goBinding, map[string]bool) 
 	return aliases, testingAliases
 }
 
-func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[string]goBinding, tc t410Ctx) {
+func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[string]goBinding, tc testScope) {
 	if !n.Valid() {
 		return
 	}
@@ -130,7 +132,7 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		}
 		sub := tc
 		if ownTP != "" {
-			sub = t410Ctx{testID: w.t410.newTestID(), testRoot: n}
+			sub = testScope{testID: w.tracker.newTestID(), testRoot: n}
 		} else if tc.testID != 0 {
 			sub.inNested = true
 		}
@@ -199,23 +201,24 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				Language:     "go",
 				ConstantTrue: false,
 			})
-			w.t410.recordCheck(tc.testID, n.Span(), tc.active, tc.innerErrIf)
+			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, tc.innerErrIf)
 		}
 		if tc.testID != 0 && len(arms) > 0 {
 			if tc.active == nil {
 				if errName := goErrNotNilName(arms[0].One(syntax.PartTest)); errName != "" {
 					if body := arms[0].One(syntax.PartBody); body.Valid() {
-						h := w.t410.addHandler(&t410Handler{
-							testID:     tc.testID,
-							testRoot:   tc.testRoot,
-							stmt:       n,
-							handler:    body,
-							body:       body,
-							errName:    errName,
-							lang:       "go",
-							fnName:     fnName,
-							hasElse:    len(arms) > 1,
-							inNestedFn: tc.inNested,
+						h := w.tracker.addHandler(&errorHandler{
+							testID:      tc.testID,
+							testRoot:    tc.testRoot,
+							stmt:        n,
+							handler:     body,
+							body:        body,
+							errName:     errName,
+							lang:        "go",
+							fnName:      fnName,
+							hasElse:     len(arms) > 1,
+							inNestedFn:  tc.inNested,
+							sameFileFns: w.sameFileFns,
 						})
 						sub := tc
 						sub.active = h
@@ -261,13 +264,13 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				ConstantReason: constReason,
 			})
 			posErr := tc.active != nil && goTestifyReadsErrContent(method, args, argOffset, tc.active.errName)
-			w.t410.recordCheck(tc.testID, n.Span(), tc.active, posErr)
+			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
 		}
 		if tc.testID != 0 && tParam != "" {
 			for _, arg := range n.All(syntax.PartArguments) {
 				if v := argValue(arg); v.Valid() && v.Kind() == syntax.Name && v.Name() == tParam {
-					w.t410.recordCheck(tc.testID, n.Span(), tc.active, false)
+					w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
 					break
 				}
 			}
@@ -278,7 +281,7 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 	}
 }
 
-func (w *goWalker) applyGoBinding(b syntax.Node, fnName string, tp *string, bindings map[string]goBinding, tc t410Ctx) {
+func (w *goWalker) applyGoBinding(b syntax.Node, fnName string, tp *string, bindings map[string]goBinding, tc testScope) {
 	// Walk RHS before applying the new binding in this block.
 	for _, v := range b.All(syntax.PartValues) {
 		w.walkNode(v, fnName, *tp, bindings, tc)

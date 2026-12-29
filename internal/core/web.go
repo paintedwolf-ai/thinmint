@@ -321,17 +321,17 @@ func extractWebChecks(tree *syntax.Tree, lang string, cfg WebConfig) []Check {
 		}
 	}
 	var out []Check
-	t410 := newT410State()
+	tracker := newHandlerTracker()
 	w := &webWalker{
 		tree:        tree,
 		lang:        lang,
 		hasVitest:   hasVitest,
-		t410:        t410,
+		tracker:     tracker,
 		sameFileFns: collectSameFileFnNames(root),
 		out:         &out,
 	}
-	w.walkNode(root, "", env, t410Ctx{})
-	out = append(out, t410.evaluate(tree)...)
+	w.walkNode(root, "", env, testScope{})
+	out = append(out, tracker.evaluate(tree)...)
 	return out
 }
 
@@ -339,7 +339,7 @@ type webWalker struct {
 	tree        *syntax.Tree
 	lang        string
 	hasVitest   bool
-	t410        *t410State
+	tracker     *handlerTracker
 	sameFileFns map[string]bool
 	out         *[]Check
 }
@@ -381,7 +381,7 @@ func isVitestTestCallback(fn syntax.Node) bool {
 	return callee.Valid() && callee.Kind() == syntax.Name && (callee.Name() == "test" || callee.Name() == "it")
 }
 
-func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc t410Ctx) {
+func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc testScope) {
 	if !n.Valid() {
 		return
 	}
@@ -434,7 +434,7 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc t410Ct
 		}
 		sub := tc
 		if isTestCb {
-			sub = t410Ctx{testID: w.t410.newTestID(), testRoot: n}
+			sub = testScope{testID: w.tracker.newTestID(), testRoot: n}
 		} else if tc.testID != 0 {
 			sub.inNested = true
 		}
@@ -456,7 +456,7 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc t410Ct
 			if h.Kind() == syntax.Handler && tc.testID != 0 {
 				if errName := extractHandlerErrName(h); errName != "" {
 					if body := h.One(syntax.PartBody); body.Valid() {
-						hi := w.t410.addHandler(&t410Handler{
+						hi := w.tracker.addHandler(&errorHandler{
 							testID:      tc.testID,
 							testRoot:    tc.testRoot,
 							stmt:        n,
@@ -517,13 +517,13 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc t410Ct
 		if c, ok := w.matchExpectMatcher(n, fnName, env); ok {
 			*w.out = append(*w.out, c)
 			posErr := tc.active != nil && webExpectReadsErrPositively(n, tc.active.errName)
-			w.t410.recordCheck(tc.testID, n.Span(), tc.active, posErr)
+			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
 		}
 		if c, ok := w.matchAssertCall(n, fnName, env); ok {
 			*w.out = append(*w.out, c)
 			posErr := tc.active != nil && astReadsName(n, tc.active.errName)
-			w.t410.recordCheck(tc.testID, n.Span(), tc.active, posErr)
+			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
 		}
 	}

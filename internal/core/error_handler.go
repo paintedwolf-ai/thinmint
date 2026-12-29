@@ -6,7 +6,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-type t410Handler struct {
+type errorHandler struct {
 	testID      int
 	testRoot    syntax.Node
 	stmt        syntax.Node
@@ -22,56 +22,59 @@ type t410Handler struct {
 	hasPosCheck bool
 }
 
-type t410Ctx struct {
-	testID     int
-	testRoot   syntax.Node
-	inNested   bool
-	active     *t410Handler
-	innerErrIf bool
-	checkDrop  bool // true inside Go test functions where discarded results are flagged
-	panicScope bool // true inside expect(...), #[should_panic], or #[bench] where discards are expected
+type testScope struct {
+	testID       int
+	testRoot     syntax.Node
+	inNested     bool
+	active       *errorHandler
+	innerErrIf   bool
+	checkDrop    bool // true inside Go test functions where discarded results are flagged
+	panicScope   bool // true inside expect(...), #[should_panic], or #[bench] where discards are expected
+	inTest       bool // Python: inside a test_* function
+	inSuppressed bool // Python: inside a with/try block
+	lenShadowed  bool // Python: builtin len is shadowed
 }
 
-type t410State struct {
+type handlerTracker struct {
 	nextTestID int
-	handlers   []*t410Handler
-	checks     []t410CheckRef
+	handlers   []*errorHandler
+	checks     []checkRef
 }
 
-type t410CheckRef struct {
+type checkRef struct {
 	testID int
 	span   syntax.Span
 }
 
-func newT410State() *t410State {
-	return &t410State{nextTestID: 1}
+func newHandlerTracker() *handlerTracker {
+	return &handlerTracker{nextTestID: 1}
 }
 
-func (s *t410State) newTestID() int {
+func (s *handlerTracker) newTestID() int {
 	id := s.nextTestID
 	s.nextTestID++
 	return id
 }
 
-func (s *t410State) addHandler(h *t410Handler) *t410Handler {
+func (s *handlerTracker) addHandler(h *errorHandler) *errorHandler {
 	s.handlers = append(s.handlers, h)
 	return h
 }
 
-func (s *t410State) recordCheck(testID int, span syntax.Span, active *t410Handler, posErrCheck bool) {
+func (s *handlerTracker) recordCheck(testID int, span syntax.Span, active *errorHandler, posErrCheck bool) {
 	if testID == 0 {
 		return
 	}
-	s.checks = append(s.checks, t410CheckRef{testID: testID, span: span})
+	s.checks = append(s.checks, checkRef{testID: testID, span: span})
 	if active != nil && posErrCheck {
 		active.hasPosCheck = true
 	}
 }
 
-// evaluate runs the single language-agnostic T410 decision across all handlers
+// evaluate runs the single language-agnostic decision across all error handlers
 // recorded during the adapter walk. Called BEFORE suppressLossInChecks so Unread
-// suppresses T410 alongside every other rule.
-func (s *t410State) evaluate(tree *syntax.Tree) []Check {
+// suppresses findings alongside every other rule.
+func (s *handlerTracker) evaluate(tree *syntax.Tree) []Check {
 	if len(s.handlers) == 0 {
 		return nil
 	}
@@ -93,7 +96,10 @@ func (s *t410State) evaluate(tree *syntax.Tree) []Check {
 		if handlerUnconditionallyFails(h.body) {
 			continue
 		}
-		if h.tryBody.Valid() && tryBodyHasRiskyCallOrFail(h.tryBody, h.sameFileFns) {
+		if hasLocalCallOutsideHandlers(h.testRoot, h.sameFileFns, spansByTest[h.testID]) {
+			continue
+		}
+		if h.tryBody.Valid() && tryBodyHasRaiseOrThrow(h.tryBody) {
 			continue
 		}
 		if hasCallOrExitAfterStmt(h.stmt, h.testRoot, spansByTest[h.testID]) {
@@ -113,7 +119,7 @@ func (s *t410State) evaluate(tree *syntax.Tree) []Check {
 	return out
 }
 
-func hasCheckOutside(refs []t410CheckRef, testID int, handlerSpans []syntax.Span) bool {
+func hasCheckOutside(refs []checkRef, testID int, handlerSpans []syntax.Span) bool {
 	for _, r := range refs {
 		if r.testID != testID {
 			continue
@@ -165,7 +171,7 @@ func astReadsName(n syntax.Node, name string) bool {
 	return false
 }
 
-// Only raise/throw unconditionally fail a handler; `return` is NOT a failure (618.5).
+// Only raise/throw unconditionally fail a handler; `return` is NOT a failure.
 func handlerUnconditionallyFails(body syntax.Node) bool {
 	if !body.Valid() {
 		return false
@@ -181,22 +187,17 @@ func handlerUnconditionallyFails(body syntax.Node) bool {
 	return false
 }
 
-// Quiet if try body calls a same-file function, self/this/cls method, or raises/throws (618.4).
-func tryBodyHasRiskyCallOrFail(tryBody syntax.Node, sameFileFns map[string]bool) bool {
+// Quiet if any call outside handlers calls a same-file function or a self/this/cls method,
+// because that helper may contain a check of its own.
+func hasLocalCallOutsideHandlers(testRoot syntax.Node, sameFileFns map[string]bool, handlerSpans []syntax.Span) bool {
 	found := false
 	var visit func(syntax.Node)
 	visit = func(n syntax.Node) {
-		if !n.Valid() || found {
+		if !n.Valid() || found || spanInsideAny(n.Span(), handlerSpans) {
 			return
 		}
-		if n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
+		if n != testRoot && (n.Kind() == syntax.Function || n.Kind() == syntax.Lambda) {
 			return
-		}
-		if n.Kind() == syntax.Exit {
-			if form := n.Attr(syntax.AttrForm); form == "raise" || form == "throw" {
-				found = true
-				return
-			}
 		}
 		if n.Kind() == syntax.Call {
 			callee := n.One(syntax.PartCallee)
@@ -218,12 +219,37 @@ func tryBodyHasRiskyCallOrFail(tryBody syntax.Node, sameFileFns map[string]bool)
 			visit(ch)
 		}
 	}
+	visit(testRoot)
+	return found
+}
+
+// Quiet if try body directly raises or throws.
+func tryBodyHasRaiseOrThrow(tryBody syntax.Node) bool {
+	found := false
+	var visit func(syntax.Node)
+	visit = func(n syntax.Node) {
+		if !n.Valid() || found {
+			return
+		}
+		if n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
+			return
+		}
+		if n.Kind() == syntax.Exit {
+			if form := n.Attr(syntax.AttrForm); form == "raise" || form == "throw" {
+				found = true
+				return
+			}
+		}
+		for _, ch := range n.Children() {
+			visit(ch)
+		}
+	}
 	visit(tryBody)
 	return found
 }
 
-// Walks stmt's own finally (618.4) and every enclosing block/try finally after stmt
-// up to testRoot (612.2). Assignments in finally are fine; calls/raise/throw are not.
+// Walks stmt's own finally and every enclosing block/try finally after stmt
+// up to testRoot. Assignments in finally are fine; calls/raise/throw are not.
 func hasCallOrExitAfterStmt(stmt, testRoot syntax.Node, handlerSpans []syntax.Span) bool {
 	if stmt.Kind() == syntax.Try {
 		if fin := stmt.One(syntax.PartFinally); fin.Valid() && nodeHasCallOrRaiseThrow(fin) {
@@ -340,7 +366,7 @@ func webExpectReadsErrPositively(call syntax.Node, errName string) bool {
 	if !matcherNode.Valid() {
 		return false
 	}
-	// Saying e is undefined/null/falsy asserts no error happened (618.3).
+	// Saying e is undefined/null/falsy asserts no error happened.
 	switch matcherNode.Name() {
 	case "toBeUndefined", "toBeNull", "toBeFalsy":
 		return false

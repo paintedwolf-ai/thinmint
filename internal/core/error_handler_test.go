@@ -15,7 +15,7 @@ def test_bad():
 		t.Fatalf("expected 1 T410 finding in python test, got %d: %+v", got, pos.Findings)
 	}
 
-	// Positive: `return` in a handler is not a failure, so T410 still reports (618.5).
+	// Positive: `return` in a handler is not a failure, so the handler still reports.
 	ret := scanLang(t, "test_ret.py", `
 def test_ret():
 	try:
@@ -28,7 +28,7 @@ def test_ret():
 		t.Fatalf("expected 1 T410 finding when handler only returns, got %d: %+v", got, ret.Findings)
 	}
 
-	// Positive: multiple handlers in the same test each get a finding (612.1).
+	// Positive: multiple handlers in the same test each get a finding.
 	multi := scanLang(t, "test_m.py", `
 def test_multi():
 	try:
@@ -99,6 +99,13 @@ def test_call_after():
 def test_local_in_try():
 	try:
 		local_helper()
+	except ValueError as e:
+		assert "boom" in str(e)
+
+def test_local_before_try():
+	local_helper()
+	try:
+		ext_call()
 	except ValueError as e:
 		assert "boom" in str(e)
 

@@ -16,26 +16,28 @@ func extractRustChecks(tree *syntax.Tree) []Check {
 	inTestsDir := strings.HasPrefix(tree.Path(), "tests/") || strings.Contains(tree.Path(), "/tests/")
 	var out []Check
 	hasCustom := rustHasCustomMatches(root)
-	t410 := newT410State()
+	tracker := newHandlerTracker()
 	w := &rustWalker{
 		tree:             tree,
 		hasCustomMatches: hasCustom,
-		t410:             t410,
+		tracker:          tracker,
+		sameFileFns:      collectSameFileFnNames(root),
 		out:              &out,
 	}
-	w.walkNode(root, "", inTestsDir, t410Ctx{})
-	out = append(out, t410.evaluate(tree)...)
+	w.walkNode(root, "", inTestsDir, testScope{})
+	out = append(out, tracker.evaluate(tree)...)
 	return out
 }
 
 type rustWalker struct {
 	tree             *syntax.Tree
 	hasCustomMatches bool
-	t410             *t410State
+	tracker          *handlerTracker
+	sameFileFns      map[string]bool
 	out              *[]Check
 }
 
-func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc t410Ctx) {
+func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc testScope) {
 	if !n.Valid() {
 		return
 	}
@@ -57,17 +59,18 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc
 				if errName := rustIfLetErrNode(arms[0].One(syntax.PartTest)); errName != "" {
 					body := arms[0].One(syntax.PartBody)
 					if body.Valid() {
-						h := w.t410.addHandler(&t410Handler{
-							testID:     tc.testID,
-							testRoot:   tc.testRoot,
-							stmt:       n,
-							handler:    body,
-							body:       body,
-							errName:    errName,
-							lang:       "rs",
-							fnName:     fnName,
-							hasElse:    len(arms) > 1,
-							inNestedFn: tc.inNested || tc.active != nil,
+						h := w.tracker.addHandler(&errorHandler{
+							testID:      tc.testID,
+							testRoot:    tc.testRoot,
+							stmt:        n,
+							handler:     body,
+							body:        body,
+							errName:     errName,
+							lang:        "rs",
+							fnName:      fnName,
+							hasElse:     len(arms) > 1,
+							inNestedFn:  tc.inNested || tc.active != nil,
+							sameFileFns: w.sameFileFns,
 						})
 						sub := tc
 						sub.active = h
@@ -86,7 +89,7 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc
 		fnInTest := inTestScope || isTestAttr
 		sub := tc
 		if isTestAttr {
-			sub = t410Ctx{testID: w.t410.newTestID(), testRoot: n}
+			sub = testScope{testID: w.tracker.newTestID(), testRoot: n}
 		} else if tc.testID != 0 {
 			sub.inNested = true
 		}
@@ -140,19 +143,19 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc
 				ConstantReason: constReason,
 			})
 			posErr := tc.active != nil && rustAssertReadsErrInCondition(macroName, args, tc.active.errName)
-			w.t410.recordCheck(tc.testID, n.Span(), tc.active, posErr)
+			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
 		}
 		if tc.testID != 0 {
 			if n.Attr(syntax.AttrForm) == "macro" {
 				if callee := n.One(syntax.PartCallee); callee.Valid() {
 					if nm := callee.Name(); nm == "panic" || nm == "unreachable" {
-						w.t410.recordCheck(tc.testID, n.Span(), tc.active, false)
+						w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
 					}
 				}
 			} else if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Member {
 				if nm := callee.One(syntax.PartName); nm.Valid() && (nm.Name() == "unwrap" || nm.Name() == "expect") {
-					w.t410.recordCheck(tc.testID, n.Span(), tc.active, false)
+					w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
 				}
 			}
 		}
