@@ -167,7 +167,7 @@ func collectWebEnv(root syntax.Node, cfg WebConfig) webEnv {
 				switch {
 				case origName == "default" && (lib == "node:assert" || lib == "chai"):
 					env.assertAliases[local.Name()] = lib
-				case origName == "expect" && (lib == "jest" || lib == "vitest" || lib == "chai"):
+				case origName == "expect" && (lib == "jest" || lib == "vitest" || lib == "chai" || lib == "playwright"):
 					env.expectAliases[local.Name()] = lib
 				case origName == "assert" && (lib == "chai" || lib == "node:assert"):
 					env.assertAliases[local.Name()] = lib
@@ -178,6 +178,11 @@ func collectWebEnv(root syntax.Node, cfg WebConfig) webEnv {
 		case syntax.Binding:
 			// CommonJS `const assert = require('assert')` and `const assert = require('chai').assert`.
 			collectWebRequireBinding(item, &env)
+		case syntax.Function, syntax.Class:
+			if name := item.Name(); name != "" {
+				delete(env.assertAliases, name)
+				delete(env.expectAliases, name)
+			}
 		}
 	}
 	return env
@@ -217,7 +222,7 @@ func collectWebRequireBinding(b syntax.Node, env *webEnv) {
 					if k.Valid() && v.Valid() && v.Kind() == syntax.Name {
 						switch k.Name() {
 						case "expect":
-							if lib == "jest" || lib == "vitest" || lib == "chai" {
+							if lib == "jest" || lib == "vitest" || lib == "chai" || lib == "playwright" {
 								env.expectAliases[v.Name()] = lib
 							}
 						case "assert":
@@ -233,7 +238,7 @@ func collectWebRequireBinding(b syntax.Node, env *webEnv) {
 				} else if part.Kind() == syntax.Name {
 					switch part.Name() {
 					case "expect":
-						if lib == "jest" || lib == "vitest" || lib == "chai" {
+						if lib == "jest" || lib == "vitest" || lib == "chai" || lib == "playwright" {
 							env.expectAliases[part.Name()] = lib
 						}
 					case "assert":
@@ -257,7 +262,7 @@ func collectWebRequireBinding(b syntax.Node, env *webEnv) {
 					env.assertAliases[target.Name()] = lib
 				}
 			case "expect":
-				if lib == "jest" || lib == "vitest" || lib == "chai" {
+				if lib == "jest" || lib == "vitest" || lib == "chai" || lib == "playwright" {
 					env.expectAliases[target.Name()] = lib
 				}
 			case "strict":
@@ -298,6 +303,8 @@ func classifyWebModule(mod string) string {
 		return "jest"
 	case "vitest":
 		return "vitest"
+	case "@playwright/test":
+		return "playwright"
 	default:
 		return ""
 	}
@@ -320,7 +327,7 @@ func extractWebChecks(tree *syntax.Tree, lang string, cfg WebConfig) []Check {
 		hasVitest: hasVitest,
 		out:       &out,
 	}
-	w.walkNode(root, "", env)
+	w.walkNode(root, "", env, false)
 	return out
 }
 
@@ -368,7 +375,7 @@ func isVitestTestCallback(fn syntax.Node) bool {
 	return callee.Valid() && callee.Kind() == syntax.Name && (callee.Name() == "test" || callee.Name() == "it")
 }
 
-func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
+func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, suppressT411 bool) {
 	if !n.Valid() {
 		return
 	}
@@ -418,8 +425,15 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 			}
 			paramIdx++
 		}
+		fnSuppress := suppressT411 || isInsideExpectArg(n, env)
 		if body := n.One(syntax.PartBody); body.Valid() {
-			w.walkNode(body, name, fnEnv)
+			if !fnSuppress && n.Kind() == syntax.Lambda && body.Kind() != syntax.Block && isVitestTestCallback(n) {
+				if c, ok := w.matchDiscardedExpectStmt(body, name, fnEnv); ok {
+					*w.out = append(*w.out, c)
+					return
+				}
+			}
+			w.walkNode(body, name, fnEnv, fnSuppress)
 		}
 		return
 	case syntax.Block:
@@ -430,13 +444,23 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 			expectAliases: maps.Clone(env.expectAliases),
 		}
 		for _, ch := range n.Children() {
-			w.walkNode(ch, fnName, blockEnv)
+			if (ch.Kind() == syntax.Function || ch.Kind() == syntax.Class) && ch.Name() != "" {
+				delete(blockEnv.assertAliases, ch.Name())
+				delete(blockEnv.expectAliases, ch.Name())
+			}
+			if !suppressT411 {
+				if c, ok := w.matchDiscardedExpectStmt(ch, fnName, blockEnv); ok {
+					*w.out = append(*w.out, c)
+					continue
+				}
+			}
+			w.walkNode(ch, fnName, blockEnv, suppressT411)
 		}
 		return
 	case syntax.Binding:
 		// Walk RHS before applying the new/shadowing binding in this block.
 		for _, v := range n.All(syntax.PartValues) {
-			w.walkNode(v, fnName, env)
+			w.walkNode(v, fnName, env, suppressT411)
 		}
 		if tryApplyWebRequireBinding(n, &env) {
 			return
@@ -456,7 +480,7 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName, env)
+		w.walkNode(ch, fnName, env, suppressT411)
 	}
 }
 

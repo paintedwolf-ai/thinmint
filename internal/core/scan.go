@@ -141,7 +141,7 @@ func suppressLossInChecks(tree *syntax.Tree, checks []Check) {
 	}
 	if tree.ModuleLoss().Valid() {
 		for i := range checks {
-			clearCheckFindings(&checks[i])
+			checks[i].Unread = true
 		}
 		return
 	}
@@ -164,21 +164,11 @@ func suppressLossInChecks(tree *syntax.Tree, checks []Check) {
 		sp := checks[i].Span
 		for _, s := range scopes {
 			if sp.Start >= s.Start && sp.End <= s.End {
-				clearCheckFindings(&checks[i])
+				checks[i].Unread = true
 				break
 			}
 		}
 	}
-}
-
-func clearCheckFindings(c *Check) {
-	c.ConstantTrue = false
-	c.ConstantReason = ""
-	c.InExpectedErrorBlock = false
-	c.TrailingCheck = false
-	c.HasPriorStmtInBlock = false
-	c.ReadsCaughtError = false
-	c.CaughtErrorReassigned = false
 }
 
 // FileEntry identifies one file to scan with its repo-relative path and surface.

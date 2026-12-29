@@ -25,6 +25,7 @@ func Registry() query.Registry {
 			"has_prior_stmt_in_block": {"Check"},
 			"reads_caught_error":      {"Check"},
 			"caught_error_reassigned": {"Check"},
+			"discarded_check":         {"Check"},
 		},
 		Witnesses: map[string][]string{
 			"source_span": {"Check"},
@@ -53,12 +54,18 @@ func EvaluateChecks(plan *query.Plan, checks []Check) []Finding {
 	if len(checks) == 0 || plan == nil {
 		return nil
 	}
-	checkNodes := make([]*query.Node, len(checks))
+	checkNodes := make([]*query.Node, 0, len(checks))
 	for i := range checks {
-		checkNodes[i] = &query.Node{
+		if checks[i].Unread {
+			continue
+		}
+		checkNodes = append(checkNodes, &query.Node{
 			ID:   fmt.Sprintf("check:%d", i),
 			Data: &checks[i],
-		}
+		})
+	}
+	if len(checkNodes) == 0 {
+		return nil
 	}
 	fileNode := &query.Node{
 		ID: "file:0",
@@ -79,6 +86,8 @@ func EvaluateChecks(plan *query.Plan, checks []Check) []Finding {
 		reason := m.Rule.Risk
 		if m.Rule.Detail == "constant_reason" && c.ConstantReason != "" {
 			reason = c.ConstantReason
+		} else if m.Rule.Detail == "discarded_reason" && c.DiscardedReason != "" {
+			reason = c.DiscardedReason
 		}
 		findings = append(findings, Finding{
 			RuleID:    m.Rule.ID,
@@ -121,6 +130,8 @@ func evalFact(name string, args []any) query.Truth {
 		return boolTruth(c.ReadsCaughtError)
 	case "caught_error_reassigned":
 		return boolTruth(c.CaughtErrorReassigned)
+	case "discarded_check":
+		return boolTruth(c.DiscardedCheck)
 	default:
 		return query.Unknown
 	}

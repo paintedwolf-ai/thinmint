@@ -662,7 +662,7 @@ kinds:
         parts:
           parameters: {any: [{every: {field: parameter}, is: parameter, parts: {target: {item: true}}}, {field: parameters}]}
           result: {field: return_type}
-          body: {field: body, as: block}
+          body: {field: body}
         ignores: {type_parameters: they only name types}
   function_expression:
     is: lambda
@@ -709,8 +709,8 @@ kinds:
     parts:
       arms:
         all:
-          - {is: arm, parts: {test: {field: condition}, body: {field: consequence, as: block}}}
-          - {is: arm, parts: {body: {field: alternative, as: block}}}
+          - {is: arm, parts: {test: {field: condition}, body: {field: consequence}}}
+          - {is: arm, parts: {body: {field: alternative}}}
   await_expression:
     cases:
       - {when: [{has: {self: true}}], use: grouping}

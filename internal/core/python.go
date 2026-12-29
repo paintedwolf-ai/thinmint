@@ -1,6 +1,8 @@
 package core
 
 import (
+	"strings"
+
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
@@ -15,7 +17,7 @@ func extractPythonChecks(tree *syntax.Tree) []Check {
 		env:  env,
 		out:  &out,
 	}
-	w.walkNode(root, "", "")
+	w.walkNode(root, "", "", false, false, pyRootShadowsName(root, "len"))
 	return out
 }
 
@@ -44,7 +46,7 @@ func nodeHasLoss(n syntax.Node) bool {
 // walkNode visits all children of every statement/expression kind so nothing
 // (such as `match` statements) is silently skipped. Only T409 inspects
 // the direct statements of a recognized expected-error `with` / `async with` block.
-func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string) {
+func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, inTest, inSuppressed, lenShadowed bool) {
 	if !n.Valid() {
 		return
 	}
@@ -55,13 +57,37 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string) {
 			lib = w.env.testCaseClasses[clsName]
 		}
 		for _, m := range n.All(syntax.PartMembers) {
-			w.walkNode(m, "", lib)
+			w.walkNode(m, "", lib, false, inSuppressed, lenShadowed)
 		}
 		return
 	case syntax.Function:
 		name := n.Name()
+		fnLenShadow := lenShadowed || pyParamsContainName(n, "len")
 		if body := n.One(syntax.PartBody); body.Valid() {
-			w.walkNode(body, name, classLib)
+			w.walkNode(body, name, classLib, strings.HasPrefix(name, "test"), false, fnLenShadow)
+		}
+		return
+	case syntax.Block:
+		blkLenShadow := lenShadowed
+		for _, ch := range n.All(syntax.PartItems) {
+			if ch.Kind() == syntax.Binding {
+				for _, t := range ch.All(syntax.PartTargets) {
+					if pyTargetMentionsName(t, "len") {
+						blkLenShadow = true
+					}
+				}
+			} else if inTest && !inSuppressed {
+				if reason, ok := pyDiscardedComparisonReason(ch, w.env, blkLenShadow); ok {
+					*w.out = append(*w.out, newDiscardedCheck(w.tree, fnName, ch.Span(), "python", "py", reason))
+					continue
+				}
+			}
+			w.walkNode(ch, fnName, classLib, inTest, inSuppressed, blkLenShadow)
+		}
+		return
+	case syntax.Try:
+		for _, ch := range n.Children() {
+			w.walkNode(ch, fnName, classLib, inTest, true, lenShadowed)
 		}
 		return
 	case syntax.Resource:
@@ -84,6 +110,10 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string) {
 				}
 			}
 		}
+		for _, ch := range n.Children() {
+			w.walkNode(ch, fnName, classLib, inTest, true, lenShadowed)
+		}
+		return
 	case syntax.Call:
 		if c, ok := w.asCheck(n, fnName, classLib); ok {
 			*w.out = append(*w.out, c)
@@ -91,7 +121,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string) {
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName, classLib)
+		w.walkNode(ch, fnName, classLib, inTest, inSuppressed, lenShadowed)
 	}
 }
 
@@ -171,7 +201,7 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 		}
 		// Recurse into nested statements only for T405 (and other nested with blocks),
 		// never granting them T409 facts from this outer block.
-		w.walkNode(s, fnName, classLib)
+		w.walkNode(s, fnName, classLib, false, true, false)
 	}
 }
 

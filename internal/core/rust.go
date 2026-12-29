@@ -15,20 +15,23 @@ func extractRustChecks(tree *syntax.Tree) []Check {
 	root := tree.Root()
 	inTestsDir := strings.HasPrefix(tree.Path(), "tests/") || strings.Contains(tree.Path(), "/tests/")
 	var out []Check
+	hasCustom := rustHasCustomMatches(root)
 	w := &rustWalker{
-		tree: tree,
-		out:  &out,
+		tree:             tree,
+		hasCustomMatches: hasCustom,
+		out:              &out,
 	}
-	w.walkNode(root, "", inTestsDir)
+	w.walkNode(root, "", inTestsDir, false)
 	return out
 }
 
 type rustWalker struct {
-	tree *syntax.Tree
-	out  *[]Check
+	tree             *syntax.Tree
+	hasCustomMatches bool
+	out              *[]Check
 }
 
-func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
+func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope, suppressT411 bool) {
 	if !n.Valid() {
 		return
 	}
@@ -39,7 +42,7 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
 		if n.Attr(syntax.AttrDecided) == "build" && rustCfgIsExactTest(n) {
 			for _, arm := range n.All(syntax.PartArms) {
 				if body := arm.One(syntax.PartBody); body.Valid() {
-					w.walkNode(body, fnName, true)
+					w.walkNode(body, fnName, true, suppressT411)
 				}
 			}
 			return
@@ -47,10 +50,25 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
 	case syntax.Function:
 		name := n.Name()
 		fnInTest := inTestScope || rustHasTestAttr(n)
+		fnSuppress := suppressT411 || rustHasAttr(n, "should_panic") || rustHasAttr(n, "bench")
 		if body := n.One(syntax.PartBody); body.Valid() {
-			w.walkNode(body, name, fnInTest)
+			w.walkNode(body, name, fnInTest, fnSuppress)
 		}
 		return
+	case syntax.Block:
+		if inTestScope && !suppressT411 && !w.hasCustomMatches {
+			items := n.All(syntax.PartItems)
+			discardsTail := n.Has(syntax.DiscardsTail)
+			for i, item := range items {
+				if (i < len(items)-1 || discardsTail) && rustIsMatchesMacroCall(item) {
+					*w.out = append(*w.out, newDiscardedCheck(w.tree, fnName, item.Span(), "std", "rs",
+						"matches!(...) statement discards its boolean result"))
+					continue
+				}
+				w.walkNode(item, fnName, inTestScope, suppressT411)
+			}
+			return
+		}
 	case syntax.Call:
 		if !inTestScope {
 			return
@@ -76,7 +94,7 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName, inTestScope)
+		w.walkNode(ch, fnName, inTestScope, suppressT411)
 	}
 }
 
@@ -94,6 +112,10 @@ func rustCfgIsExactTest(branch syntax.Node) bool {
 }
 
 func rustHasTestAttr(fn syntax.Node) bool {
+	return rustHasAttr(fn, "test") || rustHasAttr(fn, "rstest") || rustHasAttr(fn, "bench")
+}
+
+func rustHasAttr(fn syntax.Node, want string) bool {
 	for _, ann := range fn.All(syntax.PartAnnotations) {
 		val := ann.One(syntax.PartValue)
 		if !val.Valid() {
@@ -114,8 +136,7 @@ func rustHasTestAttr(fn syntax.Node) bool {
 				name = n.Name()
 			}
 		}
-		switch name {
-		case "test", "rstest", "bench":
+		if name == want {
 			return true
 		}
 	}
