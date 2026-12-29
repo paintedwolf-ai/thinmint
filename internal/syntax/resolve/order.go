@@ -103,7 +103,7 @@ func (l callList) between(a, b *decl) bool {
 	return i < len(calls) && calls[i].least <= b.ends()
 }
 
-func isTypingModule(imp syntax.Node) bool {
+func (f *file) isTypingModule(imp syntax.Node) bool {
 	if !imp.Valid() || imp.Kind() != syntax.Import {
 		return false
 	}
@@ -118,7 +118,10 @@ func isTypingModule(imp syntax.Node) bool {
 	case syntax.Name:
 		name = at.Name()
 	}
-	return name == "typing" || name == "typing_extensions"
+	if name != "typing" && name != "typing_extensions" {
+		return false
+	}
+	return f.externalImport != nil && f.externalImport(imp)
 }
 
 // visibleTypingImport finds the single imported declaration of name visible at
@@ -197,10 +200,10 @@ func (f *file) isTypingOverload(ann syntax.Node) bool {
 			return false
 		}
 		d := f.visibleTypingImport(obj, obj.Name())
-		return d != nil && d.from.Attr(syntax.AttrForm) == "whole" && isTypingModule(d.from)
+		return d != nil && d.from.Attr(syntax.AttrForm) == "whole" && f.isTypingModule(d.from)
 	case syntax.Name:
 		d := f.visibleTypingImport(val, val.Name())
-		if d == nil || d.from.Attr(syntax.AttrForm) != "named" || !isTypingModule(d.from) {
+		if d == nil || d.from.Attr(syntax.AttrForm) != "named" || !f.isTypingModule(d.from) {
 			return false
 		}
 		entry := d.said().Parent()

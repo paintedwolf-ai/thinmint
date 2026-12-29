@@ -243,7 +243,9 @@ func (e *engine) declareAll(items []syntax.Node, s *scope, m mark) {
 			}
 		case syntax.Function, syntax.Field, syntax.Binding:
 			e.declare(n, s, m)
-			if n.Kind() != syntax.Binding || !isShortCircuitOp(n) {
+			if n.Kind() == syntax.Binding {
+				e.stopsInExpr(n, s, m)
+			} else {
 				e.stops(valueOf(n), s, m, false)
 			}
 		case syntax.Import:
@@ -425,6 +427,11 @@ func (e *engine) stopsInExpr(n syntax.Node, s *scope, m mark) {
 	case syntax.Branch:
 		if arms := n.All(syntax.PartArms); len(arms) > 0 {
 			e.stopsInExpr(arms[0].One(syntax.PartTest), s, m)
+		}
+		for _, arm := range e.arms(n, m) {
+			if !arm.mark.never && !arm.mark.unsure && len(arm.mark.when) == len(m.when) {
+				e.stopsInExpr(arm.node.One(syntax.PartBody), s, arm.mark)
+			}
 		}
 		return
 	case syntax.Call:

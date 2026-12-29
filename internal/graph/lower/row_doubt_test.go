@@ -84,11 +84,22 @@ const cases = [{inner: {v: 1}, safe: 2}, {inner: {v: 3}, safe: 4}]
 change(cases[0].inner)
 ` + body + "\n",
 			})
+			wantTotal := 2
+			if name == "wrapped" {
+				wantTotal = 3
+			}
+			if len(tests) != wantTotal {
+				t.Fatalf("got %d total tests, want %d: %+v", len(tests), wantTotal, tests)
+			}
 			var rows []*graph.Test
 			for _, x := range tests {
-				if x.Name != "wrap" && len(x.Checks) == 2 {
-					rows = append(rows, x)
+				if x.Name == "wrap" {
+					continue
 				}
+				if len(x.Checks) != 2 {
+					t.Fatalf("row test %q has %d checks, want 2", x.Name, len(x.Checks))
+				}
+				rows = append(rows, x)
 			}
 			if len(rows) != 2 {
 				t.Fatalf("got %d row tests, want 2", len(rows))

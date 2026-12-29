@@ -511,8 +511,82 @@ names:
 			if len(tests) != 1 || len(open) != 0 {
 				t.Fatalf("got %d tests (open %v), want 1", len(tests), open)
 			}
-			if got := hasGap(tests[0].Gaps, wantReason); got != tc.want {
-				t.Errorf("hasGap(%q)=%v, want %v (gaps: %v)", wantReason, got, tc.want, tests[0].Gaps)
+			if tc.want {
+				if !hasGap(tests[0].Gaps, wantReason) {
+					t.Errorf("hasGap(%q)=false, want true (gaps: %v)", wantReason, tests[0].Gaps)
+				}
+			} else if len(tests[0].Gaps) != 0 {
+				t.Errorf("got unexpected gaps %v, want none", tests[0].Gaps)
+			}
+		})
+	}
+}
+
+func TestConflictingCompletionPositionsMustFitParameterCount(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	lifeDir := filepath.Join(dir, "lifecycle")
+	if err := os.MkdirAll(lifeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "checks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const tableA = `framework: alpha
+surfaces: [js]
+bind:
+- {import: shared}
+names:
+  test: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, completion_parameter: 1}
+`
+	const tableB = `framework: beta
+surfaces: [js]
+bind:
+- {import: shared}
+names:
+  test: {registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, completion_parameter: 2}
+`
+	if err := os.WriteFile(filepath.Join(lifeDir, "alpha.yaml"), []byte(tableA), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(lifeDir, "beta.yaml"), []byte(tableB), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set, err := frameworks.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		src     string
+		wantGap bool
+	}{
+		"one parameter fits neither 1 nor 2": {
+			src:     "import {test} from 'shared'; test('t', (a) => {});\n",
+			wantGap: false,
+		},
+		"two parameters fits position 1": {
+			src:     "import {test} from 'shared'; test('t', (a, b) => {});\n",
+			wantGap: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			scan, trees := scanOf(t, set, map[string]string{"a.test.js": tc.src})
+			tests, open, err := scan.Discover(trees[0])
+			if err != nil {
+				t.Fatalf("Discover error: %v", err)
+			}
+			if len(tests) != 1 || len(open) != 0 {
+				t.Fatalf("got %d tests (open %v), want 1", len(tests), open)
+			}
+			const completionReason = "a callback may control test completion"
+			gotCompletion := false
+			for _, g := range tests[0].Gaps {
+				if g.Reason == completionReason {
+					gotCompletion = true
+				}
+			}
+			if gotCompletion != tc.wantGap {
+				t.Errorf("completion gap=%v, want %v (gaps=%v)", gotCompletion, tc.wantGap, tests[0].Gaps)
 			}
 		})
 	}

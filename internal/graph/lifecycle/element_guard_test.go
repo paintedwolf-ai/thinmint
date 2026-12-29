@@ -125,6 +125,16 @@ names:
 			want:   "renders never",
 		},
 		{
+			name:   "file-level logical assignment skip target skips file",
+			prefix: "obj[skip()] &&= 1;\n",
+			want:   "renders never",
+		},
+		{
+			name:   "file-level logical AND assignment skip RHS does not skip file",
+			prefix: "let flag = false; flag &&= skip();\n",
+			want:   "renders runs",
+		},
+		{
 			name:   "plain assignment skip RHS still skips file",
 			prefix: "let x = 0; const a = <Box v={x = skip()}/>;\n",
 			want:   "renders never",
@@ -138,6 +148,21 @@ names:
 			name:   "ternary arm skip does not skip file",
 			prefix: "const a = <Box v={cond ? skip() : 2}/>;\n",
 			want:   "renders runs",
+		},
+		{
+			name:   "true ternary selected arm skip skips file",
+			prefix: "const a = <Box v={true ? skip() : 2}/>;\n",
+			want:   "renders never",
+		},
+		{
+			name:   "false ternary unselected arm skip does not skip file",
+			prefix: "const a = <Box v={false ? skip() : 2}/>;\n",
+			want:   "renders runs",
+		},
+		{
+			name:   "false ternary else arm skip skips file",
+			prefix: "const a = <Box v={false ? 1 : skip()}/>;\n",
+			want:   "renders never",
 		},
 		{
 			name:   "parenthesized optional chain callee skips file",
