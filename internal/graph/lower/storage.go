@@ -17,13 +17,14 @@ const (
 	collectionStorage
 	recordStorage
 	sequenceStorage  // a list or a pointer to an array
+	borrowedStorage  // a fixed array literal behind a shared reference
 	projectedStorage // a source sequence with slots for mutable elements
 	shallowStorage   // a range with independent slots
 	arrayStorage     // an array copied like a record
 )
 
 func (s storageKind) indexed() bool {
-	return s == sequenceStorage || s == projectedStorage || s == shallowStorage || s == arrayStorage
+	return s == sequenceStorage || s == borrowedStorage || s == projectedStorage || s == shallowStorage || s == arrayStorage
 }
 
 func (s storageKind) recordLike() bool { return s == recordStorage || s == arrayStorage }
@@ -56,6 +57,9 @@ func (w *state) layout(n syntax.Node, a *about) (shape syntax.Node) {
 	a.storage = collectionStorage
 	if form == "list" && !n.One(syntax.PartType).Valid() {
 		a.storage = sequenceStorage
+		if parent := n.Parent(); parent.Valid() && parent.Kind() == syntax.OperatorNode && parent.Attr(syntax.AttrView) == "array" {
+			a.storage = borrowedStorage
+		}
 		return
 	}
 	if form == "record" {
@@ -191,7 +195,7 @@ func (e evaluation) project(n syntax.Node, object, v *graph.Value) {
 
 func (e evaluation) exposeElements(object *graph.Value) {
 	a := e.about[object]
-	if a.storage != sequenceStorage {
+	if a.storage != sequenceStorage && a.storage != borrowedStorage {
 		return
 	}
 	if object.Kind == collectionKind && object.Name == "list" {

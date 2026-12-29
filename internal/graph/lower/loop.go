@@ -47,7 +47,7 @@ type looping struct {
 // each iterates over a value. It returns the flow of the loop that ran to its
 // end and leaves the flow of a break in now.
 func (l *looping) each(over syntax.Node) flow {
-	guard := l.value(over)
+	guard := l.iterable(over, l.value(over))
 	if n, ok := l.whole(guard); ok {
 		l.counts(guard, max(0, n)) // a loop over a number counts up to it
 	}
@@ -65,6 +65,37 @@ func (l *looping) each(over syntax.Node) flow {
 		ended, l.now = l.now, broken
 	}
 	return ended
+}
+
+// A shared array can also be passed as a trait object with its own iteration
+// behavior. Keep the bound on this typed read, never on the shared address.
+func (l *looping) iterable(over syntax.Node, v *graph.Value) *graph.Value {
+	if over.Kind() != syntax.Name || v == nil || v.Unknown || v.Mutated || v.Killed || len(v.Args) != 1 {
+		return v
+	}
+	to := l.about[v].address
+	if to == nil || to.object != v {
+		return v
+	}
+	array := v.Args[0]
+	if array == nil || l.about[array].storage != borrowedStorage || !array.ItemsComplete || array.Unknown || array.Mutated || array.Killed || l.now.env.get(to) != array {
+		return v
+	}
+	id := l.Identity(over)
+	p := id.Decl
+	if id.Outcome != resolve.Definite || !p.Valid() || p.Kind() != syntax.Parameter || p.Attr(syntax.AttrBy) != "reference" {
+		return v
+	}
+	target, typ := p.One(syntax.PartTarget), p.One(syntax.PartType)
+	if !target.Valid() || target.Kind() != syntax.Name || !typ.Valid() {
+		return v
+	}
+	if form := typ.Attr(syntax.AttrForm); form != "list" && form != "array" {
+		return v
+	}
+	read := l.derived(over, "id", v)
+	l.counts(read, len(array.Args))
+	return read
 }
 
 // place gives the targets of a loop the element, its key, or both.
