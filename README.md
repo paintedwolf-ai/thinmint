@@ -6,14 +6,23 @@ A small, fast, read-only static linter for tests in **Python, Go, JavaScript, Ty
 
 | Rule | Languages | Reports |
 | --- | --- | --- |
-| **T405** (`True constant`) | Python, Go, JS/TS/TSX, Rust | A check whose own expression always passes: non-empty literal/expression collections (and empty `[]`/`{}` in JS/TS/TSX), truthy non-`True` constant arms of conditional expressions, truthy constants after a non-constant in `or`/`\|\|`, same-kind equal/not-equal literal comparisons, or a lone text/number followed by a non-literal argument. |
+| **T405** (`True constant`) | Python, Go, JS/TS/TSX, Rust | A check whose own expression always passes in one of four forms: (1) a truthy constant arm of a conditional not written as `True`/`true` (e.g. `assert (x if cond else 4)`), (2) a truthy constant after a non-constant in `or`/`\|\|` (e.g. `assert compute() or "ok"`), (3) a non-empty tuple or list literal (and empty `[]` in JS/TS/TSX; e.g. `assert [a, b]`), or (4) a lone text or number literal followed by a non-literal further argument (e.g. `assert "ok", repr(x)`). Deliberately quiet: `assert True`, comparisons of two constants, dictionaries, and sets. |
 | **T409** (`Check after expected error`) | Python only | Trailing direct checks inside a recognized `with`/`async with` expected-error block (`pytest.raises`, `unittest.TestCase.assertRaises`/`assertRaisesRegex`, `django.test.assertRaisesMessage`, with `as <name>`) that read the caught error name after at least one prior statement. Quiet if the name is reassigned in the block or the class base is unknown from the file. |
 
 ## Usage
 
 ```sh
 thinmint scan [--changed REV] [--acknowledged PATH] [--gate] [--format text|json] [--workers N] [--root DIR] [paths...]
+thinmint scan --changed origin/main --gate
 thinmint version
+```
+
+Example printed finding:
+
+```text
+tests/test_example.py:4:5: T405 [new] assert "ok", repr(x)
+  the text literal is checked directly before a non-literal message argument
+scanned=1 checks=1 findings=1 unread=0
 ```
 
 - `--changed REV`: compares base commit `REV` against the working tree across all runner-collected test files by blob OID (no `git diff`, no textconv/filters, isolated Git config/env). Old vs new is decided by **multiset counts** of `(rule, normalized check text)` across all changed files together, preferring same `(path, function)` first.
