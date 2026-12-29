@@ -306,20 +306,66 @@ func classifyWebModule(mod string) string {
 func extractWebChecks(tree *syntax.Tree, lang string, cfg WebConfig) []Check {
 	root := tree.Root()
 	env := collectWebEnv(root, cfg)
+	hasVitest := cfg.HasVitest
+	for _, lib := range env.expectAliases {
+		if lib == "vitest" {
+			hasVitest = true
+			break
+		}
+	}
 	var out []Check
 	w := &webWalker{
-		tree: tree,
-		lang: lang,
-		out:  &out,
+		tree:      tree,
+		lang:      lang,
+		hasVitest: hasVitest,
+		out:       &out,
 	}
 	w.walkNode(root, "", env)
 	return out
 }
 
 type webWalker struct {
-	tree *syntax.Tree
-	lang string
-	out  *[]Check
+	tree      *syntax.Tree
+	lang      string
+	hasVitest bool
+	out       *[]Check
+}
+
+func shadowWebTarget(t syntax.Node, env *webEnv) {
+	if !t.Valid() {
+		return
+	}
+	switch t.Kind() {
+	case syntax.Name:
+		delete(env.assertAliases, t.Name())
+		delete(env.expectAliases, t.Name())
+	case syntax.Entry:
+		shadowWebTarget(t.One(syntax.PartValue), env)
+	case syntax.Pattern:
+		if t.Attr(syntax.AttrForm) == "bind" && t.Name() != "" {
+			delete(env.assertAliases, t.Name())
+			delete(env.expectAliases, t.Name())
+		}
+		for _, part := range t.All(syntax.PartParts) {
+			shadowWebTarget(part, env)
+		}
+		if v := t.One(syntax.PartValue); v.Valid() {
+			shadowWebTarget(v, env)
+		}
+	}
+}
+
+func isVitestTestCallback(fn syntax.Node) bool {
+	arg := fn.Parent()
+	if !arg.Valid() || arg.Kind() != syntax.Argument {
+		return false
+	}
+	call := arg.Parent()
+	if !call.Valid() || call.Kind() != syntax.Call {
+		return false
+	}
+	callee := call.One(syntax.PartCallee)
+	return callee.Valid() && callee.Kind() == syntax.Name && (callee.Name() == "test" || callee.Name() == "it")
 }
 
 func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
@@ -336,15 +382,41 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 			assertAliases: maps.Clone(env.assertAliases),
 			expectAliases: maps.Clone(env.expectAliases),
 		}
-		// Shadow imported/global names if rebound as a parameter.
+		// Shadow imported/global names if rebound as a parameter (including destructuring patterns).
+		// Documented Vitest exception: test("x", ({ expect }) => ...) provides Vitest's real expect.
+		vitestCb := w.hasVitest && isVitestTestCallback(n)
+		paramIdx := 0
 		for _, p := range n.All(syntax.PartParameters) {
 			if p.Kind() != syntax.Parameter {
 				continue
 			}
-			if t := p.One(syntax.PartTarget); t.Valid() && t.Kind() == syntax.Name {
-				delete(fnEnv.assertAliases, t.Name())
-				delete(fnEnv.expectAliases, t.Name())
+			t := p.One(syntax.PartTarget)
+			if vitestCb && paramIdx == 0 && t.Valid() && t.Kind() == syntax.Pattern && t.Attr(syntax.AttrForm) == "record" {
+				for _, part := range t.All(syntax.PartParts) {
+					if part.Kind() == syntax.Entry {
+						k := part.One(syntax.PartKey)
+						v := part.One(syntax.PartValue)
+						keyName := ""
+						if k.Valid() {
+							if k.Kind() == syntax.Literal {
+								keyName = k.Literal().Value
+							} else {
+								keyName = k.Name()
+							}
+						}
+						if keyName == "expect" && v.Valid() && (v.Kind() == syntax.Name || (v.Kind() == syntax.Pattern && v.Attr(syntax.AttrForm) == "bind")) && v.Name() != "" {
+							fnEnv.expectAliases[v.Name()] = "vitest"
+							continue
+						}
+						shadowWebTarget(v, &fnEnv)
+						continue
+					}
+					shadowWebTarget(part, &fnEnv)
+				}
+			} else {
+				shadowWebTarget(t, &fnEnv)
 			}
+			paramIdx++
 		}
 		if body := n.One(syntax.PartBody); body.Valid() {
 			w.walkNode(body, name, fnEnv)
@@ -370,10 +442,7 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 			return
 		}
 		for _, t := range n.All(syntax.PartTargets) {
-			if t.Kind() == syntax.Name {
-				delete(env.assertAliases, t.Name())
-				delete(env.expectAliases, t.Name())
-			}
+			shadowWebTarget(t, &env)
 		}
 		return
 	case syntax.Call:
