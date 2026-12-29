@@ -76,6 +76,10 @@ func EvaluateChecks(plan *query.Plan, checks []Check) []Finding {
 		if !ok || c == nil {
 			continue
 		}
+		reason := c.ConstantReason
+		if reason == "" {
+			reason = m.Rule.Risk
+		}
 		findings = append(findings, Finding{
 			RuleID:    m.Rule.ID,
 			Title:     m.Rule.Title,
@@ -85,6 +89,7 @@ func EvaluateChecks(plan *query.Plan, checks []Check) []Finding {
 			Line:      c.Span.Line,
 			Column:    c.Span.Column,
 			CheckText: c.Text,
+			Reason:    reason,
 			Function:  c.Function,
 		})
 	}

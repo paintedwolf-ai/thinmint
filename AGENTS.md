@@ -97,11 +97,10 @@ the systemic invariant worth testing.
 - Avoid wording checks, tests that grep implementation files, incident-only
   regressions and snapshots that merely freeze output. Fix the cause of a
   failure. Never skip a failing case or weaken a check to get green.
-- Measure detector changes on the pinned open-source reading set in
-  [docs/reading.md](docs/reading.md) and inert examples, never on a private
-  repository. Sample newly flagged, lost and quiet cases using the reading
-  procedure. Report false positives, missed cases and unsupported constructs.
-  Alert volume alone says little about usefulness.
+- Measure detector changes on pinned open-source projects and inert examples,
+  never on a private repository. Sample newly flagged, lost and quiet cases.
+  Report false positives, missed cases and unsupported constructs. Alert volume
+  alone says little about usefulness.
 - Use `./task test -- ./path/to/package -run REGEX` while iterating. For code
   changes run `./task verify` from the root. The race detector needs a C
   compiler. On shared runners use the [configured scheduler](CONTRIBUTING.md#shared-runners).

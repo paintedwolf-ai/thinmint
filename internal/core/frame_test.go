@@ -17,7 +17,7 @@ func TestFrame582Controls(t *testing.T) {
 		dir := t.TempDir()
 		runGit(t, dir, "init", "-b", "main")
 		oldPath := filepath.Join(dir, "test_old.py")
-		if err := os.WriteFile(oldPath, []byte("def test_a():\n    assert 1 == 1\n"), 0o644); err != nil {
+		if err := os.WriteFile(oldPath, []byte("def test_a():\n    assert [1, 2]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		runGit(t, dir, "add", "test_old.py")
@@ -37,12 +37,12 @@ func TestFrame582Controls(t *testing.T) {
 		dir := t.TempDir()
 		runGit(t, dir, "init", "-b", "main")
 		p := filepath.Join(dir, "test_bad.py")
-		if err := os.WriteFile(p, []byte("def test_broken(:\n    assert 1 == 1\n"), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte("def test_broken(:\n    assert [1, 2]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		runGit(t, dir, "add", "test_bad.py")
 		runGit(t, dir, "commit", "-m", "bad base")
-		if err := os.WriteFile(p, []byte("def test_ok():\n    assert 1 == 1\n"), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte("def test_ok():\n    assert [1, 2]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		res, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
@@ -67,11 +67,11 @@ func TestFrame582Controls(t *testing.T) {
 		}
 		runGit(t, dir, "add", "test_a.py")
 		runGit(t, dir, "commit", "-m", "base")
-		if err := os.WriteFile(p, []byte("def test_bad():\n    assert 1 == 1\n"), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte("def test_bad():\n    assert [1, 2]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		ackFile := filepath.Join(dir, "acks.yaml")
-		if err := os.WriteFile(ackFile, []byte("acknowledged:\n- rule: T405\n  path: test_a.py\n  text: assert 1 == 1\n"), 0o644); err != nil {
+		if err := os.WriteFile(ackFile, []byte("acknowledged:\n- rule: T405\n  path: test_a.py\n  text: assert [1, 2]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		res, err := Run(plan, Options{Root: dir, Changed: "HEAD", Acknowledged: ackFile, Gate: true})
@@ -96,12 +96,12 @@ func TestFrame582Controls(t *testing.T) {
 			t.Fatal(err)
 		}
 		sample := filepath.Join(dir, "tests", "sample.py")
-		if err := os.WriteFile(sample, []byte("def helper():\n    assert 1 == 1\n"), 0o644); err != nil {
+		if err := os.WriteFile(sample, []byte("def helper():\n    assert [1, 2]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		runGit(t, dir, "add", "tests/test_x.py", "tests/sample.py")
 		runGit(t, dir, "commit", "-m", "base")
-		if err := os.WriteFile(p, []byte("def test_bad():\n    assert 1 == 1\n"), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte("def test_bad():\n    assert [1, 2]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		fullRes, err := Run(plan, Options{Root: dir, Gate: true})
@@ -168,18 +168,18 @@ func TestFrame582Controls(t *testing.T) {
 
 	// 582.11: function with parse loss emits no findings.
 	t.Run("fn_with_loss_emits_no_findings", func(t *testing.T) {
-		fr := scanPy(t, "def test_bad():\n    assert 1 == 1\n    x = (\n")
+		fr := scanPy(t, "def test_bad():\n    assert [1, 2]\n    x = (\n")
 		if hasRule(fr, "T405") {
 			t.Fatalf("function with syntax loss must emit no findings, got %+v", fr.Findings)
 		}
 	})
 
-	// 582.12: assert 1 == 1 inside a Python match statement is found.
+	// 582.12: assert [1, 2] inside a Python match statement is found.
 	t.Run("match_statement_walked", func(t *testing.T) {
 		src := `def test_m(x):
     match x:
         case 1:
-            assert 1 == 1
+            assert [1, 2]
 `
 		fr := scanPy(t, src)
 		if !hasRule(fr, "T405") {

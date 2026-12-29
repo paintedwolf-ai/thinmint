@@ -232,6 +232,7 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, fnHa
 	if callee.Kind() == syntax.Name && callee.Name() == "assert" && callee.Attr(syntax.AttrSpace) == "keyword" {
 		args := n.All(syntax.PartArguments)
 		constTrue := false
+		constReason := ""
 		if !fnHasLoss && len(args) >= 1 {
 			expr := args[0].One(syntax.PartValue)
 			if !expr.Valid() {
@@ -248,16 +249,17 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, fnHa
 					break
 				}
 			}
-			constTrue = pyIsConstantTrue(expr, hasNonLitFurther)
+			constTrue, constReason = constantTrueForm("py", expr, hasNonLitFurther)
 		}
 		return Check{
-			Path:         w.tree.Path(),
-			Function:     fnName,
-			Span:         n.Span(),
-			Text:         w.tree.Source(n.Span()),
-			Library:      "assert",
-			Language:     "py",
-			ConstantTrue: constTrue,
+			Path:           w.tree.Path(),
+			Function:       fnName,
+			Span:           n.Span(),
+			Text:           w.tree.Source(n.Span()),
+			Library:        "assert",
+			Language:       "py",
+			ConstantTrue:   constTrue,
+			ConstantReason: constReason,
 		}, true
 	}
 	// `self.assert*` inside a recognized TestCase subclass.
@@ -265,6 +267,7 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, fnHa
 		name := callee.One(syntax.PartName).Name()
 		args := n.All(syntax.PartArguments)
 		constTrue := false
+		constReason := ""
 		if !fnHasLoss && name == "assertTrue" && len(args) >= 1 {
 			expr := args[0].One(syntax.PartValue)
 			if !expr.Valid() {
@@ -281,16 +284,17 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, fnHa
 					break
 				}
 			}
-			constTrue = pyIsConstantTrue(expr, hasNonLitFurther)
+			constTrue, constReason = constantTrueForm("py", expr, hasNonLitFurther)
 		}
 		return Check{
-			Path:         w.tree.Path(),
-			Function:     fnName,
-			Span:         n.Span(),
-			Text:         w.tree.Source(n.Span()),
-			Library:      classLib,
-			Language:     "py",
-			ConstantTrue: constTrue,
+			Path:           w.tree.Path(),
+			Function:       fnName,
+			Span:           n.Span(),
+			Text:           w.tree.Source(n.Span()),
+			Library:        classLib,
+			Language:       "py",
+			ConstantTrue:   constTrue,
+			ConstantReason: constReason,
 		}, true
 	}
 	return Check{}, false

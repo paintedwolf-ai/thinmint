@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime/debug"
 
 	"github.com/paintedwolf-ai/thinmint/internal/core"
 )
@@ -17,7 +18,11 @@ func main() {
 	}
 	switch os.Args[1] {
 	case "version":
-		fmt.Println("thinmint (one-file core: T405, T409)")
+		info, _ := debug.ReadBuildInfo()
+		if err := writeVersion(os.Stdout, info); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(2)
+		}
 		return
 	case "scan":
 	default:
@@ -70,6 +75,9 @@ func main() {
 				status = " [" + f.Status + "]"
 			}
 			fmt.Printf("%s:%d:%d: %s%s %s\n", f.Path, f.Line, f.Column, f.RuleID, status, core.NormalizeText(f.CheckText))
+			if f.Reason != "" {
+				fmt.Printf("  %s\n", f.Reason)
+			}
 		}
 		for _, u := range res.Report.Unread {
 			fmt.Printf("%s: unread: %s\n", u.Path, u.Reason)

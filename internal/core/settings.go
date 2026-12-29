@@ -4,7 +4,6 @@ import (
 	"embed"
 	"encoding/json"
 	"path"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -202,6 +201,5 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 			return true
 		}
 	}
-	_ = filepath.Separator
 	return false
 }
