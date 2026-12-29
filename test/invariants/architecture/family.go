@@ -16,6 +16,7 @@ var allowedCheckFields = map[string]bool{
 	"Accepts":          true,
 	"Binding":          true,
 	"SameType":         true,
+	"Relation":         true, // preserves the relation stated by a check's row
 	"Comparison":       true,
 	"CallSite":         true,
 	"Fatal":            true,
