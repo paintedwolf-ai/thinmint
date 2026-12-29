@@ -530,10 +530,24 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "keep", "child_mod.py"), []byte(childMod+"\n# edit\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		var classified []string
-		prev := uncommittedTestChangesHook
-		uncommittedTestChangesHook = func(path string) { classified = append(classified, path) }
-		t.Cleanup(func() { uncommittedTestChangesHook = prev })
+
+		// Directly verify only the changed file is scheduled for HEAD classification.
+		cur, err := snapshotOf(dir, "", nil, 1, nil, nil, newScanStorage())
+		if err != nil {
+			t.Fatalf("snapshotOf failed: %v", err)
+		}
+		head, err := commitRevision(dir, "HEAD")
+		if err != nil {
+			t.Fatalf("commitRevision failed: %v", err)
+		}
+		headEntries, headBad, err := baseTreeOIDs(dir, head, nil)
+		if err != nil {
+			t.Fatalf("baseTreeOIDs failed: %v", err)
+		}
+		candidates := headCandidatesForUncommittedCheck(cur, headEntries, headBad)
+		if len(candidates) != 1 || candidates[0] != "keep/child_mod.py" {
+			t.Fatalf("headCandidatesForUncommittedCheck = %v, want only [keep/child_mod.py]", candidates)
+		}
 
 		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
 		if err != nil {
@@ -545,8 +559,94 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		if len(rep.Run.Warnings) != 0 {
 			t.Fatalf("Warnings = %v, want none for existing production file", rep.Run.Warnings)
 		}
-		if len(classified) != 1 || classified[0] != "keep/child_mod.py" {
-			t.Fatalf("classified HEAD files = %v, want only [keep/child_mod.py] (no full second index)", classified)
+	})
+
+	t.Run("replacing imported-base test class with plain code warns", func(t *testing.T) {
+		dir := newRepo(t)
+		const (
+			baseCase    = "import unittest\nclass SharedCase(unittest.TestCase):\n    pass\n"
+			derivedCase = "from shared_case import SharedCase\nclass DerivedCase(SharedCase):\n    def test_inherited(self):\n        self.assertTrue(True)\n"
+		)
+		if err := os.WriteFile(filepath.Join(dir, "keep", "shared_case.py"), []byte(baseCase), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "keep", "derived_case.py"), []byte(derivedCase), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add inherited test class")
+
+		if err := os.WriteFile(filepath.Join(dir, "keep", "derived_case.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after replacing inherited test class with plain code failed: %v", err)
+		}
+		foundWarning := false
+		for _, w := range rep.Run.Warnings {
+			if strings.Contains(w, "keep/derived_case.py") {
+				foundWarning = true
+				break
+			}
+		}
+		if !foundWarning {
+			t.Fatalf("Warnings = %v, want warning naming keep/derived_case.py when imported-base test class is replaced with plain code", rep.Run.Warnings)
+		}
+	})
+
+	t.Run("runner settings python_files applies to deleted and untracked check_ files", func(t *testing.T) {
+		dir := newRepo(t)
+		const (
+			pytestIni = "[pytest]\npython_files = check_*.py\n"
+			checkAPI  = "def test_api():\n    assert 1 + 1 == 2\n"
+		)
+		if err := os.WriteFile(filepath.Join(dir, "pytest.ini"), []byte(pytestIni), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "keep", "check_api.py"), []byte(checkAPI), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add pytest.ini and check_api.py")
+
+		// 1. Deleting committed check_api.py (classified via pytest.ini python_files) sets UncommittedTestChanges.
+		if err := os.Remove(filepath.Join(dir, "keep", "check_api.py")); err != nil {
+			t.Fatal(err)
+		}
+		repDel, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after deleting check_api.py failed: %v", err)
+		}
+		if !repDel.Run.UncommittedTestChanges {
+			t.Fatalf("UncommittedTestChanges = false after deleting check_api.py matched by pytest.ini, want true")
+		}
+
+		// 2. Restore check_api.py and add an untracked check_extra.py -> must be reported as possible tests.
+		testgit.Run(t, dir, "checkout", "--", "keep/check_api.py")
+		if err := os.WriteFile(filepath.Join(dir, "other", "check_extra.py"), []byte(checkAPI), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repUntracked, err := Scan(plan, Options{Dir: dir, Paths: []string{"other"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan with untracked check_extra.py failed: %v", err)
+		}
+		foundUntracked := false
+		for _, u := range repUntracked.Run.UnanalyzedPaths {
+			if strings.Contains(u.Reason, "other/check_extra.py") {
+				foundUntracked = true
+				break
+			}
+		}
+		for _, w := range repUntracked.Run.Warnings {
+			if strings.Contains(w, "other/check_extra.py") {
+				foundUntracked = true
+				break
+			}
+		}
+		if !foundUntracked {
+			t.Fatalf("untracked other/check_extra.py matched by pytest.ini was not reported: UnanalyzedPaths=%+v Warnings=%v",
+				repUntracked.Run.UnanalyzedPaths, repUntracked.Run.Warnings)
 		}
 	})
 

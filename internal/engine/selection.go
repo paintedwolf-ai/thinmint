@@ -207,8 +207,11 @@ type selection struct {
 	names    []string
 	coverage map[string]*coverage
 	// modes holds the index mode of named files and of nonregular entries.
-	modes map[string]string
-	oids  map[string]string // of the named files in the index
+	modes       map[string]string
+	oids        map[string]string // of the named files in the index
+	settingOIDs map[string]string // of tracked runner settings files in the index
+	settingBad  bool
+	settings    *runnerSettings
 	// unanalyzed names may hold tests that were not read. Empty names are
 	// known to hold none.
 	unanalyzed []Unanalyzed
@@ -259,6 +262,20 @@ func (s *selection) track(file, mode, oid string) {
 	}
 	if s.coverage[file] != nil || !strings.HasPrefix(mode, "100") {
 		s.modes[file] = mode
+	}
+	set := s.set
+	if set == nil {
+		set = frameworks.Builtin()
+	}
+	if !excluded(file) && set.Configures(file) {
+		if !strings.HasPrefix(mode, "100") {
+			s.settingBad = true
+		} else {
+			if s.settingOIDs == nil {
+				s.settingOIDs = map[string]string{}
+			}
+			s.settingOIDs[file] = oid
+		}
 	}
 	s.covering(file, func(c *coverage) { c.tracked++ })
 }
@@ -426,13 +443,68 @@ func scannerFailure(failed map[string]error) error {
 	return fmt.Errorf("%s: scanner error: %w", display.Path(path), failed[path])
 }
 
-// classifyBlob parses a single source blob in isolation using storage.
-func classifyBlob(name string, data []byte, set *frameworks.Set, storage *syntax.Storage) (index.Code, error) {
-	x := index.NewWithStorage(map[string]bool{name: true}, set, storage)
+type runnerSettings struct {
+	files map[string][]byte
+	bad   bool
+}
+
+func (s *selection) workingSettings(root checkout) runnerSettings {
+	if s.settings != nil {
+		return *s.settings
+	}
+	rs := runnerSettings{files: map[string][]byte{}, bad: s.settingBad}
+	for _, name := range slices.Sorted(maps.Keys(s.settingOIDs)) {
+		data, err := root.workingFile(name)
+		if errors.Is(err, errMissing) && s.settingOIDs[name] != "" {
+			data, err = blob(root.dir, s.settingOIDs[name])
+		}
+		if err != nil {
+			rs.bad = true
+			continue
+		}
+		rs.files[name] = data
+	}
+	s.settings = &rs
+	return rs
+}
+
+// classifyBlob parses a single source blob in isolation with applicable runner
+// settings. Non-refusal Add errors yield an unknown classification; resource
+// refusals and scanner failures return an error.
+func classifyBlob(name string, data []byte, set *frameworks.Set, settings runnerSettings, storage *syntax.Storage) (index.Code, error) {
+	if settings.bad {
+		return index.Code{}, nil
+	}
+	if set == nil {
+		set = frameworks.Builtin()
+	}
+	tracked := make(map[string]bool, len(settings.files)+1)
+	tracked[name] = true
+	for sp := range settings.files {
+		tracked[sp] = true
+	}
+	x := index.NewWithStorage(tracked, set, storage)
+	for _, sp := range slices.Sorted(maps.Keys(settings.files)) {
+		if sp == name {
+			continue
+		}
+		if err := x.Add(sp, settings.files[sp]); err != nil {
+			if syntax.Refused(err) {
+				return index.Code{}, err
+			}
+			return index.Code{}, nil
+		}
+	}
 	if err := x.Add(name, data); err != nil {
-		return index.Code{}, err
+		if syntax.Refused(err) {
+			return index.Code{}, err
+		}
+		return index.Code{}, nil
 	}
 	open := x.Open()
+	if len(open.UnreadSettings()) != 0 {
+		return index.Code{}, nil
+	}
 	code := open.Code(name, true)
 	if err := scannerFailure(open.Failed()); err != nil {
 		return index.Code{}, err
@@ -441,7 +513,7 @@ func classifyBlob(name string, data []byte, set *frameworks.Set, storage *syntax
 }
 
 // A missing working file can still be read from the index. Ordinary read
-// errors leave tests possible. A resource refusal stops the scan.
+// errors leave tests possible. A resource refusal or scanner failure stops the scan.
 func (s *selection) mayHoldTestsInBlob(root checkout, name, oid string) (bool, error) {
 	if _, source := language.ForPath(name); !source {
 		return false, nil
@@ -453,12 +525,9 @@ func (s *selection) mayHoldTestsInBlob(root checkout, name, oid string) (bool, e
 	if err != nil {
 		return true, nil
 	}
-	code, err := classifyBlob(name, data, s.set, s.storage)
+	code, err := classifyBlob(name, data, s.set, s.workingSettings(root), s.storage)
 	if err != nil {
-		if syntax.Refused(err) {
-			return false, err
-		}
-		return true, nil
+		return false, err
 	}
 	return code.Tests || !code.Known, nil
 }

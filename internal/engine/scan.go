@@ -206,16 +206,63 @@ func (s *snapshot) sameInputs(old *snapshot) bool {
 	return old != nil && s.digest != "" && s.digest == old.digest && len(s.bad)+len(old.bad) == 0
 }
 
-// uncommittedTestChangesHook, when set by tests, records each file whose HEAD
-// blob is classified in isolation by checkUncommittedTestChanges.
-var uncommittedTestChangesHook func(path string)
+// headCandidatesForUncommittedCheck returns the sorted list of source files
+// within current's selection whose HEAD blob differs from the working tree.
+func headCandidatesForUncommittedCheck(current *snapshot, headEntries map[string]treeEntry, headBad map[string]bool) []string {
+	var out []string
+	for p, entry := range headEntries {
+		if _, source := language.ForPath(p); !source {
+			continue
+		}
+		if (entry.oid != current.oids[p] || headBad[p] != current.bad[p]) && current.named.covering(p, func(*coverage) {}) {
+			out = append(out, p)
+		}
+	}
+	for p := range headBad {
+		if _, seen := headEntries[p]; seen {
+			continue
+		}
+		if _, source := language.ForPath(p); !source {
+			continue
+		}
+		if headBad[p] != current.bad[p] && current.named.covering(p, func(*coverage) {}) {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func readHeadBlobsBatch(dir string, entries map[string]treeEntry, paths []string) (map[string][]byte, error) {
+	var toRead []string
+	for _, p := range paths {
+		if e, ok := entries[p]; ok && e.oid != "" {
+			toRead = append(toRead, p)
+		}
+	}
+	out := make(map[string][]byte, len(toRead))
+	if len(toRead) == 0 {
+		return out, nil
+	}
+	err := blobs(dir, len(toRead),
+		func(i int) (string, int) {
+			e := entries[toRead[i]]
+			return e.oid, e.size
+		},
+		func(i int, b []byte) error {
+			out[toRead[i]] = b
+			return nil
+		},
+	)
+	return out, err
+}
 
 func checkUncommittedTestChanges(o Options, current *snapshot, storage *syntax.Storage) (bool, []string, error) {
 	head, err := commitRevision(o.Dir, "HEAD")
 	if err != nil || head == "" {
 		return false, nil, nil
 	}
-	headOIDs, headBad, err := baseTreeOIDs(o.Dir, head, o.Frameworks)
+	headEntries, headBad, err := baseTreeOIDs(o.Dir, head, o.Frameworks)
 	if errors.Is(err, ErrIncompleteListing) {
 		return false, nil, err
 	}
@@ -223,51 +270,71 @@ func checkUncommittedTestChanges(o Options, current *snapshot, storage *syntax.S
 		return false, nil, nil
 	}
 	for p := range current.files {
-		if current.selected[p] && current.code[p].Tests && (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) {
+		if current.selected[p] && current.code[p].Tests && (headEntries[p].oid != current.oids[p] || headBad[p] != current.bad[p]) {
 			return true, nil, nil
 		}
 	}
-	var headChanged []string
-	for p := range headOIDs {
-		if (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) && current.named.covering(p, func(*coverage) {}) {
-			headChanged = append(headChanged, p)
-		}
-	}
-	for p := range headBad {
-		if _, seen := headOIDs[p]; !seen && headBad[p] != current.bad[p] && current.named.covering(p, func(*coverage) {}) {
-			headChanged = append(headChanged, p)
-		}
-	}
+	headChanged := headCandidatesForUncommittedCheck(current, headEntries, headBad)
 	if len(headChanged) == 0 {
 		return false, nil, nil
 	}
-	slices.Sort(headChanged)
 	set := o.Frameworks
 	if set == nil {
 		set = frameworks.Builtin()
 	}
+	var headSettingPaths []string
+	headSettings := runnerSettings{files: map[string][]byte{}}
+	for p := range headEntries {
+		if set.Configures(p) {
+			headSettingPaths = append(headSettingPaths, p)
+		}
+	}
+	for p := range headBad {
+		if set.Configures(p) {
+			headSettings.bad = true
+		}
+	}
+	slices.Sort(headSettingPaths)
+
+	batchPaths := make([]string, 0, len(headSettingPaths)+len(headChanged))
+	batchPaths = append(batchPaths, headSettingPaths...)
+	for _, p := range headChanged {
+		if !headBad[p] {
+			batchPaths = append(batchPaths, p)
+		}
+	}
+	blobData, batchErr := readHeadBlobsBatch(current.root.dir, headEntries, batchPaths)
+	for _, sp := range headSettingPaths {
+		if data, ok := blobData[sp]; ok {
+			headSettings.files[sp] = data
+		} else {
+			headSettings.bad = true
+		}
+	}
+
 	var warnings []string
 	warn := func(p string) {
 		warnings = append(warnings, fmt.Sprintf("%s: could not determine whether it held tests at HEAD", display.Path(p)))
 	}
 	for _, p := range headChanged {
-		if _, source := language.ForPath(p); !source {
-			continue
-		}
 		_, existsNow := current.files[p]
-		if headBad[p] || headOIDs[p] == "" {
+		if headBad[p] || headEntries[p].oid == "" {
 			warn(p)
 			continue
 		}
-		data, err := blob(current.root.dir, headOIDs[p])
-		if err != nil {
-			warn(p)
-			continue
+		data, ok := blobData[p]
+		if !ok {
+			if batchErr != nil {
+				if fallback, err := blob(current.root.dir, headEntries[p].oid); err == nil {
+					data, ok = fallback, true
+				}
+			}
+			if !ok {
+				warn(p)
+				continue
+			}
 		}
-		if uncommittedTestChangesHook != nil {
-			uncommittedTestChangesHook(p)
-		}
-		code, err := classifyBlob(p, data, set, storage)
+		code, err := classifyBlob(p, data, set, headSettings, storage)
 		if err != nil {
 			warn(p)
 			continue
@@ -275,8 +342,24 @@ func checkUncommittedTestChanges(o Options, current *snapshot, storage *syntax.S
 		if code.Tests {
 			return true, warnings, nil
 		}
-		if !code.Known && !existsNow {
-			warn(p)
+		if !code.Known {
+			if !existsNow {
+				warn(p)
+				continue
+			}
+			curData, err := current.root.workingFile(p)
+			if err != nil {
+				warn(p)
+				continue
+			}
+			curCode, err := classifyBlob(p, curData, set, current.named.workingSettings(current.root), storage)
+			if err != nil {
+				warn(p)
+				continue
+			}
+			if curCode.Known && !curCode.Tests {
+				warn(p)
+			}
 		}
 	}
 	return false, warnings, nil
