@@ -25,6 +25,63 @@ func (edit *change) residual(left, right []*graph.Check) []*graph.Check {
 	return out
 }
 
+// coversEverySuccess reports whether every successful modeled path of t
+// executes a non-doubted check with the given revision key.
+func coversEverySuccess(t *graph.Test, key string, keys map[*graph.Check]string) query.Truth {
+	if t == nil || len(t.Paths) == 0 {
+		return query.Unknown
+	}
+	sawSuccess := false
+	for _, route := range t.Paths {
+		if route == nil || route.Unknown {
+			return query.Unknown
+		}
+		if !t.IsPathSuccessful(route) {
+			continue
+		}
+		sawSuccess = true
+		covered, doubted := false, false
+		for _, ck := range route.Checks {
+			if keys[ck] != key {
+				continue
+			}
+			if slices.Contains(route.Doubted, ck) {
+				doubted = true
+				continue
+			}
+			covered = true
+			break
+		}
+		if !covered {
+			if doubted {
+				return query.Unknown
+			}
+			return query.False
+		}
+	}
+	if !sawSuccess {
+		return query.Unknown
+	}
+	return query.True
+}
+
+// lostCheckCoverage reports whether a check that ran on every successful path
+// in before is no longer guaranteed to run on every successful path in after.
+func lostCheckCoverage(before, after *graph.Test, keys map[*graph.Check]string) bool {
+	checked := map[string]bool{}
+	for _, ck := range before.Checks {
+		key := keys[ck]
+		if checked[key] {
+			continue
+		}
+		checked[key] = true
+		if coversEverySuccess(before, key, keys) == query.True && coversEverySuccess(after, key, keys) != query.True {
+			return true
+		}
+	}
+	return false
+}
+
 // A summarized write may leave an input reachable through another name.
 // Only follow explicit containment, not arbitrary value dependencies.
 type revisionWrites struct {
@@ -327,7 +384,11 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 	}
 	c.removed = c.residual(before.Checks, after.Checks)
 	c.added = c.residual(after.Checks, before.Checks)
-	if after.Skipped || len(c.removed) == 0 {
+	if after.Skipped {
+		return c, true
+	}
+	if len(c.removed) == 0 {
+		c.uncertainValues = lostCheckCoverage(before, after, c.keys)
 		return c, true
 	}
 	c.uncertainValues = true
