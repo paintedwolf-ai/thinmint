@@ -16,6 +16,7 @@ import (
 )
 
 func TestPerFileLimitBesideFindingFullAndChanged(t *testing.T) {
+	plan := compileBuiltinPlan(t)
 	dir := t.TempDir()
 	t.Chdir(dir)
 	testgit.IsolateProcess(t)
@@ -38,7 +39,6 @@ func TestPerFileLimitBesideFindingFullAndChanged(t *testing.T) {
 		testgit.Run(t, dir, "commit", "-qm", msg)
 	}
 
-	plan := compileBuiltinPlan(t)
 	testgit.Run(t, dir, "init", "-q")
 	write("test_good.py", "def test_ok(): assert 1 == 2\n")
 	write("test_big.py", bigFile(1))
