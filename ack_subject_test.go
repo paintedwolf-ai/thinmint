@@ -124,7 +124,11 @@ func TestAcknowledgedOperationInputs(t *testing.T) {
 				runGit(t, dir, "commit", "-qm", "expanded")
 				acknowledge(old)
 				writeGateFiles(t, dir, map[string]string{lang.file: expanded('7', tc.now)})
-				rep := scan("--acknowledged", "ack.yaml", "--changed", "HEAD", "--gate")
+				code, out, stderr := runBinary(t, bin, dir, "scan", "--format", "json", "--rules-file", "policy.yaml", "--acknowledged", "ack.yaml", "--changed", "HEAD", "--gate")
+				if code != 2 || !strings.Contains(stderr, "base comparison incomplete") {
+					t.Fatalf("expansion %d → %d: exit %d, want 2 with reason: %s", tc.old, tc.now, code, stderr)
+				}
+				rep := decodeGateReport(t, out)
 				ambiguous := false
 				for _, g := range rep.Groups {
 					for _, f := range g.Findings {
