@@ -256,6 +256,8 @@ First express the relationship in the [predicate library](../predicates) using e
 
 **Iteration.** The path model distinguishes fixed empty inputs, one item, multiple items, symbolic inputs and unsupported bounds. It understands supported literals, integer ranges and simple helper returns. A nonempty bound rules out the empty branch. A symbolic-input witness is conditional on the iterable being empty. thinmint does not execute a fixture, prove that a registry can be empty, or assume an opaque helper has an empty result.
 
+In Rust, a loop over a slice or array reference parameter can use the length of a shared array literal such as `&[1, 2]` while the original array is still known. This proves how many elements are available. It does not identify their values. The proof excludes trait objects, mutable and raw borrows, array repeats, arrays with entry attributes and direct inline borrows without a typed parameter.
+
 **Parameters.** An AST reference in a template substitution, callback, record initializer or cleanup counts as use. A whole record passed to an unknown consumer makes its field use uncertain. This protects against an unused-parameter claim without implying that the parameter affects an assertion.
 
 See [tracked text](source.md), [circular inputs](circular.md) and [mirrored calculations and stubs](mirrors.md) for ways a check can inherit its answer from the implementation or fixture.
