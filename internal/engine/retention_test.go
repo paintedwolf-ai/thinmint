@@ -70,5 +70,46 @@ func TestFullFileRefusalKeepsFirstDefect(t *testing.T) {
 		if prior != "" && stop.FirstDefect != prior || prior == "" && !strings.Contains(stop.FirstDefect, tests[1].Name) {
 			t.Fatalf("prior %q: got %q", prior, stop.FirstDefect)
 		}
+
+		// Through analyzeFiles into Report: partial findings are dropped, the
+		// refusal stays in UnanalyzedPaths, and FirstDefect is recorded in
+		// Run.Errors so the scan reports Incomplete(false) (exit 2).
+		s.selected = map[string]bool{"test_x.py": true}
+		r := newReport(plan.Digest)
+		if err := r.analyzeFiles(plan, Options{}, &s, nil, fileMoves{}); err != nil {
+			t.Fatalf("prior %q analyzeFiles: %v", prior, err)
+		}
+		if len(r.Groups) != 0 {
+			t.Fatalf("prior %q: partial findings leaked: %+v", prior, r.Groups)
+		}
+		if len(r.Run.UnanalyzedPaths) != 1 || r.Run.UnanalyzedPaths[0].Path != "test_x.py" {
+			t.Fatalf("prior %q: UnanalyzedPaths = %+v, want 1 refusal for test_x.py", prior, r.Run.UnanalyzedPaths)
+		}
+		if len(r.Run.Errors) != 1 || r.Run.Errors[0].Path != "test_x.py" || r.Run.Errors[0].Reason != stop.FirstDefect {
+			t.Fatalf("prior %q: Run.Errors = %+v, want 1 error with %q", prior, r.Run.Errors, stop.FirstDefect)
+		}
+		if !r.Run.Incomplete(false) {
+			t.Fatalf("prior %q: expected Run.Incomplete(false)=true (exit 2) when refusal follows defect", prior)
+		}
+	}
+
+	// Control: a file limit alone without any defect leaves Run.Errors empty
+	// and exits 0 without --gate (while still failing --gate).
+	limitOnly := snapshot{
+		selected: map[string]bool{"test_x.py": true},
+		read: func(path string, consume graphlower.Consumer) ([]*graph.Test, error) {
+			live := &graphlower.Retention{Path: path, Limit: graph.FileLimit}
+			return nil, live.Keep(graph.FileLimit + 1)
+		},
+	}
+	r := newReport(plan.Digest)
+	if err := r.analyzeFiles(plan, Options{}, &limitOnly, nil, fileMoves{}); err != nil {
+		t.Fatalf("limitOnly analyzeFiles: %v", err)
+	}
+	if len(r.Groups) != 0 || len(r.Run.UnanalyzedPaths) != 1 || len(r.Run.Errors) != 0 {
+		t.Fatalf("limitOnly: groups=%d unanalyzed=%+v errors=%+v", len(r.Groups), r.Run.UnanalyzedPaths, r.Run.Errors)
+	}
+	if r.Run.Incomplete(false) || !r.Run.Incomplete(true) {
+		t.Fatalf("limitOnly: Incomplete(false)=%v Incomplete(true)=%v, want false/true", r.Run.Incomplete(false), r.Run.Incomplete(true))
 	}
 }
