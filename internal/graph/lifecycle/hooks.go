@@ -196,13 +196,37 @@ func (d declared) hook() Hook {
 	return h
 }
 
+// remainingParameters returns the callback parameters not already filled by supplied.
+func remainingParameters(c callable, supplied []syntax.Node) []syntax.Node {
+	var out []syntax.Node
+	for _, p := range c.parameters() {
+		if !slices.Contains(supplied, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// completionParameter returns the parameter at row.Completion among the
+// remaining parameters, if present.
+func completionParameter(c callable, row *frameworks.LifecycleRow, supplied []syntax.Node) (syntax.Node, bool) {
+	if row == nil || row.Completion == nil || !c.valid() {
+		return syntax.Node{}, false
+	}
+	rem := remainingParameters(c, supplied)
+	if *row.Completion < len(rem) {
+		return rem[*row.Completion], true
+	}
+	return syntax.Node{}, false
+}
+
 // completionGap reports when a callback parameter or unread signature may
 // control completion of a hook or test.
-func completionGap(at syntax.Node, c callable, row *frameworks.LifecycleRow, what string) (Gap, bool) {
+func completionGap(at syntax.Node, c callable, row *frameworks.LifecycleRow, supplied []syntax.Node, what string) (Gap, bool) {
 	if row == nil || row.Completion == nil || !c.valid() {
 		return Gap{}, false
 	}
-	if len(c.parameters()) > *row.Completion || c.node.One(syntax.PartUnread).Valid() {
+	if _, ok := completionParameter(c, row, supplied); ok || c.node.One(syntax.PartUnread).Valid() {
 		return Gap{At: at, Reason: "a callback may control " + what + " completion"}, true
 	}
 	return Gap{}, false
@@ -210,7 +234,7 @@ func completionGap(at syntax.Node, c callable, row *frameworks.LifecycleRow, wha
 
 func (e *engine) hook(d declared, s *scope, in *inputs, gaps *[]Gap) Hook {
 	h := d.hook()
-	if g, ok := completionGap(d.decl, d.body, d.row, "hook"); ok {
+	if g, ok := completionGap(d.decl, d.body, d.row, nil, "hook"); ok {
 		h.Result = ResultIgnored
 		*gaps = append(*gaps, g)
 	}
