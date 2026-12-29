@@ -77,6 +77,9 @@ func parseSamples(name string, data []byte) ([]*sample, error) {
 		}
 		for _, file := range strings.Split(rest, "\n--- ") {
 			path, source, _ := strings.Cut(file, "\n")
+			if _, dup := s.files[path]; dup {
+				return nil, fmt.Errorf("%s: %s: duplicate file %q", name, s.name, path)
+			}
 			s.files[path] = strings.TrimRight(source, "\n") + "\n"
 			if m := placeMark.FindStringSubmatch(source); m != nil {
 				s.file, s.text = path, m[1]

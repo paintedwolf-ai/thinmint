@@ -156,17 +156,60 @@ func visitCodecs(s *language.Surface, src string, visit func(name string, l lite
 		visit(name, literal{text: c.text(it), node: it.node, source: c.source})
 		return nil
 	}
-	for n := root.node; n != nil; n = n.after(root.node, true) {
-		r := c.kinds[kindName(n)]
-		if r == nil || n.depth > maxDepth {
-			continue
+	var checkRule func(it item, r *rule) error
+	checkRule = func(it item, r *rule) error {
+		if r == nil {
+			return nil
 		}
-		it := c.open(n)
 		r = c.resolve(it, r)
-		if r.Decode != "" && r.finds() == 0 {
-			if err := runCodec(r.Decode, item{node: n}); err != nil {
-				return err
+		if r.Decode != "" {
+			if r.finds() == 0 {
+				if err := runCodec(r.Decode, it); err != nil {
+					return err
+				}
+			} else {
+				for _, x := range c.find(it, r) {
+					if err := runCodec(r.Decode, x); err != nil {
+						return err
+					}
+				}
 			}
+		}
+		if r.Every != nil {
+			outer := c.item
+			for _, x := range c.find(it, r.Every) {
+				if x.hole && r.Cases == nil {
+					continue
+				}
+				c.item = &x
+				from := it
+				if x.node == nil {
+					from = x
+				}
+				one := r
+				if r.Cases != nil {
+					one = r.Cases[slices.IndexFunc(r.Cases, func(k *rule) bool { return c.holds(from, k.When) })]
+				}
+				for _, attr := range one.Set {
+					if attr.Decode == "" || attr.From == nil {
+						continue
+					}
+					for _, y := range c.find(from, attr.From) {
+						if err := runCodec(attr.Decode, y); err != nil {
+							c.item = outer
+							return err
+						}
+					}
+				}
+				for _, sub := range one.Parts {
+					if err := checkRule(from, sub); err != nil {
+						c.item = outer
+						return err
+					}
+				}
+			}
+			c.item = outer
+			return nil
 		}
 		for _, attr := range r.Set {
 			if attr.Decode == "" || attr.From == nil {
@@ -178,6 +221,31 @@ func visitCodecs(s *language.Surface, src string, visit func(name string, l lite
 				}
 			}
 		}
+		for _, sub := range r.Parts {
+			if err := checkRule(it, sub); err != nil {
+				return err
+			}
+		}
+		for _, sub := range r.Any {
+			if err := checkRule(it, sub); err != nil {
+				return err
+			}
+		}
+		for _, sub := range r.All {
+			if err := checkRule(it, sub); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for n := root.node; n != nil; n = n.after(root.node, true) {
+		r := c.kinds[kindName(n)]
+		if r == nil || n.depth > maxDepth {
+			continue
+		}
+		if err := checkRule(c.open(n), r); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -188,14 +256,14 @@ func TestCodecPanicReadsNestedListItemAttributes(t *testing.T) {
 	if !ok {
 		t.Fatal("missing rs surface")
 	}
-	seen := map[string]bool{}
-	if err := visitCodecs(s, "fn f() { let x = 1; }", func(name string, l literal) {
-		seen[name+":"+l.text] = true
+	counts := map[string]int{}
+	if err := visitCodecs(s, "enum E { Var = 1 }", func(name string, l literal) {
+		counts[name+":"+l.text]++
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !seen["rust_name:x"] {
-		t.Fatalf("nested list-item attribute codec rust_name on 'x' was not exercised; saw %v", seen)
+	if counts["rust_name:Var"] < 2 {
+		t.Fatalf("nested list-item attribute codec rust_name on 'Var' was not exercised (count=%d, want >= 2); counts=%v", counts["rust_name:Var"], counts)
 	}
 }
 
