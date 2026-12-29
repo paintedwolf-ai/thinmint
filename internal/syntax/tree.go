@@ -28,6 +28,7 @@ type Tree struct {
 	high       []byte // optional high four bits of each start and end, one byte per narrow node
 	losses     int32
 	moduleLoss Position
+	comments   []Span
 }
 
 type width interface{ uint16 | uint32 }
@@ -62,6 +63,9 @@ type Node struct {
 func (t *Tree) Path() string               { return t.path }
 func (t *Tree) Surface() *language.Surface { return t.surface }
 func (t *Tree) Root() Node                 { return Node{t, 0} }
+
+// Comments returns the source spans of parsed comment tokens in file order.
+func (t *Tree) Comments() []Span { return t.comments }
 
 // Position identifies a node within a single tree.
 // Its zero value represents an absent node, distinct from the root.

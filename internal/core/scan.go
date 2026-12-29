@@ -15,6 +15,7 @@ type FileResult struct {
 	Checks   []Check
 	Findings []Finding
 	Unread   *Unread
+	Notices  []Unread
 }
 
 // ScanBytes parses and analyzes a single test file in memory.
@@ -25,10 +26,10 @@ func ScanBytes(path string, surface *language.Surface, src []byte) FileResult {
 // ScanBytesWithConfig parses and analyzes a single test file with optional
 // project-level JS/TS test runner configuration (for importless jest/vitest).
 func ScanBytesWithConfig(path string, surface *language.Surface, src []byte, webCfg WebConfig) FileResult {
-	return scanBytesInternal(path, surface, src, webCfg, true, true)
+	return scanBytesInternal(path, surface, src, webCfg, nil, true, true)
 }
 
-func scanBytesInternal(path string, surface *language.Surface, src []byte, webCfg WebConfig, suppressLoss, reportNoCheck bool) FileResult {
+func scanBytesInternal(path string, surface *language.Surface, src []byte, webCfg WebConfig, disabled map[string]bool, suppressLoss, reportNoCheck bool) FileResult {
 	tree, err := syntax.Parse(path, surface, src)
 	if err != nil {
 		return FileResult{
@@ -79,12 +80,14 @@ func scanBytesInternal(path string, surface *language.Surface, src []byte, webCf
 	if tree.HasLoss() {
 		unread = &Unread{Path: path, Reason: fmt.Sprintf("parse error: %d unreadable syntax region(s)", tree.LossCount())}
 	}
-	findings := EvaluateChecks(checks)
+	findings := evaluateChecksFiltered(checks, disabled)
+	notices := applyAllowComments(tree, src, findings, path, reportNoCheck)
 	return FileResult{
 		Path:     path,
 		Checks:   checks,
 		Findings: findings,
 		Unread:   unread,
+		Notices:  notices,
 	}
 }
 

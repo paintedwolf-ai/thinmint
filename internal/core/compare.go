@@ -76,6 +76,11 @@ func Compare(base, head []Finding, acks []Ack) CompareResult {
 	})
 
 	assigned := make([]bool, len(out))
+	for _, idx := range order {
+		if out[idx].Status == "allowed" {
+			assigned[idx] = true
+		}
+	}
 
 	// Pass 1: match same (rule, path, function, text) as old.
 	for _, idx := range order {
@@ -127,7 +132,7 @@ func Compare(base, head []Finding, acks []Ack) CompareResult {
 	// Pass 4a: all old findings consume matching ack entries first (regardless of line order).
 	var res CompareResult
 	for _, idx := range order {
-		if !assigned[idx] {
+		if !assigned[idx] || out[idx].Status == "allowed" {
 			continue
 		}
 		f := &out[idx]

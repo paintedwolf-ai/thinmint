@@ -23,7 +23,9 @@ type Options struct {
 	Changed      string // base git revision for changed-file comparison
 	Acknowledged string // path to YAML/JSON acknowledgements file
 	Gate         bool
-	Workers      int // 0 = automatic (min(6, GOMAXPROCS)), 1..6
+	Workers      int      // 0 = automatic (min(6, GOMAXPROCS)), 1..6
+	Excludes     []string // glob patterns relative to Root (supports **)
+	Disabled     []string // rule IDs to disable
 }
 
 // RunResult is the complete scan output and process exit code.
@@ -105,9 +107,41 @@ func effectiveWorkers(n int) (int, error) {
 	return n, nil
 }
 
+func validateOptions(opts Options) (map[string]bool, error) {
+	for _, pat := range opts.Excludes {
+		if !supportedMochaPattern(pat) {
+			return nil, fmt.Errorf("invalid exclude pattern %q", pat)
+		}
+	}
+	var disabled map[string]bool
+	if len(opts.Disabled) > 0 {
+		disabled = make(map[string]bool, len(opts.Disabled))
+		for _, id := range opts.Disabled {
+			if !IsKnownRuleID(id) {
+				return nil, fmt.Errorf("unknown rule ID %q in --disable", id)
+			}
+			disabled[id] = true
+		}
+	}
+	return disabled, nil
+}
+
+func isExcludedByUser(relSlash string, excludes []string) bool {
+	for _, pat := range excludes {
+		if matchMochaPattern(pat, relSlash) {
+			return true
+		}
+	}
+	return false
+}
+
 // Run executes a full or changed-file scan using the one-file core.
 func Run(opts Options) (RunResult, error) {
 	workers, err := effectiveWorkers(opts.Workers)
+	if err != nil {
+		return RunResult{}, err
+	}
+	disabled, err := validateOptions(opts)
 	if err != nil {
 		return RunResult{}, err
 	}
@@ -128,7 +162,7 @@ func Run(opts Options) (RunResult, error) {
 		if len(opts.Paths) > 0 {
 			return RunResult{}, fmt.Errorf("paths cannot be combined with --changed")
 		}
-		return runChanged(absRoot, opts.Changed, ackPath, opts.Gate, workers)
+		return runChanged(absRoot, opts.Changed, ackPath, opts.Gate, workers, opts.Excludes, disabled)
 	}
 
 	acks, err := LoadAcks(ackPath)
@@ -166,6 +200,9 @@ func Run(opts Options) (RunResult, error) {
 				continue
 			}
 			relSlash := filepath.ToSlash(rel)
+			if isExcludedByUser(relSlash, opts.Excludes) {
+				continue
+			}
 			surf, ok := language.ForPath(relSlash)
 			if !ok {
 				continue
@@ -194,7 +231,7 @@ func Run(opts Options) (RunResult, error) {
 				}
 				return nil
 			}
-			if excluded(relSlash) {
+			if excluded(relSlash) || isExcludedByUser(relSlash, opts.Excludes) {
 				return nil
 			}
 			surf, ok := language.ForPath(relSlash)
@@ -222,7 +259,7 @@ func Run(opts Options) (RunResult, error) {
 		return strings.Compare(a.RelPath, b.RelPath)
 	})
 	webCfgCache := newWebConfigCache(absRoot)
-	rep := scanFilesParallel(absRoot, files, webCfgCache, repoSettings, workers)
+	rep := scanFilesParallel(absRoot, files, webCfgCache, repoSettings, workers, disabled)
 	if repoSettings.NoWebRunnerNotice != nil && hasWebFile {
 		rep.Unread = append([]Unread{*repoSettings.NoWebRunnerNotice}, rep.Unread...)
 	}
@@ -275,7 +312,7 @@ func (c *webConfigCache) forFile(relPath string) WebConfig {
 	return cfg
 }
 
-func scanFilesParallel(root string, files []FileEntry, webCfg *webConfigCache, rs RepoSettings, workers int) Report {
+func scanFilesParallel(root string, files []FileEntry, webCfg *webConfigCache, rs RepoSettings, workers int, disabled map[string]bool) Report {
 	results := make([]FileResult, len(files))
 	readErrs := make([]error, len(files))
 	if workers <= 1 || len(files) <= 1 {
@@ -289,7 +326,7 @@ func scanFilesParallel(root string, files []FileEntry, webCfg *webConfigCache, r
 			if isWebLang(f.Surface.Name) {
 				cfg = webCfg.forFile(f.RelPath)
 			}
-			results[i] = scanBytesInternal(f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
+			results[i] = scanBytesInternal(f.RelPath, f.Surface, data, cfg, disabled, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
 		}
 	} else {
 		jobs := make(chan int, len(files))
@@ -313,7 +350,7 @@ func scanFilesParallel(root string, files []FileEntry, webCfg *webConfigCache, r
 					if isWebLang(f.Surface.Name) {
 						cfg = webCfg.forFile(f.RelPath)
 					}
-					results[i] = scanBytesInternal(f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
+					results[i] = scanBytesInternal(f.RelPath, f.Surface, data, cfg, disabled, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
 				}
 			}()
 		}
@@ -333,11 +370,12 @@ func scanFilesParallel(root string, files []FileEntry, webCfg *webConfigCache, r
 		if fr.Unread != nil {
 			rep.Unread = append(rep.Unread, *fr.Unread)
 		}
+		rep.Unread = append(rep.Unread, fr.Notices...)
 	}
 	return rep
 }
 
-func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int) (RunResult, error) {
+func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, excludes []string, disabled map[string]bool) (RunResult, error) {
 	c, err := openCheckout(repoRoot)
 	if err != nil {
 		return RunResult{}, err
@@ -412,6 +450,9 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int) (RunR
 	hasChangedWebFile := false
 
 	for _, rel := range candidates {
+		if isExcludedByUser(rel, excludes) {
+			continue
+		}
 		surf, ok := language.ForPath(rel)
 		if !ok {
 			continue
@@ -494,7 +535,7 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int) (RunR
 			} else {
 				// On the base side, findings from functions with parse loss DO count
 				// so an old finding does not look new once the syntax becomes readable.
-				bRes := scanBytesInternal(it.rel, it.surf, baseBlobs[i], cfg, false, false)
+				bRes := scanBytesInternal(it.rel, it.surf, baseBlobs[i], cfg, disabled, false, false)
 				baseFindings = append(baseFindings, bRes.Findings...)
 				if bRes.Unread != nil && bRes.Unread.NotJudged {
 					baseNotJudged = true
@@ -512,7 +553,7 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int) (RunR
 			unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error: %v", it.headErr), NotJudged: true})
 			continue
 		}
-		hRes := scanBytesInternal(it.rel, it.surf, it.headData, cfg, true, isRunnerCollectedTestFile(repoSettings, it.rel, it.surf))
+		hRes := scanBytesInternal(it.rel, it.surf, it.headData, cfg, disabled, true, isRunnerCollectedTestFile(repoSettings, it.rel, it.surf))
 		checksRecognized += len(hRes.Checks)
 		headFindings = append(headFindings, hRes.Findings...)
 		if hRes.Unread != nil {
@@ -521,6 +562,7 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int) (RunR
 				hasUnreadable = true
 			}
 		}
+		unread = append(unread, hRes.Notices...)
 	}
 
 	cmp := Compare(baseFindings, headFindings, acks)
