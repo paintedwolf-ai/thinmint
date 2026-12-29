@@ -622,31 +622,34 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 			t.Fatalf("UncommittedTestChanges = false after deleting check_api.py matched by pytest.ini, want true")
 		}
 
-		// 2. Restore check_api.py and add an untracked check_extra.py -> must be reported as possible tests.
+		// 2. Restore check_api.py and add an untracked check_extra.py in a directory with no tracked tests
+		// -> must be reported in UnanalyzedPaths as possible tests.
 		testgit.Run(t, dir, "checkout", "--", "keep/check_api.py")
-		if err := os.WriteFile(filepath.Join(dir, "other", "check_extra.py"), []byte(checkAPI), 0o600); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, "untracked_dir"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		repUntracked, err := Scan(plan, Options{Dir: dir, Paths: []string{"other"}, Severity: "low"})
+		if err := os.WriteFile(filepath.Join(dir, "untracked_dir", "plain.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", "untracked_dir/plain.py")
+		testgit.Run(t, dir, "commit", "-qm", "add untracked_dir plain file")
+		if err := os.WriteFile(filepath.Join(dir, "untracked_dir", "check_extra.py"), []byte(checkAPI), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repUntracked, err := Scan(plan, Options{Dir: dir, Paths: []string{"untracked_dir"}, Severity: "low"})
 		if err != nil {
 			t.Fatalf("Scan with untracked check_extra.py failed: %v", err)
 		}
 		foundUntracked := false
 		for _, u := range repUntracked.Run.UnanalyzedPaths {
-			if strings.Contains(u.Reason, "other/check_extra.py") {
-				foundUntracked = true
-				break
-			}
-		}
-		for _, w := range repUntracked.Run.Warnings {
-			if strings.Contains(w, "other/check_extra.py") {
+			if strings.Contains(u.Reason, "untracked_dir/check_extra.py") {
 				foundUntracked = true
 				break
 			}
 		}
 		if !foundUntracked {
-			t.Fatalf("untracked other/check_extra.py matched by pytest.ini was not reported: UnanalyzedPaths=%+v Warnings=%v",
-				repUntracked.Run.UnanalyzedPaths, repUntracked.Run.Warnings)
+			t.Fatalf("untracked untracked_dir/check_extra.py matched by pytest.ini was not reported in UnanalyzedPaths: %+v",
+				repUntracked.Run.UnanalyzedPaths)
 		}
 	})
 

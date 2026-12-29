@@ -208,7 +208,7 @@ func (s *snapshot) sameInputs(old *snapshot) bool {
 
 // headCandidatesForUncommittedCheck returns the sorted list of source files
 // within current's selection whose HEAD blob differs from the working tree.
-func headCandidatesForUncommittedCheck(current *snapshot, headEntries map[string]treeEntry, headBad map[string]bool) []string {
+func headCandidatesForUncommittedCheck(current *snapshot, headEntries map[string]blobMeta, headBad map[string]bool) []string {
 	var out []string
 	for p, entry := range headEntries {
 		if _, source := language.ForPath(p); !source {
@@ -233,7 +233,7 @@ func headCandidatesForUncommittedCheck(current *snapshot, headEntries map[string
 	return out
 }
 
-func readHeadBlobsBatch(dir string, entries map[string]treeEntry, paths []string) (map[string][]byte, error) {
+func readHeadBlobsBatch(dir string, entries map[string]blobMeta, paths []string) (map[string][]byte, error) {
 	var toRead []string
 	for _, p := range paths {
 		if e, ok := entries[p]; ok && e.oid != "" {
