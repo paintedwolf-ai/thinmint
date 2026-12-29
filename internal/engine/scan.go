@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"runtime"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	graphlower "github.com/paintedwolf-ai/thinmint/internal/graph/lower"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -136,25 +138,19 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	if old != nil && !current.sameInputs(old) {
 		moves = matchFiles(old, current)
 	}
-	if base == "" {
-		if head, err := commitRevision(o.Dir, "HEAD"); err == nil && head != "" {
-			if headOIDs, headBad, err := baseTreeOIDs(o.Dir, head, o.Frameworks); errors.Is(err, ErrIncompleteListing) {
-				return nil, err
-			} else if err == nil {
-				for p := range current.files {
-					if current.code[p].Tests && (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) {
-						r.Run.UncommittedTestChanges = true
-						break
-					}
-				}
-			}
-		}
-	}
 	if err := r.analyzeFiles(p, o, current, old, moves); err != nil {
 		return nil, err
 	}
 	if e = current.recordSelection(&r.Run, o, old, moves); e != nil {
 		return nil, e
+	}
+	if base == "" {
+		uncommitted, warnings, err := checkUncommittedTestChanges(o, current, storage)
+		if err != nil {
+			return nil, err
+		}
+		r.Run.UncommittedTestChanges = uncommitted
+		r.Run.Warnings = append(r.Run.Warnings, warnings...)
 	}
 	r.Run.recordErrors(current, old)
 	r.Run.finishCuts()
@@ -209,6 +205,180 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 // input, even outside the selection. Unread inputs cannot prove equality.
 func (s *snapshot) sameInputs(old *snapshot) bool {
 	return old != nil && s.digest != "" && s.digest == old.digest && len(s.bad)+len(old.bad) == 0
+}
+
+// headCandidatesForUncommittedCheck returns the sorted list of source files
+// within current's selection whose HEAD blob differs from the working tree.
+func headCandidatesForUncommittedCheck(current *snapshot, headEntries map[string]blobMeta, headBad map[string]bool) []string {
+	var out []string
+	for p, entry := range headEntries {
+		if _, source := language.ForPath(p); !source {
+			continue
+		}
+		if (entry.oid != current.oids[p] || headBad[p] != current.bad[p]) && current.named.covering(p, func(*coverage) {}) {
+			out = append(out, p)
+		}
+	}
+	for p := range headBad {
+		if _, seen := headEntries[p]; seen {
+			continue
+		}
+		if _, source := language.ForPath(p); !source {
+			continue
+		}
+		if headBad[p] != current.bad[p] && current.named.covering(p, func(*coverage) {}) {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func readHeadBlobsBatch(dir string, entries map[string]blobMeta, paths []string) (map[string][]byte, error) {
+	var toRead []string
+	for _, p := range paths {
+		if e, ok := entries[p]; ok && e.oid != "" {
+			toRead = append(toRead, p)
+		}
+	}
+	out := make(map[string][]byte, len(toRead))
+	if len(toRead) == 0 {
+		return out, nil
+	}
+	err := blobs(dir, len(toRead),
+		func(i int) (string, int) {
+			e := entries[toRead[i]]
+			return e.oid, e.size
+		},
+		func(i int, b []byte) error {
+			out[toRead[i]] = b
+			return nil
+		},
+	)
+	return out, err
+}
+
+func checkUncommittedTestChanges(o Options, current *snapshot, storage *syntax.Storage) (bool, []string, error) {
+	head, err := commitRevision(o.Dir, "HEAD")
+	if err != nil || head == "" {
+		return false, nil, nil
+	}
+	headEntries, headBad, err := baseTreeOIDs(o.Dir, head, o.Frameworks)
+	if errors.Is(err, ErrIncompleteListing) {
+		return false, nil, err
+	}
+	if err != nil {
+		return false, nil, nil
+	}
+	for p := range current.files {
+		if current.selected[p] && current.code[p].Tests && (headEntries[p].oid != current.oids[p] || headBad[p] != current.bad[p]) {
+			return true, nil, nil
+		}
+	}
+	headChanged := headCandidatesForUncommittedCheck(current, headEntries, headBad)
+	if len(headChanged) == 0 {
+		return false, nil, nil
+	}
+	set := o.Frameworks
+	if set == nil {
+		set = frameworks.Builtin()
+	}
+	neededDirs := map[string]bool{}
+	for _, p := range headChanged {
+		for dir := path.Dir(p); ; dir = path.Dir(dir) {
+			if neededDirs[dir] {
+				break
+			}
+			neededDirs[dir] = true
+			if dir == "." || dir == "/" {
+				break
+			}
+		}
+	}
+	var headSettingPaths []string
+	var headSettings runnerSettings
+	for p := range headEntries {
+		if set.Configures(p) && neededDirs[path.Dir(p)] {
+			headSettingPaths = append(headSettingPaths, p)
+		}
+	}
+	for p := range headBad {
+		if set.Configures(p) && neededDirs[path.Dir(p)] {
+			headSettings.add(p, nil)
+		}
+	}
+	slices.Sort(headSettingPaths)
+
+	batchPaths := make([]string, 0, len(headSettingPaths)+len(headChanged))
+	batchPaths = append(batchPaths, headSettingPaths...)
+	for _, p := range headChanged {
+		if !headBad[p] {
+			batchPaths = append(batchPaths, p)
+		}
+	}
+	blobData, batchErr := readHeadBlobsBatch(current.root.dir, headEntries, batchPaths)
+	for _, sp := range headSettingPaths {
+		if data, ok := blobData[sp]; ok {
+			if data == nil {
+				data = []byte{}
+			}
+			headSettings.add(sp, data)
+		} else {
+			headSettings.add(sp, nil)
+		}
+	}
+
+	var warnings []string
+	warn := func(p string) {
+		warnings = append(warnings, fmt.Sprintf("%s: could not determine whether it held tests at HEAD", display.Path(p)))
+	}
+	for _, p := range headChanged {
+		_, existsNow := current.files[p]
+		if headBad[p] || headEntries[p].oid == "" {
+			warn(p)
+			continue
+		}
+		data, ok := blobData[p]
+		if !ok {
+			if batchErr != nil {
+				if fallback, err := blob(current.root.dir, headEntries[p].oid); err == nil {
+					data, ok = fallback, true
+				}
+			}
+			if !ok {
+				warn(p)
+				continue
+			}
+		}
+		code, err := classifyBlob(p, data, set, headSettings, storage)
+		if err != nil {
+			warn(p)
+			continue
+		}
+		if code.Tests {
+			return true, warnings, nil
+		}
+		if !code.Known {
+			if !existsNow {
+				warn(p)
+				continue
+			}
+			curData, err := current.root.workingFile(p)
+			if err != nil {
+				warn(p)
+				continue
+			}
+			curCode, err := classifyBlob(p, curData, set, current.named.workingSettings(current.root), storage)
+			if err != nil {
+				warn(p)
+				continue
+			}
+			if curCode.Known && !curCode.Tests {
+				warn(p)
+			}
+		}
+	}
+	return false, warnings, nil
 }
 
 func fileRefusalError(path, prefix string, err error) []Unanalyzed {
