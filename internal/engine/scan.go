@@ -95,7 +95,7 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 			return nil, fmt.Errorf("unknown rule %q", id)
 		}
 	}
-	base, e := commitRevisionIn(o.Dir, o.Base)
+	base, e := commitRevision(o.Dir, o.Base)
 	if e != nil {
 		return nil, e
 	}
@@ -107,12 +107,12 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	r.Run.Base = base
 	var current, old *snapshot
 	var prior *index.Revision
-	current, e = snapshotOfIn(o.Dir, "", o.Paths, o.Workers, o.Frameworks, nil, storage)
+	current, e = snapshotOf(o.Dir, "", o.Paths, o.Workers, o.Frameworks, nil, storage)
 	if e != nil {
 		return nil, e
 	}
 	if base != "" {
-		old, e = snapshotOfIn(o.Dir, base, nil, o.Workers, o.Frameworks, current, storage)
+		old, e = snapshotOf(o.Dir, base, nil, o.Workers, o.Frameworks, current, storage)
 		if e != nil {
 			return nil, e
 		}
@@ -137,8 +137,8 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 		moves = matchFiles(old, current)
 	}
 	if base == "" {
-		if head, err := commitRevisionIn(o.Dir, "HEAD"); err == nil && head != "" {
-			if headOIDs, headBad, err := baseTreeOIDsIn(o.Dir, head, o.Frameworks); errors.Is(err, ErrIncompleteListing) {
+		if head, err := commitRevision(o.Dir, "HEAD"); err == nil && head != "" {
+			if headOIDs, headBad, err := baseTreeOIDs(o.Dir, head, o.Frameworks); errors.Is(err, ErrIncompleteListing) {
 				return nil, err
 			} else if err == nil {
 				for p := range current.files {

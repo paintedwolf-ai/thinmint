@@ -20,7 +20,7 @@ func TestGitCommandHardening(t *testing.T) {
 	t.Setenv("GIT_LITERAL_PATHSPECS", "1")
 
 	untrustedArg := "path with spaces; --textconv $(id)"
-	cmd := gitCommand("cat-file", "-p", untrustedArg)
+	cmd := gitCommand("", "cat-file", "-p", untrustedArg)
 
 	wantArgs := []string{
 		"git",
@@ -123,7 +123,7 @@ func TestWorktreeSelectionIgnoresInheritedLiteralPathspecs(t *testing.T) {
 
 	// Production reader under normal control vs inherited GIT_LITERAL_PATHSPECS=1.
 	t.Chdir(sub)
-	normalSnap, err := snapshotOf("", []string{"pkg"}, 1, nil, nil, nil)
+	normalSnap, err := snapshotOf("", "", []string{"pkg"}, 1, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("normal snapshotOf failed: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestWorktreeSelectionIgnoresInheritedLiteralPathspecs(t *testing.T) {
 	}
 
 	t.Setenv("GIT_LITERAL_PATHSPECS", "1")
-	overrideSnap, err := snapshotOf("", []string{"pkg"}, 1, nil, nil, nil)
+	overrideSnap, err := snapshotOf("", "", []string{"pkg"}, 1, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("inherited GIT_LITERAL_PATHSPECS=1 snapshotOf failed: %v", err)
 	}

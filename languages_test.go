@@ -150,7 +150,6 @@ func captureStdout(t *testing.T, fn func() error) (string, error) {
 }
 
 func TestLanguagesCommand(t *testing.T) {
-	t.Parallel()
 	support := bundledSupportForTests(t)
 
 	textOut, err := captureStdout(t, func() error { return run([]string{"languages"}) })
