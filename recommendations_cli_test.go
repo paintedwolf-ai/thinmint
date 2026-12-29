@@ -568,7 +568,7 @@ rules:
 	runBin := func(args ...string) (int, string) {
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = repo
-		cmd.Env = testgit.StripEnv(os.Environ())
+		cmd.Env = testgit.Env()
 		out, err := cmd.Output()
 		if err == nil {
 			return 0, string(out)

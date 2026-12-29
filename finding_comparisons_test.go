@@ -46,7 +46,7 @@ func binaryScanner(t *testing.T, bin string) ScanFunc {
 		args := append([]string{"scan", "--format", "json"}, extraArgs...)
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = repoDir
-		cmd.Env = testgit.StripEnv(os.Environ())
+		cmd.Env = testgit.Env()
 		out, err := cmd.Output()
 		if err != nil {
 			t.Fatalf("thinmint %v: %v", args, err)
