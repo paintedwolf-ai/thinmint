@@ -51,7 +51,7 @@ func TestGoReadsAsTheCommonTree(t *testing.T) {
 		"index with names": {`f(a[b][c])`, []*syntax.Draft{Call(Name("f"), index(index(Name("a"), Name("b")), Name("c")))}},
 		"type argument": {`f[int](1)`, []*syntax.Draft{N(syntax.Call, A(syntax.AttrForm, "plain"), P(syntax.PartCallee, Name("f")),
 			P(syntax.PartTypeArguments, N(syntax.Type, A(syntax.AttrForm, "named"), P(syntax.PartName, Name("int")))), P(syntax.PartArguments, N(syntax.Argument, P(syntax.PartValue, one()))))}},
-		"declare":      {`x := a + 1`, []*syntax.Draft{N(syntax.Binding, F(syntax.IsDeclares), A(syntax.AttrScope, "block"), P(syntax.PartValues, add(Name("a"), one())), P(syntax.PartTargets, Name("x")))}},
+		"declare":      {`x := a + 1`, []*syntax.Draft{N(syntax.Binding, F(syntax.IsDeclares), P(syntax.PartValues, add(Name("a"), one())), P(syntax.PartTargets, Name("x")))}},
 		"blank target": {`_ = a`, []*syntax.Draft{N(syntax.Binding, P(syntax.PartValues, Name("a")), P(syntax.PartTargets, N(syntax.Pattern, A(syntax.AttrForm, "any"))))}},
 		"update":       {`x += 1`, []*syntax.Draft{N(syntax.Binding, A(syntax.AttrOp, "add"), P(syntax.PartValues, one()), P(syntax.PartTargets, Name("x")))}},
 		"increment":    {`x++`, []*syntax.Draft{N(syntax.Binding, A(syntax.AttrOp, "add"), P(syntax.PartValues, one()), P(syntax.PartTargets, Name("x")))}},
@@ -252,7 +252,7 @@ func TestBuildKeepsEachChildOccurrence(t *testing.T) {
 	inner.Span = syntax.Span{Line: 1, Column: 1, End: len(source)}
 	P(syntax.PartUnread, N(syntax.Loss, A(syntax.AttrForm, "missing")))(inner)
 	call := Call(Name("f"), inner, x)
-	F(syntax.IsOptional)(call)
+	F(syntax.IsConst)(call)
 	tree, err := syntax.Build("x.js", Surface(t, "js"), source, call)
 	if err != nil {
 		t.Fatal(err)
@@ -274,7 +274,7 @@ func TestBuildKeepsEachChildOccurrence(t *testing.T) {
 	if nested.Span() != inner.Span || first.Span() != x.Span || last.Span() != x.Span || tree.Source(last.Span()) != "x" {
 		t.Fatal("overlapping source spans changed")
 	}
-	if !root.Has(syntax.IsOptional) || nested.Has(syntax.IsOptional) || args[1].Attributes() != "" ||
+	if !root.Has(syntax.IsConst) || nested.Has(syntax.IsConst) || args[1].Attributes() != "" ||
 		first.Name() != "x" || last.Name() != "x" || last.One(syntax.PartValue).Valid() {
 		t.Fatal("attribute or child leaked across a sibling boundary")
 	}
