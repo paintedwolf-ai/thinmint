@@ -92,7 +92,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	case "text":
-		writeText(stdout, *repo, *sample, diff)
+		if err := writeText(stdout, *repo, *sample, diff); err != nil {
+			fmt.Fprintf(stderr, "parity: write text: %v\n", err)
+			return 2
+		}
 	}
 
 	if diff.Incomplete {
@@ -104,7 +107,24 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func writeText(w io.Writer, repo string, sample int, d parity.Diff) {
+type errWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (ew *errWriter) Write(p []byte) (int, error) {
+	if ew.err != nil {
+		return 0, ew.err
+	}
+	n, err := ew.w.Write(p)
+	if err != nil {
+		ew.err = err
+	}
+	return n, err
+}
+
+func writeText(out io.Writer, repo string, sample int, d parity.Diff) error {
+	w := &errWriter{w: out}
 	if repo != "" {
 		fmt.Fprintf(w, "repository: %s\n", repo)
 	}
@@ -123,13 +143,13 @@ func writeText(w io.Writer, repo string, sample int, d parity.Diff) {
 		}
 	case "complete_parity":
 		fmt.Fprintln(w, "status: COMPLETE PARITY (empty diff, no scan limitations)")
-		return
+		return w.err
 	case "partial_parity":
 		fmt.Fprintln(w, "status: PARTIAL PARITY (observed data agrees within the limitations below)")
 		for _, lim := range d.ObservedLimitations {
 			fmt.Fprintf(w, "  limitation: %s\n", lim)
 		}
-		return
+		return w.err
 	default:
 		fmt.Fprintln(w, "status: DIFF")
 	}
@@ -184,15 +204,9 @@ func writeText(w io.Writer, repo string, sample int, d parity.Diff) {
 		fmt.Fprintf(w, "  - %s [%s] %s::%s (%s) id=%s\n", e.RuleID, e.Surface, e.Path, e.Test, e.Severity, e.ID)
 	}
 	for _, c := range changed {
-		fmt.Fprintf(w, "  ~ %s [%s] %s::%s id=%s (severity %s->%s, claim %q->%q, witness_type %q->%q, witness %q->%q, assumptions %q->%q, assumed %t->%t, base_unknown %t->%t)\n",
-			c.RuleID, c.Surface, c.After.Path, c.After.Test, c.ID,
-			c.Before.Severity, c.After.Severity,
-			c.Before.Claim, c.After.Claim,
-			c.Before.WitnessType, c.After.WitnessType,
-			c.Before.Witness, c.After.Witness,
-			c.Before.Assumptions, c.After.Assumptions,
-			c.Before.Assumed, c.After.Assumed,
-			c.Before.BaseUnknown, c.After.BaseUnknown)
+		fields := changedFields(c.Before, c.After)
+		fmt.Fprintf(w, "  ~ %s [%s] %s::%s id=%s (%s)\n",
+			c.RuleID, c.Surface, c.After.Path, c.After.Test, c.ID, strings.Join(fields, ", "))
 	}
 	if !d.ResolutionKnown {
 		fmt.Fprintln(w, "resolution: UNKNOWN (diagnostics missing on baseline or candidate)")
@@ -210,6 +224,50 @@ func writeText(w io.Writer, repo string, sample int, d parity.Diff) {
 	if len(d.ParseLossAdded) > 0 {
 		fmt.Fprintf(w, "parse_loss_added (%d): %s\n", len(d.ParseLossAdded), strings.Join(d.ParseLossAdded, ", "))
 	}
+	return w.err
+}
+
+func changedFields(before, after parity.Entry) []string {
+	var out []string
+	str := func(name, a, b string) {
+		if a != b {
+			out = append(out, fmt.Sprintf("%s %q->%q", name, a, b))
+		}
+	}
+	plain := func(name, a, b string) {
+		if a != b {
+			out = append(out, fmt.Sprintf("%s %s->%s", name, a, b))
+		}
+	}
+	flag := func(name string, a, b bool) {
+		if a != b {
+			out = append(out, fmt.Sprintf("%s %t->%t", name, a, b))
+		}
+	}
+	str("path", before.Path, after.Path)
+	str("test", before.Test, after.Test)
+	str("group_change", before.GroupChange, after.GroupChange)
+	flag("group_incomplete", before.GroupIncomplete, after.GroupIncomplete)
+	flag("group_ambiguous_base", before.GroupAmbiguousBase, after.GroupAmbiguousBase)
+	flag("base_unknown", before.BaseUnknown, after.BaseUnknown)
+	plain("severity", before.Severity, after.Severity)
+	str("claim", before.Claim, after.Claim)
+	flag("gate", before.Gate, after.Gate)
+	flag("assumed", before.Assumed, after.Assumed)
+	str("evidence", before.Evidence, after.Evidence)
+	str("recommendation", before.Recommendation, after.Recommendation)
+	str("recommended_check", before.RecommendedCheck, after.RecommendedCheck)
+	str("advice_variant", before.AdviceVariant, after.AdviceVariant)
+	str("witness_type", before.WitnessType, after.WitnessType)
+	str("witness", before.Witness, after.Witness)
+	flag("witness_validated", before.WitnessValidated, after.WitnessValidated)
+	str("witness_validated_value", before.WitnessValidatedValue, after.WitnessValidatedValue)
+	str("witness_cause", before.WitnessCause, after.WitnessCause)
+	str("witness_rejecting_kind", before.WitnessRejectingKind, after.WitnessRejectingKind)
+	str("witness_second_site", before.WitnessSecondSite, after.WitnessSecondSite)
+	str("witness_call_name", before.WitnessCallName, after.WitnessCallName)
+	str("assumptions", before.Assumptions, after.Assumptions)
+	return out
 }
 
 func orDash(s string) string {

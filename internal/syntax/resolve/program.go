@@ -97,6 +97,12 @@ func linked(trees []*syntax.Tree, support map[string][]byte, names Names, unread
 	}
 	p.paths = newPaths(append(known, unread...), support, packages)
 	p.unread = unread
+	for _, f := range p.order {
+		f := f
+		f.externalImport = func(imp syntax.Node) bool {
+			return p.query().imports(f, imp).Outcome == External
+		}
+	}
 	p.link()
 	p.grow()
 	p.rename()

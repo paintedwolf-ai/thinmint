@@ -143,17 +143,22 @@ func codecPanic(s *language.Surface, src string) error {
 }
 
 func visitCodecs(s *language.Surface, src string, visit func(name string, l literal)) error {
+	return visitCodecsWithOrigin(s, src, func(_ string, name string, l literal) { visit(name, l) })
+}
+
+func visitCodecsWithOrigin(s *language.Surface, src string, visit func(origin, name string, l literal)) error {
 	c, root, err := opened(s, src)
 	if err != nil {
 		return err
 	}
+	var currentOrigin string
 	runCodec := func(name string, it item) (err error) {
 		defer func() {
 			if p := recover(); p != nil {
 				err = fmt.Errorf("the codec %s fails: %v", name, p)
 			}
 		}()
-		visit(name, literal{text: c.text(it), node: it.node, source: c.source})
+		visit(currentOrigin, name, literal{text: c.text(it), node: it.node, source: c.source})
 		return nil
 	}
 	var checkRule func(it item, r *rule) error
@@ -243,6 +248,7 @@ func visitCodecs(s *language.Surface, src string, visit func(name string, l lite
 		if r == nil || n.depth > maxDepth {
 			continue
 		}
+		currentOrigin = kindName(n)
 		if err := checkRule(c.open(n), r); err != nil {
 			return err
 		}
@@ -257,13 +263,13 @@ func TestCodecPanicReadsNestedListItemAttributes(t *testing.T) {
 		t.Fatal("missing rs surface")
 	}
 	counts := map[string]int{}
-	if err := visitCodecs(s, "enum E { Var = 1 }", func(name string, l literal) {
-		counts[name+":"+l.text]++
+	if err := visitCodecsWithOrigin(s, "enum E { Var = 1 }", func(origin, name string, l literal) {
+		counts[origin+":"+name+":"+l.text]++
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if counts["rust_name:Var"] < 2 {
-		t.Fatalf("nested list-item attribute codec rust_name on 'Var' was not exercised (count=%d, want >= 2); counts=%v", counts["rust_name:Var"], counts)
+	if counts["enum_variant:rust_name:Var"] < 1 || counts["identifier:rust_name:Var"] < 1 {
+		t.Fatalf("expected nested enum_variant and identifier origins for rust_name on 'Var'; counts=%v", counts)
 	}
 }
 
