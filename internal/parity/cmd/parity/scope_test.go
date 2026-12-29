@@ -67,7 +67,7 @@ func TestParityOnScannerReports(t *testing.T) {
 		t.Helper()
 		cmd := exec.Command(bin, append([]string{"scan", "--format", "json"}, args...)...)
 		cmd.Dir = repo
-		cmd.Env = testgit.StripEnv(os.Environ())
+		cmd.Env = testgit.Env()
 		out, err := cmd.Output()
 		if err != nil {
 			t.Fatalf("scan %v: %v", args, err)
