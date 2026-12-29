@@ -42,12 +42,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	plan, err := core.DefaultPlan()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(2)
-	}
-	res, err := core.Run(plan, core.Options{
+	res, err := core.Run(core.Options{
 		Root:         *root,
 		Paths:        fs.Args(),
 		Changed:      *changed,

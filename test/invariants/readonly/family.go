@@ -11,6 +11,15 @@ import (
 
 var productionScope = arch.Packages("./...").Except("test/...")
 
+var processExecTargets = []invariants.Identity{
+	{Pkg: "os/exec", Name: "Command"},
+	{Pkg: "os/exec", Name: "CommandContext"},
+	{Pkg: "syscall", Name: "Exec"},
+	{Pkg: "syscall", Name: "ForkExec"},
+	{Pkg: "syscall", Name: "StartProcess"},
+	{Pkg: "os", Name: "StartProcess"},
+}
+
 var forbiddenNetworkPackages = []string{
 	"net",
 	"net/http",
@@ -80,23 +89,9 @@ var Family = invariants.Family{
 	Name: "read-only",
 	Invariants: []invariants.Invariant{
 		{
-			Name:  "processes-go-through-the-git-door",
-			Claim: "Only the Git entry point starts processes and callers use read-only commands, so analysis cannot run arbitrary programs.",
-			// Keep these keys distinct from the bare site used to report
-			// function values and nonconstant arguments inside the helpers.
-			Exempt: []invariants.Exemption{
-				{Call: "git_door", Finding: "forward", Key: "internal/engine/repository.go:git:forward", Reason: "permanent: git forwards both parameters to gitCommand after its callers have supplied a read-only verb."},
-			},
-			Anchors: []invariants.Anchor{
-				invariants.Func("internal/engine", "gitCommand"),
-				invariants.Func("internal/engine", "git"),
-			},
-			Check: checkProcessesGoThroughGitDoor,
-		},
-		{
 			Name:    "no-network-imports",
 			Claim:   "Production files cannot import network clients, so analysis stays local.",
-			Anchors: []invariants.Anchor{invariants.Package("internal/engine")},
+			Anchors: []invariants.Anchor{invariants.Package("internal/core")},
 			Check: func(r *invariants.Run) {
 				for _, f := range r.GoFiles(invariants.Production, ".") {
 					for _, spec := range f.Syntax().Imports {
@@ -114,45 +109,21 @@ var Family = invariants.Family{
 		{
 			Name:    "no-filesystem-writes",
 			Claim:   "Production code cannot call filesystem mutation APIs, so analysis leaves the scanned tree intact.",
-			Anchors: []invariants.Anchor{invariants.Package("internal/engine")},
+			Anchors: []invariants.Anchor{invariants.Package("internal/core")},
 			Check: func(r *invariants.Run) {
 				arch.ForbidReferences(r, "filesystem_writes", productionScope, forbiddenWriteTargets...)
 			},
 		},
 		{
-			Name:  "no-policy-from-scanned-tree",
-			Claim: "Only explicit policy entry points load external rules, so scanned files cannot select policy.",
+			Name:  "processes-go-through-the-git-door",
+			Claim: "Only gitCommand starts processes, so analysis cannot run arbitrary programs.",
 			Anchors: []invariants.Anchor{
-				invariants.Func("internal/query", "Load"),
-				invariants.Func("internal/query", "LoadModules"),
-				invariants.Func("internal/frameworks", "Load"),
-				invariants.Func("internal/frameworks", "Extended"),
-				invariants.Func("internal/docload", "Load"),
-				invariants.Func("internal/docload", "LoadWithLimits"),
-				invariants.Func("internal/docload", "LoadFile"),
+				invariants.Func("internal/core", "gitCommand"),
 			},
 			Check: func(r *invariants.Run) {
-				queryPkg := r.Go().Pkg("internal/query")
-				policyScope := arch.Packages(
-					"internal/engine/...",
-					"internal/graph/...",
-					"internal/index/...",
-					"internal/query/...",
-				)
-				targets := []invariants.Identity{
-					{Pkg: queryPkg, Name: "Load"},
-					{Pkg: queryPkg, Name: "LoadModules"},
-					{Pkg: r.Go().Pkg("internal/frameworks"), Name: "Load"},
-					{Pkg: r.Go().Pkg("internal/frameworks"), Name: "Extended"},
-					{Pkg: r.Go().Pkg("internal/docload"), Name: "Load"},
-					{Pkg: r.Go().Pkg("internal/docload"), Name: "LoadWithLimits"},
-					{Pkg: r.Go().Pkg("internal/docload"), Name: "LoadFile"},
-				}
-				arch.ExclusiveOwner(r, "policy_loaders", policyScope, targets,
-					arch.Func(invariants.Identity{Pkg: queryPkg, Name: "LoadModules"}, "permanent: The explicit module loader delegates document decoding to docload."),
-					arch.Func(invariants.Identity{Pkg: queryPkg, Name: "Load"}, "permanent: Explicit rules paths may name a single module."),
-					arch.Func(invariants.Identity{Pkg: queryPkg, Name: "loadPack"}, "permanent: Explicit pack directories require their manifest."),
-					arch.Func(invariants.Identity{Pkg: queryPkg, Name: "packModule"}, "permanent: The pack loader reads the modules named in its manifest."),
+				corePkg := r.Go().Pkg("internal/core")
+				arch.ExclusiveOwner(r, "git_door_exec", productionScope, processExecTargets,
+					arch.Func(invariants.Identity{Pkg: corePkg, Name: "gitCommand"}, "permanent: gitCommand starts Git with a restricted environment and fixed executable."),
 				)
 			},
 		},

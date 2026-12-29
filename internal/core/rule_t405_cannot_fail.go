@@ -9,6 +9,24 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// T405 (True constant) finds checks that cannot fail, such as
+// `assert len(items) >= 0`, a truthy constant arm in a conditional, a truthy
+// constant after `or`/`||`, a non-empty list/tuple (or empty `[]` in JS), or a
+// truthy literal followed by a non-literal message argument.
+// Quiet on `assert True`, literal-to-literal comparisons, dicts, sets, and shadowed `len`.
+var ruleT405 = coreRule{
+	id:     "T405",
+	title:  "True constant",
+	risk:   "The check passes without checking the behavior under test (for a conditional expression, always on the branch where the constant stands).",
+	advice: "Replace the constant condition with a check on the computed result.",
+	match: func(c *Check) (bool, string) {
+		if !c.ConstantTrue {
+			return false, ""
+		}
+		return true, c.ConstantReason
+	},
+}
+
 // litVal represents the statically known value of a literal-only expression.
 type litVal struct {
 	ok    bool
@@ -20,7 +38,8 @@ type litVal struct {
 	truth bool
 }
 
-// constantTrueForm implements the four T405 forms:
+// constantTrueForm implements four of the five T405 forms (non-negative len
+// checks are handled separately by isNonNegativeLenComparison/isNegativeLenComparison):
 //  1. Constant arm of a conditional not written as True/true.
 //  2. Truthy constant after a non-constant in `or` / `||`.
 //  3. Filled tuple or list (and empty `[]` in JS/TS/TSX). Dictionaries and sets are quiet.

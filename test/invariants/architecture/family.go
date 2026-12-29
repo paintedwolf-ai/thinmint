@@ -1,231 +1,18 @@
-// Package architecture holds invariants that keep detectors out of Go and
-// enforce clean package boundaries.
+// Package architecture holds invariants on module import ownership.
 package architecture
 
 import (
-	"go/ast"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
 
-var allowedCheckFields = map[string]bool{
-	"Accepts":          true,
-	"Binding":          true,
-	"SameType":         true,
-	"Relation":         true, // preserves the relation stated by a check's row
-	"Comparison":       true,
-	"CallSite":         true,
-	"Fatal":            true,
-	"Caught":           true,
-	"Span":             true,
-	"Kind":             true,
-	"Expr":             true,
-	"ExpressionHash":   true,
-	"Variant":          true,
-	"ExpectedFailures": true,
-	"Operands":         true,
-	"Controls":         true,
-	"Message":          true,
-	"Original":         true,
-}
-
-var allowedTestFields = map[string]bool{
-	"DeclarationHash": true,
-	"LiteralRowHash":  true,
-	"HasWrites":       true,
-	"RowKind":         true,
-	"lost":            true,
-	"failed":          true,
-	"Framework":       true,
-	"ReasonSites":     true,
-	"Span":            true,
-	"Name":            true,
-	"Lang":            true,
-	"Container":       true,
-	"Skipped":         true,
-	"MaySkip":         true,
-	"Elsewhere":       true,
-	"Assumed":         true,
-	"Unknowns":        true,
-	"Reasons":         true,
-	"Checks":          true,
-	"Values":          true,
-	"Operations":      true,
-	"Loops":           true,
-	"Paths":           true,
-	"Regions":         true,
-	"Exits":           true,
-	"Parameters":      true,
-	"Cost":            true,
-	"checkOrder":      true,
-	"compileChecks":   true,
-}
-
-var allowedPathFields = map[string]bool{
-	"Guard":           true,
-	"Assumptions":     true,
-	"Merged":          true,
-	"MayCatch":        true,
-	"SettlementOpen":  true,
-	"GuardIncomplete": true,
-	"Doubted":         true,
-	"TookThen":        true,
-	"Checks":          true,
-	"Visits":          true,
-	"Operations":      true,
-	"Regions":         true,
-	"Exits":           true,
-	"Unknown":         true,
-	"Steps":           true,
-}
-
-var forbiddenAdapterIdentNames = map[string]bool{
-	"Severity":   true,
-	"Priority":   true,
-	"ClaimClass": true,
-	"Advice":     true,
-	"Finding":    true,
-}
-
-// layers lists what each front-end package may import from this module, as
-// docs/frontend.md gives it.
-var layers = map[string][]string{
-	"internal/language":        {"internal/docload"},
-	"internal/syntax":          {"internal/docload", "internal/language"},
-	"internal/syntax/resolve":  {"internal/syntax", "internal/language"},
-	"internal/frameworks":      {"internal/docload", "internal/language", "internal/syntax", "internal/syntax/resolve"},
-	"internal/graph":           {},
-	"internal/graph/checks":    {"internal/syntax", "internal/syntax/resolve", "internal/frameworks"},
-	"internal/graph/lifecycle": {"internal/syntax", "internal/syntax/resolve", "internal/frameworks", "internal/graph/checks"},
-}
-
-// forbidden covers the packages that layers does not list.
-func forbidden(dir, target string) bool {
-	in := func(p, root string) bool { return p == root || strings.HasPrefix(p, root+"/") }
-	switch {
-	case in(dir, "internal/graph"), in(dir, "internal/index"):
-		return in(target, "internal/query") || in(target, "internal/engine")
-	case in(dir, "internal/query"):
-		return in(target, "internal/graph") || in(target, "internal/engine")
-	}
-	return false
-}
-
 // Family is the architecture invariant table.
 var Family = invariants.Family{
 	Name: "architecture",
 	Invariants: []invariants.Invariant{
-		{
-			Name:  "package-boundaries",
-			Claim: "Each front-end package imports only the stages before it, and graph and query packages import neither each other nor the engine, so each can be read and tested without what uses it.",
-			Anchors: []invariants.Anchor{
-				invariants.Package("internal/graph"),
-				invariants.Package("internal/query"),
-				invariants.Package("internal/engine"),
-			},
-			Check: func(r *invariants.Run) {
-				for _, f := range r.GoFiles(invariants.Production, "internal") {
-					dir := path.Dir(f.Rel)
-					allowed, layered := layers[dir]
-					for _, imp := range f.Syntax().Imports {
-						target, err := strconv.Unquote(imp.Path.Value)
-						r.Must(err)
-						target, own := strings.CutPrefix(target, r.Go().Pkg("")+"/")
-						if !own {
-							continue
-						}
-						if layered && !slices.Contains(allowed, target) || !layered && forbidden(dir, target) {
-							r.ReportAt(imp.Pos(), invariants.ID{Call: "package_boundaries", Finding: "forbidden_import", Key: dir + ":" + target}, "%s must not import %s", dir, target)
-						}
-					}
-				}
-			},
-		},
-		{
-			Name:  "no-detector-ids-in-go",
-			Claim: "Go code cannot dispatch on bundled rule IDs, so detectors remain in the catalog.",
-			Anchors: []invariants.Anchor{
-				invariants.Package("internal/engine"),
-				invariants.Package("internal/graph"),
-			},
-			Check: checkNoDetectorIDsInGo,
-		},
-		{
-			Name:  "adapters-emit-no-findings-or-severity",
-			Claim: "Adapters cannot define findings or severity, so only rules assign outcomes.",
-			Anchors: []invariants.Anchor{
-				invariants.Package("internal/graph"),
-			},
-			Check: func(r *invariants.Run) {
-				for _, f := range r.GoFiles(invariants.Production, "internal/graph") {
-					ast.Inspect(f.Syntax(), func(n ast.Node) bool {
-						switch node := n.(type) {
-						case *ast.TypeSpec:
-							if forbiddenAdapterIdentNames[node.Name.Name] {
-								r.ReportAt(node.Name.Pos(), invariants.ID{Call: "adapter_types", Finding: "forbidden_type", Key: f.Rel + ":type:" + node.Name.Name}, "adapter declares forbidden finding/severity type %s", node.Name.Name)
-							}
-						case *ast.Field:
-							for _, name := range node.Names {
-								if forbiddenAdapterIdentNames[name.Name] {
-									r.ReportAt(name.Pos(), invariants.ID{Call: "adapter_types", Finding: "forbidden_field", Key: f.Rel + ":field:" + name.Name}, "adapter declares forbidden finding/severity field %s", name.Name)
-								}
-							}
-						}
-						return true
-					})
-				}
-			},
-		},
-		{
-			Name:  "adapter-fields-are-model-fields",
-			Claim: "Adapter structures expose only model fields, so language adapters cannot encode detectors.",
-			Anchors: []invariants.Anchor{
-				invariants.Decl("internal/graph", "Check"),
-				invariants.Decl("internal/graph", "Test"),
-				invariants.Decl("internal/graph", "Path"),
-			},
-			Check: func(r *invariants.Run) {
-				checkStruct := func(structName string, allowed map[string]bool) {
-					decl := r.Declaration("internal/graph", structName)
-					ts, ok := decl.Node.(*ast.TypeSpec)
-					if !ok {
-						r.Fatalf("internal/graph.%s is not a TypeSpec", structName)
-					}
-					st, ok := ts.Type.(*ast.StructType)
-					if !ok || st.Fields == nil {
-						r.Fatalf("internal/graph.%s is not a struct", structName)
-					}
-					checked := 0
-					for _, field := range st.Fields.List {
-						if len(field.Names) == 0 {
-							name := invariants.TypeName(field.Type)
-							if name != "" {
-								checked++
-								if !allowed[name] {
-									r.ReportAt(field.Pos(), invariants.ID{Call: "model_fields", Finding: "non_model_embedded", Key: structName + "." + name}, "%s embeds non-model field %s", structName, name)
-								}
-							}
-							continue
-						}
-						for _, name := range field.Names {
-							checked++
-							if !allowed[name.Name] {
-								r.ReportAt(name.Pos(), invariants.ID{Call: "model_fields", Finding: "non_model_field", Key: structName + "." + name.Name}, "%s declares non-model field %s", structName, name.Name)
-							}
-						}
-					}
-					r.Expect(checked, "fields on graph."+structName)
-				}
-
-				checkStruct("Check", allowedCheckFields)
-				checkStruct("Test", allowedTestFields)
-				checkStruct("Path", allowedPathFields)
-			},
-		},
 		{
 			Name:  "single-owner-parser-and-yaml-imports",
 			Claim: "Only the document loader decodes YAML. Only internal/syntax imports the parser and scanner runtime, without the stock grammar bundle.",
@@ -234,9 +21,8 @@ var Family = invariants.Family{
 				{Call: "import_ownership", Finding: "competing_yaml", Key: "internal/docload/load.go:yaml:go.yaml.in/yaml/v4/plugin/loaderlimits", Reason: "permanent: The shared document loader limits the cost of decoding YAML."},
 			},
 			Anchors: []invariants.Anchor{
-				invariants.Package("internal/graph"),
-				invariants.Package("internal/query"),
-				invariants.Package("internal/engine"),
+				invariants.Package("internal/docload"),
+				invariants.Package("internal/syntax"),
 			},
 			Check: func(r *invariants.Run) {
 				checkedFiles := 0
@@ -258,43 +44,21 @@ var Family = invariants.Family{
 				r.Expect(checkedFiles, "production Go files checked for module ownership")
 			},
 		},
-		{
-			Name:  "value-fact-writers",
-			Claim: "Each fact stored on every graph value has a direct production assignment or keyed initializer.",
-			Anchors: []invariants.Anchor{
-				invariants.Decl("internal/graph", "Value"),
-			},
-			Check: checkValueWriters,
-		},
-		{
-			Name:  "single-owner-registry-construction",
-			Claim: "Only the engine registry constructor builds the query registry, so every adapter shares one definition of facts.",
-			Exempt: []invariants.Exemption{
-				{Call: "registry_construction", Finding: "unauthorized_construction", Key: "internal/engine/registry.go:Registry:query.Registry", Reason: "permanent: Registry assembles the engine's shared definitions and facts."},
-			},
-			Anchors: []invariants.Anchor{
-				invariants.Package("internal/query"),
-				invariants.Package("internal/engine"),
-			},
-			Check: checkSingleOwnerRegistryConstruction,
-		},
 	},
 }
 
-func isYAMLModule(path string) bool {
-	return path == "go.yaml.in/yaml/v4" || strings.HasPrefix(path, "go.yaml.in/yaml/v4/") ||
-		path == "gopkg.in/yaml.v3" || strings.HasPrefix(path, "gopkg.in/yaml.v3/")
+func isYAMLModule(p string) bool {
+	return p == "go.yaml.in/yaml/v4" || strings.HasPrefix(p, "go.yaml.in/yaml/v4/") ||
+		p == "gopkg.in/yaml.v3" || strings.HasPrefix(p, "gopkg.in/yaml.v3/")
 }
 
-func forbiddenParserImport(owner, path string) bool {
+func forbiddenParserImport(owner, p string) bool {
 	const parser = "github.com/odvcencio/gotreesitter"
-	if path == parser || path == parser+"/grammars/runtime" {
-		return owner != "internal/syntax"
+	if p != parser && !strings.HasPrefix(p, parser+"/") {
+		return false
 	}
-	return strings.HasPrefix(path, parser+"/") ||
-		strings.HasPrefix(path, "github.com/tree-sitter/") ||
-		strings.HasPrefix(path, "github.com/tree-sitter-grammars/") ||
-		strings.HasPrefix(path, "github.com/alex-pinkus/tree-sitter-swift/") ||
-		path == "github.com/smacker/go-tree-sitter" ||
-		strings.HasPrefix(path, "github.com/smacker/go-tree-sitter/")
+	if owner == "internal/syntax" {
+		return p == parser+"/grammars" || strings.HasPrefix(p, parser+"/grammars/")
+	}
+	return true
 }

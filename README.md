@@ -279,4 +279,4 @@ Individual steps:
 sh test/task.sh
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for commit sign-off, structural budgets, and shared runner usage.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for commit sign-off and shared runner usage.

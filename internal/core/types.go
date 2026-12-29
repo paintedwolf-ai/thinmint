@@ -1,4 +1,4 @@
-// Package core analyzes test files one file at a time for T405 and T409.
+// Package core analyzes test files one file at a time for T405, T409, T410, and T411.
 package core
 
 import (

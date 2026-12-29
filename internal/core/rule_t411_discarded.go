@@ -6,6 +6,30 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+// T411 (Discarded check) finds check expressions whose value is thrown away
+// as a standalone statement:
+//
+//	def test_length():
+//	    items = get_items()
+//	    len(items) > 0
+//
+// Also flags `expect(compute());` in JS/TS, `reflect.DeepEqual(a, b)` in Go,
+// and `matches!(val, Some(_));` in Rust.
+// Quiet when the result is assigned/returned/asserted, when Go passes cmp
+// options, for Chai property assertions, or for Testing Library throwing queries.
+var ruleT411 = coreRule{
+	id:     "T411",
+	title:  "Discarded check",
+	risk:   "The check result is discarded, so its value is never checked.",
+	advice: "Assert the result or complete the matcher chain.",
+	match: func(c *Check) (bool, string) {
+		if !c.DiscardedCheck {
+			return false, ""
+		}
+		return true, c.DiscardedReason
+	},
+}
+
 func newDiscardedCheck(tree *syntax.Tree, fnName string, span syntax.Span, lib, lang, reason string) Check {
 	return Check{
 		Path:            tree.Path(),
