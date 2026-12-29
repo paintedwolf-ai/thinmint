@@ -247,7 +247,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 		if old == nil {
 			part, lost, err := current.fullFile(path, p, o)
 			if errors.Is(err, graph.ErrFileLimit) {
-				reports[i] = &Report{Run: Run{UnanalyzedPaths: []Unanalyzed{{Path: path, Reason: err.Error()}}}}
+				reports[i] = &Report{Run: Run{UnanalyzedPaths: []Unanalyzed{{Path: path, Reason: stripPathPrefix(path, err.Error())}}}}
 				return nil
 			}
 			reports[i] = part
@@ -258,7 +258,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 		}
 		tests, err := current.lower(path)
 		if errors.Is(err, graph.ErrFileLimit) {
-			reports[i] = &Report{Run: Run{UnanalyzedPaths: []Unanalyzed{{Path: path, Reason: err.Error()}}}}
+			reports[i] = &Report{Run: Run{UnanalyzedPaths: []Unanalyzed{{Path: path, Reason: stripPathPrefix(path, err.Error())}}}}
 			return nil
 		}
 		if err != nil {
