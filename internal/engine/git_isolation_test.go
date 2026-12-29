@@ -596,9 +596,7 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		testgit.Run(t, dir, "add", ".")
 		testgit.Run(t, dir, "commit", "-qm", "add large test file")
 
-		if err := os.Remove(filepath.Join(dir, "other", "big_suite.py")); err != nil {
-			t.Fatal(err)
-		}
+		testgit.Run(t, dir, "rm", "-q", "other/big_suite.py")
 		// Tight storage fits the remaining small files in current, but classifying
 		// HEAD's large deleted blob hits the storage limit.
 		rep, err := scan(plan, Options{Dir: dir, Severity: "low", Workers: 1}, syntax.NewStorage(pad/2, syntax.ArrayLimit), graph.FileLimit)
