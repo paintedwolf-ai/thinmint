@@ -1995,11 +1995,11 @@ the exits open on its own return path. Detached or conditionally observed failur
 leave the test open. Helpers containing an await have uncertain effects across
 the suspension. The analysis does not schedule continuations.
 
-For a hook with `result: settles`, `completion_parameter` gives the zero-based
-position at which a parameter can switch the hook to callback completion.
+For a hook or test with `result: settles`, `completion_parameter` gives the zero-based
+position at which a parameter can switch it to callback completion.
 For example, Jest uses position 0 and Node uses position 1 after the test
-context. When that parameter is present, the hook body still runs but its
-completion stays open. The built-in rows cover setup for a suite or test
+context. When that parameter is present, the body still runs but its
+completion stays open. The built-in rows cover tests, setup for a suite or test
 and teardown for one test. A rejection from suite teardown is outside the
 individual test's result. Returning a cleanup function is a separate,
 unresolved effect.
