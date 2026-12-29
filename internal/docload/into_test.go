@@ -10,6 +10,17 @@ type shade string
 
 func (shade) Values() []string { return []string{"light", "dark"} }
 
+type upper string
+
+func (u *upper) DecodeDoc(n *Node) error {
+	s, ok := n.Text()
+	if !ok {
+		return n.Errorf("expected text for upper")
+	}
+	*u = upper(strings.ToUpper(s))
+	return nil
+}
+
 type sample struct {
 	Name   string            `doc:"name,required"`
 	Size   string            `doc:"size" oneof:"small large"`
@@ -17,6 +28,7 @@ type sample struct {
 	Counts map[string]int    `doc:"counts"`
 	Next   *sample           `doc:"next"`
 	Raw    *Node             `doc:"raw"`
+	Custom upper             `doc:"custom"`
 	Labels map[string]string `doc:"labels"`
 	Strict bool              `doc:"strict"`
 }
@@ -26,18 +38,23 @@ func TestInto(t *testing.T) {
 	for _, c := range []struct {
 		name, doc, err string
 		want           *sample
+		wantRawKey     string
+		wantRawVal     string
 	}{
 		{
 			name: "complete",
-			doc:  "name: a\nsize: small\nshades: [light, dark]\ncounts: {x: 2}\nnext: {name: b}\nstrict: true",
+			doc:  "name: a\nsize: small\nshades: [light, dark]\ncounts: {x: 2}\nnext: {name: b}\nraw: {k: v}\ncustom: hello\nstrict: true",
 			want: &sample{
 				Name:   "a",
 				Size:   "small",
 				Shades: []shade{"light", "dark"},
 				Counts: map[string]int{"x": 2},
 				Next:   &sample{Name: "b"},
+				Custom: "HELLO",
 				Strict: true,
 			},
+			wantRawKey: "k",
+			wantRawVal: "v",
 		},
 		{
 			name: "one value for a list",
@@ -52,6 +69,7 @@ func TestInto(t *testing.T) {
 		{name: "value outside the set", doc: "name: a\nsize: huge", err: `m.yaml:2:7: "huge" is not one of small, large`},
 		{name: "value outside a closed type", doc: "name: a\nshades: [red]", err: `m.yaml:2:10: "red" is not one of light, dark`},
 		{name: "nested error", doc: "name: a\nnext: {size: small}", err: `m.yaml:2:7: missing "name"`},
+		{name: "custom decoder error", doc: "name: a\ncustom: 123", err: "expected text for upper"},
 		{
 			name: "quoted shift operator",
 			doc:  "name: a\nshades: dark\nlabels: {\"<<\": shl}",
@@ -74,6 +92,16 @@ func TestInto(t *testing.T) {
 			if c.err == "" {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
+				}
+				if c.wantRawKey != "" {
+					if got.Raw == nil || !got.Raw.IsObject() {
+						t.Fatalf("Raw = %+v, want object node", got.Raw)
+					}
+					v, ok := got.Raw.Field(c.wantRawKey)
+					if !ok || v.Scalar != c.wantRawVal {
+						t.Fatalf("Raw[%q] = %+v, want %q", c.wantRawKey, v, c.wantRawVal)
+					}
+					got.Raw = nil
 				}
 				if !reflect.DeepEqual(got, *c.want) {
 					t.Fatalf("got %+v, want %+v", got, *c.want)

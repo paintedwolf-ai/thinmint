@@ -75,40 +75,46 @@ func IsolateProcess(t testing.TB) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_TERMINAL_PROMPT", "0")
 	t.Setenv("XDG_CONFIG_HOME", disabledXDGConfigHome)
+	t.Setenv("GIT_CONFIG_COUNT", "2")
+	t.Setenv("GIT_CONFIG_KEY_0", "maintenance.auto")
+	t.Setenv("GIT_CONFIG_VALUE_0", "false")
+	t.Setenv("GIT_CONFIG_KEY_1", "gc.auto")
+	t.Setenv("GIT_CONFIG_VALUE_1", "0")
+}
+
+func gitCommand(dir string, extraArgs, extraEnv []string, args ...string) *exec.Cmd {
+	full := make([]string, 0, len(args)+len(extraArgs)+6)
+	if dir != "" {
+		full = append(full, "-C", dir)
+	}
+	full = append(full, extraArgs...)
+	full = append(full, "-c", "maintenance.auto=false", "-c", "gc.auto=0")
+	full = append(full, args...)
+	cmd := exec.Command("git", full...)
+	cmd.Env = Env(extraEnv...)
+	return cmd
 }
 
 // Command returns an exec.Cmd for git scoped to dir (when non-empty) with an
 // isolated per-command environment and automatic maintenance disabled.
 func Command(dir string, args ...string) *exec.Cmd {
-	full := make([]string, 0, len(args)+6)
-	if dir != "" {
-		full = append(full, "-C", dir)
-	}
-	full = append(full, "-c", "maintenance.auto=false", "-c", "gc.auto=0")
-	full = append(full, args...)
-	cmd := exec.Command("git", full...)
-	cmd.Env = Env()
-	return cmd
+	return gitCommand(dir, nil, nil, args...)
 }
 
 // FixtureCommand returns an exec.Cmd for git fixture setup scoped to dir with
 // hooks and automatic maintenance disabled, deterministic author/committer
 // identity, and isolated env.
 func FixtureCommand(dir string, args ...string) *exec.Cmd {
-	full := make([]string, 0, len(args)+8)
-	if dir != "" {
-		full = append(full, "-C", dir)
-	}
-	full = append(full, "-c", "core.hooksPath=/dev/null", "-c", "maintenance.auto=false", "-c", "gc.auto=0")
-	full = append(full, args...)
-	cmd := exec.Command("git", full...)
-	cmd.Env = Env(
-		"GIT_AUTHOR_NAME=Test",
-		"GIT_AUTHOR_EMAIL=test@example.invalid",
-		"GIT_COMMITTER_NAME=Test",
-		"GIT_COMMITTER_EMAIL=test@example.invalid",
+	return gitCommand(dir,
+		[]string{"-c", "core.hooksPath=/dev/null"},
+		[]string{
+			"GIT_AUTHOR_NAME=Test",
+			"GIT_AUTHOR_EMAIL=test@example.invalid",
+			"GIT_COMMITTER_NAME=Test",
+			"GIT_COMMITTER_EMAIL=test@example.invalid",
+		},
+		args...,
 	)
-	return cmd
 }
 
 // Run executes a fixture Git command scoped to dir and fails t on error.

@@ -108,3 +108,130 @@ func TestWordThatIsABooleanElsewhereNeedsQuotes(t *testing.T) {
 		t.Errorf("a longer word: %v", err)
 	}
 }
+
+func TestInputLimitsPaired(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, file string
+		bad, good  string
+		wantReason string
+	}{
+		{
+			name:       "unpaired surrogate",
+			file:       "s.json",
+			bad:        `{"a":"\ud800"}`,
+			good:       `{"a":"\ud83d\ude00"}`,
+			wantReason: "unpaired surrogate",
+		},
+		{
+			name:       "scalar over 16384 bytes",
+			file:       "len.yaml",
+			bad:        "a: " + strings.Repeat("x", 16385) + "\n",
+			good:       "a: " + strings.Repeat("x", 16384) + "\n",
+			wantReason: "oversized or interpolated scalar",
+		},
+		{
+			name:       "scalar with interpolation marker",
+			file:       "interp.yaml",
+			bad:        "a: \"${HOME}\"\n",
+			good:       "a: \"$ {HOME}\"\n",
+			wantReason: "oversized or interpolated scalar",
+		},
+		{
+			name:       "YAML directive",
+			file:       "dir.yaml",
+			bad:        "%YAML 1.2\n---\na: 1\n",
+			good:       "# YAML 1.2\na: 1\n",
+			wantReason: "directive",
+		},
+		{
+			name:       "YAML anchor",
+			file:       "anchor.yaml",
+			bad:        "a: &x 1\n",
+			good:       "a: 1\n",
+			wantReason: "anchor",
+		},
+		{
+			name:       "YAML alias",
+			file:       "alias.yaml",
+			bad:        "a: *x\n",
+			good:       "a: \"*x\"\n",
+			wantReason: "alias",
+		},
+		{
+			name:       "YAML tag",
+			file:       "tag.yaml",
+			bad:        "a: !!str 1\n",
+			good:       "a: \"1\"\n",
+			wantReason: "tag",
+		},
+		{
+			name:       "YAML merge key",
+			file:       "merge.yaml",
+			bad:        "<<: {a: 1}\n",
+			good:       "\"<<\": {a: 1}\n",
+			wantReason: "merge",
+		},
+		{
+			name:       "YAML non-string key",
+			file:       "numkey.yaml",
+			bad:        "1: a\n",
+			good:       "\"1\": a\n",
+			wantReason: "string key",
+		},
+		{
+			name:       "unquoted timestamp",
+			file:       "ts.yaml",
+			bad:        "at: 2024-01-02\n",
+			good:       "at: \"2024-01-02\"\n",
+			wantReason: "timestamp",
+		},
+		{
+			name:       "non-lowercase boolean",
+			file:       "bool.yaml",
+			bad:        "ok: True\n",
+			good:       "ok: true\n",
+			wantReason: "lowercase boolean",
+		},
+		{
+			name:       "trailing JSON",
+			file:       "trail.json",
+			bad:        `{"a":1} {"b":2}`,
+			good:       `{"a":1}`,
+			wantReason: "trailing JSON",
+		},
+		{
+			name:       "second YAML document",
+			file:       "multi.yaml",
+			bad:        "a: 1\n---\nb: 2\n",
+			good:       "a: 1\n",
+			wantReason: "one YAML document",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := Decode(Source{Name: tc.file, Data: []byte(tc.bad)}); err == nil || !strings.Contains(err.Error(), tc.wantReason) {
+				t.Errorf("bad input: got %v, want error containing %q", err, tc.wantReason)
+			}
+			if _, err := Decode(Source{Name: tc.file, Data: []byte(tc.good)}); err != nil {
+				t.Errorf("good input: unexpected error %v", err)
+			}
+		})
+	}
+
+	t.Run("not a regular file", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		reg := filepath.Join(dir, "ok.yaml")
+		if err := os.WriteFile(reg, []byte("a: 1\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadFile(dir, DefaultLimits()); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+			t.Fatalf("directory: got %v, want not a regular file", err)
+		}
+		if _, err := LoadFile(reg, DefaultLimits()); err != nil {
+			t.Fatalf("regular file: unexpected error %v", err)
+		}
+	})
+}
