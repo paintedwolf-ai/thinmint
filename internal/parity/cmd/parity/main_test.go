@@ -147,4 +147,17 @@ func TestCLIExitCodesAndFormats(t *testing.T) {
 	if code := run([]string{base, emptyObj}, &out, &errBuf); code != 2 {
 		t.Fatalf("empty object exit = %d, want 2\nstderr: %s", code, errBuf.String())
 	}
+
+	// Claim-only change -> exit 1 and text output prints the claim change.
+	claimRep := validReport("v2", "id-1")
+	claimRep.Groups[0].Findings[0].Rule.Claim = "admits"
+	claimDiff := writeReportFile(t, dir, "claim.json", claimRep)
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{base, claimDiff}, &out, &errBuf); code != 1 {
+		t.Fatalf("claim diff exit = %d, want 1\nstdout: %s\nstderr: %s", code, out.String(), errBuf.String())
+	}
+	if !strings.Contains(out.String(), `claim "cannot_fail"->"admits"`) {
+		t.Fatalf("expected claim change in text output:\n%s", out.String())
+	}
 }

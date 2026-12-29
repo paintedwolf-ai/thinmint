@@ -14,21 +14,23 @@ import (
 
 // mapping says how one grammar writes the common tree.
 type mapping struct {
-	grammar    *grammar
-	reserved   []string
-	separators []string
-	groups     map[string][]string // expanded to kinds
-	kinds      map[string]*rule    // an unnamed token is written 'x'
+	grammar        *grammar
+	reserved       []string
+	separators     []string
+	nestedComments bool
+	groups         map[string][]string // expanded to kinds
+	kinds          map[string]*rule    // an unnamed token is written 'x'
 }
 
 type mappingFile struct {
-	Grammar    string              `doc:"grammar,required"`
-	Like       string              `doc:"like"`
-	Reserved   []string            `doc:"reserved"`
-	Separators []string            `doc:"separators"` // tokens that only stand between things
-	Groups     map[string][]string `doc:"groups"`
-	Shared     map[string]*rule    `doc:"shared"`
-	Kinds      map[string]*rule    `doc:"kinds,required"`
+	Grammar        string              `doc:"grammar,required"`
+	Like           string              `doc:"like"`
+	Reserved       []string            `doc:"reserved"`
+	Separators     []string            `doc:"separators"` // tokens that only stand between things
+	NestedComments bool                `doc:"nested_comments"`
+	Groups         map[string][]string `doc:"groups"`
+	Shared         map[string]*rule    `doc:"shared"`
+	Kinds          map[string]*rule    `doc:"kinds,required"`
 }
 
 type table = map[string]string
@@ -408,7 +410,7 @@ func loadMapping(name string, read reader) (*mapping, error) {
 	if err := f.link(own); err != nil {
 		return nil, err
 	}
-	m.reserved, m.separators = f.Reserved, f.Separators
+	m.reserved, m.separators, m.nestedComments = f.Reserved, f.Separators, f.NestedComments
 	c := &checker{mapping: m, doc: doc}
 	if err := c.check(f); err != nil {
 		return nil, err
@@ -552,6 +554,9 @@ func (f *mappingFile) inherit(base *mappingFile, g *grammar) {
 		}
 	}
 	f.Reserved = append(f.Reserved, base.Reserved...)
+	if !f.NestedComments {
+		f.NestedComments = base.NestedComments
+	}
 }
 
 func sortedKeys[K ~string, V any](m map[K]V) []K { return slices.Sorted(maps.Keys(m)) }
