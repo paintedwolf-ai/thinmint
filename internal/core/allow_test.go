@@ -339,6 +339,18 @@ func TestAllowCompareAccounting(t *testing.T) {
 	if c4.Findings[0].Status != "allowed" || c4.Findings[1].Status != "acknowledged" || c4.AckCount != 1 || c4.OldCount != 0 {
 		t.Errorf("unchanged allowed with ack: %+v", c4)
 	}
+
+	// Base test_old open; head test_old untouched + new test_other allowed in same file or another file (664).
+	otherAllowedSameFile := Finding{RuleID: "T405", Path: "test_a.py", Function: "test_other", Line: 10, Column: 5, CheckText: "assert len(x) >= 0", Status: "allowed"}
+	c5 := Compare([]Finding{openA}, []Finding{openA, otherAllowedSameFile}, nil)
+	if c5.NewCount != 0 || c5.OldCount != 1 || c5.Findings[0].Status != "old" || c5.Findings[1].Status != "allowed" {
+		t.Errorf("untouched open + new allowed same file: new=%d old=%d findings=%+v", c5.NewCount, c5.OldCount, c5.Findings)
+	}
+	otherAllowedOtherFile := Finding{RuleID: "T405", Path: "test_other.py", Function: "test_other", Line: 2, Column: 5, CheckText: "assert len(x) >= 0", Status: "allowed"}
+	c6 := Compare([]Finding{openA}, []Finding{openA, otherAllowedOtherFile}, nil)
+	if c6.NewCount != 0 || c6.OldCount != 1 || c6.Findings[0].Status != "old" || c6.Findings[1].Status != "allowed" {
+		t.Errorf("untouched open + new allowed other file: new=%d old=%d findings=%+v", c6.NewCount, c6.OldCount, c6.Findings)
+	}
 }
 
 func TestAllowMultilineDecoratorsAndSubtestsAndMultilineChecks(t *testing.T) {
@@ -497,5 +509,17 @@ test("a", () => {
 	}
 	if hasAllowNotice(res.Report.Unread, "covers no finding") {
 		t.Errorf("disabled rule should not emit covers-no-finding notice: %+v", res.Report.Unread)
+	}
+
+	// Allow comment without a reason is invalid and leaves the finding open (664).
+	noReason := scanAllowFile(t, "test_noreason.py", `# thinmint: allow T405
+def test_a():
+    assert len(items) >= 0
+`)
+	if len(noReason.Findings) != 1 || noReason.Findings[0].Status != "" {
+		t.Errorf("allow without reason must leave finding open: %+v", noReason.Findings)
+	}
+	if !hasAllowNotice(noReason.Notices, "invalid thinmint: directive") {
+		t.Errorf("expected invalid thinmint: directive notice for missing reason, got %+v", noReason.Notices)
 	}
 }

@@ -13,7 +13,6 @@ type allowDirective struct {
 	line       int
 	standalone bool
 	ruleIDs    []string
-	reason     string
 	used       map[string]bool
 	target     *testRange // non-nil when attached to a test header/first line
 }
@@ -42,7 +41,7 @@ func applyAllowComments(tree *syntax.Tree, src []byte, checks []Check, findings 
 	var notices []Unread
 	for _, sp := range comments {
 		raw := tree.Source(sp)
-		ids, reason, state := parseAllowDirective(raw, prefix)
+		ids, state := parseAllowDirective(raw, prefix)
 		switch state {
 		case allowIgnore:
 			continue
@@ -75,7 +74,6 @@ func applyAllowComments(tree *syntax.Tree, src []byte, checks []Check, findings 
 			line:       sp.Line,
 			standalone: isStandaloneComment(src, sp.Start),
 			ruleIDs:    valid,
-			reason:     reason,
 			used:       map[string]bool{},
 		})
 	}
@@ -190,8 +188,8 @@ const (
 
 // parseAllowDirective parses `<prefix> thinmint: allow ID[,ID...] reason`.
 // Ordinary comments return allowIgnore; comments starting with `thinmint:`
-// (including block comments) that cannot be parsed return allowMalformed.
-func parseAllowDirective(raw, prefix string) (ids []string, reason string, state allowParseState) {
+// (including block comments) or missing rule IDs or a reason return allowMalformed.
+func parseAllowDirective(raw, prefix string) (ids []string, state allowParseState) {
 	s := strings.TrimSpace(raw)
 	if !strings.HasPrefix(s, prefix) {
 		// Detect block comments like /* thinmint: ... */.
@@ -199,26 +197,26 @@ func parseAllowDirective(raw, prefix string) (ids []string, reason string, state
 			body := strings.TrimPrefix(s, "/*")
 			body = strings.TrimLeft(body, " \t\r\n*")
 			if strings.HasPrefix(body, "thinmint:") {
-				return nil, "", allowMalformed
+				return nil, allowMalformed
 			}
 		}
-		return nil, "", allowIgnore
+		return nil, allowIgnore
 	}
 	s = strings.TrimSpace(strings.TrimPrefix(s, prefix))
 	if !strings.HasPrefix(s, "thinmint:") {
-		return nil, "", allowIgnore
+		return nil, allowIgnore
 	}
 	s = strings.TrimSpace(strings.TrimPrefix(s, "thinmint:"))
 	if !strings.HasPrefix(s, "allow") {
-		return nil, "", allowMalformed
+		return nil, allowMalformed
 	}
 	rest := strings.TrimPrefix(s, "allow")
 	if rest == "" || (rest[0] != ' ' && rest[0] != '\t') {
-		return nil, "", allowMalformed
+		return nil, allowMalformed
 	}
 	rest = strings.TrimSpace(rest)
 	if rest == "" {
-		return nil, "", allowMalformed
+		return nil, allowMalformed
 	}
 	// Collect one or more comma-separated rule IDs (allowing optional space after comma).
 	fields := strings.Fields(rest)
@@ -238,10 +236,10 @@ func parseAllowDirective(raw, prefix string) (ids []string, reason string, state
 			break
 		}
 	}
-	if len(ids) == 0 {
-		return nil, "", allowMalformed
+	if len(ids) == 0 || idx >= len(fields) {
+		return nil, allowMalformed
 	}
-	return ids, strings.Join(fields[idx:], " "), allowOK
+	return ids, allowOK
 }
 
 func makeLineOf(src []byte) func(int) int {
