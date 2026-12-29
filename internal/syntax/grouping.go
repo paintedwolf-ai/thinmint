@@ -322,15 +322,48 @@ func (g *grouping) ends(l link) *Draft {
 // signs has the operator that a token is without an operand before it.
 var signs = map[string]string{string(OpSub): string(OpNeg), string(OpAdd): string(OpPos), string(OpMul): string(OpDereference), string(OpBitAnd): string(OpAddress)}
 
+// blankComments overwrites line comments and (possibly nested) block comments
+// with spaces, preserving byte offsets.
+func blankComments(raw []byte) {
+	for i := 0; i < len(raw); {
+		if i+1 < len(raw) && raw[i] == '/' && raw[i+1] == '/' {
+			for i < len(raw) && raw[i] != '\n' {
+				raw[i] = ' '
+				i++
+			}
+			continue
+		}
+		if i+1 < len(raw) && raw[i] == '/' && raw[i+1] == '*' {
+			depth := 1
+			raw[i], raw[i+1] = ' ', ' '
+			i += 2
+			for i < len(raw) && depth > 0 {
+				if i+1 < len(raw) && raw[i] == '/' && raw[i+1] == '*' {
+					depth++
+					raw[i], raw[i+1] = ' ', ' '
+					i += 2
+					continue
+				}
+				if i+1 < len(raw) && raw[i] == '*' && raw[i+1] == '/' {
+					depth--
+					raw[i], raw[i+1] = ' ', ' '
+					i += 2
+					continue
+				}
+				raw[i] = ' '
+				i++
+			}
+			continue
+		}
+		i++
+	}
+}
+
 // tokenBefore returns the place of the last token between from and an operand,
 // where only parentheses may follow it.
 func (t tight) tokenBefore(from int, operand Span) Span {
 	raw := slices.Clone(t.source[from:operand.Start])
-	for _, m := range comments.FindAllIndex(raw, -1) {
-		for i := m[0]; i < m[1]; i++ {
-			raw[i] = ' '
-		}
-	}
+	blankComments(raw)
 	text := strings.TrimRight(string(raw), "( \t\r\n")
 	at := from + max(len(text)-1, 0)
 	s := t.place(at, operand)

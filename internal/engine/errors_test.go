@@ -320,7 +320,7 @@ func TestIdenticalCoverageStopsAtReadableOwner(t *testing.T) {
 		}
 		return []*graph.Test{test}, nil
 	}
-	if _, err := s.coverIdentical(); err != nil {
+	if _, _, err := s.coverIdentical(); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(calls, []string{"suite/one.py", "suite/two.py"}) || s.parsing["suite/one.py"] != existingLoss || s.parsing["suite/two.py"] != readable {

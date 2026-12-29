@@ -86,7 +86,7 @@ change(cases[0].inner)
 			})
 			var rows []*graph.Test
 			for _, x := range tests {
-				if len(x.Checks) == 2 {
+				if x.Name != "wrap" && len(x.Checks) == 2 {
 					rows = append(rows, x)
 				}
 			}

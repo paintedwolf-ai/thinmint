@@ -121,6 +121,7 @@ type candidateSources struct {
 	content  origins[string]
 	hidden   map[string]bool
 	refused  map[string][]Unanalyzed
+	errors   map[string][]Unanalyzed
 }
 
 // priorCandidates runs once, only when a test remains unpaired. Base
@@ -132,6 +133,7 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 		content:  origins[string]{},
 		hidden:   map[string]bool{},
 		refused:  map[string][]Unanalyzed{},
+		errors:   map[string][]Unanalyzed{},
 	}
 	var removed []string
 	for path := range old.tracked {
@@ -194,6 +196,7 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 				Path:   path,
 				Reason: inBase + stripPathPrefix(path, err.Error()),
 			})
+			out.errors[key.surface.OriginFamily] = append(out.errors[key.surface.OriginFamily], fileRefusalError(path, inBase, err)...)
 			if key.digest != "" {
 				out.content.add(key.digest, path)
 			}
@@ -227,6 +230,7 @@ type priorEvidence struct {
 	uncertain bool
 	unmatched map[*graph.Test]string
 	refused   []Unanalyzed
+	errors    []Unanalyzed
 }
 
 func sameBindings(a, b *graph.Test) bool {
@@ -373,6 +377,7 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 	if sources.content.other(current.files[path], from) || sources.hidden[domain] {
 		if sources.hidden[domain] {
 			p.refused = append(p.refused, sources.refused[domain]...)
+			p.errors = append(p.errors, sources.errors[domain]...)
 		}
 		// Other origins can veto novelty but cannot damage a local inventory.
 		for _, t := range tests {
