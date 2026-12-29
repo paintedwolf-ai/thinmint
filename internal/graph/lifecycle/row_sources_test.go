@@ -149,54 +149,80 @@ func TestTableConsumersAcrossFiles(t *testing.T) {
 	t.Parallel()
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, table := range []string{"[[1],[2]]", "[[make(1)],[make(2)]]", "[{run:()=>1},{run:()=>2}]"} {
-			for use, rows := range map[string]int{
-				"const local = cases[0]":                2,
-				"test.each(cases)('also', x => {})":     2,
-				"cases[0] = [3]":                        0,
-				"cases.push([3])":                       0,
-				"const ref = cases; ref[1] = [4]":       0,
-				"change(cases)":                         0,
-				"test.skipIf(cases)('other', () => {})": 0,
+			for use, want := range map[string]struct {
+				rows     int
+				affected bool
+			}{
+				"const local = cases[0]":                {2, false},
+				"test.each(cases)('also', x => {})":     {2, false},
+				"cases[0] = [3]":                        {0, false},
+				"cases.push([3])":                       {0, false},
+				"const ref = cases; ref[1] = [4]":       {0, false},
+				"change(cases)":                         {0, false},
+				"test.skipIf(cases)('other', () => {})": {0, false},
 			} {
-				checkConsumers(t, ext, "each", table, use, rows)
+				checkConsumers(t, ext, "each", table, use, want.rows, want.affected)
 			}
 		}
-		checkConsumers(t, ext, "each", "[[1],[2]]", "change(cases[0][0])", 2)
+		checkConsumers(t, ext, "each", "[[1],[2]]", "change(cases[0][0])", 2, false)
 		for _, value := range []string{"make(1)", "()=>1"} {
-			for _, row := range []struct{ entry, read string }{{value, "cases[0]"}, {"[" + value + "]", "cases[0][0]"}} {
-				for use, count := range map[string]int{
-					"const x = " + row.read:            1,
-					"change(" + row.read + ")":         1,
-					"const x = " + row.read + ";x.y=1": 0,
-					row.read + ".y.push(1)":            1,
-					"change(" + row.read + "[key])":    1,
+			for _, row := range []struct{ entry, neighbor, read string }{
+				{value, "2", "cases[0]"},
+				{"[" + value + "]", "[2]", "cases[0][0]"},
+			} {
+				for use, want := range map[string]struct {
+					count    int
+					affected bool
+				}{
+					"const x = " + row.read:            {2, false},
+					"change(" + row.read + ")":         {2, true},
+					"const x = " + row.read + ";x.y=1": {0, false},
+					row.read + ".y.push(1)":            {2, true},
+					"change(" + row.read + "[key])":    {2, true},
 				} {
-					checkConsumers(t, ext, "for", "["+row.entry+"]", use, count)
+					checkConsumers(t, ext, "for", "["+row.entry+","+row.neighbor+"]", use, want.count, want.affected)
 				}
 			}
 		}
 		for _, table := range []string{"[[1],[2]]", "[[make(1)],[make(2)]]"} {
-			for use, rows := range map[string]int{
-				"cases[0][0] = compute(1)":         0,
-				"cases[0].push(2)":                 2,
-				"const row = cases[0]; row[0] = 3": 0,
-				"change(cases[0])":                 2,
+			for use, want := range map[string]struct {
+				rows     int
+				affected bool
+			}{
+				"cases[0][0] = compute(1)":         {0, false},
+				"cases[0].push(2)":                 {2, true},
+				"const row = cases[0]; row[0] = 3": {0, false},
+				"change(cases[0])":                 {2, true},
 			} {
-				checkConsumers(t, ext, "each", table, use, rows)
+				checkConsumers(t, ext, "each", table, use, want.rows, want.affected)
 			}
 		}
 	}
 }
 
-func checkConsumers(t *testing.T, ext, method, table, use string, rows int) {
+func checkConsumers(t *testing.T, ext, method, table, use string, wantRows int, row0Affected bool) {
 	t.Helper()
 	path := "suite.test." + ext
 	const runner = "import {test} from 'vitest';"
-	checkTable(t, ext+" "+table+" "+use, map[string]string{
+	rows := checkTable(t, ext+" "+table+" "+use, map[string]string{
 		path:          runner + "import './edit'; import {cases as saved} from './data'; test." + method + "(saved)('checks', x => {})",
 		"data." + ext: "export const cases=" + table,
 		"edit." + ext: runner + "import {cases} from './data';" + use,
-	}, path, rows)
+	}, path, wantRows)
+	if wantRows == 0 {
+		return
+	}
+	if len(rows) < 2 || len(rows[0].Cells) == 0 || len(rows[1].Cells) == 0 {
+		t.Fatalf("%s %s %s: expected at least 2 rows with cells, got %+v", ext, table, use, rows)
+	}
+	hasDoubt0 := len(rows[0].Cells[0].Doubt) > 0
+	hasDoubt1 := len(rows[1].Cells[0].Doubt) > 0
+	if hasDoubt0 != row0Affected {
+		t.Errorf("%s %s %s: row 0 cell 0 doubt=%v, want affected=%v", ext, table, use, rows[0].Cells[0].Doubt, row0Affected)
+	}
+	if hasDoubt1 {
+		t.Errorf("%s %s %s: unaffected neighbor row 1 cell 0 unexpectedly got doubt=%v", ext, table, use, rows[1].Cells[0].Doubt)
+	}
 }
 
 func TestTableArguments(t *testing.T) {

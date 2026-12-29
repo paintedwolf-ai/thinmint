@@ -62,6 +62,44 @@ test.each(cases)('x', (n, obj, extra) => {})
 	}
 }
 
+func TestNestedPartDoubtOnFreshLiteralInSubtest(t *testing.T) {
+	t.Parallel()
+	tests := lowerSource(t, map[string]string{
+		"a.test.ts": `import {test, expect} from "vitest"
+const cases = [{inner: {v: 1}, safe: 2}, {inner: {v: 3}, safe: 4}]
+change(cases[0].inner)
+test.each(cases)("x", (row) => {
+  expect(row.inner.v).toBe(1)
+  expect(row.safe).toBe(2)
+})
+`,
+	})
+	if len(tests) != 2 {
+		t.Fatalf("got %d tests, want 2", len(tests))
+	}
+	// Row 0: nested part row.inner.v was mutated -> must not resolve to literal 1,
+	// while untouched sibling row.safe stays known (2).
+	if len(tests[0].Checks) != 2 {
+		t.Fatalf("row 0 checks=%d, want 2", len(tests[0].Checks))
+	}
+	if op := tests[0].Checks[0].Operands[0]; op.Kind == "number" || op.Raw == "1" {
+		t.Errorf("row 0 mutated nested part row.inner.v stayed known literal (kind=%q raw=%q unknown=%v)", op.Kind, op.Raw, op.Unknown)
+	}
+	if op := tests[0].Checks[1].Operands[0]; op.Kind != "number" || op.Unknown || op.Raw != "2" {
+		t.Errorf("row 0 untouched sibling row.safe = (kind=%q raw=%q unknown=%v), want number 2 known", op.Kind, op.Raw, op.Unknown)
+	}
+	// Row 1: unaffected neighbor keeps both inner.v (3) and safe (4) known.
+	if len(tests[1].Checks) != 2 {
+		t.Fatalf("row 1 checks=%d, want 2", len(tests[1].Checks))
+	}
+	if op := tests[1].Checks[0].Operands[0]; op.Kind != "number" || op.Unknown || op.Raw != "3" {
+		t.Errorf("row 1 unaffected row.inner.v = (kind=%q raw=%q unknown=%v), want number 3 known", op.Kind, op.Raw, op.Unknown)
+	}
+	if op := tests[1].Checks[1].Operands[0]; op.Kind != "number" || op.Unknown || op.Raw != "4" {
+		t.Errorf("row 1 unaffected row.safe = (kind=%q raw=%q unknown=%v), want number 4 known", op.Kind, op.Raw, op.Unknown)
+	}
+}
+
 func TestLateEvaluatedStoredTableCells(t *testing.T) {
 	t.Parallel()
 	const wantReason = "the value computed while registering a row is not known"
