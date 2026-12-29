@@ -138,6 +138,7 @@ func conditionalDefinitions(defs ...string) string {
 }
 
 func TestAcknowledgementStaysWithItsDuplicate(t *testing.T) {
+	t.Parallel()
 	const other = "def test_d():\n    assert run(1) == 2\n"
 	for name, c := range map[string]struct{ kept, inserted string }{
 		"control flow":   {"def test_d():\n    if flag:\n        pass\n    assert True\n\n", "def test_d():\n    for q in rows:\n        pass\n    assert True\n\n"},
@@ -167,6 +168,7 @@ func TestAcknowledgementStaysWithItsDuplicate(t *testing.T) {
 }
 
 func TestEditingOneDuplicateKeepsItsSiblings(t *testing.T) {
+	t.Parallel()
 	files := func(extra string) map[string]string {
 		return map[string]string{"duplicate.test.js": `import { it, expect } from "vitest";
 it("price", () => { ` + extra + `expect(true).toBe(true); });
@@ -183,6 +185,7 @@ it("price", () => { expect(1).toBe(1); });
 }
 
 func TestInsertedRowKeepsAcknowledgementsWithTheirValues(t *testing.T) {
+	t.Parallel()
 	table := func(rows string) map[string]string {
 		return map[string]string{
 			"lib.py":    "def bump(n):\n    return n + 1\n",
@@ -207,6 +210,7 @@ func TestInsertedRowKeepsAcknowledgementsWithTheirValues(t *testing.T) {
 }
 
 func TestIncompleteBaseIsNeverNew(t *testing.T) {
+	t.Parallel()
 	constants := func(from, to int) map[string]string {
 		var b strings.Builder
 		b.WriteString("def test_a():\n")
@@ -247,6 +251,7 @@ func TestIncompleteBaseIsNeverNew(t *testing.T) {
 }
 
 func TestSuiteLabelsStayDistinctAcrossAdapters(t *testing.T) {
+	t.Parallel()
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		t.Run(ext, func(t *testing.T) {
 			const head = "import { describe, it, expect } from 'vitest';\n"
@@ -284,6 +289,7 @@ func TestSuiteLabelsStayDistinctAcrossAdapters(t *testing.T) {
 }
 
 func TestContainerWalkLimitIsReported(t *testing.T) {
+	t.Parallel()
 	nested := func(depth int) map[string]string {
 		body := "if true != true { t.Fatal() }"
 		for range depth {
@@ -300,6 +306,7 @@ func TestContainerWalkLimitIsReported(t *testing.T) {
 }
 
 func TestExpandedRowsKeepTheirChecks(t *testing.T) {
+	t.Parallel()
 	const size = 92
 	var rows []string
 	for i := range size {
@@ -315,6 +322,7 @@ func TestExpandedRowsKeepTheirChecks(t *testing.T) {
 	}
 }
 func TestChangedSelectionKeepsOnlyTheAddedTest(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"lib.py": "def bump(n): return n+1\n", "test_x.py": "from lib import bump\ndef test_a(): assert bump(3)>0\ndef test_b(): assert bump(4)>0\n"}
 	repo := newIdentityRepo(t, files)
 	if full := repo.scan(engine.Options{}); full.Run.UncommittedTestChanges || full.Run.Tests != 2 {
@@ -335,6 +343,7 @@ func TestChangedSelectionKeepsOnlyTheAddedTest(t *testing.T) {
 }
 
 func TestDeletedSourceWithMissingKeys(t *testing.T) {
+	t.Parallel()
 	const existing = "def test_existing(): pass\n"
 	const weak = "def test_existing(): assert True\n"
 	const added = "def test_other(): assert True\n"
@@ -373,6 +382,7 @@ func TestDeletedSourceWithMissingKeys(t *testing.T) {
 }
 
 func TestCollectionAfterReplacement(t *testing.T) {
+	t.Parallel()
 	const weak = "def test_rate(): assert True\n"
 	const strong = "def test_rate(): assert price(1) == 2\n"
 	const other = "def test_other(): assert price(1) == 2\n"
@@ -425,6 +435,7 @@ func TestCollectionAfterReplacement(t *testing.T) {
 }
 
 func TestRetainedAfterRemoval(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ src, remove string }{
 		"decorator":       {"def expose(fn):\n    global test_saved\n    test_saved = fn\n    return fn\n@expose\ndef test_total(): assert True\n", "del test_total\n"},
 		"call argument":   {"import pytest\ndef test_total(): assert True\ntest_saved = pytest.mark.slow(test_total)\n", "del test_total\n"},
@@ -451,6 +462,7 @@ func TestRetainedAfterRemoval(t *testing.T) {
 // The split terms must each retain their own identity, including when
 // the condition was assembled before the assertion that checks it.
 func TestParsedCheckIdentity(t *testing.T) {
+	t.Parallel()
 	for _, assignment := range []bool{false, true} {
 		t.Run(fmt.Sprintf("alias=%t", assignment), func(t *testing.T) {
 			files := func(expr string) map[string]string {
@@ -492,6 +504,7 @@ func (r *identityRepo) checkChange(files map[string]string, before []string, add
 }
 
 func TestParsedCheckChain(t *testing.T) {
+	t.Parallel()
 	files := func(body string) map[string]string {
 		return map[string]string{"test_prices.py": "def test_prices():\n    " + body + "\n"}
 	}
@@ -504,6 +517,7 @@ func TestParsedCheckChain(t *testing.T) {
 }
 
 func TestParsedCheckRepeatedChain(t *testing.T) {
+	t.Parallel()
 	files := func(body string) map[string]string {
 		return map[string]string{"test_prices.py": "def test_prices():\n    " + body + "\n"}
 	}
@@ -519,6 +533,7 @@ func TestParsedCheckRepeatedChain(t *testing.T) {
 }
 
 func TestParsedCheckInputsThroughHelper(t *testing.T) {
+	t.Parallel()
 	files := func(expr string) map[string]string {
 		return map[string]string{
 			"app.py":          "def price(): return 2\ndef fee(): return 3\n",
@@ -537,6 +552,7 @@ func TestParsedCheckInputsThroughHelper(t *testing.T) {
 }
 
 func TestPriorHelperCoverage(t *testing.T) {
+	t.Parallel()
 	const opaque = "from outside import verify\n"
 	const known = "from test_checks import verify\n"
 	const wrapper = "def inner():verify()\ndef run():inner()\n"
@@ -608,6 +624,7 @@ func TestPriorHelperCoverage(t *testing.T) {
 }
 
 func TestPriorHelperCoverageCompetesWithLocalInEitherFileOrder(t *testing.T) {
+	t.Parallel()
 	const opaque = "from outside import verify\n"
 	const body = "from test_helpers import verify\ndef test_price():\n    assert (1 == 3, 'price')\n    verify()\n"
 	for _, helperFile := range []string{"test_checks.py", "test_z_checks.py"} {
@@ -668,6 +685,7 @@ func TestPriorHelperCoverageCompetesWithLocalInEitherFileOrder(t *testing.T) {
 }
 
 func TestPriorFixtureCalls(t *testing.T) {
+	t.Parallel()
 	const fixture = "import pytest\nfrom test_helpers import verify\n@pytest.fixture(autouse=True)\ndef setup():\n    verify()\n"
 	const body = "def test_shop():\n    assert 1!=2\n"
 	const local = "    assert (1==2,'local')\n"
@@ -704,6 +722,7 @@ func TestPriorFixtureCalls(t *testing.T) {
 }
 
 func TestRemovedHelperCoverage(t *testing.T) {
+	t.Parallel()
 	const body = "from test_checks import verify, other\ndef test_price():\n    verify()\n    other()\n"
 	files := func(check string) map[string]string {
 		return map[string]string{"test_price.py": body, "test_checks.py": check}

@@ -17,14 +17,12 @@ import (
 // from the working directory.
 type checkout struct{ root, prefix string }
 
-func openCheckout() (checkout, error) { return openCheckoutIn("") }
-
-func openCheckoutIn(dir string) (checkout, error) {
-	root, err := gitIn(dir, "rev-parse", "--show-toplevel")
+func openCheckout(dir string) (checkout, error) {
+	root, err := git(dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}
-	prefix, err := gitIn(dir, "rev-parse", "--show-prefix")
+	prefix, err := git(dir, "rev-parse", "--show-prefix")
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}
@@ -63,7 +61,7 @@ func (c checkout) relative(arg string) (string, bool) {
 // ResolvePaths converts path arguments to repository-relative paths. Without
 // arguments the working directory is selected, or everything at the root.
 func ResolvePaths(args []string) ([]string, error) {
-	c, err := openCheckout()
+	c, err := openCheckout("")
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +116,7 @@ var ErrBaseModuleLimit = errors.New("base acknowledgement limit exceeded")
 // version. Missing history or an unusable entry is unreadable, with an error,
 // and never a known absence.
 func ReadBaseModules(rev, arg string) ([]query.Source, BaseFileStatus, error) {
-	c, err := openCheckout()
+	c, err := openCheckout("")
 	if err != nil {
 		return nil, BaseFileUnreadable, err
 	}
@@ -126,7 +124,7 @@ func ReadBaseModules(rev, arg string) ([]query.Source, BaseFileStatus, error) {
 	if !ok {
 		return nil, BaseFileExternal, nil
 	}
-	commit, err := commitRevision(rev)
+	commit, err := commitRevision(c.root, rev)
 	if err != nil {
 		return nil, BaseFileUnreadable, err
 	}
@@ -167,7 +165,7 @@ func ReadBaseModules(rev, arg string) ([]query.Source, BaseFileStatus, error) {
 		sizes[i] = size
 	}
 	out := make([]query.Source, len(entries))
-	err = blobs(len(entries), func(i int) (string, int) {
+	err = blobs(c.root, len(entries), func(i int) (string, int) {
 		return entries[i].oid, sizes[i]
 	}, func(i int, data []byte) error {
 		out[i] = query.Source{Name: entries[i].path, Data: data}
@@ -202,7 +200,7 @@ func treeEntries(commit, path string) ([]treeEntry, error) {
 	if path != "" {
 		args = append(args, "--", path)
 	}
-	list, err := git("ls-tree", args...)
+	list, err := git("", "ls-tree", args...)
 	if err != nil {
 		return nil, err
 	}

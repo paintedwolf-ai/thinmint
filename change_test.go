@@ -59,6 +59,37 @@ func stageFixture(t *testing.T, base, working map[string]string) string {
 	return id
 }
 
+// stageFixtureDir stages working files in a fresh temporary Git repository
+// without changing the process working directory or environment.
+func stageFixtureDir(t *testing.T, base, working map[string]string) (dir, id string) {
+	t.Helper()
+	dir = t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		return testgit.Run(t, dir, args...)
+	}
+	write := func(files map[string]string) {
+		for name, content := range files {
+			full := filepath.Join(dir, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		git("add", "--all")
+	}
+	git("init", "--quiet")
+	if base != nil {
+		write(base)
+		git("commit", "--quiet", "-m", "base")
+		id = git("rev-parse", "HEAD")
+	}
+	write(working)
+	return dir, id
+}
+
 func scanRevisions(t *testing.T, base, working map[string]string, rules ...string) *engine.Report {
 	t.Helper()
 	id := stageFixture(t, base, working)

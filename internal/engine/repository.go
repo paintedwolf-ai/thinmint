@@ -79,26 +79,29 @@ func blobOID(b []byte) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
-func gitCommand(subcmd string, args ...string) *exec.Cmd {
-	return gitCommandIn("", subcmd, args...)
-}
-
-func gitCommandIn(dir, subcmd string, args ...string) *exec.Cmd {
+func gitCommand(dir, subcmd string, args ...string) *exec.Cmd {
 	full := append([]string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", subcmd}, args...)
 	c := exec.Command("git", full...)
+	env := os.Environ()
 	if dir != "" {
 		c.Dir = dir
+		filtered := make([]string, 0, len(env)+4)
+		for _, entry := range env {
+			key, _, _ := strings.Cut(entry, "=")
+			switch key {
+			case "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY":
+				continue
+			}
+			filtered = append(filtered, entry)
+		}
+		env = filtered
 	}
-	c.Env = append(os.Environ(), "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=0")
+	c.Env = append(env, "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=0")
 	return c
 }
 
-func git(subcmd string, args ...string) (string, error) {
-	return gitIn("", subcmd, args...)
-}
-
-func gitIn(dir, subcmd string, args ...string) (string, error) {
-	cmd := gitCommandIn(dir, subcmd, args...)
+func git(dir, subcmd string, args ...string) (string, error) {
+	cmd := gitCommand(dir, subcmd, args...)
 	var out string
 	var e error
 	if subcmd == "ls-tree" || subcmd == "ls-files" {
@@ -121,13 +124,11 @@ func gitIn(dir, subcmd string, args ...string) (string, error) {
 
 // commitRevision resolves ref to a commit. Trees, blobs and unknown names are
 // refused.
-func commitRevision(ref string) (string, error) { return commitRevisionIn("", ref) }
-
-func commitRevisionIn(dir, ref string) (string, error) {
+func commitRevision(dir, ref string) (string, error) {
 	if ref == "" {
 		return "", nil
 	}
-	out, err := gitIn(dir, "rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
+	out, err := git(dir, "rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
 	if err != nil {
 		return "", fmt.Errorf("%q does not name a commit", ref)
 	}
@@ -197,16 +198,12 @@ func (c checkout) workingFile(rel string) ([]byte, error) {
 // when rev is empty. A committed snapshot never reads the index or the
 // working tree, so local edits and unmerged entries cannot affect it. Paths
 // are repository-relative and select from the working tree only.
-func snapshotOf(rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot, storage *syntax.Storage) (*snapshot, error) {
-	return snapshotOfIn("", rev, paths, workers, conventions, reuse, storage)
-}
-
-func snapshotOfIn(dir, rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot, storage *syntax.Storage) (*snapshot, error) {
+func snapshotOf(dir, rev string, paths []string, workers int, conventions *frameworks.Set, reuse *snapshot, storage *syntax.Storage) (*snapshot, error) {
 	if workers < 0 || workers > 6 {
 		return nil, fmt.Errorf("invalid worker count %d (expected 0 to 6)", workers)
 	}
 	s := &snapshot{files: map[string]string{}, bad: map[string]bool{}, unread: map[string]string{}}
-	root, err := openCheckoutIn(dir)
+	root, err := openCheckout(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -216,12 +213,12 @@ func snapshotOfIn(dir, rev string, paths []string, workers int, conventions *fra
 	}
 	var list string
 	if rev != "" {
-		list, err = gitIn(s.root.root, "ls-tree", "-rlz", "--full-tree", rev)
+		list, err = git(s.root.root, "ls-tree", "-rlz", "--full-tree", rev)
 	} else {
 		s.oids = map[string]string{}
 		s.selected = map[string]bool{}
 		s.named = newSelection(paths, conventions, storage)
-		list, err = gitIn(s.root.root, "ls-files", "--stage", "--full-name", "-z", "--", ":/")
+		list, err = git(s.root.root, "ls-files", "--stage", "--full-name", "-z", "--", ":/")
 	}
 	if err != nil {
 		return nil, err
@@ -286,7 +283,7 @@ func snapshotOfIn(dir, rev string, paths []string, workers int, conventions *fra
 		if err := s.named.missing(root); err != nil {
 			return nil, err
 		}
-		warning, err := untrackedSourceIn(s.root.root, conventions)
+		warning, err := untrackedSource(s.root.root, conventions)
 		if err != nil {
 			return nil, err
 		}
@@ -392,7 +389,7 @@ func snapshotOfIn(dir, rev string, paths []string, workers int, conventions *fra
 			fetch = append(fetch, i)
 		}
 		if len(fetch) > 0 {
-			err = blobsIn(s.root.root, len(fetch), func(k int) (string, int) { return inputs[fetch[k]].oid, inputs[fetch[k]].size }, func(k int, b []byte) error { return send(job{fetch[k], b}) })
+			err = blobs(s.root.root, len(fetch), func(k int) (string, int) { return inputs[fetch[k]].oid, inputs[fetch[k]].size }, func(k int, b []byte) error { return send(job{fetch[k], b}) })
 		}
 	}
 	close(jobs)
@@ -425,10 +422,10 @@ func snapshotOfIn(dir, rev string, paths []string, workers int, conventions *fra
 	return s, nil
 }
 
-// untrackedSourceIn says how many files the scan would read if Git tracked them.
+// untrackedSource says how many files the scan would read if Git tracked them.
 // What they define or change is not seen.
-func untrackedSourceIn(dir string, set *frameworks.Set) (string, error) {
-	list, err := gitIn(dir, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
+func untrackedSource(dir string, set *frameworks.Set) (string, error) {
+	list, err := git(dir, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
 	if err != nil {
 		return "", err
 	}
@@ -449,9 +446,9 @@ func untrackedSourceIn(dir string, set *frameworks.Set) (string, error) {
 	return fmt.Sprintf("%s, %s and %d more files: not tracked by Git, so they were not read", found[0], found[1], len(found)-2), nil
 }
 
-// baseTreeOIDsIn reads only the tree metadata for base (no blobs, no parsing).
-func baseTreeOIDsIn(dir, base string, set *frameworks.Set) (oids map[string]string, bad map[string]bool, err error) {
-	list, err := gitIn(dir, "ls-tree", "-rlz", "--full-tree", base)
+// baseTreeOIDs reads only the tree metadata for base (no blobs, no parsing).
+func baseTreeOIDs(dir, base string, set *frameworks.Set) (oids map[string]string, bad map[string]bool, err error) {
+	list, err := git(dir, "ls-tree", "-rlz", "--full-tree", base)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -603,9 +600,9 @@ func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileM
 	return out, nil
 }
 
-// blobIn reads one object that is small enough to analyze.
-func blobIn(dir, oid string) ([]byte, error) {
-	text, err := gitIn(dir, "cat-file", "-s", oid)
+// blob reads one object that is small enough to analyze.
+func blob(dir, oid string) ([]byte, error) {
+	text, err := git(dir, "cat-file", "-s", oid)
 	if err != nil {
 		return nil, err
 	}
@@ -614,17 +611,13 @@ func blobIn(dir, oid string) ([]byte, error) {
 		return nil, fmt.Errorf("object %s cannot be read", oid)
 	}
 	var out []byte
-	err = blobsIn(dir, 1, func(int) (string, int) { return oid, size }, func(_ int, b []byte) error { out = b; return nil })
+	err = blobs(dir, 1, func(int) (string, int) { return oid, size }, func(_ int, b []byte) error { out = b; return nil })
 	return out, err
 }
 
 // Read raw blobs by immutable object IDs. No Git filters, hooks or checkout.
-func blobs(count int, source func(int) (string, int), emit func(int, []byte) error) error {
-	return blobsIn("", count, source, emit)
-}
-
-func blobsIn(dir string, count int, source func(int) (string, int), emit func(int, []byte) error) error {
-	cmd := gitCommandIn(dir, "cat-file", "--batch")
+func blobs(dir string, count int, source func(int) (string, int), emit func(int, []byte) error) error {
+	cmd := gitCommand(dir, "cat-file", "--batch")
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err

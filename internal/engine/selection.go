@@ -434,7 +434,7 @@ func (s *selection) mayHoldTestsInBlob(root checkout, name, oid string) (bool, e
 	}
 	data, err := root.workingFile(name)
 	if errors.Is(err, errMissing) && oid != "" {
-		data, err = blobIn(root.root, oid)
+		data, err = blob(root.root, oid)
 	}
 	if err != nil {
 		return true, nil
@@ -461,7 +461,7 @@ func (s *selection) untrackedTests(root checkout, dir string) (string, error) {
 	if dir != "." {
 		pathspec = ":(top,literal)" + dir
 	}
-	list, err := gitIn(root.root, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", pathspec)
+	list, err := git(root.root, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", pathspec)
 	if err != nil {
 		return "", err
 	}
