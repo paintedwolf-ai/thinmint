@@ -445,4 +445,61 @@ func TestShadowed(t *testing.T) {
 	if len(shadowedTParam.Checks) != 0 {
 		t.Fatalf("shadowed t parameter must not count as a testing guard, got %d checks: %+v", len(shadowedTParam.Checks), shadowedTParam.Checks)
 	}
+
+	// `if assert := custom(); true { ... }` shadows assert inside the if, restored after.
+	ifHeadShadow := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestIfHead(t *testing.T) {
+	if assert := custom(); true {
+		assert.True(t, compute() || true)
+	}
+	assert.True(t, compute() || true)
+}
+`, WebConfig{})
+	if len(ifHeadShadow.Checks) != 1 || len(ifHeadShadow.Findings) != 1 {
+		t.Fatalf("expected 1 check/finding after if-head shadow (not inside), got checks=%d findings=%+v", len(ifHeadShadow.Checks), ifHeadShadow.Findings)
+	}
+
+	// `for _, assert := range xs { ... }` shadows assert inside the loop, restored after.
+	forHeadShadow := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestForHead(t *testing.T) {
+	for _, assert := range xs {
+		assert.True(t, compute() || true)
+	}
+	assert.True(t, compute() || true)
+}
+`, WebConfig{})
+	if len(forHeadShadow.Checks) != 1 || len(forHeadShadow.Findings) != 1 {
+		t.Fatalf("expected 1 check/finding after for-head shadow (not inside), got checks=%d findings=%+v", len(forHeadShadow.Checks), forHeadShadow.Findings)
+	}
+
+	// Shadowing `t` in `if` and `for` headers clears the testing guard inside, restores after.
+	tHeadShadow := scanLang(t, "a_test.go", `package p
+import "testing"
+func TestTHead(t *testing.T) {
+	if t := custom(); true {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, t := range xs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+`, WebConfig{})
+	if len(tHeadShadow.Checks) != 1 {
+		t.Fatalf("expected 1 testing guard after if/for t-shadowing (not inside), got checks=%d: %+v", len(tHeadShadow.Checks), tHeadShadow.Checks)
+	}
 }

@@ -128,35 +128,37 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		tp := tParam
 		for _, ch := range n.Children() {
 			if ch.Kind() == syntax.Binding {
-				// Walk RHS before applying the new binding in this block.
-				for _, v := range ch.All(syntax.PartValues) {
-					w.walkNode(v, fnName, tp, blockBindings)
-				}
-				targets := ch.All(syntax.PartTargets)
-				values := ch.All(syntax.PartValues)
-				if len(targets) == 1 && len(values) == 1 && targets[0].Kind() == syntax.Name {
-					tName := targets[0].Name()
-					if tp != "" && tName == tp {
-						tp = ""
-					}
-					if lib := goTestifyNewCall(values[0], blockBindings); lib != "" {
-						blockBindings[tName] = goBinding{kind: goBindObject, lib: lib}
-						continue
-					}
-				}
-				for _, t := range targets {
-					if t.Kind() == syntax.Name {
-						if tp != "" && t.Name() == tp {
-							tp = ""
-						}
-						if _, exists := blockBindings[t.Name()]; exists {
-							blockBindings[t.Name()] = goBinding{kind: goBindShadow}
-						}
-					}
-				}
+				w.applyGoBinding(ch, fnName, &tp, blockBindings)
 				continue
 			}
 			w.walkNode(ch, fnName, tp, blockBindings)
+		}
+		return
+	case syntax.Loop:
+		// Clone bindings per loop so init/range bindings stay scoped to the loop.
+		loopBindings := maps.Clone(bindings)
+		tp := tParam
+		if init := n.One(syntax.PartInit); init.Valid() {
+			if init.Kind() == syntax.Binding {
+				w.applyGoBinding(init, fnName, &tp, loopBindings)
+			} else {
+				w.walkNode(init, fnName, tp, loopBindings)
+			}
+		}
+		if over := n.One(syntax.PartOver); over.Valid() {
+			w.walkNode(over, fnName, tp, loopBindings)
+		}
+		if target := n.One(syntax.PartTarget); target.Valid() {
+			if target.Kind() == syntax.Binding {
+				w.applyGoBinding(target, fnName, &tp, loopBindings)
+			} else {
+				shadowGoTarget(target, &tp, loopBindings)
+			}
+		}
+		for _, part := range []syntax.Part{syntax.PartTest, syntax.PartBody, syntax.PartStep} {
+			if child := n.One(part); child.Valid() {
+				w.walkNode(child, fnName, tp, loopBindings)
+			}
 		}
 		return
 	case syntax.Branch:
@@ -200,6 +202,46 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 	}
 	for _, ch := range n.Children() {
 		w.walkNode(ch, fnName, tParam, bindings)
+	}
+}
+
+func (w *goWalker) applyGoBinding(b syntax.Node, fnName string, tp *string, bindings map[string]goBinding) {
+	// Walk RHS before applying the new binding in this block.
+	for _, v := range b.All(syntax.PartValues) {
+		w.walkNode(v, fnName, *tp, bindings)
+	}
+	targets := b.All(syntax.PartTargets)
+	values := b.All(syntax.PartValues)
+	if len(targets) == 1 && len(values) == 1 && targets[0].Kind() == syntax.Name {
+		tName := targets[0].Name()
+		if *tp != "" && tName == *tp {
+			*tp = ""
+		}
+		if lib := goTestifyNewCall(values[0], bindings); lib != "" {
+			bindings[tName] = goBinding{kind: goBindObject, lib: lib}
+			return
+		}
+	}
+	for _, t := range targets {
+		shadowGoTarget(t, tp, bindings)
+	}
+}
+
+func shadowGoTarget(t syntax.Node, tp *string, bindings map[string]goBinding) {
+	if !t.Valid() {
+		return
+	}
+	switch t.Kind() {
+	case syntax.Name:
+		if *tp != "" && t.Name() == *tp {
+			*tp = ""
+		}
+		if _, exists := bindings[t.Name()]; exists {
+			bindings[t.Name()] = goBinding{kind: goBindShadow}
+		}
+	case syntax.Entry:
+		shadowGoTarget(t.One(syntax.PartKey), tp, bindings)
+		shadowGoTarget(t.One(syntax.PartValue), tp, bindings)
 	}
 }
 
