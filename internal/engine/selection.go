@@ -426,6 +426,20 @@ func scannerFailure(failed map[string]error) error {
 	return fmt.Errorf("%s: scanner error: %w", display.Path(path), failed[path])
 }
 
+// classifyBlob parses a single source blob in isolation using storage.
+func classifyBlob(name string, data []byte, set *frameworks.Set, storage *syntax.Storage) (index.Code, error) {
+	x := index.NewWithStorage(map[string]bool{name: true}, set, storage)
+	if err := x.Add(name, data); err != nil {
+		return index.Code{}, err
+	}
+	open := x.Open()
+	code := open.Code(name, true)
+	if err := scannerFailure(open.Failed()); err != nil {
+		return index.Code{}, err
+	}
+	return code, nil
+}
+
 // A missing working file can still be read from the index. Ordinary read
 // errors leave tests possible. A resource refusal stops the scan.
 func (s *selection) mayHoldTestsInBlob(root checkout, name, oid string) (bool, error) {
@@ -439,17 +453,12 @@ func (s *selection) mayHoldTestsInBlob(root checkout, name, oid string) (bool, e
 	if err != nil {
 		return true, nil
 	}
-	x := index.NewWithStorage(map[string]bool{name: true}, s.set, s.storage)
-	if err := x.Add(name, data); err != nil {
+	code, err := classifyBlob(name, data, s.set, s.storage)
+	if err != nil {
 		if syntax.Refused(err) {
 			return false, err
 		}
 		return true, nil
-	}
-	open := x.Open()
-	code := open.Code(name, true)
-	if err := scannerFailure(open.Failed()); err != nil {
-		return false, err
 	}
 	return code.Tests || !code.Known, nil
 }

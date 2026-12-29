@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
@@ -507,6 +509,111 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		}
 		if rep.Run.UncommittedTestChanges {
 			t.Fatalf("UncommittedTestChanges = true when deleted test file is outside Paths, want false")
+		}
+	})
+
+	t.Run("editing production file inheriting from another file classifies only changed file with no warning", func(t *testing.T) {
+		dir := newRepo(t)
+		const (
+			baseMod  = "class BaseWidget:\n    pass\n"
+			childMod = "from base_mod import BaseWidget\nclass ChildWidget(BaseWidget):\n    def value(self):\n        return 1\n"
+		)
+		if err := os.WriteFile(filepath.Join(dir, "keep", "base_mod.py"), []byte(baseMod), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "keep", "child_mod.py"), []byte(childMod), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add production inheritance")
+
+		if err := os.WriteFile(filepath.Join(dir, "keep", "child_mod.py"), []byte(childMod+"\n# edit\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var classified []string
+		prev := uncommittedTestChangesHook
+		uncommittedTestChangesHook = func(path string) { classified = append(classified, path) }
+		t.Cleanup(func() { uncommittedTestChangesHook = prev })
+
+		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after editing inherited production file failed: %v", err)
+		}
+		if rep.Run.UncommittedTestChanges {
+			t.Fatalf("UncommittedTestChanges = true after editing production file, want false")
+		}
+		if len(rep.Run.Warnings) != 0 {
+			t.Fatalf("Warnings = %v, want none for existing production file", rep.Run.Warnings)
+		}
+		if len(classified) != 1 || classified[0] != "keep/child_mod.py" {
+			t.Fatalf("classified HEAD files = %v, want only [keep/child_mod.py] (no full second index)", classified)
+		}
+	})
+
+	t.Run("deleting file whose test class inherits from another file warns instead of staying silent", func(t *testing.T) {
+		dir := newRepo(t)
+		const (
+			baseCase    = "import unittest\nclass SharedCase(unittest.TestCase):\n    pass\n"
+			derivedCase = "from shared_case import SharedCase\nclass DerivedCase(SharedCase):\n    def test_inherited(self):\n        self.assertTrue(True)\n"
+		)
+		if err := os.WriteFile(filepath.Join(dir, "keep", "shared_case.py"), []byte(baseCase), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "keep", "derived_case.py"), []byte(derivedCase), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add inherited test class")
+
+		if err := os.Remove(filepath.Join(dir, "keep", "derived_case.py")); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after deleting inherited test file failed: %v", err)
+		}
+		if !rep.Run.UncommittedTestChanges {
+			foundWarning := false
+			for _, w := range rep.Run.Warnings {
+				if strings.Contains(w, "keep/derived_case.py") {
+					foundWarning = true
+					break
+				}
+			}
+			if !foundWarning {
+				t.Fatalf("UncommittedTestChanges = false and Warnings = %v, want warning naming keep/derived_case.py or flag true", rep.Run.Warnings)
+			}
+		}
+	})
+
+	t.Run("HEAD blob hitting storage limit warns without stopping the scan", func(t *testing.T) {
+		dir := newRepo(t)
+		const pad = 32 << 10
+		big := "import unittest\nclass BigTests(unittest.TestCase):\n    def test_big(self):\n        self.assertEqual(1, 1)" + strings.Repeat(" ", pad) + "\n"
+		if err := os.WriteFile(filepath.Join(dir, "other", "big_suite.py"), []byte(big), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add large test file")
+
+		if err := os.Remove(filepath.Join(dir, "other", "big_suite.py")); err != nil {
+			t.Fatal(err)
+		}
+		// Tight storage fits the remaining small files in current, but classifying
+		// HEAD's large deleted blob hits the storage limit.
+		rep, err := scan(plan, Options{Dir: dir, Severity: "low", Workers: 1}, syntax.NewStorage(pad/2, syntax.ArrayLimit), graph.FileLimit)
+		if err != nil {
+			t.Fatalf("scan stopped on HEAD blob limit: %v", err)
+		}
+		foundWarning := false
+		for _, w := range rep.Run.Warnings {
+			if strings.Contains(w, "other/big_suite.py") {
+				foundWarning = true
+				break
+			}
+		}
+		if !foundWarning {
+			t.Fatalf("Warnings = %v, want warning naming other/big_suite.py when HEAD blob hits limit", rep.Run.Warnings)
 		}
 	})
 }
