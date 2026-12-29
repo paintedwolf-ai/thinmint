@@ -23,13 +23,13 @@ type errorHandler struct {
 }
 
 type testScope struct {
-	testID         int
-	testRoot       syntax.Node
-	inNested       bool
-	active         *errorHandler
-	innerErrIf     bool
-	checkDrop      bool // true inside Go test functions where discarded results are flagged
-	panicScope     bool // true inside expect(...), #[should_panic], or #[bench] where discards are expected
+	testID       int
+	testRoot     syntax.Node
+	inNested     bool
+	active       *errorHandler
+	innerErrIf   bool
+	checkDrop    bool // true inside Go test functions where discarded results are flagged
+	panicScope   bool // true inside expect(...), #[should_panic], or #[bench] where discards are expected
 	inTest       bool // Python: inside a test_* function
 	inSuppressed bool // Python: inside a with/try block
 	inPropTest   bool // Rust: inside proptest! macro or #[quickcheck]
