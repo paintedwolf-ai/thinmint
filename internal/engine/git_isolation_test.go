@@ -416,7 +416,10 @@ func TestUncommittedTestChangesAcrossObjectFormats(t *testing.T) {
 func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 	testgit.IsolateProcess(t)
 
-	plan, err := catalog.Compile(nil)
+	plan, err := query.Compile([]query.Source{{
+		Name: "const.yaml",
+		Data: []byte("schema: thinmint.rules/v1\nrules:\n- id: C1\n  title: Constant\n  scope: test\n  severity: high\n  claim: cannot_fail\n  select: {from: test.checks, as: c, where: {fact: [check_operator, c, constant]}}\n  witness: source_span\n  risk: Constant.\n  advice: Check value.\n"),
+	}}, Registry())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,6 +433,7 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 	newRepo := func(t *testing.T) string {
 		t.Helper()
 		dir := t.TempDir()
+		testgit.Run(t, dir, "init", "-q")
 		if err := os.MkdirAll(filepath.Join(dir, "keep"), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -445,7 +449,8 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "keep", "plain.py"), []byte(plain), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		testgit.InitCommit(t, dir)
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "base")
 		return dir
 	}
 
