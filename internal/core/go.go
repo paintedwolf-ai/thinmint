@@ -34,6 +34,16 @@ type goBinding struct {
 func extractGoChecks(tree *syntax.Tree) []Check {
 	root := tree.Root()
 	pkgBindings, testingAliases := collectGoImports(root)
+	for _, ch := range root.Children() {
+		if ch.Kind() == syntax.Function {
+			shadowGoName(ch.Name(), pkgBindings)
+		} else if ch.Kind() == syntax.Binding {
+			empty := ""
+			for _, t := range ch.All(syntax.PartTargets) {
+				shadowGoTarget(t, &empty, pkgBindings)
+			}
+		}
+	}
 	var out []Check
 	w := &goWalker{
 		tree:           tree,
@@ -68,6 +78,9 @@ func collectGoImports(root syntax.Node) (map[string]goBinding, map[string]bool) 
 				if v := names[0].One(syntax.PartValue); v.Valid() && v.Kind() == syntax.Name {
 					local = v.Name()
 				}
+			}
+			if local == "len" {
+				shadowGoName(local, aliases)
 			}
 			switch impPath {
 			case "testing":
@@ -116,9 +129,7 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				continue
 			}
 			if target := p.One(syntax.PartTarget); target.Valid() && target.Kind() == syntax.Name {
-				if _, exists := fnBindings[target.Name()]; exists {
-					fnBindings[target.Name()] = goBinding{kind: goBindShadow}
-				}
+				shadowGoName(target.Name(), fnBindings)
 				if tp != "" && target.Name() == tp && ownTP != tp {
 					tp = ""
 				}
@@ -179,14 +190,20 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		return
 	case syntax.Branch:
 		if tParam != "" && goBranchHasTFail(n, tParam) {
+			constTrue := false
+			constReason := ""
+			if arms := n.All(syntax.PartArms); len(arms) == 1 && !goNameShadowed(bindings, "len") {
+				constTrue, constReason = isNegativeLenComparison("go", arms[0].One(syntax.PartTest))
+			}
 			*w.out = append(*w.out, Check{
-				Path:         w.tree.Path(),
-				Function:     fnName,
-				Span:         n.Span(),
-				Text:         w.tree.Source(n.Span()),
-				Library:      "testing",
-				Language:     "go",
-				ConstantTrue: false,
+				Path:           w.tree.Path(),
+				Function:       fnName,
+				Span:           n.Span(),
+				Text:           w.tree.Source(n.Span()),
+				Library:        "testing",
+				Language:       "go",
+				ConstantTrue:   constTrue,
+				ConstantReason: constReason,
 			})
 		}
 	case syntax.Call:
@@ -252,6 +269,19 @@ func (w *goWalker) applyGoBinding(b syntax.Node, fnName string, tp *string, bind
 	}
 }
 
+func shadowGoName(name string, bindings map[string]goBinding) {
+	if name == "" {
+		return
+	}
+	if name == "len" {
+		bindings["len"] = goBinding{kind: goBindShadow}
+		return
+	}
+	if _, exists := bindings[name]; exists {
+		bindings[name] = goBinding{kind: goBindShadow}
+	}
+}
+
 func shadowGoTarget(t syntax.Node, tp *string, bindings map[string]goBinding) {
 	if !t.Valid() {
 		return
@@ -261,11 +291,7 @@ func shadowGoTarget(t syntax.Node, tp *string, bindings map[string]goBinding) {
 		if *tp != "" && t.Name() == *tp {
 			*tp = ""
 		}
-		if t.Name() == "len" {
-			bindings["len"] = goBinding{kind: goBindShadow}
-		} else if _, exists := bindings[t.Name()]; exists {
-			bindings[t.Name()] = goBinding{kind: goBindShadow}
-		}
+		shadowGoName(t.Name(), bindings)
 	case syntax.Entry:
 		shadowGoTarget(t.One(syntax.PartKey), tp, bindings)
 		shadowGoTarget(t.One(syntax.PartValue), tp, bindings)

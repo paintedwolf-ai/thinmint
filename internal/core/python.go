@@ -105,7 +105,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, inTest, inSu
 			})
 			if caughtName, _ := w.expectedErrorBinding(n, classLib); caughtName != "" {
 				if body := n.One(syntax.PartBody); body.Valid() {
-					w.walkExpectedErrorBody(body.All(syntax.PartItems), fnName, classLib, caughtName)
+					w.walkExpectedErrorBody(body.All(syntax.PartItems), fnName, classLib, caughtName, lenShadowed)
 					return
 				}
 			}
@@ -166,7 +166,7 @@ func (w *pyWalker) expectedErrorBinding(res syntax.Node, classLib string) (strin
 //   - Must be trailing checks with >= 1 non-check statement before them.
 //   - Must read `caughtName`.
 //   - Reassigning `caughtName` anywhere in the block keeps T409 quiet.
-func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, caughtName string) {
+func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, caughtName string, lenShadowed bool) {
 	reassigned := pyNameAssignedInBlock(stmts, caughtName)
 
 	// Mark which direct statements are recognized checks (for trailing window).
@@ -174,7 +174,7 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 	// statements for T409.
 	isAssertCheck := make([]bool, len(stmts))
 	for i, s := range stmts {
-		_, ok := w.asAssertionCheck(s, fnName, classLib, false)
+		_, ok := w.asAssertionCheck(s, fnName, classLib, lenShadowed)
 		isAssertCheck[i] = ok
 	}
 
@@ -190,7 +190,7 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 
 	for i, s := range stmts {
 		if isAssertCheck[i] {
-			c, _ := w.asAssertionCheck(s, fnName, classLib, false)
+			c, _ := w.asAssertionCheck(s, fnName, classLib, lenShadowed)
 			c.InExpectedErrorBlock = true
 			c.TrailingCheck = i >= trailingStart
 			c.HasPriorStmtInBlock = i > 0 && trailingStart > 0
@@ -201,7 +201,7 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 		}
 		// Recurse into nested statements only for T405 (and other nested with blocks),
 		// never granting them T409 facts from this outer block.
-		w.walkNode(s, fnName, classLib, false, true, false)
+		w.walkNode(s, fnName, classLib, false, true, lenShadowed)
 	}
 }
 

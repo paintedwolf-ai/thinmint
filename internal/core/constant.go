@@ -68,6 +68,24 @@ func isNonNegativeLenComparison(lang string, expr syntax.Node) (bool, string) {
 	return false, ""
 }
 
+func isNegativeLenComparison(lang string, expr syntax.Node) (bool, string) {
+	if !expr.Valid() || expr.Kind() != syntax.OperatorNode {
+		return false, ""
+	}
+	ops := expr.Ops()
+	args := expr.All(syntax.PartOperands)
+	if len(ops) != 1 || len(args) != 2 {
+		return false, ""
+	}
+	if ops[0] == syntax.OpLt && isBuiltinLenCall(args[0]) && isZeroLiteral(args[1]) {
+		return true, "len(...) is never negative, so len(...) < 0 can never fail the test"
+	}
+	if ops[0] == syntax.OpGt && isZeroLiteral(args[0]) && isBuiltinLenCall(args[1]) {
+		return true, "len(...) is never negative, so 0 > len(...) can never fail the test"
+	}
+	return false, ""
+}
+
 func isBuiltinLenCall(n syntax.Node) bool {
 	if !n.Valid() || n.Kind() != syntax.Call {
 		return false
