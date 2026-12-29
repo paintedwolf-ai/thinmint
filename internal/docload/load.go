@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -173,10 +175,11 @@ func (r *reader) at(line, col, depth int) *Node {
 
 func (r *reader) parse() *Node {
 	pos := r.at(1, 1, 0)
-	if !utf8.Valid(r.Data) || len(r.Data) > r.lim.MaxFile || !Supported(r.Name) {
+	ext := strings.ToLower(filepath.Ext(r.Name))
+	if !utf8.Valid(r.Data) || len(r.Data) > r.lim.MaxFile || (ext != ".json" && ext != ".yaml" && ext != ".yml") {
 		pos.fail("invalid module encoding, extension or size")
 	}
-	if strings.ToLower(filepath.Ext(r.Name)) == ".json" {
+	if ext == ".json" {
 		r.line, r.col = 1, 1
 		r.d = json.NewDecoder(bytes.NewReader(r.Data))
 		r.d.UseNumber()
