@@ -91,7 +91,7 @@ def test_stable_alias():
     assert calls == before
 `,
 	}
-	plan, rep := scanIdentity(t, files)
+	plan, rep, dir := scanIdentity(t, files)
 
 	for _, name := range []string{
 		"test_direct_nonlocal_writer_clears",
@@ -105,7 +105,7 @@ def test_stable_alias():
 		if hasRuleForTest(*rep, "same_value", name) {
 			t.Errorf("%s: unexpected same_value false positive across escaped nonlocal writer, got %+v", name, findingsForTest(rep, name))
 		}
-		why, err := engine.ExplainRule(plan, engine.Options{}, "same_value", "test_nonlocal.py::"+name)
+		why, err := engine.ExplainRule(plan, engine.Options{Dir: dir}, "same_value", "test_nonlocal.py::"+name)
 		if err != nil {
 			t.Fatalf("ExplainRule(same_value, %s): %v", name, err)
 		}
@@ -207,7 +207,7 @@ func TestEscapedMapHandlerSubtest(t *testing.T) {
 }
 `,
 	}
-	plan, rep := scanIdentity(t, files)
+	plan, rep, dir := scanIdentity(t, files)
 
 	writerSub := "TestEscapedMapHandlerSubtest/writer_escapes_via_map_and_helper"
 	if d := requireDiagnostic(t, rep, writerSub); d.Checks != 1 {
@@ -216,7 +216,7 @@ func TestEscapedMapHandlerSubtest(t *testing.T) {
 	if hasRuleForTest(*rep, "same_value", writerSub) {
 		t.Errorf("%s: unexpected same_value false positive across map-escaped handler, got %+v", writerSub, findingsForTest(rep, writerSub))
 	}
-	why, err := engine.ExplainRule(plan, engine.Options{}, "same_value", "search_test.go::"+writerSub)
+	why, err := engine.ExplainRule(plan, engine.Options{Dir: dir}, "same_value", "search_test.go::"+writerSub)
 	if err != nil {
 		t.Fatalf("ExplainRule(same_value, %s): %v", writerSub, err)
 	}

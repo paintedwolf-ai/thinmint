@@ -132,7 +132,7 @@ def test_literal_self_comparison():
     assert x == y
 `,
 	}
-	_, rep := scanIdentity(t, files)
+	_, rep, _ := scanIdentity(t, files)
 	if rep.Run.Tests != 3 {
 		t.Fatalf("expected 3 discovered tests, got %d", rep.Run.Tests)
 	}
