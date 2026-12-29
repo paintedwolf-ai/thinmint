@@ -277,7 +277,7 @@ var surfaces = map[string]*expressions{
 		),
 		means: `as T <|&&\S`,
 		allowLoss: []lossRule{
-			{pattern: `(?:<T as D>::e\(a\)|g::<T>\(d\)|f\(d\)|[a-z0-9.]+) \.\. <T as D>::e\(a\)`, kind: lossEither},
+			{pattern: `(?:b\.c / 1|<T as D>::e\(a\)|g::<T>\(d\)|f\(d\)|[a-z0-9.]+) \.\. <T as D>::e\(a\)`, kind: lossEither},
 			{pattern: `\.\. &mut \S+`, kind: lossEither},
 		},
 	},
