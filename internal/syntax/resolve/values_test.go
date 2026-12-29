@@ -138,7 +138,7 @@ def gives_nothing():
 `,
 	})
 	expectConstants(t, p, "test_rows.py", []want{
-		{"#1", "given", "[1] shared"}, {"#2", "inside", "unknown"}, {"#4", "two", "[1] shared"}, {"#5", "four", "unknown"},
+		{"#1", "given", "[1] shared"}, {"#2", "inside", "[1] shared"}, {"#4", "two", "[1] shared"}, {"#5", "four", "unknown"},
 		{"#6", "six", "[1]"}, {"#7", "alone", "[1]"}, {"#8", "only", "[1]"}, {"#9", "result", "unknown"}, {"#10", "quiet", "[1]"},
 	})
 	for _, w := range []want{{"test_rows.py", "#3", "tested"}, {"rows.test.js", "//1", "given"}} {
