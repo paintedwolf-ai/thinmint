@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"slices"
 
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
@@ -119,6 +120,7 @@ type candidateSources struct {
 	families origins[familyOrigin]
 	content  origins[string]
 	hidden   map[string]bool
+	refused  []Unanalyzed
 }
 
 // priorCandidates runs once, only when a test remains unpaired. Base
@@ -182,6 +184,14 @@ func priorCandidates(old, current *snapshot, moves fileMoves, failed map[string]
 	for _, path := range removed {
 		key := old.fileKey(path)
 		tests, incomplete, err := old.priorTests(path, failed)
+		if errors.Is(err, graph.ErrFileLimit) {
+			out.refused = append(out.refused, Unanalyzed{Path: path, Reason: err.Error()})
+			if key.digest != "" {
+				out.content.add(key.digest, path)
+			}
+			out.hidden[key.surface.OriginFamily] = true
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

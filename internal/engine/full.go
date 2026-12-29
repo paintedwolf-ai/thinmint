@@ -66,6 +66,7 @@ func (s *snapshot) fullFile(path string, p *query.Plan, o Options) (*Report, boo
 		return stop
 	})
 	if err != nil {
+		f = fullScan{}
 		return nil, false, err
 	}
 	lost := s.parsing != nil && !readable && (found || s.lostTests(path, nil))
@@ -82,6 +83,7 @@ func (s *snapshot) fullFile(path string, p *query.Plan, o Options) (*Report, boo
 	if !failed && found {
 		failed = !f.guardedFile(path, func() { err = f.finish(path) })
 		if err != nil {
+			f = fullScan{}
 			return nil, false, err
 		}
 	}
