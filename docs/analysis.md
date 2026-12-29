@@ -1,6 +1,6 @@
 # Analysis model
 
-thinmint scans each runner-collected test file independently using a pure-Go tree-sitter parser (`internal/syntax`), file-local import and binding analysis (`internal/core`), and a small table of four bundled Go rules (`internal/core/rules.go`).
+thinmint scans each runner-collected test file independently using a pure-Go tree-sitter parser (`internal/syntax`), file-local import and binding analysis (`internal/core`), and four Go rules listed in `internal/core/rules.go` (`rule_t405_cannot_fail.go`, `rule_t409_too_late.go`, `rule_t410_only_on_error.go`, `rule_t411_discarded.go`). To add a rule: add a new file, one line in `coreRules`, and any needed facts in the adapters.
 
 ## Supported surfaces
 
