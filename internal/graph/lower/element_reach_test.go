@@ -29,7 +29,7 @@ func TestElementArgumentReach(t *testing.T) {
 			}
 			set := frameworks.Builtin()
 			program := resolve.New([]*syntax.Tree{tree}, nil, set, nil)
-			b := summarizer{Lowerer: New(program, set, nil), rules: &surf.Rules, partial: map[syntax.Node]*summary{}}
+			b := summarizer{Lowerer: New(program, set, nil), rules: &surf.Rules, partial: partials{}}
 			s := b.summarize(tree.Root().One(syntax.PartItems))
 			exposed := false
 			for _, change := range s.changes {

@@ -629,10 +629,14 @@ Where a write can affect one of several copies, the field remains uncertain.
 
 A function that is resolved but not entered changes what its summary says: the
 variables that it writes, and what is in its receiver, its arguments and the
-variables around it. The summary follows local names and the calls inside. A loop
-starts where any iteration before it may have ended, so what its body and the
-calls in it change is unknown at its start. What a detached region writes is
-unknown to the code beside it.
+variables around it. The summary follows local names and the calls inside.
+A nested call can reuse a summary from another traversal only if the same
+language and runner rules apply, it fits the remaining depth, and it does
+not depend on where a cycle was entered.
+
+A loop starts where any iteration before it may have ended, so what its body and
+the calls in it change is unknown at its start. What a detached region writes
+is unknown to the code beside it.
 
 **A literal collection says what it holds until something changes it.** Then
 every variable, member and collection that holds it gets another value, which is

@@ -77,22 +77,22 @@ func TestRepeatedPartialWrites(t *testing.T) {
 	source := writingChildren{written{tree.Root()}, map[syntax.Node][]resolve.Binding{
 		fn[1]: {a}, fn[2]: {b}, fn[3]: {x, y},
 	}}
-	s := &summarizer{Lowerer: with(source), rules: &surface.Rules, partial: map[syntax.Node]*summary{}}
+	s := &summarizer{Lowerer: with(source), rules: &surface.Rules, partial: partials{}}
 	outer := s.summarize(fn[0])
 	for _, c := range []struct {
 		got  *summary
 		want []resolve.Binding
 	}{
 		{outer, []resolve.Binding{x, y, a, b}},
-		{s.partial[fn[1]], []resolve.Binding{x, y, a}},
-		{s.partial[fn[2]], []resolve.Binding{x, y, b}},
-		{s.partial[fn[3]], []resolve.Binding{x, y}},
+		{s.partial[fn[1]].summary, []resolve.Binding{x, y, a}},
+		{s.partial[fn[2]].summary, []resolve.Binding{x, y, b}},
+		{s.partial[fn[3]].summary, []resolve.Binding{x, y}},
 	} {
 		if c.got == nil || !slices.EqualFunc(c.got.writes, c.want, func(p *resolve.Binding, b resolve.Binding) bool { return *p == b }) {
 			t.Fatalf("lost writes in cycle, want %v", c.want)
 		}
 	}
-	checkActiveWriter(t, s.partial[fn[3]], x, y)
+	checkActiveWriter(t, s.partial[fn[3]].summary, x, y)
 }
 
 // The same change names a captured variable in the helper and an argument
