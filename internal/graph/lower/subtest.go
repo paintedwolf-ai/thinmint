@@ -230,7 +230,7 @@ func (s subtest) run(row *frameworks.LifecycleRow, start flow) (*env, bool) {
 	if s.row != nil {
 		recordGaps(w, s.row.Gaps)
 	}
-	specs := w.bindRow(s.row, nil)
+	specs := bindRow(w, s.row, nil)
 	base := w.now.env
 	depth := 1
 	if outer.frame != nil {
