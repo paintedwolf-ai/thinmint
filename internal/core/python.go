@@ -70,7 +70,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, tc testScope
 		name := n.Name()
 		isTestFn := strings.HasPrefix(name, "test")
 		sub := tc
-		if isTestFn {
+		if isTestFn && !w.pyHasHypothesisGiven(n) {
 			sub = testScope{testID: w.tracker.newTestID(), testRoot: n, inTest: true}
 		} else if tc.testID != 0 {
 			sub.inNested = true
@@ -184,6 +184,23 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, tc testScope
 	for _, ch := range n.Children() {
 		w.walkNode(ch, fnName, classLib, tc)
 	}
+}
+
+func (w *pyWalker) pyHasHypothesisGiven(fn syntax.Node) bool {
+	for _, ann := range fn.All(syntax.PartAnnotations) {
+		val := ann.One(syntax.PartValue)
+		if !val.Valid() {
+			continue
+		}
+		target := val
+		if val.Kind() == syntax.Call {
+			target = val.One(syntax.PartCallee)
+		}
+		if target.Valid() && w.env.resolveRef(target) == "hypothesis.given" {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *pyWalker) expectedErrorLib(res syntax.Node, classLib string) string {

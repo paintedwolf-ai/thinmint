@@ -522,14 +522,41 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc testSc
 		}
 		if c, ok := w.matchAssertCall(n, fnName, env); ok {
 			*w.out = append(*w.out, c)
-			posErr := tc.active != nil && astReadsName(n, tc.active.errName)
+			posErr := tc.active != nil && webAssertReadsErrPositively(n, tc.active.errName)
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
+		}
+		if tc.testID != 0 && isWebExplicitFailCall(n, env) {
+			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
 		}
 	}
 	for _, ch := range n.Children() {
 		w.walkNode(ch, fnName, env, tc)
 	}
+}
+
+func isWebExplicitFailCall(call syntax.Node, env webEnv) bool {
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return false
+	}
+	if callee.Kind() == syntax.Name && callee.Name() == "fail" {
+		return true
+	}
+	if callee.Kind() == syntax.Member {
+		obj := callee.One(syntax.PartObject)
+		name := callee.One(syntax.PartName)
+		if !obj.Valid() || obj.Kind() != syntax.Name || !name.Valid() {
+			return false
+		}
+		if _, ok := env.expectAliases[obj.Name()]; ok && (name.Name() == "fail" || name.Name() == "unreachable") {
+			return true
+		}
+		if obj.Name() == "done" && name.Name() == "fail" {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string, env webEnv) (Check, bool) {

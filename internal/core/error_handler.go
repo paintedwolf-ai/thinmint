@@ -33,6 +33,7 @@ type testScope struct {
 	inTest       bool // Python: inside a test_* function
 	inSuppressed bool // Python: inside a with/try block
 	lenShadowed  bool // Python: builtin len is shadowed
+	inPropTest   bool // Rust: inside proptest! macro or #[quickcheck]
 }
 
 type handlerTracker struct {
@@ -85,6 +86,9 @@ func (s *handlerTracker) evaluate(tree *syntax.Tree) []Check {
 	var out []Check
 	for _, h := range s.handlers {
 		if h.inNestedFn || h.hasElse || h.errName == "" || !h.hasPosCheck {
+			continue
+		}
+		if insideUnconditionalLoop(h.stmt, h.testRoot) {
 			continue
 		}
 		if hasCheckOutside(s.checks, h.testID, spansByTest[h.testID]) {
@@ -331,27 +335,79 @@ func extractHandlerErrName(h syntax.Node) string {
 	return ""
 }
 
-// AST-only positive error-read predicates for each language:
+func insideUnconditionalLoop(stmt, testRoot syntax.Node) bool {
+	cur := stmt.Parent()
+	for cur.Valid() && cur != testRoot {
+		if cur.Kind() == syntax.Loop {
+			switch cur.Attr(syntax.AttrForm) {
+			case "forever":
+				return true
+			case "while":
+				test := cur.One(syntax.PartTest)
+				if !test.Valid() {
+					return true
+				}
+				if test.Kind() == syntax.Literal && test.Literal().Form == "bool" && test.Literal().Value == "true" {
+					return true
+				}
+			}
+		}
+		cur = cur.Parent()
+	}
+	return false
+}
+
+func isBareOrNegatedName(n syntax.Node, name string) bool {
+	if !n.Valid() {
+		return false
+	}
+	if n.Kind() == syntax.Name && n.Attr(syntax.AttrSpace) != "keyword" && n.Name() == name {
+		return true
+	}
+	if n.Kind() == syntax.OperatorNode && slices.Contains(n.Ops(), syntax.OpNot) {
+		ops := n.All(syntax.PartOperands)
+		if len(ops) == 1 {
+			return ops[0].Valid() && ops[0].Kind() == syntax.Name && ops[0].Name() == name
+		}
+	}
+	return false
+}
+
+func isNullIdentityCheck(n syntax.Node, name string) bool {
+	if !n.Valid() || n.Kind() != syntax.OperatorNode || !slices.Contains(n.Ops(), syntax.OpIdentity) {
+		return false
+	}
+	ops := n.All(syntax.PartOperands)
+	if len(ops) != 2 {
+		return false
+	}
+	a, b := ops[0], ops[1]
+	return (a.Kind() == syntax.Name && a.Name() == name && b.Kind() == syntax.Literal && b.Literal().Form == "null") ||
+		(b.Kind() == syntax.Name && b.Name() == name && a.Kind() == syntax.Literal && a.Literal().Form == "null")
+}
+
+// Positive error-content allowlists per language and library.
 
 func pyCheckReadsErrInCondition(call syntax.Node, assertName, errName string) bool {
 	args := call.All(syntax.PartArguments)
-	if assertName == "assert" {
+	switch assertName {
+	case "assert", "assertTrue":
 		if len(args) == 0 {
 			return false
 		}
 		expr := argValue(args[0])
+		if isBareOrNegatedName(expr, errName) || isNullIdentityCheck(expr, errName) {
+			return false
+		}
 		if expr.Kind() == syntax.OperatorNode && slices.Contains(expr.Ops(), syntax.OpNotIn) {
 			return false
 		}
 		return astReadsName(expr, errName)
-	}
-	if assertName == "assertNotIn" || assertName == "assertNotRegex" {
-		return false
-	}
-	limit := min(len(args), 2)
-	for _, a := range args[:limit] {
-		if astReadsName(argValue(a), errName) {
-			return true
+	case "assertEqual", "assertIn", "assertRegex", "assertIsInstance":
+		for _, a := range args[:min(len(args), 2)] {
+			if astReadsName(argValue(a), errName) {
+				return true
+			}
 		}
 	}
 	return false
@@ -366,22 +422,18 @@ func webExpectReadsErrPositively(call syntax.Node, errName string) bool {
 	if !matcherNode.Valid() {
 		return false
 	}
-	// Saying e is undefined/null/falsy asserts no error happened.
 	switch matcherNode.Name() {
-	case "toBeUndefined", "toBeNull", "toBeFalsy":
+	case "toBe", "toEqual", "toStrictEqual", "toMatch", "toContain",
+		"toBeInstanceOf", "toMatchObject", "toHaveProperty":
+	default:
 		return false
 	}
-	negated := false
 	cur := callee.One(syntax.PartObject)
 	for cur.Valid() && cur.Kind() == syntax.Member {
-		mod := cur.One(syntax.PartName)
-		if mod.Valid() && mod.Name() == "not" {
-			negated = true
+		if mod := cur.One(syntax.PartName); mod.Valid() && mod.Name() == "not" {
+			return false
 		}
 		cur = cur.One(syntax.PartObject)
-	}
-	if negated && (matcherNode.Name() == "toContain" || matcherNode.Name() == "toMatch") {
-		return false
 	}
 	if !cur.Valid() || cur.Kind() != syntax.Call {
 		return false
@@ -390,33 +442,76 @@ func webExpectReadsErrPositively(call syntax.Node, errName string) bool {
 	return len(args) >= 1 && astReadsName(argValue(args[0]), errName)
 }
 
-func goTestifyReadsErrContent(method string, args []syntax.Node, argOffset int, errName string) bool {
-	switch method {
-	case "NoError", "Nil", "Empty", "Zero", "False", "NotError":
+func webAssertReadsErrPositively(call syntax.Node, errName string) bool {
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() {
 		return false
 	}
-	for i := argOffset; i < len(args); i++ {
-		if astReadsName(argValue(args[i]), errName) {
-			return true
+	method := "ok"
+	if callee.Kind() == syntax.Member {
+		if m := callee.One(syntax.PartName); m.Valid() {
+			method = m.Name()
+		}
+	}
+	args := call.All(syntax.PartArguments)
+	switch method {
+	case "ok", "isTrue":
+		if len(args) == 0 {
+			return false
+		}
+		expr := argValue(args[0])
+		if isBareOrNegatedName(expr, errName) {
+			return false
+		}
+		return astReadsName(expr, errName)
+	case "equal", "strictEqual", "deepEqual", "deepStrictEqual", "match", "include", "instanceOf":
+		for _, a := range args[:min(len(args), 2)] {
+			if astReadsName(argValue(a), errName) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func goTestifyReadsErrContent(method string, args []syntax.Node, argOffset int, errName string) bool {
+	switch method {
+	case "True":
+		if len(args) <= argOffset {
+			return false
+		}
+		expr := argValue(args[argOffset])
+		if isBareOrNegatedName(expr, errName) {
+			return false
+		}
+		return astReadsName(expr, errName)
+	case "ErrorIs", "ErrorAs", "ErrorContains", "EqualError", "Equal", "Contains", "Regexp", "IsType":
+		end := min(len(args), argOffset+2)
+		for i := argOffset; i < end; i++ {
+			if astReadsName(argValue(args[i]), errName) {
+				return true
+			}
 		}
 	}
 	return false
 }
 
 func rustAssertReadsErrInCondition(macroName string, args []syntax.Node, errName string) bool {
-	if macroName == "panic" || macroName == "unreachable" {
-		return false
-	}
-	limit := 1
-	if macroName == "assert_eq" || macroName == "assert_ne" || macroName == "debug_assert_eq" || macroName == "debug_assert_ne" {
-		limit = 2
-	}
-	if len(args) < limit {
-		limit = len(args)
-	}
-	for _, a := range args[:limit] {
-		if astReadsName(argValue(a), errName) {
-			return true
+	switch macroName {
+	case "assert", "debug_assert":
+		if len(args) == 0 {
+			return false
+		}
+		expr := argValue(args[0])
+		if isBareOrNegatedName(expr, errName) {
+			return false
+		}
+		return astReadsName(expr, errName)
+	case "assert_eq", "assert_ne", "debug_assert_eq", "debug_assert_ne":
+		for _, a := range args[:min(len(args), 2)] {
+			if astReadsName(argValue(a), errName) {
+				return true
+			}
 		}
 	}
 	return false

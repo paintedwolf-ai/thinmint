@@ -42,11 +42,108 @@ def test_multi():
 		t.Fatalf("expected 2 T410 findings for 2 handlers, got %d: %+v", got, multi.Findings)
 	}
 
+	// Positive: try nested in outer try whose finally only assigns.
+	finAssign := scanLang(t, "test_fin_assign.py", `
+def test_fin_assign():
+	try:
+		try:
+			ext_call()
+		except ValueError as e:
+			assert "boom" in str(e)
+	finally:
+		cleaned = True
+`, WebConfig{})
+	if got := countRule(finAssign, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding when outer finally only assigns, got %d: %+v", got, finAssign.Findings)
+	}
+
 	// Controls: raise in handler, else clause, negative message check, call after try,
-	// same-file helper in try, nested function, other check outside handler.
+	// same-file helper in try, nested function, other check outside handler,
+	// hypothesis @given, while True, bare/negative error checks.
 	quiet := scanLang(t, "test_q.py", `
+import pytest
+import unittest
+from hypothesis import given, strategies as st
+
 def local_helper():
 	pass
+
+@given(st.text())
+def test_hypothesis_given(s):
+	try:
+		ext_call(s)
+	except ValueError as e:
+		assert "boom" in str(e)
+
+def test_while_true():
+	while True:
+		try:
+			ext_call()
+		except ValueError as e:
+			assert "boom" in str(e)
+			break
+
+def test_pytest_fail():
+	try:
+		ext_call()
+	except ValueError as e:
+		pytest.fail(f"unexpected: {e}")
+
+def test_pytest_fail_in_try():
+	try:
+		ext_call()
+		pytest.fail("expected error")
+	except ValueError as e:
+		assert "boom" in str(e)
+
+def test_assert_not_equal():
+	try:
+		ext_call()
+	except ValueError as e:
+		self.assertNotEqual(str(e), "other")
+
+def test_bare_assert():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert e
+
+def test_assert_is_none():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert e is None
+
+def test_assert_not_e():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert not e
+
+class MyTest(unittest.TestCase):
+	def test_unittest_fail(self):
+		try:
+			ext_call()
+		except ValueError as e:
+			self.fail(f"unexpected: {e}")
+
+	def test_unittest_none(self):
+		try:
+			ext_call()
+		except ValueError as e:
+			self.assertIsNone(e)
+
+	def test_unittest_false(self):
+		try:
+			ext_call()
+		except ValueError as e:
+			self.assertFalse(e)
+
+	def test_unittest_true_msg(self):
+		try:
+			ext_call()
+		except ValueError as e:
+			self.assertTrue(False, f"{e}")
 
 def test_raises():
 	try:
@@ -146,9 +243,113 @@ test("bad", () => {
 		t.Fatalf("expected 1 T410 finding in ts test, got %d: %+v", got, pos.Findings)
 	}
 
-	// Controls: throw in catch, check in try, call after try, negative-only check.
+	// Positive: node/chai assert with content check on caught error.
+	posAssert := scanLang(t, "b.test.ts", `
+import assert from "node:assert";
+import { test } from "vitest";
+test("bad assert", () => {
+	try {
+		extCall();
+	} catch (e) {
+		assert.match(e.message, /boom/);
+	}
+});
+`, WebConfig{HasVitest: true})
+	if got := countRule(posAssert, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding for assert.match in catch, got %d: %+v", got, posAssert.Findings)
+	}
+
+	// Controls: throw in catch, check in try, call after try, negative-only check,
+	// while (true), fast-check, non-content assert/expect checks.
 	quiet := scanLang(t, "q.test.ts", `
+import assert from "node:assert";
 import { expect, test } from "vitest";
+test("expectFailInTry", () => {
+	try {
+		compile();
+		expect.fail("Expected an error");
+	} catch (e) {
+		expect(e.toString()).toContain("bar.svelte");
+	}
+});
+test("expectUnreachableInTry", () => {
+	try {
+		compile();
+		expect.unreachable("Expected an error");
+	} catch (e) {
+		expect(e.toString()).toContain("bar.svelte");
+	}
+});
+test("doneFailInTry", () => {
+	try {
+		compile();
+		done.fail("Expected an error");
+	} catch (e) {
+		expect(e.toString()).toContain("bar.svelte");
+	}
+});
+test("bareFailInTry", () => {
+	try {
+		compile();
+		fail("Expected an error");
+	} catch (e) {
+		expect(e.toString()).toContain("bar.svelte");
+	}
+});
+test("whileTrue", () => {
+	while (true) {
+		try {
+			extCall();
+		} catch (e) {
+			expect(e.message).toContain("boom");
+			break;
+		}
+	}
+});
+test("fastCheck", () => {
+	fc.assert(fc.property(fc.string(), (s) => {
+		try {
+			extCall(s);
+		} catch (e) {
+			expect(e.message).toContain("boom");
+		}
+	}));
+});
+test("truthy", () => {
+	try {
+		extCall();
+	} catch (e) {
+		expect(e).toBeTruthy();
+	}
+});
+test("assertOkBare", () => {
+	try {
+		extCall();
+	} catch (e) {
+		assert.ok(e);
+	}
+});
+test("assertFail", () => {
+	try {
+		extCall();
+	} catch (e) {
+		assert.fail(e);
+	}
+});
+test("assertIfError", () => {
+	try {
+		extCall();
+	} catch (e) {
+		assert.ifError(e);
+	}
+});
+test("assertIsNull", () => {
+	try {
+		extCall();
+	} catch (e) {
+		assert.isNull(e);
+	}
+});
 test("throw", () => {
 	try {
 		extCall();
@@ -223,12 +424,80 @@ func TestBad(t *testing.T) {
 		t.Fatalf("expected 1 T410 finding in go test, got %d: %+v", got, pos.Findings)
 	}
 
-	// Controls: plain t.Fatal(err), other check using t before if, else branch.
+	// Positive: plain Go without testify (inner if checking err with t.Fatalf).
+	posStd := scanLang(t, "std_test.go", `package p
+import (
+	"strings"
+	"testing"
+)
+func TestPlainGo(t *testing.T) {
+	if err := doWork(); err != nil {
+		if !strings.Contains(err.Error(), "bad") {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+}
+`, WebConfig{})
+	if got := countRule(posStd, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding in plain Go test, got %d: %+v", got, posStd.Findings)
+	}
+
+	// Positive: t.Run subtest literal.
+	posRun := scanLang(t, "run_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestOuter(t *testing.T) {
+	t.Run("sub", func(t *testing.T) {
+		if err := validateVersion(v); err != nil {
+			assert.ErrorIs(t, err, wantErr)
+		}
+	})
+}
+`, WebConfig{})
+	if got := countRule(posRun, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding in t.Run subtest, got %d: %+v", got, posRun.Findings)
+	}
+
+	// Controls: plain t.Fatal(err), other check using t before if, else branch,
+	// helper with *testing.T, f.Fuzz, unconditional for {}, bare assert.True(t, err).
 	quiet := scanLang(t, "q_test.go", `package p
 import (
 	"testing"
 	"github.com/stretchr/testify/assert"
 )
+func helperWithT(t *testing.T) {
+	if err := doWork(); err != nil {
+		assert.ErrorIs(t, err, wantErr)
+	}
+}
+func FuzzWork(f *testing.F) {
+	f.Fuzz(func(t *testing.T, s string) {
+		if err := doWork(s); err != nil {
+			assert.ErrorIs(t, err, wantErr)
+		}
+	})
+}
+func TestTFailInTest(t *testing.T) {
+	t.Fail()
+	if err := doWork(); err != nil {
+		assert.ErrorIs(t, err, wantErr)
+	}
+}
+func TestForeverLoop(t *testing.T) {
+	for {
+		if err := doWork(); err != nil {
+			assert.ErrorIs(t, err, wantErr)
+			break
+		}
+	}
+}
+func TestBareTrue(t *testing.T) {
+	if err := doWork(); err != nil {
+		assert.True(t, err)
+	}
+}
 func TestFatalErr(t *testing.T) {
 	if err := doWork(); err != nil {
 		t.Fatal(err)
@@ -282,8 +551,44 @@ fn bad() {
 		t.Fatalf("expected 1 T410 finding in rust test, got %d: %+v", got, pos.Findings)
 	}
 
-	// Controls: assert!(r.is_err()) before if let, else arm, unwrap on same value.
+	// Controls: assert!(r.is_err()) before if let, else arm, unwrap on same value,
+	// unwrap in if-let scrutinee, loop {}, proptest!, #[quickcheck], bare assert!(e).
 	quiet := scanLang(t, "q.rs", `
+#[test]
+fn loop_forever() {
+	loop {
+		if let Err(e) = f() {
+			assert!(e.to_string().contains("boom"));
+			break;
+		}
+	}
+}
+#[test]
+fn unwrap_in_scrutinee() {
+	if let Err(e) = f().unwrap() {
+		assert!(e.to_string().contains("boom"));
+	}
+}
+#[test]
+fn bare_assert_err() {
+	if let Err(e) = f() {
+		assert!(e);
+	}
+}
+proptest! {
+	#[test]
+	fn prop_test() {
+		if let Err(e) = f() {
+			assert!(e.to_string().contains("boom"));
+		}
+	}
+}
+#[quickcheck]
+fn qc_test() {
+	if let Err(e) = f() {
+		assert!(e.to_string().contains("boom"));
+	}
+}
 #[test]
 fn is_err_first() {
 	let r = f();

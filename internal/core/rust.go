@@ -72,10 +72,12 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc
 							inNestedFn:  tc.inNested || tc.active != nil,
 							sameFileFns: w.sameFileFns,
 						})
+						w.walkNode(arms[0].One(syntax.PartTest), fnName, inTestScope, tc)
 						sub := tc
 						sub.active = h
 						w.walkNode(body, fnName, inTestScope, sub)
 						for _, arm := range arms[1:] {
+							w.walkNode(arm.One(syntax.PartTest), fnName, inTestScope, tc)
 							w.walkNode(arm.One(syntax.PartBody), fnName, inTestScope, tc)
 						}
 						return
@@ -86,13 +88,15 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc
 	case syntax.Function:
 		name := n.Name()
 		isTestAttr := rustHasTestAttr(n)
+		isProp := tc.inPropTest || rustHasAttr(n, "quickcheck")
 		fnInTest := inTestScope || isTestAttr
 		sub := tc
-		if isTestAttr {
+		if isTestAttr && !isProp {
 			sub = testScope{testID: w.tracker.newTestID(), testRoot: n}
 		} else if tc.testID != 0 {
 			sub.inNested = true
 		}
+		sub.inPropTest = isProp
 		sub.panicScope = tc.panicScope || rustHasAttr(n, "should_panic") || rustHasAttr(n, "bench")
 		if body := n.One(syntax.PartBody); body.Valid() {
 			w.walkNode(body, name, fnInTest, sub)
@@ -122,6 +126,16 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc
 			return
 		}
 	case syntax.Call:
+		if n.Attr(syntax.AttrForm) == "macro" {
+			if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Name() == "proptest" {
+				sub := tc
+				sub.inPropTest = true
+				for _, ch := range n.Children() {
+					w.walkNode(ch, fnName, inTestScope, sub)
+				}
+				return
+			}
+		}
 		if !inTestScope {
 			return
 		}
