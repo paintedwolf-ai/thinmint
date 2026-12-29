@@ -7,8 +7,14 @@ import (
 )
 
 // T411 (Discarded check) finds check expressions whose value is thrown away
-// as a standalone statement, such as `len(items) > 0`, `expect(compute());`,
-// `reflect.DeepEqual(a, b)`, or `matches!(val, Some(_));`.
+// as a standalone statement:
+//
+//	def test_length():
+//	    items = get_items()
+//	    len(items) > 0
+//
+// Also flags `expect(compute());` in JS/TS, `reflect.DeepEqual(a, b)` in Go,
+// and `matches!(val, Some(_));` in Rust.
 // Quiet when the result is assigned/returned/asserted, when Go passes cmp
 // options, for Chai property assertions, or for Testing Library throwing queries.
 var ruleT411 = coreRule{

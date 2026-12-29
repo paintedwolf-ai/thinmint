@@ -38,7 +38,8 @@ type litVal struct {
 	truth bool
 }
 
-// constantTrueForm implements the four T405 forms:
+// constantTrueForm implements four of the five T405 forms (non-negative len
+// checks are handled separately by isNonNegativeLenComparison/isNegativeLenComparison):
 //  1. Constant arm of a conditional not written as True/true.
 //  2. Truthy constant after a non-constant in `or` / `||`.
 //  3. Filled tuple or list (and empty `[]` in JS/TS/TSX). Dictionaries and sets are quiet.
