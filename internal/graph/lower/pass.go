@@ -263,13 +263,19 @@ func (w spread) projectArguments(c call, fn *closure, changes []changing, given 
 		if sure || len(indices) == 0 {
 			continue
 		}
-		by := w.made(c.at, "call")
 		var param *graph.Value
-		if !of.inside && of.param > 0 && of.param <= len(parameters) {
+		if of.param > 0 && of.param <= len(parameters) {
 			param = unbound[parameters[of.param-1]]
 		}
+		var by *graph.Value
 		if param != nil {
-			w.someOf[param] = by
+			by = w.someOf[param]
+		}
+		if by == nil {
+			by = w.made(c.at, "call")
+			if param != nil {
+				w.someOf[param] = by
+			}
 		}
 		for _, i := range indices {
 			a := c.arguments[i]
