@@ -136,7 +136,8 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 		}
 	}
 
-	rep := ScanPaths(plan, files)
+	webCfg := detectWebConfig(absRoot)
+	rep := ScanPathsWithConfig(plan, files, webCfg)
 	if len(acks) > 0 {
 		cmp := Compare(nil, rep.Findings, acks)
 		rep.Findings = cmp.Findings
@@ -159,6 +160,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRev string, acks []Ack, gate boo
 	checksRecognized := 0
 	hasUnreadable := false
 
+	webCfg := detectWebConfig(repoRoot)
 	for _, rel := range changedPaths {
 		surf, ok := language.ForPath(rel)
 		if !ok || !isCandidateTestFile(rel, surf) {
@@ -167,7 +169,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRev string, acks []Ack, gate boo
 		filesScanned++
 		// Base side (missing file at base is fine: newly added test file).
 		if baseBytes, exists, err := gitShowFile(repoRoot, baseRev, rel); err == nil && exists {
-			bRes := ScanBytes(plan, rel, surf, baseBytes)
+			bRes := ScanBytesWithConfig(plan, rel, surf, baseBytes, webCfg)
 			baseFindings = append(baseFindings, bRes.Findings...)
 		}
 		// Head side (working tree; deleted file is fine).
@@ -181,7 +183,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRev string, acks []Ack, gate boo
 			unread = append(unread, Unread{Path: rel, Reason: fmt.Sprintf("read error: %v", err)})
 			continue
 		}
-		hRes := ScanBytes(plan, rel, surf, headBytes)
+		hRes := ScanBytesWithConfig(plan, rel, surf, headBytes, webCfg)
 		checksRecognized += len(hRes.Checks)
 		headFindings = append(headFindings, hRes.Findings...)
 		if hRes.Unread != nil {
@@ -227,6 +229,13 @@ func isCandidateTestFile(path string, surf *language.Surface) bool {
 			return true
 		}
 		return strings.Contains(slash, "/tests/") || strings.Contains(slash, "/test/")
+	case "go":
+		return strings.HasSuffix(base, "_test.go")
+	case "js", "ts", "tsx":
+		return strings.Contains(base, ".test.") || strings.Contains(base, ".spec.") ||
+			strings.Contains(slash, "/__tests__/") || strings.Contains(slash, "/tests/") || strings.Contains(slash, "/test/")
+	case "rs":
+		return strings.HasSuffix(base, ".rs") && (strings.Contains(slash, "/tests/") || strings.Contains(base, "test"))
 	default:
 		return false
 	}
