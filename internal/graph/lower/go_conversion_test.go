@@ -9,12 +9,14 @@ import (
 
 func TestGoPredeclaredConversions(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		expr string
+		name        string
+		expr        string
+		wantArgKind string
+		wantArgRaw  string
 	}{
-		{"bool literal", "bool(false)"},
-		{"uint literal", "uint(1)"},
-		{"int64 parameter", "int64(x)"},
+		{"bool literal", "bool(false)", "bool", "false"},
+		{"uint literal", "uint(1)", "number", "1"},
+		{"int64 parameter", "int64(x)", "number", "1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := "package p\nimport \"testing\"\nfunc TestConv(t *testing.T) {\n\tx := 1\n\t_ = " + tc.expr + "\n}\n"
@@ -22,10 +24,19 @@ func TestGoPredeclaredConversions(t *testing.T) {
 			if len(g.Unknowns) != 0 {
 				t.Fatalf("%s: unexpected unknowns: %+v", tc.expr, g.Unknowns)
 			}
-			if !slices.ContainsFunc(g.Values, func(v *graph.Value) bool {
-				return v.Kind == "conversion" && v.Raw == tc.expr && len(v.Args) == 1
-			}) {
+			var conv *graph.Value
+			for _, v := range g.Values {
+				if v.Kind == "conversion" && v.Raw == tc.expr {
+					conv = v
+					break
+				}
+			}
+			if conv == nil || len(conv.Args) != 1 || conv.Args[0] == nil {
 				t.Fatalf("%s: expected conversion value with 1 arg, got %+v", tc.expr, g.Values)
+			}
+			arg := conv.Args[0]
+			if arg.Kind != tc.wantArgKind || arg.Raw != tc.wantArgRaw {
+				t.Fatalf("%s: conversion arg = (%q, %q), want (%q, %q)", tc.expr, arg.Kind, arg.Raw, tc.wantArgKind, tc.wantArgRaw)
 			}
 		})
 	}
@@ -41,8 +52,16 @@ func TestShadowFn(t *testing.T) {
 }
 `
 		g := branchTest(t, "go", "conv_test.go", src)
+		if len(g.Unknowns) != 0 {
+			t.Fatalf("local function uint produced unexpected unknowns: %+v", g.Unknowns)
+		}
 		if slices.ContainsFunc(g.Values, func(v *graph.Value) bool { return v.Kind == "conversion" }) {
 			t.Fatalf("local function uint must not lower as conversion: %+v", g.Values)
+		}
+		if !slices.ContainsFunc(g.Operations, func(op *graph.Operation) bool {
+			return op.Name == "uint" && op.Target != ""
+		}) {
+			t.Fatalf("local function uint did not run as a resolved operation: %+v", g.Operations)
 		}
 	})
 
