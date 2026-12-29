@@ -51,6 +51,32 @@ func TestRegistration(t *testing.T) {
 	}
 }
 
+func TestGoFuzzCallbackIsNestedTestCode(t *testing.T) {
+	t.Parallel()
+	typed := func(name string, typ *syntax.Draft) *syntax.Draft {
+		return st.N(syntax.Parameter, st.P(syntax.PartTarget, st.Name(name)), st.P(syntax.PartType, typ))
+	}
+	callback := with(
+		arrow(nil),
+		st.P(syntax.PartParameters, typed("t", dotted("testing.T")), typed("x", st.Name("int"))),
+	)
+	fuzzFn := with(
+		st.Func("FuzzSample", st.Call(st.Dot(st.Name("f"), "Fuzz"), callback)),
+		st.P(syntax.PartParameters, typed("f", dotted("testing.F"))),
+	)
+	tests, _ := run(t, "go", "sample_test.go", fuzzFn)
+	if len(tests) != 2 || tests[0].Name != "FuzzSample" {
+		t.Fatalf("got %d tests %+v, want FuzzSample and its nested fuzz callback", len(tests), tests)
+	}
+	nested := tests[1]
+	if nested.Parent != tests[0] {
+		t.Fatalf("fuzz callback Parent = %v, want FuzzSample (%v)", nested.Parent, tests[0])
+	}
+	if len(nested.Inputs) != 1 || nested.Inputs[0].Name != "t" {
+		t.Fatalf("fuzz callback provided inputs = %+v, want [t]", nested.Inputs)
+	}
+}
+
 func TestWhetherATestRuns(t *testing.T) {
 	t.Parallel()
 	condition := st.Dot(st.Name("sys"), "windows")

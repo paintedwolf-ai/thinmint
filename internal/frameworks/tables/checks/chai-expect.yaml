@@ -66,6 +66,7 @@ names:
   - {takes: {count: [0]}, effect: step, yields: chai-include}
   - {takes: {types: [text]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
   - {takes: {types: [real]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
+  - {takes: {types: [bool]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
   - {takes: {types: [object]}, effect: check, kind: contains, operands: [{expected: 0}, {message: 1}]}
   - {takes: {types: [object]}, effect: check, kind: superset, operands: [{expected: 0}, {message: 1}]}
   includes: include

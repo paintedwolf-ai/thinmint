@@ -138,17 +138,19 @@ func (t *Table) reached() []reachedRow {
 	return out
 }
 
-// aboutChecks reports whether a table holds check rows. Each of them has an
-// effect, and no lifecycle row has one. A table without rows is of the kind of
-// the table that it is like.
+// aboutChecks reports whether a table holds check rows. A table that inherits
+// from a check table via like is always a check table, even when its own names
+// override only fields other than effect.
 func aboutChecks(doc *docload.Node, checks []docload.Source) bool {
+	if n := doc.Object["like"]; n != nil {
+		like, _ := n.Text()
+		if slices.ContainsFunc(checks, func(src docload.Source) bool { return named(src) == like }) {
+			return true
+		}
+	}
 	names := doc.Object["names"]
 	if names == nil {
-		like := ""
-		if n := doc.Object["like"]; n != nil {
-			like, _ = n.Text()
-		}
-		return slices.ContainsFunc(checks, func(src docload.Source) bool { return named(src) == like })
+		return false
 	}
 	return slices.ContainsFunc(slices.Collect(maps.Values(names.Object)), func(row *docload.Node) bool {
 		return slices.ContainsFunc(append([]*docload.Node{row}, row.List...), func(r *docload.Node) bool { return r.Object["effect"] != nil })
