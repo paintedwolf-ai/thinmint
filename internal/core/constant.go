@@ -19,17 +19,20 @@ type litVal struct {
 	truth bool // truthiness in the expression's language
 }
 
-// pyIsConstantTrue implements T405 per 574 and 581 for Python:
-//  1. Only constants that make the check pass (False, [], (), {}, "", 0, None,
-//     else False, `x and True` are quiet).
-//  2. Conditional expression constant arm counts unless written as `True`.
-//  3. Lone scalar literal is quiet (`assert True`, `assert "msg"`, `assert 1`),
-//     EXCEPT lone text/number followed by a non-literal further argument
-//     (`assert 'foo', repr(x)`).
-//  4. `or` counts if a truthy constant stands after something that is not constant
-//     (`x == 1 or 2`, `x or True`); `True or f()` is quiet.
-//  5. Non-empty literal collections and true comparisons of literals match.
+// pyIsConstantTrue implements T405 per 574 and 581 for Python.
 func pyIsConstantTrue(expr syntax.Node, hasNonLiteralFurtherArg bool) bool {
+	return isConstantTrue("py", expr, hasNonLiteralFurtherArg)
+}
+
+// isConstantTrue implements T405 per 574 and 581 across all five languages:
+//  1. Only constants that make the check pass. Truth follows the language
+//     (empty [] / {} are truthy in JS/TS/TSX, falsy in Python).
+//  2. Conditional expression constant arm counts unless written as `True`/`true`.
+//  3. Lone scalar literal is quiet (`assert True`, `assert "msg"`, `assert 1`),
+//     EXCEPT lone text/number followed by a non-literal further argument.
+//  4. `or` / `||` counts if a truthy constant stands after something that is not constant.
+//  5. Non-empty literal collections and true comparisons of literals match.
+func isConstantTrue(lang string, expr syntax.Node, hasNonLiteralFurtherArg bool) bool {
 	if !expr.Valid() {
 		return false
 	}
@@ -39,7 +42,7 @@ func pyIsConstantTrue(expr syntax.Node, hasNonLiteralFurtherArg bool) bool {
 		if !lv.Complete {
 			return false
 		}
-		if !pyLiteralTruthy(expr) {
+		if !literalTruthy(lang, expr) {
 			return false
 		}
 		if (lv.Form == "text" || lv.Form == "number") && hasNonLiteralFurtherArg {
@@ -47,41 +50,60 @@ func pyIsConstantTrue(expr syntax.Node, hasNonLiteralFurtherArg bool) bool {
 		}
 		return false
 	}
-	return pyExprConstantTrue(expr)
+	return exprConstantTrue(lang, expr)
 }
 
-// pyExprConstantTrue evaluates non-lone-literal expressions for T405.
-func pyExprConstantTrue(expr syntax.Node) bool {
+// literalEqual reports whether two literal expressions are definitely equal in lang.
+func literalEqual(lang string, a, b syntax.Node) bool {
+	la := evalLiteral(lang, a)
+	lb := evalLiteral(lang, b)
+	if !la.ok || !lb.ok {
+		return false
+	}
+	eq, ok := pyLitEqual(la, lb)
+	return ok && eq
+}
+
+// literalNotEqual reports whether two literal expressions are definitely unequal in lang.
+func literalNotEqual(lang string, a, b syntax.Node) bool {
+	la := evalLiteral(lang, a)
+	lb := evalLiteral(lang, b)
+	if !la.ok || !lb.ok {
+		return false
+	}
+	eq, ok := pyLitEqual(la, lb)
+	return ok && !eq
+}
+
+func exprConstantTrue(lang string, expr syntax.Node) bool {
 	if !expr.Valid() {
 		return false
 	}
+	emptyTruthy := lang == "js" || lang == "ts" || lang == "tsx"
 	switch expr.Kind() {
 	case syntax.Collection:
-		// Non-empty literal collection (list, tuple, set, map) whose entries contain no spreads.
 		entries := expr.All(syntax.PartEntries)
 		if len(entries) == 0 {
-			return false
+			return emptyTruthy
 		}
 		for _, e := range entries {
 			if e.Attr(syntax.AttrSpread) != "" {
 				return false
 			}
 			if e.Kind() == syntax.Entry {
-				if k := e.One(syntax.PartKey); k.Valid() && !pyEvalLiteral(k).ok {
+				if k := e.One(syntax.PartKey); k.Valid() && !evalLiteral(lang, k).ok {
 					return false
 				}
-				if v := e.One(syntax.PartValue); !v.Valid() || !pyEvalLiteral(v).ok {
+				if v := e.One(syntax.PartValue); !v.Valid() || !evalLiteral(lang, v).ok {
 					return false
 				}
-			} else if !pyEvalLiteral(e).ok {
+			} else if !evalLiteral(lang, e).ok {
 				return false
 			}
 		}
 		return true
 
 	case syntax.Branch:
-		// Conditional expression: `body if test else other`.
-		// Constant arm counts if truthy AND NOT written as `True` (581.2).
 		arms := expr.All(syntax.PartArms)
 		if len(arms) != 2 {
 			return false
@@ -98,10 +120,9 @@ func pyExprConstantTrue(expr syntax.Node) bool {
 				continue
 			}
 			if isBoolTrueLiteral(body) {
-				// Deliberate: `a == b if c else True` (581.2).
 				continue
 			}
-			if lv := pyEvalLiteral(body); lv.ok && lv.truth {
+			if lv := evalLiteral(lang, body); lv.ok && lv.truth {
 				return true
 			}
 		}
@@ -111,15 +132,13 @@ func pyExprConstantTrue(expr syntax.Node) bool {
 		ops := expr.Ops()
 		operands := expr.All(syntax.PartOperands)
 		if len(ops) == 1 && ops[0] == syntax.OpOr && len(operands) >= 2 {
-			// 581.4: `or` counts if a truthy constant stands after something that is not constant.
-			// `True or f()` is quiet.
-			first := pyEvalLiteral(operands[0])
+			first := evalLiteral(lang, operands[0])
 			if first.ok && first.truth {
 				return false
 			}
 			sawNonConst := !first.ok
 			for _, op := range operands[1:] {
-				lv := pyEvalLiteral(op)
+				lv := evalLiteral(lang, op)
 				if lv.ok && lv.truth && sawNonConst {
 					return true
 				}
@@ -129,11 +148,83 @@ func pyExprConstantTrue(expr syntax.Node) bool {
 			}
 			return false
 		}
-		// Any other operator: match only if it's a pure literal expression that evaluates true.
-		lv := pyEvalLiteral(expr)
+		lv := evalLiteral(lang, expr)
 		return lv.ok && lv.truth
 	}
 	return false
+}
+
+func literalTruthy(lang string, n syntax.Node) bool {
+	lv := evalLiteral(lang, n)
+	return lv.ok && lv.truth
+}
+
+func evalLiteral(lang string, n syntax.Node) litVal {
+	if !n.Valid() {
+		return litVal{}
+	}
+	if n.Kind() == syntax.Collection {
+		emptyTruthy := lang == "js" || lang == "ts" || lang == "tsx"
+		entries := n.All(syntax.PartEntries)
+		for _, e := range entries {
+			if e.Attr(syntax.AttrSpread) != "" {
+				return litVal{}
+			}
+			if e.Kind() == syntax.Entry {
+				if k := e.One(syntax.PartKey); k.Valid() && !evalLiteral(lang, k).ok {
+					return litVal{}
+				}
+				if v := e.One(syntax.PartValue); !v.Valid() || !evalLiteral(lang, v).ok {
+					return litVal{}
+				}
+			} else if !evalLiteral(lang, e).ok {
+				return litVal{}
+			}
+		}
+		return litVal{ok: true, kind: "collection", truth: len(entries) > 0 || emptyTruthy}
+	}
+	if n.Kind() == syntax.OperatorNode {
+		ops := n.Ops()
+		args := n.All(syntax.PartOperands)
+		if len(ops) == 1 && len(args) == 1 && ops[0] == syntax.OpNot {
+			a := evalLiteral(lang, args[0])
+			if !a.ok {
+				return litVal{}
+			}
+			b := !a.truth
+			return litVal{ok: true, kind: "bool", b: b, truth: b}
+		}
+		if len(ops) >= 1 && len(args) == len(ops)+1 && isComparisonOps(ops) {
+			allTrue := true
+			prev := evalLiteral(lang, args[0])
+			if !prev.ok {
+				return litVal{}
+			}
+			for idx, op := range ops {
+				cur := evalLiteral(lang, args[idx+1])
+				if !cur.ok {
+					return litVal{}
+				}
+				normOp := op
+				switch op {
+				case syntax.OpSame, syntax.OpLooseEq:
+					normOp = syntax.OpEq
+				case syntax.OpNotSame, syntax.OpLooseNe:
+					normOp = syntax.OpNe
+				}
+				ok, cmpRes := evalPyCmp(normOp, prev, cur)
+				if !ok {
+					return litVal{}
+				}
+				if !cmpRes {
+					allTrue = false
+				}
+				prev = cur
+			}
+			return litVal{ok: true, kind: "bool", b: allTrue, truth: allTrue}
+		}
+	}
+	return pyEvalLiteral(n)
 }
 
 func isBoolTrueLiteral(n syntax.Node) bool {
@@ -256,7 +347,8 @@ func pyEvalLiteral(n syntax.Node) litVal {
 func isComparisonOps(ops []syntax.Operator) bool {
 	for _, op := range ops {
 		switch op {
-		case syntax.OpEq, syntax.OpNe, syntax.OpLt, syntax.OpLe, syntax.OpGt, syntax.OpGe,
+		case syntax.OpEq, syntax.OpNe, syntax.OpSame, syntax.OpNotSame, syntax.OpLooseEq, syntax.OpLooseNe,
+			syntax.OpLt, syntax.OpLe, syntax.OpGt, syntax.OpGe,
 			syntax.OpIdentity, syntax.OpNotIdentity:
 		default:
 			return false

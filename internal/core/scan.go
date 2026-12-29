@@ -20,6 +20,12 @@ type FileResult struct {
 
 // ScanBytes parses and analyzes a single test file in memory.
 func ScanBytes(plan *query.Plan, path string, surface *language.Surface, src []byte) FileResult {
+	return ScanBytesWithConfig(plan, path, surface, src, WebConfig{})
+}
+
+// ScanBytesWithConfig parses and analyzes a single test file with optional
+// project-level JS/TS test runner configuration (for importless jest/vitest).
+func ScanBytesWithConfig(plan *query.Plan, path string, surface *language.Surface, src []byte, webCfg WebConfig) FileResult {
 	tree, err := syntax.Parse(path, surface, src)
 	if err != nil {
 		return FileResult{
@@ -31,6 +37,12 @@ func ScanBytes(plan *query.Plan, path string, surface *language.Surface, src []b
 	switch surface.Name {
 	case "py":
 		checks = extractPythonChecks(tree)
+	case "go":
+		checks = extractGoChecks(tree)
+	case "js", "ts", "tsx":
+		checks = extractWebChecks(tree, surface.Name, webCfg)
+	case "rs":
+		checks = extractRustChecks(tree)
 	default:
 		return FileResult{
 			Path:   path,
@@ -64,19 +76,29 @@ func ScanBytes(plan *query.Plan, path string, surface *language.Surface, src []b
 
 // ScanFile reads and analyzes one file from disk.
 func ScanFile(plan *query.Plan, path string, surface *language.Surface) (FileResult, error) {
+	return ScanFileWithConfig(plan, path, surface, WebConfig{})
+}
+
+// ScanFileWithConfig reads and analyzes one file from disk with optional web runner config.
+func ScanFileWithConfig(plan *query.Plan, path string, surface *language.Surface, webCfg WebConfig) (FileResult, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return FileResult{}, err
 	}
-	return ScanBytes(plan, path, surface, data), nil
+	return ScanBytesWithConfig(plan, path, surface, data, webCfg), nil
 }
 
 // ScanPaths analyzes the given files one at a time and aggregates a Report.
 func ScanPaths(plan *query.Plan, files []FileEntry) Report {
+	return ScanPathsWithConfig(plan, files, WebConfig{})
+}
+
+// ScanPathsWithConfig analyzes the given files one at a time with optional web runner config.
+func ScanPathsWithConfig(plan *query.Plan, files []FileEntry, webCfg WebConfig) Report {
 	var rep Report
 	for _, f := range files {
 		rep.FilesScanned++
-		fr, err := ScanFile(plan, f.AbsPath, f.Surface)
+		fr, err := ScanFileWithConfig(plan, f.AbsPath, f.Surface, webCfg)
 		if err != nil {
 			rep.Unread = append(rep.Unread, Unread{Path: f.RelPath, Reason: fmt.Sprintf("read error: %v", err)})
 			continue
