@@ -387,6 +387,7 @@ func pairUntouchedTests(before, after []*graph.Test) map[*graph.Test]*graph.Test
 func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
 	if from == path && old.files[path] != "" && old.files[path] == current.files[path] && !old.bad[path] && !current.bad[path] {
 		if paired := pairUntouchedTests(p.tests, tests); paired != nil {
+			p.sites = moves.sitesBetween(old, current, from, path)
 			p.paired = paired
 			return nil
 		}
