@@ -215,6 +215,9 @@ func pyBoundNames(n syntax.Node) []string {
 		if !t.Valid() {
 			return
 		}
+		if t.Kind() == syntax.Member || t.Kind() == syntax.Index {
+			return
+		}
 		if t.Kind() == syntax.Name {
 			if t.Name() != "" && t.Name() != "_" {
 				names = append(names, t.Name())

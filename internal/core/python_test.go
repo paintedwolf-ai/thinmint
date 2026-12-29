@@ -571,4 +571,17 @@ def test_star_len(xs):
 	if hasRule(starLen, "T411") {
 		t.Fatalf("star import must drop builtin len for T411: %+v", starLen.Findings)
 	}
+
+	// Control: attribute/index assignment (`holder.e = 1`, `e[0] = 1`) does not rebind `e`.
+	attrAssign := scanPy(t, `import pytest
+def test_attr_assign(fn, holder):
+    with pytest.raises(ValueError) as e:
+        fn()
+        holder.e = 1
+        e[0] = 2
+        assert e.value
+`)
+	if !hasRule(attrAssign, "T409") {
+		t.Fatalf("attribute/index assignment must not rebind caught name: %+v", attrAssign.Findings)
+	}
 }
