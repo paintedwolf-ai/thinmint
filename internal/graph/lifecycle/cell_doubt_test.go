@@ -115,6 +115,55 @@ func TestTableRowCellDoubt(t *testing.T) {
 			t.Fatalf("fresh local cell: expected 1 inner row, got %v", inner)
 		}
 		assertNoDoubt(t, "fresh local cell", inner.Rows)
+
+		// 11. Body reaches another row via table name: must doubt at row start.
+		inner = findSubtest(t, "a.test.ts", imp+`test('wrap', () => {
+  const cases = [{name: 'a', obj: {v: 1}}, {name: 'b', obj: {v: 2}}]
+  for (const tc of cases) {
+    test(tc.name, () => {
+      const before = tc.obj.v
+      mutate(cases[1].obj)
+    })
+  }
+})`)
+		if len(inner.Rows) != 2 {
+			t.Fatalf("js body names table: expected 2 rows, got %d", len(inner.Rows))
+		}
+		assertCellDoubt(t, "js body names table row1", inner.Rows[1].Cells[0], true)
+
+		// 12. Nested loop runs same row more than once: must doubt at row start.
+		inner = findSubtest(t, "a.test.ts", imp+`test('wrap', () => {
+  const cases = [{name: 'a', obj: {v: 1}}]
+  for (const mode of ['x', 'y']) {
+    for (const tc of cases) {
+      test(mode + tc.name, () => {
+        const before = tc.obj.v
+        mutate(tc.obj)
+      })
+    }
+  }
+})`)
+		if len(inner.Rows) != 2 {
+			t.Fatalf("js nested loop: expected 2 rows, got %d", len(inner.Rows))
+		}
+		assertCellDoubt(t, "js nested loop row0 mode", inner.Rows[0].Cells[0], false)
+		assertCellDoubt(t, "js nested loop row0 tc", inner.Rows[0].Cells[1], true)
+		assertCellDoubt(t, "js nested loop row1 tc", inner.Rows[1].Cells[1], true)
+
+		// 13. Second local alias inside body of single local loop: stays precise (no row-start doubt).
+		inner = findSubtest(t, "a.test.ts", imp+`test('wrap', () => {
+  const cases = [{name: 'a', obj: {v: 1}}]
+  for (const tc of cases) {
+    test(tc.name, () => {
+      const x = tc.obj
+      mutate(x)
+    })
+  }
+})`)
+		if len(inner.Rows) != 1 {
+			t.Fatalf("js alias inside body: expected 1 row, got %d", len(inner.Rows))
+		}
+		assertNoDoubt(t, "js alias inside body", inner.Rows)
 	})
 
 	t.Run("python", func(t *testing.T) {
@@ -263,7 +312,71 @@ func TestS(t *testing.T) {
 			t.Fatalf("go fresh local: expected 1 row, got %d", len(sub.Rows))
 		}
 		assertNoDoubt(t, "go fresh local", sub.Rows)
+
+		// 11. Body reaches another row via table name: must doubt at row start.
+		sub = subtest("body names table", `func TestS(t *testing.T) {
+	cases := []tc{{name: "a", obj: &item{v: 1}}, {name: "b", obj: &item{v: 2}}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_ = c.obj.v
+			mutate(cases[1].obj)
+		})
+	}
+}`)
+		if len(sub.Rows) != 2 {
+			t.Fatalf("go body names table: expected 2 rows, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go body names table row1", sub.Rows[1].Cells[0], true)
+
+		// 12. Nested loop runs same row more than once: must doubt at row start.
+		sub = subtest("nested loop", `func TestS(t *testing.T) {
+	cases := []tc{{name: "a", obj: &item{v: 1}}}
+	for _, mode := range []string{"x", "y"} {
+		for _, c := range cases {
+			t.Run(mode+c.name, func(t *testing.T) {
+				_ = c.obj.v
+				mutate(c.obj)
+			})
+		}
+	}
+}`)
+		if len(sub.Rows) != 2 {
+			t.Fatalf("go nested loop: expected 2 rows, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go nested loop row0 mode", sub.Rows[0].Cells[0], false)
+		assertCellDoubt(t, "go nested loop row0 c", sub.Rows[0].Cells[1], true)
+		assertCellDoubt(t, "go nested loop row1 c", sub.Rows[1].Cells[1], true)
+
+		// 13. Second local alias inside body of single local loop: stays precise (no row-start doubt).
+		sub = subtest("alias inside body", `func TestS(t *testing.T) {
+	cases := []tc{{name: "a", obj: &item{v: 1}}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			x := c.obj
+			mutate(x)
+		})
+	}
+}`)
+		if len(sub.Rows) != 1 {
+			t.Fatalf("go alias inside body: expected 1 row, got %d", len(sub.Rows))
+		}
+		assertNoDoubt(t, "go alias inside body", sub.Rows)
 	})
+}
+
+func findSubtest(t *testing.T, path, src string) *Test {
+	t.Helper()
+	tests, _, err := discoverIn(t, frameworks.Builtin(), path, map[string]string{path: src})
+	if err != nil {
+		t.Fatalf("%s: err=%v", path, err)
+	}
+	for _, x := range tests {
+		if x.Parent != nil {
+			return x
+		}
+	}
+	t.Fatalf("%s: no subtest found in %v", path, tests)
+	return nil
 }
 
 func assertNoDoubt(t *testing.T, label string, rows []Row) {

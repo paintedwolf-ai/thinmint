@@ -18,6 +18,10 @@ func (e *reader) addRows(t *Test, f *found) {
 	var made []syntax.Node
 	seenGenerated := false
 	var sequence syntax.Node
+	hasOtherSource := slices.ContainsFunc(f.sources(), func(r sourced) bool {
+		return r.row != nil && (r.row.Rows != nil || r.unknownField("rows"))
+	})
+	singleLoop := len(f.loops) == 1 && !hasOtherSource
 	for _, loop := range f.loops {
 		e.relied = append(e.relied, loop.assumed...)
 		rows := loop.rows()
@@ -26,20 +30,37 @@ func (e *reader) addRows(t *Test, f *found) {
 			t.unreadRows(loop.at, true)
 			return
 		}
-		var ownerBody syntax.Node
-		if f.parent != nil {
-			ownerBody = f.parent.body.body()
+		if len(loop.table.consts) > 0 && len(loop.table.consts) != len(rows) {
+			t.unreadRows(loop.at, true)
+			return
 		}
-		loopBody := loop.at.One(syntax.PartBody)
-		tableLocal := ownerBody.Valid() && loop.table.at.Valid() && within(loop.table.at, ownerBody)
-		shared := sharedConstNodes(loop.table.consts)
 		if len(loop.table.consts) == len(rows) {
+			var ownerBody syntax.Node
+			if f.parent != nil {
+				ownerBody = f.parent.body.body()
+			}
+			loopBody := loop.at.One(syntax.PartBody)
+			tableLocal := ownerBody.Valid() && loop.table.at.Valid() && within(loop.table.at, ownerBody)
+			var (
+				sharedChecked  bool
+				shared         map[syntax.Node]bool
+				namesChecked   bool
+				bodyNamesTable bool
+			)
 			for i := range rows {
 				item := loop.table.consts[i]
 				var all []CellDoubt
-				e.collectDoubt(item, true, shared, &all)
+				e.collectDoubt(item, true, nil, &all)
 				if len(all) == 0 {
 					continue
+				}
+				if !sharedChecked {
+					sharedChecked = true
+					shared = sharedConstNodes(loop.table.consts)
+				}
+				if !namesChecked {
+					namesChecked = true
+					bodyNamesTable = e.bodyNamesTable(t.Body, loop.at.One(syntax.PartOver))
 				}
 				copied := e.copiesRecord(item.At)
 				for _, d := range all {
@@ -55,11 +76,16 @@ func (e *reader) addRows(t *Test, f *found) {
 						})
 						return
 					}
-					external := d.Part.Valid() && loop.table.at.Valid() && !within(d.Part, loop.table.at)
-					if !d.Part.Valid() && loop.table.at.Valid() && item.At.Valid() && !within(item.At, loop.table.at) {
-						external = true
+					part := d.Part
+					if !part.Valid() {
+						part = item.At
 					}
-					if !tableLocal || !within(d.At, t.Body) || d.Shared || external {
+					d.Shared = part.Valid() && shared[part]
+					external := loop.table.at.Valid() && part.Valid() && !within(part, loop.table.at)
+					// Omit doubt at row start only when a fresh cell in a single local loop
+					// can be reached solely through this row's own loop variable.
+					canOmit := tableLocal && singleLoop && !bodyNamesTable && !d.Shared && !external && within(d.At, t.Body)
+					if !canOmit {
 						rows[i].Cells[0].Doubt = append(rows[i].Cells[0].Doubt, d)
 					}
 				}
@@ -480,7 +506,11 @@ func (e *reader) eachRow(items []syntax.Node, consts []resolve.Constant, r role,
 			return nil, false
 		}
 		if len(consts) == len(items) {
-			e.attachRowDoubts(&row, consts[i], whole)
+			if !e.attachRowDoubts(&row, consts[i], whole) {
+				return nil, false
+			}
+		} else if len(consts) > 0 {
+			return nil, false
 		}
 		row.MaySkip = state == unreadPack
 		out = append(out, row)
@@ -488,16 +518,13 @@ func (e *reader) eachRow(items []syntax.Node, consts []resolve.Constant, r role,
 	return out, true
 }
 
-func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, whole bool) {
+func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, whole bool) bool {
 	if rowUse := e.usesMayWrite(item); rowUse.Valid() {
 		d := CellDoubt{At: doubtSite(rowUse)}
-		if e.copiesRecord(item.At) {
-			d.Part = item.At
-		}
 		for j := range row.Cells {
 			row.Cells[j].Doubt = append(row.Cells[j].Doubt, d)
 		}
-		return
+		return true
 	}
 	for j := range row.Cells {
 		c := &row.Cells[j]
@@ -509,10 +536,41 @@ func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, whole bool) {
 			e.collectDoubt(item.Items[j], true, nil, &c.Doubt)
 			continue
 		}
-		if found, ok := findConst(item, c.Value); ok {
-			e.collectDoubt(found, true, nil, &c.Doubt)
+		found, ok := findConst(item, c.Value)
+		if !ok {
+			if e.anyMayChange(item) {
+				return false
+			}
+			continue
 		}
+		e.collectDoubt(found, true, nil, &c.Doubt)
 	}
+	return true
+}
+
+// bodyNamesTable reports whether body references the table binding iterated by over.
+func (e *reader) bodyNamesTable(body, over syntax.Node) bool {
+	if !body.Valid() || !over.Valid() || over.Kind() == syntax.Collection {
+		return false
+	}
+	tableID := e.entryIdentity(over)
+	if !tableID.Binding.Scope.Valid() && !tableID.Decl.Valid() {
+		return true
+	}
+	var walk func(n syntax.Node) bool
+	walk = func(n syntax.Node) bool {
+		if n.Kind() == syntax.Name || n.Kind() == syntax.Member {
+			id := e.entryIdentity(n)
+			if tableID.Binding.Scope.Valid() && id.Binding == tableID.Binding {
+				return true
+			}
+			if tableID.Decl.Valid() && id.Decl == tableID.Decl {
+				return true
+			}
+		}
+		return slices.ContainsFunc(n.Children(), walk)
+	}
+	return walk(body)
 }
 
 func findConst(c resolve.Constant, at syntax.Node) (resolve.Constant, bool) {
