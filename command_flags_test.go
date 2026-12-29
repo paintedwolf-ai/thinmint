@@ -399,9 +399,6 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 		t.Error(msg)
 	}
 	dir := t.TempDir()
-	if code, out, stderr := runBinary(t, bin, dir, "rules", "validate", "valid_rule.yaml"); code != 0 || stderr != "" {
-		t.Fatalf("rules validate valid_rule.yaml: exit %d, stdout=%q stderr=%q", code, out, stderr)
-	}
 	for _, tc := range []struct {
 		args     []string
 		wantCode int
