@@ -410,10 +410,16 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	}
 	var items []changedItem
 	var fetchBase []int
+	hasChangedWebFile := false
 
 	for _, rel := range candidates {
 		surf, ok := language.ForPath(rel)
-		if !ok || !repoSettings.isCollectedByRunner(rel, surf) {
+		if !ok {
+			continue
+		}
+		collected := repoSettings.isCollectedByRunner(rel, surf)
+		wantWebNotice := repoSettings.NoWebRunnerNotice != nil && !hasChangedWebFile && isWebLang(surf.Name)
+		if !collected && !wantWebNotice {
 			continue
 		}
 		baseEnt, hasBase := baseTree[rel]
@@ -433,6 +439,12 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 		}
 		// Unchanged blob OID and link/file mode: skip whether readable or not.
 		if hasBase && headOID != "" && baseEnt.oid == headOID && (baseEnt.mode == "120000") == (headMode == "120000") {
+			continue
+		}
+		if isWebLang(surf.Name) {
+			hasChangedWebFile = true
+		}
+		if !collected {
 			continue
 		}
 		idx := len(items)
@@ -464,13 +476,8 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 		}
 	}
 
-	if repoSettings.NoWebRunnerNotice != nil {
-		for _, it := range items {
-			if isWebLang(it.surf.Name) {
-				unread = append(unread, *repoSettings.NoWebRunnerNotice)
-				break
-			}
-		}
+	if repoSettings.NoWebRunnerNotice != nil && hasChangedWebFile {
+		unread = append(unread, *repoSettings.NoWebRunnerNotice)
 	}
 	_ = workers // single-file parsing for changed items is fast; full scans use parallel pool
 	for i, it := range items {

@@ -376,48 +376,63 @@ func TestNoWebRunnerNoticeOnlyWhenWebFileChanged(t *testing.T) {
 	}
 	dir := t.TempDir()
 	runGit(t, dir, "init", "-b", "main")
+	if err := os.MkdirAll(filepath.Join(dir, "test"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"x"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "test_a.py"), []byte("def test_ok(x):\n    assert x == 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "a.test.js"), []byte("const assert = require('assert'); assert.equal(1, 1);\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "test", "hooks.js"), []byte("export const a = 1;\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	runGit(t, dir, "add", ".")
 	runGit(t, dir, "commit", "-m", "base")
 
+	hasNotice := func(unread []Unread, substr string) bool {
+		for _, u := range unread {
+			if strings.Contains(u.Reason, substr) {
+				return true
+			}
+		}
+		return false
+	}
+
 	// Only Python changed -> no missing JS runner notice.
 	if err := os.WriteFile(filepath.Join(dir, "test_a.py"), []byte("def test_ok(x):\n    assert x == 2\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	pyOnly, err := Run(plan, Options{Root: dir, Changed: "HEAD"})
+	pyOnly, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, u := range pyOnly.Report.Unread {
-		if strings.Contains(u.Reason, "no supported test runner found") {
-			t.Fatalf("unexpected missing JS runner notice when only Python changed: %+v", pyOnly.Report.Unread)
-		}
+	if hasNotice(pyOnly.Report.Unread, "no supported test runner found") {
+		t.Fatalf("unexpected missing JS runner notice when only Python changed: %+v", pyOnly.Report.Unread)
 	}
 
-	// JS changed -> missing JS runner notice emitted.
-	if err := os.WriteFile(filepath.Join(dir, "a.test.js"), []byte("const assert = require('assert'); assert.equal(2, 2);\n"), 0o644); err != nil {
+	// Uncollected JS file (test/hooks.js, no .test. in name) changed -> notice, exit 0.
+	if err := os.WriteFile(filepath.Join(dir, "test", "hooks.js"), []byte("export const a = 2;\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	withJS, err := Run(plan, Options{Root: dir, Changed: "HEAD"})
+	withJS, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for _, u := range withJS.Report.Unread {
-		if strings.Contains(u.Reason, "no supported test runner found") {
-			found = true
-			break
-		}
+	if withJS.ExitCode != 0 || !hasNotice(withJS.Report.Unread, "no supported test runner found") {
+		t.Fatalf("expected exit 0 + missing JS runner notice for uncollected test/hooks.js, got exit=%d unread=%+v", withJS.ExitCode, withJS.Report.Unread)
 	}
-	if !found {
-		t.Fatalf("expected missing JS runner notice when JS file changed, got unread=%+v", withJS.Report.Unread)
+
+	// Mocha notice is also emitted when only an uncollected file changed.
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"x","devDependencies":{"mocha":"^10.0.0"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mochaRes, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mochaRes.ExitCode != 0 || !hasNotice(mochaRes.Report.Unread, "mocha") {
+		t.Fatalf("expected exit 0 + mocha notice when only uncollected file changed, got exit=%d unread=%+v", mochaRes.ExitCode, mochaRes.Report.Unread)
 	}
 }
