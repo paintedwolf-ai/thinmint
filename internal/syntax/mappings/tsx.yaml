@@ -183,10 +183,6 @@ shared:
       - {in: [{field: declaration}, {field: name}]}
   own_key: {is: literal, set: {form: text, value: {from: {self: true}}}}
   own_name: {is: name, set: {text: {from: {self: true}}}}
-  hidden:
-    any:
-      - {child: [accessibility_modifier], where: [{has: {child: ["'private'"]}}]}
-      - {field: name, where: [{kind: [private_property_identifier]}]}
   bases:
     all:
       - every: {in: [{child: [class_heritage]}, {child: [extends_clause]}, {field: value}]}
