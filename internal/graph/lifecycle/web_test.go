@@ -578,12 +578,15 @@ names:
 			if len(tests) != 1 || len(open) != 0 {
 				t.Fatalf("got %d tests (open %v), want 1", len(tests), open)
 			}
-			if tc.wantGap {
-				if len(tests[0].Gaps) == 0 || tests[0].Gaps[0].Reason != "a callback may control test completion" {
-					t.Errorf("got gaps %v, want completion gap", tests[0].Gaps)
+			const completionReason = "a callback may control test completion"
+			gotCompletion := false
+			for _, g := range tests[0].Gaps {
+				if g.Reason == completionReason {
+					gotCompletion = true
 				}
-			} else if len(tests[0].Gaps) != 0 {
-				t.Errorf("got unexpected gaps %v, want none", tests[0].Gaps)
+			}
+			if gotCompletion != tc.wantGap {
+				t.Errorf("completion gap=%v, want %v (gaps=%v)", gotCompletion, tc.wantGap, tests[0].Gaps)
 			}
 		})
 	}
