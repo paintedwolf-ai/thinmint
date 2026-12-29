@@ -99,6 +99,63 @@ func TestSameValueRevisionWitness(t *testing.T) {
 	}
 }
 
+func TestOrderingBoundRevisionWitness(t *testing.T) {
+	cases := []struct {
+		name           string
+		path           string
+		before, after  string
+		wantWitnessRaw string
+	}{
+		{
+			name:           "go_testify_func",
+			path:           "order_test.go",
+			before:         "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc read(n int) int { return n + 1 }\nfunc TestOrder(t *testing.T) { assert.Greater(t, read(1), 1) }\n",
+			after:          "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc read(n int) int { return n + 1 }\nfunc TestOrder(t *testing.T) { assert.GreaterOrEqual(t, read(1), 1) }\n",
+			wantWitnessRaw: "1",
+		},
+		{
+			name:           "go_testify_method",
+			path:           "order_test.go",
+			before:         "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc read(n int) int { return n + 1 }\nfunc TestOrder(t *testing.T) { a := assert.New(t); a.Greater(read(1), 1) }\n",
+			after:          "package p\nimport (\n\t\"testing\"\n\t\"github.com/stretchr/testify/assert\"\n)\nfunc read(n int) int { return n + 1 }\nfunc TestOrder(t *testing.T) { a := assert.New(t); a.GreaterOrEqual(read(1), 1) }\n",
+			wantWitnessRaw: "1",
+		},
+		{
+			name:           "py_unittest_with_msg",
+			path:           "test_order.py",
+			before:         "import unittest\ndef read(n):\n    return n + 1\nclass TestOrder(unittest.TestCase):\n    def test_order(self):\n        self.assertGreater(read(1), 1, 'gt')\n",
+			after:          "import unittest\ndef read(n):\n    return n + 1\nclass TestOrder(unittest.TestCase):\n    def test_order(self):\n        self.assertGreaterOrEqual(read(1), 1, 'ge')\n",
+			wantWitnessRaw: "1",
+		},
+		{
+			name:           "js_chai_assert_with_msg",
+			path:           "order.test.js",
+			before:         "import { assert } from 'chai'; function read(n) { return n + 1; } test('order', () => { assert.isAbove(read(1), 1, 'gt'); });\n",
+			after:          "import { assert } from 'chai'; function read(n) { return n + 1; } test('order', () => { assert.isAtLeast(read(1), 1, 'ge'); });\n",
+			wantWitnessRaw: "1",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, before := traceTest(t, tc.path, tc.before)
+			_, after := traceTest(t, tc.path, tc.after)
+			a := newArena()
+			c, known := a.delta(before, after)
+			if !known || c == nil || len(c.alternatives) != 1 {
+				t.Fatalf("weakened bound missing witness: known=%v change=%+v", known, c)
+			}
+			x := c.alternatives[0]
+			if x.Raw != tc.wantWitnessRaw || a.replayChange(c, x, true) != query.False || a.replayChange(c, x, false) != query.True {
+				t.Errorf("invalid witness: %+v", x)
+			}
+			if reverse, ok := a.delta(after, before); !ok || reverse == nil || len(reverse.alternatives) > 0 || reverse.uncertainValues {
+				t.Errorf("strengthened bound should clear: known=%v change=%+v", ok, reverse)
+			}
+		})
+	}
+}
+
 func TestRevisionUnsupportedBounds(t *testing.T) {
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		for _, tc := range []struct{ result, check string }{
