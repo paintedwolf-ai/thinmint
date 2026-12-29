@@ -108,7 +108,7 @@ func TestMappingErrors(t *testing.T) {
 		"unknown key":             {deferred, strings.Replace(deferred, "is:", "makes:", 1)},
 		"unknown node":            {deferred, strings.Replace(deferred, "is: block", "is: later", 1)},
 		"unknown part":            {deferred, strings.Replace(deferred, "items:", "arms:", 1)},
-		"required part":           {"  await_expression: {is: await, parts: {value: {child: [expression]}}}", "  await_expression: {is: await}"},
+		"required part":           {"  index_expression: {is: index, parts: {object: {field: operand}, keys: {field: index}}}", "  index_expression: {is: index, parts: {keys: {field: index}}}"},
 		"unknown value":           {"is: exit, set: {form: break,", "is: exit, set: {form: stop,"},
 		"unknown field":           {deferred, strings.Replace(deferred, "child: [_expression]", "field: bodies", 1)},
 		"unknown child":           {deferred, strings.Replace(deferred, "_expression", "_expressions", 1)},
