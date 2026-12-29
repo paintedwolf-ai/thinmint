@@ -115,7 +115,6 @@ func TestFirst(t *testing.T) { if value(1) != 2 { t.Fatal("x") } }
 func TestRows(t *testing.T) { rows := fetch(); for _, row := range rows { if row == nil { t.Fatal() } } }
 
 func TestLost(t *testing.T) {
-	t.Parallel()
 	p := %s
 	if *p != 3 { t.Fatal("x") }
 }
