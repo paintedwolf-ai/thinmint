@@ -187,6 +187,9 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 				posErr = pyCheckReadsErrInCondition(n, assertName, tc.active.errName)
 			}
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
+			if pyCallFailsTest(n, classLib, env) || pyCheckAlwaysFailsInHandler(n, tc.active) {
+				w.tracker.recordFailCall(tc.active, n.Span())
+			}
 			return
 		}
 		if tc.testID != 0 {
@@ -327,43 +330,78 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 	}
 }
 
-func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string, env *pyEnv) (Check, bool) {
-	if c, ok := w.asAssertionCheck(n, fnName, classLib, env); ok {
-		return c, true
-	}
-	if !n.Valid() || n.Kind() != syntax.Call {
-		return Check{}, false
+func pyCheckAlwaysFailsInHandler(n syntax.Node, active *errorHandler) bool {
+	if active == nil || !n.Valid() || n.Kind() != syntax.Call {
+		return false
 	}
 	callee := n.One(syntax.PartCallee)
 	if !callee.Valid() {
-		return Check{}, false
+		return false
 	}
-	// pytest.fail(...) and self.fail(...) count as recognized checks.
+	args := n.All(syntax.PartArguments)
+	if len(args) == 0 {
+		return false
+	}
+	expr := argValue(args[0])
+	name := callee.Name()
+	if callee.Kind() == syntax.Member {
+		if nm := callee.One(syntax.PartName); nm.Valid() {
+			name = nm.Name()
+		}
+	}
+	switch name {
+	case "assert":
+		if isLitFalse("py", expr) || isNullIdentityCheck(expr, active.errName) {
+			return true
+		}
+	case "assertTrue":
+		if isLitBool("py", expr, false) {
+			return true
+		}
+	}
+	return false
+}
+
+func pyCallFailsTest(n syntax.Node, classLib string, env *pyEnv) bool {
+	if !n.Valid() || n.Kind() != syntax.Call {
+		return false
+	}
+	callee := n.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return false
+	}
 	if env.resolveRef(callee) == "pytest.fail" {
-		return Check{
-			Path:     w.tree.Path(),
-			Function: fnName,
-			Span:     n.Span(),
-			Text:     w.tree.Source(n.Span()),
-			Library:  "pytest",
-			Language: "py",
-		}, true
+		return true
 	}
 	if classLib != "" && callee.Kind() == syntax.Member {
 		obj := callee.One(syntax.PartObject)
 		name := callee.One(syntax.PartName)
 		if obj.Valid() && obj.Kind() == syntax.Name && obj.Name() == "self" && name.Valid() && name.Name() == "fail" {
-			return Check{
-				Path:     w.tree.Path(),
-				Function: fnName,
-				Span:     n.Span(),
-				Text:     w.tree.Source(n.Span()),
-				Library:  classLib,
-				Language: "py",
-			}, true
+			return true
 		}
 	}
-	return Check{}, false
+	return false
+}
+
+func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string, env *pyEnv) (Check, bool) {
+	if c, ok := w.asAssertionCheck(n, fnName, classLib, env); ok {
+		return c, true
+	}
+	if !pyCallFailsTest(n, classLib, env) {
+		return Check{}, false
+	}
+	lib := classLib
+	if env.resolveRef(n.One(syntax.PartCallee)) == "pytest.fail" {
+		lib = "pytest"
+	}
+	return Check{
+		Path:     w.tree.Path(),
+		Function: fnName,
+		Span:     n.Span(),
+		Text:     w.tree.Source(n.Span()),
+		Library:  lib,
+		Language: "py",
+	}, true
 }
 
 func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, env *pyEnv) (Check, bool) {

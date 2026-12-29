@@ -19,6 +19,10 @@ groups:
     - update_expression
     - yield_expression
 kinds:
+  program:
+    cases:
+      - {when: [{kind: [ERROR, program]}], escape: ts_typeof_import}
+      - {is: module, parts: {items: {child: [statement]}}}
   type_assertion: {is: conversion, set: {form: cast, erased: true}, parts: {value: {child: [expression]}, type: {child: [type_arguments]}}}
   # Without the cases for JSX.
   string: {decode: js_string}

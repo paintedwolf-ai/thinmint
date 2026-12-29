@@ -204,7 +204,10 @@ shared:
   one: {is: literal, set: {form: number, value: "1"}}
 kinds:
   # File
-  program: {is: module, parts: {items: {child: [statement]}}}
+  program:
+    cases:
+      - {when: [{kind: [ERROR, program]}], escape: ts_typeof_import}
+      - {is: module, parts: {items: {child: [statement]}}}
   hash_bang_line: {transparent: none}
   comment: {transparent: none}
   html_comment: {transparent: none}
