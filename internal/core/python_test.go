@@ -581,3 +581,50 @@ def test_attr_assign(fn, holder):
 		t.Fatalf("attribute/index assignment must not rebind caught name: %+v", attrAssign.Findings)
 	}
 }
+
+func TestT409OpaqueInBlockQuiet(t *testing.T) {
+	// Control: `except* ValueError as e:` (Opaque) inside the expected-error block keeps T409 quiet,
+	// while other rules (such as T405) inside the same block still report.
+	inBlock := scanPy(t, `import pytest
+def test_except_star(fn, items):
+    with pytest.raises(ValueError) as exc:
+        try:
+            fn()
+        except* ValueError as e:
+            pass
+        assert len(items) >= 0
+        assert "bad" in str(exc.value)
+`)
+	if hasRule(inBlock, "T409") {
+		t.Fatalf("Opaque node inside expected-error block must keep T409 quiet: %+v", inBlock.Findings)
+	}
+	if !hasRule(inBlock, "T405") {
+		t.Fatalf("Opaque node inside expected-error block must not silence T405: %+v", inBlock.Findings)
+	}
+
+	// Positive: same block with a plain statement instead of `try`/`except*` reports T409.
+	plain := scanPy(t, `import pytest
+def test_plain(fn):
+    with pytest.raises(ValueError) as exc:
+        fn()
+        assert "bad" in str(exc.value)
+`)
+	if !hasRule(plain, "T409") {
+		t.Fatalf("expected T409 for plain block: %+v", plain.Findings)
+	}
+
+	// Positive: an Opaque node AFTER the `with` block does not silence T409.
+	afterBlock := scanPy(t, `import pytest
+def test_opaque_after(fn):
+    with pytest.raises(ValueError) as exc:
+        fn()
+        assert "bad" in str(exc.value)
+    try:
+        fn()
+    except* ValueError as e:
+        pass
+`)
+	if !hasRule(afterBlock, "T409") {
+		t.Fatalf("Opaque node after expected-error block must not silence T409: %+v", afterBlock.Findings)
+	}
+}
