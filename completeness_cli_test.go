@@ -361,7 +361,7 @@ func TestUndecidedBaseGate(t *testing.T) {
 
 	t.Run("python", func(t *testing.T) {
 		const (
-			pyUnknown = "def test_x():\n    assert unknown()\n"
+			pyUnknown = "def test_x():\n    unknown()\n"
 			pyKnown   = "def test_x():\n    assert len([1]) == 1\n"
 			pyWeak    = "def test_x():\n    assert True\n"
 		)
@@ -386,7 +386,7 @@ func TestUndecidedBaseGate(t *testing.T) {
 
 		t.Run("unknown base untouched test with edited helper exits 0", func(t *testing.T) {
 			repo, rules := gateRepository(t, map[string]string{
-				"test_x.py": "from helper import helper\n\ndef test_x():\n    assert unknown()\n    helper()\n",
+				"test_x.py": "from helper import helper\n\ndef test_x():\n    unknown()\n    helper()\n",
 				"helper.py": "def helper():\n    return 1\n",
 			})
 			writeGateFiles(t, repo, map[string]string{
@@ -446,7 +446,7 @@ func TestUndecidedBaseGate(t *testing.T) {
 					"m_test.go": "package m\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {\n\t" + body + "\n}\n",
 				}
 			},
-			unk:   "if unknown() { t.Fatal(\"bad\") }",
+			unk:   "unknown()",
 			known: "if len([]int{1}) != 1 { t.Fatal(\"bad\") }",
 			weak:  "if false { t.Fatal(\"bad\") }",
 		},
@@ -457,7 +457,7 @@ func TestUndecidedBaseGate(t *testing.T) {
 					"m.test.ts": "import { test, expect } from 'vitest';\n\ntest('x', () => {\n  " + body + "\n});\n",
 				}
 			},
-			unk:   "expect(unknown()).toBeTruthy();",
+			unk:   "unknown();",
 			known: "expect([1].length).toBe(1);",
 			weak:  "expect(true).toBeTruthy();",
 		},
