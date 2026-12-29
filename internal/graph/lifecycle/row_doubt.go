@@ -21,28 +21,23 @@ func applyLoopDoubts(e *reader, t *Test, f *found, loop iteration, rows []Row, s
 	for i := range rows {
 		item := loop.table.consts[i]
 		markLateOpaque(e, &rows[i], item, true)
-		var all []CellDoubt
-		collectDoubt(e, item, true, nil, &all)
-		if len(all) == 0 {
-			continue
-		}
-		if !sharedChecked {
-			sharedChecked = true
-			shared = sharedConstNodes(loop.table.consts)
-		}
-		for _, d := range all {
+		visitDoubt(e, item, true, func(d CellDoubt, via syntax.Node) {
+			if !sharedChecked {
+				sharedChecked = true
+				shared = sharedConstNodes(loop.table.consts)
+			}
 			part := d.Part
 			if !part.Valid() {
 				part = item.At
 			}
-			d.Shared = part.Valid() && shared[part]
+			isShared := part.Valid() && shared[part]
 			// Omit doubt at row start only when a fresh cell in a single local loop
 			// is reached solely through this loop's own item.
-			canOmit := tableLocal && singleLoop && d.Via == loop.at && !d.Shared && freshCell(e, part) && within(d.At, t.Body)
+			canOmit := tableLocal && singleLoop && via == loop.at && !isShared && freshCell(e, part) && within(d.At, t.Body)
 			if !canOmit {
 				rows[i].Cells[0].Doubt = append(rows[i].Cells[0].Doubt, d)
 			}
-		}
+		})
 	}
 }
 
@@ -171,7 +166,7 @@ func attachRowDoubts(e *reader, row *Row, item resolve.Constant, targets []synta
 			}
 			continue
 		}
-		collectDoubt(e, found, true, nil, &c.Doubt)
+		collectDoubt(e, found, true, &c.Doubt)
 	}
 	return true
 }
@@ -226,7 +221,16 @@ func doubtSite(use syntax.Node) syntax.Node {
 
 // collectDoubt appends cell doubts for every writing use of c and its nested
 // keys/items. Literals are never doubted directly.
-func collectDoubt(e *reader, c resolve.Constant, whole bool, shared map[syntax.Node]bool, out *[]CellDoubt) {
+func collectDoubt(e *reader, c resolve.Constant, whole bool, out *[]CellDoubt) {
+	visitDoubt(e, c, whole, func(d CellDoubt, _ syntax.Node) {
+		*out = append(*out, d)
+	})
+}
+
+// visitDoubt visits each cell doubt and its unique loop route (if any) for
+// every writing use of c and its nested keys/items. Literals are never doubted
+// directly.
+func visitDoubt(e *reader, c resolve.Constant, whole bool, visit func(d CellDoubt, via syntax.Node)) {
 	if c.At.Valid() && c.At.Kind() == syntax.Literal {
 		return
 	}
@@ -234,17 +238,17 @@ func collectDoubt(e *reader, c resolve.Constant, whole bool, shared map[syntax.N
 		if !e.mayWrite(use, c) {
 			continue
 		}
-		d := CellDoubt{At: doubtSite(use), Via: c.SharedVia[use], Shared: shared[c.At]}
+		d := CellDoubt{At: doubtSite(use)}
 		if !whole {
 			d.Part = c.At
 		}
-		*out = append(*out, d)
+		visit(d, c.SharedVia[use])
 	}
 	for _, k := range c.Keys {
-		collectDoubt(e, k, false, shared, out)
+		visitDoubt(e, k, false, visit)
 	}
 	for _, item := range c.Items {
-		collectDoubt(e, item, false, shared, out)
+		visitDoubt(e, item, false, visit)
 	}
 }
 
