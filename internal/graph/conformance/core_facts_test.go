@@ -330,11 +330,11 @@ func TestRowsOfASubtest(t *testing.T) {
 
 // What is not known of a subtest is said there, and not of the test beside it.
 func TestWhatIsNotKnownOfASubtest(t *testing.T) {
-	const rows, handle = "the rows of the test are not known", "what a call does with the handle of the test is not known"
+	const rows, cell, handle = "the rows of the test are not known", "the value computed while registering a row is not known", "what a call does with the handle of the test is not known"
 	const each = "cases := []struct{ in int }{%s}\n\tfor _, tc := range cases {\n\t\tt.Run(\"one\", func(t *testing.T) {\n\t\t\tif total(tc.in) != 2 {\n\t\t\t\tt.Fatal()\n\t\t\t}\n\t\t})\n\t}"
 	const given = "t.Run(\"one\", func(t *testing.T) {\n\t\tif total(1) != 2 {\n\t\t\tt.Fatal()\n\t\t}\n\t\t%s\n\t})"
 	for name, c := range map[string]struct{ source, reason string }{
-		"a table with a call":            {fmt.Sprintf(each, "{in: total(3)}"), rows},
+		"a table with a call":            {fmt.Sprintf(each, "{in: total(3)}"), cell},
 		"a constant table":               {fmt.Sprintf(each, "{in: 3}"), ""},
 		"the handle to what a row holds": {fmt.Sprintf(given, "for _, c := range []struct{ run func(*testing.T) }{{known}} {\n\t\t\tc.run(t)\n\t\t}"), handle},
 		"the handle to a function":       {fmt.Sprintf(given, "known(t)"), ""},
@@ -691,8 +691,21 @@ func TestCheckOnRowsThatAreNotKnown(t *testing.T) {
 					}
 					pairs = append(pairs, rowPair{in: callOp.Args[0].Raw, most: limitOp.Raw})
 				} else {
-					if limitOp.Kind != "member" || limitOp.Raw != "tc.most" || limitOp.Unknown {
-						t.Errorf("%s: %s expected member tc.most operand, got kind=%s raw=%q unknown=%v", name, x.Name, limitOp.Kind, limitOp.Raw, limitOp.Unknown)
+					if callOp.Kind != "call" || callOp.Name != "total" || len(callOp.Args) != 1 || callOp.Args[0].Kind != "number" || callOp.Args[0].Unknown {
+						t.Errorf("%s: %s expected known total(<number>) operand, got kind=%s name=%q args=%v", name, x.Name, callOp.Kind, callOp.Name, callOp.Args)
+						continue
+					}
+					if callOp.Args[0].Raw == "1" {
+						if limitOp.Kind != "number" || limitOp.Unknown || limitOp.Raw != "9" {
+							t.Errorf("%s: %s expected known limit 9 for row 1, got kind=%s raw=%q unknown=%v", name, x.Name, limitOp.Kind, limitOp.Raw, limitOp.Unknown)
+						}
+					} else {
+						if !limitOp.Unknown {
+							t.Errorf("%s: %s expected unknown limit for call row, got kind=%s raw=%q unknown=%v", name, x.Name, limitOp.Kind, limitOp.Raw, limitOp.Unknown)
+						}
+						if !slices.Contains(x.Reasons, "the value computed while registering a row is not known") {
+							t.Errorf("%s: %s missing registration reason, got %q", name, x.Name, x.Reasons)
+						}
 					}
 				}
 			}

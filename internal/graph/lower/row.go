@@ -9,7 +9,10 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
+
+const unreadRegistrationReason = "the value computed while registering a row is not known"
 
 // regEffect is one distinct non-pure registration cell expression shared across
 // rows of a declaration, anchored at its enclosing top-level statement.
@@ -101,7 +104,7 @@ func (t *trial) captureCell(i int) {
 		if !n.Valid() {
 			n = t.row.At
 		}
-		v = t.unreadRegistration(unknown{at: n, extent: graph.VariableExtent, reason: "the value computed while registering a row is not known"})
+		v = unreadRegistration(t.walker, unknown{at: n, extent: graph.VariableExtent, reason: unreadRegistrationReason})
 	}
 	s := &slot{at: t.nextSlot()}
 	t.set(s, v)
@@ -109,9 +112,84 @@ func (t *trial) captureCell(i int) {
 }
 
 func (t *trial) unreadRegistration(u unknown) *graph.Value {
-	v := u.value(t.walker)
-	call{walker: t.walker, at: u.at}.reachable(v, v.Deps)
+	return unreadRegistration(t.walker, u)
+}
+
+func unreadRegistration(w *walker, u unknown) *graph.Value {
+	v := u.value(w)
+	call{walker: w, at: u.at}.reachable(v, v.Deps)
 	return v
+}
+
+// isStoredRowCell reports whether a row cell lives outside a loop's range
+// expression, so evaluating it at subtest start would read a later state.
+func isStoredRowCell(c lifecycle.Cell) bool {
+	if !c.Value.Valid() || c.Value.Kind() == syntax.Literal {
+		return false
+	}
+	for p := c.Value.Parent(); p.Valid(); p = p.Parent() {
+		if p.Kind() == syntax.Loop && within(c.Value, p.One(syntax.PartOver)) {
+			return false
+		}
+		if p.Kind() == syntax.Function || p.Kind() == syntax.Lambda || p.Kind() == syntax.Binding {
+			return true
+		}
+	}
+	return true
+}
+
+// lateCellValue evaluates a cell from a stored table without reading variables
+// or recording calls in the subtest's later state.
+func lateCellValue(w *walker, n syntax.Node) *graph.Value {
+	if !n.Valid() {
+		return unreadRegistration(w, unknown{at: n, extent: graph.VariableExtent, reason: unreadRegistrationReason})
+	}
+	switch n.Kind() {
+	case syntax.Literal:
+		return w.eval(n)
+	case syntax.OperatorNode:
+		ops, operands := n.Ops(), n.All(syntax.PartOperands)
+		if len(ops) == 1 && ops[0] == syntax.OpAddress && len(operands) == 1 && operands[0].Kind() == syntax.Collection {
+			return lateCellValue(w, operands[0])
+		}
+		return unreadRegistration(w, unknown{at: n, extent: graph.VariableExtent, reason: unreadRegistrationReason})
+	case syntax.Collection:
+		form := n.Attr(syntax.AttrForm)
+		var parts []*graph.Value
+		for _, e := range n.All(syntax.PartEntries) {
+			if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" {
+				return unreadRegistration(w, unknown{at: n, extent: graph.VariableExtent, reason: unreadRegistrationReason})
+			}
+			val := lateCellValue(w, e.One(syntax.PartValue))
+			key := e.One(syntax.PartKey)
+			if !key.Valid() {
+				parts = append(parts, val)
+				continue
+			}
+			field, known := resolve.FieldKey(e, w.Identity)
+			if !known {
+				return unreadRegistration(w, unknown{at: n, extent: graph.VariableExtent, reason: unreadRegistrationReason})
+			}
+			if field {
+				p := w.derived(e, pairKind, val)
+				p.Name = key.Name()
+				parts = append(parts, p)
+				continue
+			}
+			parts = append(parts, w.pair(e, lateCellValue(w, key), val))
+		}
+		v := w.derived(n, collectionKind, parts...)
+		v.Type, v.Name = collectionKind, form
+		var a about
+		w.layout(n, &a)
+		a.instance = w.madeOf(n)
+		w.about[v] = a
+		least, most := w.size(v)
+		v.Iterates(least, most)
+		return v
+	default:
+		return unreadRegistration(w, unknown{at: n, extent: graph.VariableExtent, reason: unreadRegistrationReason})
+	}
 }
 
 // A call that supplied the table is not a call made by the test.
@@ -156,7 +234,7 @@ type rowSpecialization struct {
 	bound *graph.Value
 }
 
-func (w *walker) bindRow(row *lifecycle.Row, held []*slot) []rowSpecialization {
+func bindRow(w *walker, row *lifecycle.Row, held []*slot) []rowSpecialization {
 	if row == nil {
 		return nil
 	}
@@ -165,6 +243,8 @@ func (w *walker) bindRow(row *lifecycle.Row, held []*slot) []rowSpecialization {
 	for i, c := range row.Cells {
 		var v *graph.Value
 		switch {
+		case held == nil && isStoredRowCell(c):
+			v = lateCellValue(w, c.Value)
 		case held == nil || c.Value.Valid() && c.Value.Kind() == syntax.Literal:
 			v = w.eval(c.Value)
 		case held[i] != nil:
@@ -174,7 +254,7 @@ func (w *walker) bindRow(row *lifecycle.Row, held []*slot) []rowSpecialization {
 			v = w.made(row.At, "id")
 			v.Unknown = true
 		}
-		v = w.doubtCell(v, c)
+		v = doubtCell(w, v, c)
 		params[i] = graph.Parameter{Value: v, Name: c.Name}
 		if key := c.Key; key != nil {
 			params[i].MapEntry = key.Map.Valid()
@@ -282,7 +362,7 @@ func (b binder) bindKey(p *graph.Parameter, k *lifecycle.LoopKey, item syntax.No
 
 // doubtCell applies cell-level mutation doubt recorded during lifecycle
 // discovery. Value-copied records keep scalar sibling fields known.
-func (w *walker) doubtCell(v *graph.Value, c lifecycle.Cell) *graph.Value {
+func doubtCell(w *walker, v *graph.Value, c lifecycle.Cell) *graph.Value {
 	if len(c.Doubt) == 0 || v == nil {
 		return v
 	}
@@ -299,7 +379,7 @@ func (w *walker) doubtCell(v *graph.Value, c lifecycle.Cell) *graph.Value {
 		by := w.made(d.At, "id")
 		by.Unknown = true
 		if d.Part.Valid() && d.Part != c.Value {
-			if target := w.findPartValue(v, d.Part); target != nil {
+			if target := findPartValue(w, v, d.Part); target != nil {
 				spread{&w.state}.mutation().given(target, by)
 				continue
 			}
@@ -312,7 +392,7 @@ func (w *walker) doubtCell(v *graph.Value, c lifecycle.Cell) *graph.Value {
 	return v
 }
 
-func (w *walker) findPartValue(v *graph.Value, at syntax.Node) *graph.Value {
+func findPartValue(w *walker, v *graph.Value, at syntax.Node) *graph.Value {
 	if v == nil || !at.Valid() {
 		return nil
 	}
@@ -321,7 +401,7 @@ func (w *walker) findPartValue(v *graph.Value, at syntax.Node) *graph.Value {
 	}
 	parts, _ := w.parts(v)
 	for _, p := range parts {
-		if got := w.findPartValue(p.value, at); got != nil {
+		if got := findPartValue(w, p.value, at); got != nil {
 			return got
 		}
 	}
