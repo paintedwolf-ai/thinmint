@@ -24,14 +24,16 @@ go install github.com/paintedwolf-ai/thinmint@latest
 
 | Rule | Languages | Reports |
 | --- | --- | --- |
-| **T405** (`True constant`) | Python, Go, JS/TS/TSX, Rust | A check that passes even when the behavior under test is wrong. |
-| **T409** (`Check after expected error`) | Python only | A trailing check inside an expected-error block that reads the caught error name before the block exits. |
+| **T405** (`True constant`) | Python, Go, JS/TS/TSX, Rust | A check that cannot fail. |
+| **T409** (`Check after expected error`) | Python only | A check placed after the line that raises the expected error, so it never runs when the test passes. |
 | **T410** (`Check only runs on error`) | Python, Go, JS/TS/TSX, Rust | A check that only runs inside an error handler, so the test checks nothing when no error occurs. |
 | **T411** (`Discarded check`) | Python, Go, JS/TS/TSX, Rust | A check whose value is thrown away instead of asserted or used. |
 
 See [docs/analysis.md](docs/analysis.md#rule-forms-and-quiet-cases) for the exact forms and quiet cases for each rule.
 
 ### T405 — True constant
+
+A length is never negative, so `len(items) >= 0` always passes even when `items` is empty.
 
 Wrong (Python):
 
@@ -50,6 +52,8 @@ def test_items():
 ```
 
 ### T409 — Check after expected error
+
+Once `parse("bad")` raises `ValueError`, Python exits the `with` block immediately, so the assertion on the next line never runs in a passing test.
 
 Wrong (Python):
 
@@ -74,6 +78,8 @@ def test_parse_error():
 ```
 
 ### T410 — Check only runs on error
+
+If the call succeeds without raising or returning an error, the handler never runs and the test passes without checking anything.
 
 Wrong (Python):
 
@@ -158,6 +164,8 @@ test("rejects bad input", () => {
 
 ### T411 — Discarded check
 
+The comparison or `expect(...)` call computes a result that is immediately thrown away, so the test never fails.
+
 Wrong (Python):
 
 ```python
@@ -210,10 +218,20 @@ tests/test_example.py:4:5: T405 [new] assert "ok", repr(x)
 scanned=1 checks=1 findings=1 unread=0
 ```
 
-- `--changed REV`: compares base commit `REV` against the working tree across all runner-collected test files by blob OID (no `git diff`, no textconv/filters, isolated Git config/env). Old vs new is decided by **multiset counts** of `(rule, normalized check text)` across all changed files together, preferring same `(path, function)` first. Only changed files are judged. After a change to the test runner's settings, run a full scan.
-- `--acknowledged PATH`: explicit YAML/JSON file with `acknowledged: [{rule, path, text}]`, resolved relative to `--root` in both full and `--changed` scans. On `--changed`, it is read from the base commit so a PR cannot accept its own findings.
-- `--gate`: exits `0` when clean, `1` on any new finding, `2` on any unreadable file, file without a syntax tree (parse/work limit or recovered scanner panic), undecided check or evaluation limit (`not judged: ...`), or Git error. On `--changed`, if the base revision also had no tree (or was also not judged), only the notice is reported and exit stays `0`. Partial parse losses are reported in output and do **not** fail the build.
-- `--workers N`: parser workers (`1–6`, `0` for automatic).
+- `--changed REV`: judges only files changed since `REV`. Old findings do not fail the build. After changing your test runner's settings, run a full scan.
+- `--acknowledged PATH`: path to a YAML or JSON acknowledgement file, relative to `--root`. On `--changed`, it is read from the base commit so a pull request cannot accept its own findings.
+- `--gate`: fails the command using the exit codes below.
+- `--workers N`: number of parser workers (`1–6`, or `0` for automatic).
+
+Exit codes with `--gate`:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | No new findings (partial syntax errors may still be reported). |
+| `1` | One or more new findings. |
+| `2` | A file could not be read or judged, or Git returned an error. |
+
+On `--changed`, if a file could not be judged on the base commit either, thinmint reports the notice and keeps exit code `0`.
 
 ## When you get a finding
 
@@ -233,14 +251,14 @@ Each entry accepts **one** matching finding. If the same check appears twice, li
 
 ## What thinmint does not see
 
-- No cross-file call following, value flow, or helper resolution. Mistakes inside custom helper modules are not reported.
-- Go `if cond { t.Fatal(...) }` guards make a file count as read; `T405` checks unshadowed `len` non-negative comparisons in their condition and does not judge other conditions.
-- Only files collected by each test runner's documented rules and settings are read, judged, and reported as unread during directory and `--changed` scans. A file named directly on the CLI is judged even if the runner would not collect it, and duplicate paths to the same file are judged once. Unrecognized runner configurations (such as Mocha without readable patterns) are noted in output.
+- thinmint reads one file at a time. It does not follow calls or helpers in other files.
+- Go `if cond { t.Fatal(...) }` guards count as checks, and `T405` checks unshadowed `len` non-negative comparisons in their condition, but other conditions are not checked.
+- Directory and `--changed` scans only check files your test runner collects. A file passed directly on the CLI is always checked, and duplicate paths are checked once.
 
 ## Unread reporting
 
-- Files that could not be read, files without a syntax tree (`not judged: parse error: ...`), files with undecided checks or evaluation limits (`not judged: ...`), or files with partial syntax errors.
-- Runner-collected test files where no check library was recognized (`no check recognized in this file`).
+- Files that could not be read, files that could not be judged completely, and files with syntax errors.
+- Test files where thinmint did not recognize a check library (`no check recognized in this file`).
 
 ## Develop
 
@@ -257,7 +275,6 @@ Individual steps:
 ./task vet
 ./task build
 ./task test
-./task test -- ./internal/core -run TestGateReturnsAllMatchesAndComparesAbove32
 ./task test:race
 sh test/task.sh
 ```
