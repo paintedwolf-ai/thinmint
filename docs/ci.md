@@ -73,9 +73,12 @@ Otherwise the gate exits `2` when an eligible rule cannot finish a required
 evaluation. This can happen if the rule exceeds its evaluation budget,
 fails to reproduce a proof or omits matches beyond the first 32. It also
 applies when such a cut at the base prevents a decision on a current
-unacknowledged finding. Acknowledging the displayed matches cannot account
-for omitted ones. Shortened evidence and cuts on advisory rules do not
-block the gate.
+unacknowledged finding, or when an incomplete base comparison prevents a
+decision on an unacknowledged eligible finding without assumptions in an
+edited declaration (recorded as `base comparison incomplete`). Declarations
+with an ambiguous base pairing and untouched declarations are not included.
+Acknowledging the displayed matches cannot account for omitted ones.
+Shortened evidence and cuts on advisory rules do not block the gate.
 
 For commit hooks and CI in mixed repositories, use `--changed BASE` on the
 repository or a directory with supported source. Changes confined to unrelated
@@ -121,7 +124,7 @@ Go string. SARIF locations use relative URIs.
 - **Standard output** carries the report only (`text`, `json`, `sarif`, or `markdown`).
 - **Standard error** carries actionable notices (scanner errors, unanalyzed paths, unsupported targets) and error messages. Markdown places coverage notices in the report so they appear once. A clean scan with no notices writes nothing to standard error.
 - **SARIF** sets `executionSuccessful` to false and includes an error notification for a scanner failure or an incomplete requested gate, even when a blocker takes precedence on exit. A blocking finding alone or an unresolved test can still have successful execution.
-- **JSON** records the effective request in `run.request` (repository-relative `paths`, `severity`, `rules`, `explain` and `direct`) and unanalyzed paths in `run.unanalyzed_paths`. Each entry in `run.gate_cuts` names the path, line, rule and reason for an unfinished gating search or capped base comparison. These entries and `run.errors` and `run.unanalyzed_paths` are independent of `run.warnings` and survive filtering. A scan of the whole repository lists files that may hold unrecognized tests in `run.possible_tests`. A file in which thinmint itself failed is in `run.errors`, and the scan exits 2 with or without `--gate`, unless the gate fails for a finding. A defect in one test leaves the others analyzed, and no finding of that test fails the gate. This does not hold for a stack overflow or for a lack of memory: either ends the whole scan without a report, and only the limits on the work for one test prevent it.
+- **JSON** records the effective request in `run.request` (repository-relative `paths`, `severity`, `rules`, `explain` and `direct`) and unanalyzed paths in `run.unanalyzed_paths`. Each entry in `run.gate_cuts` names the path, line, rule and reason for an unfinished gating search or incomplete or capped base comparison. These entries and `run.errors` and `run.unanalyzed_paths` are independent of `run.warnings` and survive filtering. A scan of the whole repository lists files that may hold unrecognized tests in `run.possible_tests`. A file in which thinmint itself failed is in `run.errors`, and the scan exits 2 with or without `--gate`, unless the gate fails for a finding. A defect in one test leaves the others analyzed, and no finding of that test fails the gate. This does not hold for a stack overflow or for a lack of memory: either ends the whole scan without a report, and only the limits on the work for one test prevent it.
 - `--changed BASE` reads Git objects directly (`rev-parse`, `ls-tree`, `cat-file`). A pipeline needs Git history containing `BASE` (e.g. `fetch-depth: 0` or fetching the base commit) and needs **no build** of the scanned project.
 
 ## Reference Pipelines
