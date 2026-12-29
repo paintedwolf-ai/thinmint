@@ -321,21 +321,27 @@ func extractWebChecks(tree *syntax.Tree, lang string, cfg WebConfig) []Check {
 		}
 	}
 	var out []Check
+	t410 := newT410State()
 	w := &webWalker{
-		tree:      tree,
-		lang:      lang,
-		hasVitest: hasVitest,
-		out:       &out,
+		tree:        tree,
+		lang:        lang,
+		hasVitest:   hasVitest,
+		t410:        t410,
+		sameFileFns: collectSameFileFnNames(root),
+		out:         &out,
 	}
-	w.walkNode(root, "", env)
+	w.walkNode(root, "", env, t410Ctx{})
+	out = append(out, t410.evaluate(tree)...)
 	return out
 }
 
 type webWalker struct {
-	tree      *syntax.Tree
-	lang      string
-	hasVitest bool
-	out       *[]Check
+	tree        *syntax.Tree
+	lang        string
+	hasVitest   bool
+	t410        *t410State
+	sameFileFns map[string]bool
+	out         *[]Check
 }
 
 func shadowWebTarget(t syntax.Node, env *webEnv) {
@@ -375,7 +381,7 @@ func isVitestTestCallback(fn syntax.Node) bool {
 	return callee.Valid() && callee.Kind() == syntax.Name && (callee.Name() == "test" || callee.Name() == "it")
 }
 
-func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
+func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc t410Ctx) {
 	if !n.Valid() {
 		return
 	}
@@ -391,7 +397,8 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 		}
 		// Shadow imported/global names if rebound as a parameter (including destructuring patterns).
 		// Documented Vitest exception: test("x", ({ expect }) => ...) provides Vitest's real expect.
-		vitestCb := w.hasVitest && isVitestTestCallback(n)
+		isTestCb := isVitestTestCallback(n)
+		vitestCb := w.hasVitest && isTestCb
 		paramIdx := 0
 		for _, p := range n.All(syntax.PartParameters) {
 			if p.Kind() != syntax.Parameter {
@@ -425,15 +432,52 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 			}
 			paramIdx++
 		}
+		sub := tc
+		if isTestCb {
+			sub = t410Ctx{testID: w.t410.newTestID(), testRoot: n}
+		} else if tc.testID != 0 {
+			sub.inNested = true
+		}
 		if body := n.One(syntax.PartBody); body.Valid() {
-			if n.Kind() == syntax.Lambda && body.Kind() != syntax.Block && isVitestTestCallback(n) {
+			if n.Kind() == syntax.Lambda && body.Kind() != syntax.Block && isTestCb {
 				if c, ok := w.matchDiscardedExpectStmt(body, name, fnEnv); ok {
 					*w.out = append(*w.out, c)
 					return
 				}
 			}
-			w.walkNode(body, name, fnEnv)
+			w.walkNode(body, name, fnEnv, sub)
 		}
+		return
+	case syntax.Try:
+		tryBody := n.One(syntax.PartBody)
+		w.walkNode(tryBody, fnName, env, tc)
+		for _, h := range n.All(syntax.PartHandlers) {
+			if h.Kind() == syntax.Handler && tc.testID != 0 {
+				if errName := extractHandlerErrName(h); errName != "" {
+					if body := h.One(syntax.PartBody); body.Valid() {
+						hi := w.t410.addHandler(&t410Handler{
+							testID:      tc.testID,
+							testRoot:    tc.testRoot,
+							stmt:        n,
+							handler:     h,
+							body:        body,
+							tryBody:     tryBody,
+							errName:     errName,
+							lang:        w.lang,
+							fnName:      fnName,
+							inNestedFn:  tc.inNested || tc.active != nil,
+							sameFileFns: w.sameFileFns,
+						})
+						sub := tc
+						sub.active = hi
+						w.walkNode(body, fnName, env, sub)
+						continue
+					}
+				}
+			}
+			w.walkNode(h, fnName, env, tc)
+		}
+		w.walkNode(n.One(syntax.PartFinally), fnName, env, tc)
 		return
 	case syntax.Block:
 		// Clone bindings per block so bindings apply in order from their
@@ -451,13 +495,13 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 				*w.out = append(*w.out, c)
 				continue
 			}
-			w.walkNode(ch, fnName, blockEnv)
+			w.walkNode(ch, fnName, blockEnv, tc)
 		}
 		return
 	case syntax.Binding:
 		// Walk RHS before applying the new/shadowing binding in this block.
 		for _, v := range n.All(syntax.PartValues) {
-			w.walkNode(v, fnName, env)
+			w.walkNode(v, fnName, env, tc)
 		}
 		if tryApplyWebRequireBinding(n, &env) {
 			return
@@ -469,15 +513,19 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 	case syntax.Call:
 		if c, ok := w.matchExpectMatcher(n, fnName, env); ok {
 			*w.out = append(*w.out, c)
+			posErr := tc.active != nil && webExpectReadsErrPositively(n, tc.active.errName)
+			w.t410.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
 		}
 		if c, ok := w.matchAssertCall(n, fnName, env); ok {
 			*w.out = append(*w.out, c)
+			posErr := tc.active != nil && astReadsName(n, tc.active.errName)
+			w.t410.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName, env)
+		w.walkNode(ch, fnName, env, tc)
 	}
 }
 

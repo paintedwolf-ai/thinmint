@@ -59,7 +59,6 @@ func scanBytesInternal(plan *query.Plan, path string, surface *language.Surface,
 	if suppressLoss && tree.HasLoss() {
 		suppressLossInChecks(tree, checks)
 	}
-	checks = append(checks, collectT410Checks(tree, surface.Name, checks)...)
 	if len(checks) == 0 {
 		// Report parse loss if present; only report "no check
 		// recognized in this file" for files the test runner itself collects.

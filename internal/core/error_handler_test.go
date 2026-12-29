@@ -15,6 +15,19 @@ def test_bad():
 		t.Fatalf("expected 1 T410 finding in python test, got %d: %+v", got, pos.Findings)
 	}
 
+	// Positive: `return` in a handler is not a failure, so T410 still reports (618.5).
+	ret := scanLang(t, "test_ret.py", `
+def test_ret():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+		return
+`, WebConfig{})
+	if got := countRule(ret, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding when handler only returns, got %d: %+v", got, ret.Findings)
+	}
+
 	// Positive: multiple handlers in the same test each get a finding (612.1).
 	multi := scanLang(t, "test_m.py", `
 def test_multi():
@@ -55,6 +68,26 @@ def test_neg_only():
 		ext_call()
 	except ValueError as e:
 		assert "secret" not in str(e)
+
+def test_msg_only():
+	try:
+		ext_call()
+	except Exception as e:
+		assert False, f"should not raise {e}"
+
+def test_finally_call():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+	finally:
+		cleanup_check()
+
+def test_try_raises():
+	try:
+		raise RuntimeError("boom")
+	except RuntimeError as e:
+		assert "boom" in str(e)
 
 def test_call_after():
 	try:
@@ -139,6 +172,27 @@ test("neg", () => {
 		expect(e.message).not.toContain("secret");
 	}
 });
+test("noerr", () => {
+	try {
+		extCall();
+	} catch (e) {
+		expect(e).toBeUndefined();
+	}
+});
+test("nullerr", () => {
+	try {
+		extCall();
+	} catch (e) {
+		expect(e).toBeNull();
+	}
+});
+test("falsyerr", () => {
+	try {
+		extCall();
+	} catch (e) {
+		expect(e).toBeFalsy();
+	}
+});
 `, WebConfig{HasVitest: true})
 	if hasRule(quiet, "T410") {
 		t.Fatalf("js/ts quiet controls must not trigger T410: %+v", quiet.Findings)
@@ -171,6 +225,21 @@ import (
 func TestFatalErr(t *testing.T) {
 	if err := doWork(); err != nil {
 		t.Fatal(err)
+	}
+}
+func TestFatalfErr(t *testing.T) {
+	if err := doWork(); err != nil {
+		t.Fatalf("failed: %v", err)
+	}
+}
+func TestNoError(t *testing.T) {
+	if err := doWork(); err != nil {
+		assert.NoError(t, err)
+	}
+}
+func TestNilError(t *testing.T) {
+	if err := doWork(); err != nil {
+		assert.Nil(t, err)
 	}
 }
 func TestOtherCheck(t *testing.T) {
@@ -222,6 +291,18 @@ fn with_else() {
 		assert!(e.to_string().contains("boom"));
 	} else {
 		panic!("expected error");
+	}
+}
+#[test]
+fn msg_only() {
+	if let Err(e) = f() {
+		assert!(false, "{e}");
+	}
+}
+#[test]
+fn panic_only() {
+	if let Err(e) = f() {
+		panic!("{e}");
 	}
 }
 `, WebConfig{})

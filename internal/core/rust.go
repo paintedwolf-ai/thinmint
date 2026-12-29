@@ -16,22 +16,26 @@ func extractRustChecks(tree *syntax.Tree) []Check {
 	inTestsDir := strings.HasPrefix(tree.Path(), "tests/") || strings.Contains(tree.Path(), "/tests/")
 	var out []Check
 	hasCustom := rustHasCustomMatches(root)
+	t410 := newT410State()
 	w := &rustWalker{
 		tree:             tree,
 		hasCustomMatches: hasCustom,
+		t410:             t410,
 		out:              &out,
 	}
-	w.walkNode(root, "", inTestsDir)
+	w.walkNode(root, "", inTestsDir, t410Ctx{})
+	out = append(out, t410.evaluate(tree)...)
 	return out
 }
 
 type rustWalker struct {
 	tree             *syntax.Tree
 	hasCustomMatches bool
+	t410             *t410State
 	out              *[]Check
 }
 
-func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
+func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc t410Ctx) {
 	if !n.Valid() {
 		return
 	}
@@ -42,16 +46,61 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
 		if n.Attr(syntax.AttrDecided) == "build" && rustCfgIsExactTest(n) {
 			for _, arm := range n.All(syntax.PartArms) {
 				if body := arm.One(syntax.PartBody); body.Valid() {
-					w.walkNode(body, fnName, true)
+					w.walkNode(body, fnName, true, tc)
 				}
 			}
 			return
 		}
+		if tc.testID != 0 {
+			arms := n.All(syntax.PartArms)
+			if len(arms) > 0 {
+				if errName := rustIfLetErrNode(arms[0].One(syntax.PartTest)); errName != "" {
+					body := arms[0].One(syntax.PartBody)
+					if body.Valid() {
+						h := w.t410.addHandler(&t410Handler{
+							testID:     tc.testID,
+							testRoot:   tc.testRoot,
+							stmt:       n,
+							handler:    body,
+							body:       body,
+							errName:    errName,
+							lang:       "rs",
+							fnName:     fnName,
+							hasElse:    len(arms) > 1,
+							inNestedFn: tc.inNested || tc.active != nil,
+						})
+						sub := tc
+						sub.active = h
+						w.walkNode(body, fnName, inTestScope, sub)
+						for _, arm := range arms[1:] {
+							w.walkNode(arm.One(syntax.PartBody), fnName, inTestScope, tc)
+						}
+						return
+					}
+				}
+			}
+		}
 	case syntax.Function:
 		name := n.Name()
-		fnInTest := inTestScope || rustHasTestAttr(n)
+		isTestAttr := rustHasTestAttr(n)
+		fnInTest := inTestScope || isTestAttr
+		sub := tc
+		if isTestAttr {
+			sub = t410Ctx{testID: w.t410.newTestID(), testRoot: n}
+		} else if tc.testID != 0 {
+			sub.inNested = true
+		}
 		if body := n.One(syntax.PartBody); body.Valid() {
-			w.walkNode(body, name, fnInTest)
+			w.walkNode(body, name, fnInTest, sub)
+		}
+		return
+	case syntax.Lambda:
+		sub := tc
+		if tc.testID != 0 {
+			sub.inNested = true
+		}
+		for _, ch := range n.Children() {
+			w.walkNode(ch, fnName, inTestScope, sub)
 		}
 		return
 	case syntax.Block:
@@ -64,7 +113,7 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
 						"matches!(...) statement discards its boolean result"))
 					continue
 				}
-				w.walkNode(item, fnName, inTestScope)
+				w.walkNode(item, fnName, inTestScope, tc)
 			}
 			return
 		}
@@ -89,11 +138,26 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
 				ConstantTrue:   constTrue,
 				ConstantReason: constReason,
 			})
+			posErr := tc.active != nil && rustAssertReadsErrInCondition(macroName, args, tc.active.errName)
+			w.t410.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
+		}
+		if tc.testID != 0 {
+			if n.Attr(syntax.AttrForm) == "macro" {
+				if callee := n.One(syntax.PartCallee); callee.Valid() {
+					if nm := callee.Name(); nm == "panic" || nm == "unreachable" {
+						w.t410.recordCheck(tc.testID, n.Span(), tc.active, false)
+					}
+				}
+			} else if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Member {
+				if nm := callee.One(syntax.PartName); nm.Valid() && (nm.Name() == "unwrap" || nm.Name() == "expect") {
+					w.t410.recordCheck(tc.testID, n.Span(), tc.active, false)
+				}
+			}
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName, inTestScope)
+		w.walkNode(ch, fnName, inTestScope, tc)
 	}
 }
 

@@ -35,18 +35,22 @@ func extractGoChecks(tree *syntax.Tree) []Check {
 	root := tree.Root()
 	pkgBindings, testingAliases := collectGoImports(root)
 	var out []Check
+	t410 := newT410State()
 	w := &goWalker{
 		tree:           tree,
 		testingAliases: testingAliases,
+		t410:           t410,
 		out:            &out,
 	}
-	w.walkNode(root, "", "", pkgBindings)
+	w.walkNode(root, "", "", pkgBindings, t410Ctx{})
+	out = append(out, t410.evaluate(tree)...)
 	return out
 }
 
 type goWalker struct {
 	tree           *syntax.Tree
 	testingAliases map[string]bool
+	t410           *t410State
 	out            *[]Check
 }
 
@@ -94,7 +98,7 @@ func collectGoImports(root syntax.Node) (map[string]goBinding, map[string]bool) 
 	return aliases, testingAliases
 }
 
-func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[string]goBinding) {
+func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[string]goBinding, tc t410Ctx) {
 	if !n.Valid() {
 		return
 	}
@@ -104,7 +108,8 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		if name == "" {
 			name = fnName
 		}
-		tp := goTestingParamName(n, w.testingAliases)
+		ownTP := goTestingParamName(n, w.testingAliases)
+		tp := ownTP
 		if tp == "" && n.Kind() == syntax.Lambda {
 			tp = tParam
 		}
@@ -118,13 +123,19 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				if _, exists := fnBindings[target.Name()]; exists {
 					fnBindings[target.Name()] = goBinding{kind: goBindShadow}
 				}
-				if tp != "" && target.Name() == tp && goTestingParamName(n, w.testingAliases) != tp {
+				if tp != "" && target.Name() == tp && ownTP != tp {
 					tp = ""
 				}
 			}
 		}
+		sub := tc
+		if ownTP != "" {
+			sub = t410Ctx{testID: w.t410.newTestID(), testRoot: n}
+		} else if tc.testID != 0 {
+			sub.inNested = true
+		}
 		if body := n.One(syntax.PartBody); body.Valid() {
-			w.walkNode(body, name, tp, fnBindings)
+			w.walkNode(body, name, tp, fnBindings, sub)
 		}
 		return
 	case syntax.Block:
@@ -134,14 +145,14 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		tp := tParam
 		for _, ch := range n.Children() {
 			if ch.Kind() == syntax.Binding {
-				w.applyGoBinding(ch, fnName, &tp, blockBindings)
+				w.applyGoBinding(ch, fnName, &tp, blockBindings, tc)
 				continue
 			}
 			if lib, reason, ok := goDiscardedCheckReason(ch, blockBindings); ok {
 				*w.out = append(*w.out, newDiscardedCheck(w.tree, fnName, ch.Span(), lib, "go", reason))
 				continue
 			}
-			w.walkNode(ch, fnName, tp, blockBindings)
+			w.walkNode(ch, fnName, tp, blockBindings, tc)
 		}
 		return
 	case syntax.Loop:
@@ -150,28 +161,29 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		tp := tParam
 		if init := n.One(syntax.PartInit); init.Valid() {
 			if init.Kind() == syntax.Binding {
-				w.applyGoBinding(init, fnName, &tp, loopBindings)
+				w.applyGoBinding(init, fnName, &tp, loopBindings, tc)
 			} else {
-				w.walkNode(init, fnName, tp, loopBindings)
+				w.walkNode(init, fnName, tp, loopBindings, tc)
 			}
 		}
 		if over := n.One(syntax.PartOver); over.Valid() {
-			w.walkNode(over, fnName, tp, loopBindings)
+			w.walkNode(over, fnName, tp, loopBindings, tc)
 		}
 		if target := n.One(syntax.PartTarget); target.Valid() {
 			if target.Kind() == syntax.Binding {
-				w.applyGoBinding(target, fnName, &tp, loopBindings)
+				w.applyGoBinding(target, fnName, &tp, loopBindings, tc)
 			} else {
 				shadowGoTarget(target, &tp, loopBindings)
 			}
 		}
 		for _, part := range []syntax.Part{syntax.PartTest, syntax.PartBody, syntax.PartStep} {
 			if child := n.One(part); child.Valid() {
-				w.walkNode(child, fnName, tp, loopBindings)
+				w.walkNode(child, fnName, tp, loopBindings, tc)
 			}
 		}
 		return
 	case syntax.Branch:
+		arms := n.All(syntax.PartArms)
 		if tParam != "" && goBranchHasTFail(n, tParam) {
 			*w.out = append(*w.out, Check{
 				Path:         w.tree.Path(),
@@ -182,6 +194,42 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				Language:     "go",
 				ConstantTrue: false,
 			})
+			w.t410.recordCheck(tc.testID, n.Span(), tc.active, tc.innerErrIf)
+		}
+		if tc.testID != 0 && len(arms) > 0 {
+			if tc.active == nil {
+				if errName := goErrNotNilName(arms[0].One(syntax.PartTest)); errName != "" {
+					if body := arms[0].One(syntax.PartBody); body.Valid() {
+						h := w.t410.addHandler(&t410Handler{
+							testID:     tc.testID,
+							testRoot:   tc.testRoot,
+							stmt:       n,
+							handler:    body,
+							body:       body,
+							errName:    errName,
+							lang:       "go",
+							fnName:     fnName,
+							hasElse:    len(arms) > 1,
+							inNestedFn: tc.inNested,
+						})
+						sub := tc
+						sub.active = h
+						w.walkNode(body, fnName, tParam, bindings, sub)
+						for _, arm := range arms[1:] {
+							w.walkNode(arm.One(syntax.PartBody), fnName, tParam, bindings, tc)
+						}
+						return
+					}
+				}
+			} else if astReadsName(arms[0].One(syntax.PartTest), tc.active.errName) {
+				sub := tc
+				sub.innerErrIf = true
+				w.walkNode(arms[0].One(syntax.PartBody), fnName, tParam, bindings, sub)
+				for _, arm := range arms[1:] {
+					w.walkNode(arm.One(syntax.PartBody), fnName, tParam, bindings, tc)
+				}
+				return
+			}
 		}
 	case syntax.Call:
 		if b, method, ok := matchTestifyCall(n, bindings); ok {
@@ -207,18 +255,28 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				ConstantTrue:   constTrue,
 				ConstantReason: constReason,
 			})
+			posErr := tc.active != nil && goTestifyReadsErrContent(method, args, argOffset, tc.active.errName)
+			w.t410.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
+		}
+		if tc.testID != 0 && tParam != "" {
+			for _, arg := range n.All(syntax.PartArguments) {
+				if v := argValue(arg); v.Valid() && v.Kind() == syntax.Name && v.Name() == tParam {
+					w.t410.recordCheck(tc.testID, n.Span(), tc.active, false)
+					break
+				}
+			}
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName, tParam, bindings)
+		w.walkNode(ch, fnName, tParam, bindings, tc)
 	}
 }
 
-func (w *goWalker) applyGoBinding(b syntax.Node, fnName string, tp *string, bindings map[string]goBinding) {
+func (w *goWalker) applyGoBinding(b syntax.Node, fnName string, tp *string, bindings map[string]goBinding, tc t410Ctx) {
 	// Walk RHS before applying the new binding in this block.
 	for _, v := range b.All(syntax.PartValues) {
-		w.walkNode(v, fnName, *tp, bindings)
+		w.walkNode(v, fnName, *tp, bindings, tc)
 	}
 	targets := b.All(syntax.PartTargets)
 	values := b.All(syntax.PartValues)

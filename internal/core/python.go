@@ -12,19 +12,25 @@ func extractPythonChecks(tree *syntax.Tree) []Check {
 	root := tree.Root()
 	env := collectPyEnv(root)
 	var out []Check
+	t410 := newT410State()
 	w := &pyWalker{
-		tree: tree,
-		env:  env,
-		out:  &out,
+		tree:        tree,
+		env:         env,
+		t410:        t410,
+		sameFileFns: collectSameFileFnNames(root),
+		out:         &out,
 	}
-	w.walkNode(root, "", "", false, false, pyRootShadowsName(root, "len"))
+	w.walkNode(root, "", "", false, false, pyRootShadowsName(root, "len"), t410Ctx{})
+	out = append(out, t410.evaluate(tree)...)
 	return out
 }
 
 type pyWalker struct {
-	tree *syntax.Tree
-	env  *pyEnv
-	out  *[]Check
+	tree        *syntax.Tree
+	env         *pyEnv
+	t410        *t410State
+	sameFileFns map[string]bool
+	out         *[]Check
 }
 
 // nodeHasLoss reports whether n or any descendant contains a syntax.Loss node.
@@ -46,7 +52,7 @@ func nodeHasLoss(n syntax.Node) bool {
 // walkNode visits all children of every statement/expression kind so nothing
 // (such as `match` statements) is silently skipped. Only T409 inspects
 // the direct statements of a recognized expected-error `with` / `async with` block.
-func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, inTest, inSuppressed, lenShadowed bool) {
+func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, inTest, inSuppressed, lenShadowed bool, tc t410Ctx) {
 	if !n.Valid() {
 		return
 	}
@@ -57,14 +63,21 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, inTest, inSu
 			lib = w.env.testCaseClasses[clsName]
 		}
 		for _, m := range n.All(syntax.PartMembers) {
-			w.walkNode(m, "", lib, false, inSuppressed, lenShadowed)
+			w.walkNode(m, "", lib, false, inSuppressed, lenShadowed, t410Ctx{})
 		}
 		return
 	case syntax.Function:
 		name := n.Name()
+		isTestFn := strings.HasPrefix(name, "test")
 		fnLenShadow := lenShadowed || pyParamsContainName(n, "len")
+		sub := tc
+		if isTestFn {
+			sub = t410Ctx{testID: w.t410.newTestID(), testRoot: n}
+		} else if tc.testID != 0 {
+			sub.inNested = true
+		}
 		if body := n.One(syntax.PartBody); body.Valid() {
-			w.walkNode(body, name, classLib, strings.HasPrefix(name, "test"), false, fnLenShadow)
+			w.walkNode(body, name, classLib, isTestFn, false, fnLenShadow, sub)
 		}
 		return
 	case syntax.Block:
@@ -82,13 +95,42 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, inTest, inSu
 					continue
 				}
 			}
-			w.walkNode(ch, fnName, classLib, inTest, inSuppressed, blkLenShadow)
+			w.walkNode(ch, fnName, classLib, inTest, inSuppressed, blkLenShadow, tc)
 		}
 		return
 	case syntax.Try:
-		for _, ch := range n.Children() {
-			w.walkNode(ch, fnName, classLib, inTest, true, lenShadowed)
+		tryBody := n.One(syntax.PartBody)
+		hasElse := n.One(syntax.PartOtherwise).Valid()
+		w.walkNode(tryBody, fnName, classLib, inTest, true, lenShadowed, tc)
+		for _, h := range n.All(syntax.PartHandlers) {
+			if h.Kind() == syntax.Handler && tc.testID != 0 {
+				if errName := extractHandlerErrName(h); errName != "" {
+					if body := h.One(syntax.PartBody); body.Valid() {
+						hi := w.t410.addHandler(&t410Handler{
+							testID:      tc.testID,
+							testRoot:    tc.testRoot,
+							stmt:        n,
+							handler:     h,
+							body:        body,
+							tryBody:     tryBody,
+							errName:     errName,
+							lang:        "py",
+							fnName:      fnName,
+							hasElse:     hasElse,
+							inNestedFn:  tc.inNested || tc.active != nil,
+							sameFileFns: w.sameFileFns,
+						})
+						sub := tc
+						sub.active = hi
+						w.walkNode(body, fnName, classLib, inTest, true, lenShadowed, sub)
+						continue
+					}
+				}
+			}
+			w.walkNode(h, fnName, classLib, inTest, true, lenShadowed, tc)
 		}
+		w.walkNode(n.One(syntax.PartOtherwise), fnName, classLib, inTest, true, lenShadowed, tc)
+		w.walkNode(n.One(syntax.PartFinally), fnName, classLib, inTest, true, lenShadowed, tc)
 		return
 	case syntax.Resource:
 		// Check if this is a recognized expected-error `with` / `async with` block.
@@ -103,6 +145,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, inTest, inSu
 				Library:  lib,
 				Language: "py",
 			})
+			w.t410.recordCheck(tc.testID, n.Span(), tc.active, false)
 			if caughtName, _ := w.expectedErrorBinding(n, classLib); caughtName != "" {
 				if body := n.One(syntax.PartBody); body.Valid() {
 					w.walkExpectedErrorBody(body.All(syntax.PartItems), fnName, classLib, caughtName)
@@ -111,17 +154,29 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, inTest, inSu
 			}
 		}
 		for _, ch := range n.Children() {
-			w.walkNode(ch, fnName, classLib, inTest, true, lenShadowed)
+			w.walkNode(ch, fnName, classLib, inTest, true, lenShadowed, tc)
 		}
 		return
 	case syntax.Call:
 		if c, ok := w.asCheck(n, fnName, classLib); ok {
 			*w.out = append(*w.out, c)
+			posErr := false
+			if tc.active != nil {
+				callee := n.One(syntax.PartCallee)
+				assertName := callee.Name()
+				if callee.Kind() == syntax.Member {
+					if nm := callee.One(syntax.PartName); nm.Valid() {
+						assertName = nm.Name()
+					}
+				}
+				posErr = pyCheckReadsErrInCondition(n, assertName, tc.active.errName)
+			}
+			w.t410.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName, classLib, inTest, inSuppressed, lenShadowed)
+		w.walkNode(ch, fnName, classLib, inTest, inSuppressed, lenShadowed, tc)
 	}
 }
 
@@ -201,7 +256,7 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 		}
 		// Recurse into nested statements only for T405 (and other nested with blocks),
 		// never granting them T409 facts from this outer block.
-		w.walkNode(s, fnName, classLib, false, true, false)
+		w.walkNode(s, fnName, classLib, false, true, false, t410Ctx{})
 	}
 }
 
