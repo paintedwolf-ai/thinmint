@@ -26,6 +26,45 @@ func (e *reader) addRows(t *Test, f *found) {
 			t.unreadRows(loop.at, true)
 			return
 		}
+		var ownerBody syntax.Node
+		if f.parent != nil {
+			ownerBody = f.parent.body.body()
+		}
+		loopBody := loop.at.One(syntax.PartBody)
+		tableLocal := ownerBody.Valid() && loop.table.at.Valid() && within(loop.table.at, ownerBody)
+		shared := sharedConstNodes(loop.table.consts)
+		if len(loop.table.consts) == len(rows) {
+			for i := range rows {
+				item := loop.table.consts[i]
+				var all []CellDoubt
+				e.collectDoubt(item, true, shared, &all)
+				if len(all) == 0 {
+					continue
+				}
+				copied := e.copiesRecord(item.At)
+				for _, d := range all {
+					// A mutable row or field passed in the loop body before test registration
+					// can alter the test name, skip flag, or nested rows (unsupported).
+					if !copied && loopBody.Valid() && within(d.At, loopBody) && !within(d.At, t.Body) {
+						t.RowsUnknown = true
+						t.Gaps = append(t.Gaps, Gap{
+							At:     loop.at,
+							Reason: "a row is passed to a call before its test is registered (unsupported)",
+							Rows:   true,
+							Values: true,
+						})
+						return
+					}
+					external := d.Part.Valid() && loop.table.at.Valid() && !within(d.Part, loop.table.at)
+					if !d.Part.Valid() && loop.table.at.Valid() && item.At.Valid() && !within(item.At, loop.table.at) {
+						external = true
+					}
+					if !tableLocal || !within(d.At, t.Body) || d.Shared || external {
+						rows[i].Cells[0].Doubt = append(rows[i].Cells[0].Doubt, d)
+					}
+				}
+			}
+		}
 		products = append(products, rows)
 	}
 	for _, r := range f.sources() {
@@ -345,8 +384,8 @@ func (e *reader) sourceRows(r role, params []syntax.Node) ([]Row, bool) {
 			if from.Reach == "arrays" {
 				accept = rowList
 			}
-			if items, _, ok := e.elements(at, accept); ok {
-				return e.eachRow(items, r, params)
+			if items, table, ok := e.elements(at, accept); ok {
+				return e.eachRow(items, table.consts, r, params)
 			}
 		}
 
@@ -400,13 +439,13 @@ func (e *reader) restRows(r role, params []syntax.Node) ([]Row, bool) {
 		return nil, false
 	}
 	if r.row.Rows.Reach == "value" || r.row.Rows.Reach == "arrays" {
-		return e.eachRow(args, r, params)
+		return e.eachRow(args, nil, r, params)
 	}
 	row, ok := cells(r.at, args, params, false)
 	return []Row{row}, ok
 }
 
-func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]Row, bool) {
+func (e *reader) eachRow(items []syntax.Node, consts []resolve.Constant, r role, params []syntax.Node) ([]Row, bool) {
 	targets, whole := e.targets(r, params)
 	if len(targets) == 0 || len(items) > maxRows {
 		return nil, false
@@ -423,7 +462,7 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 		}
 	}
 	var out []Row
-	for _, item := range items {
+	for i, item := range items {
 		var values []syntax.Node
 		var state packing
 		if reach != "arrays" {
@@ -440,10 +479,60 @@ func (e *reader) eachRow(items []syntax.Node, r role, params []syntax.Node) ([]R
 		if !ok {
 			return nil, false
 		}
+		if len(consts) == len(items) {
+			e.attachRowDoubts(&row, consts[i], whole)
+		}
 		row.MaySkip = state == unreadPack
 		out = append(out, row)
 	}
 	return out, true
+}
+
+func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, whole bool) {
+	if rowUse := e.usesMayWrite(item); rowUse.Valid() {
+		d := CellDoubt{At: doubtSite(rowUse)}
+		if e.copiesRecord(item.At) {
+			d.Part = item.At
+		}
+		for j := range row.Cells {
+			row.Cells[j].Doubt = append(row.Cells[j].Doubt, d)
+		}
+		return
+	}
+	for j := range row.Cells {
+		c := &row.Cells[j]
+		if whole && item.At == c.Value {
+			e.collectDoubt(item, true, nil, &c.Doubt)
+			continue
+		}
+		if !whole && j < len(item.Items) && item.Items[j].At == c.Value {
+			e.collectDoubt(item.Items[j], true, nil, &c.Doubt)
+			continue
+		}
+		if found, ok := findConst(item, c.Value); ok {
+			e.collectDoubt(found, true, nil, &c.Doubt)
+		}
+	}
+}
+
+func findConst(c resolve.Constant, at syntax.Node) (resolve.Constant, bool) {
+	if !at.Valid() {
+		return resolve.Constant{}, false
+	}
+	if c.At == at {
+		return c, true
+	}
+	for _, k := range c.Keys {
+		if got, ok := findConst(k, at); ok {
+			return got, true
+		}
+	}
+	for _, item := range c.Items {
+		if got, ok := findConst(item, at); ok {
+			return got, true
+		}
+	}
+	return resolve.Constant{}, false
 }
 
 // targets returns the parameters in row order and whether a single name
@@ -480,7 +569,8 @@ func columnNames(e *reader, r role) ([]string, bool) {
 		return nil, false
 	}
 	c, ok := e.Constant(at)
-	if !ok || e.mayChange(c) {
+	// Column names are static metadata, not bound cells, so any change fails closed.
+	if !ok || e.anyMayChange(c) {
 		return nil, false
 	}
 	if _, complete := c.Iteration(e.entryIdentity, e.Constant); !complete {

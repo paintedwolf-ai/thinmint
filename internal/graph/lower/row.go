@@ -174,6 +174,7 @@ func (w *walker) bindRow(row *lifecycle.Row, held []*slot) []rowSpecialization {
 			v = w.made(row.At, "id")
 			v.Unknown = true
 		}
+		v = w.doubtCell(v, c)
 		params[i] = graph.Parameter{Value: v, Name: c.Name}
 		if key := c.Key; key != nil {
 			params[i].MapEntry = key.Map.Valid()
@@ -277,4 +278,62 @@ func (b binder) bindKey(p *graph.Parameter, k *lifecycle.LoopKey, item syntax.No
 	b.test.LiteralRowHash = nil
 	b.unknown(unknown{reason: "the loop key at registration is not established", at: k.Target, extent: graph.VariableExtent})
 	return rowSpecialization{}, false
+}
+
+// doubtCell applies cell-level mutation doubt recorded during lifecycle
+// discovery. Value-copied records keep scalar sibling fields known.
+func (w *walker) doubtCell(v *graph.Value, c lifecycle.Cell) *graph.Value {
+	if len(c.Doubt) == 0 || v == nil {
+		return v
+	}
+	for _, d := range c.Doubt {
+		by := w.made(d.At, "id")
+		by.Unknown = true
+		if c.Value.Valid() && c.Value.Kind() == syntax.Literal && !d.Part.Valid() {
+			// A literal cell is doubted only when its mutable row container was passed.
+			u := w.made(c.Value, "id")
+			u.Unknown = true
+			return u
+		}
+		if d.Part.Valid() && d.Part != c.Value {
+			if target := w.findPartValue(v, d.Part); target != nil {
+				w.loseDoubted(target, by)
+				continue
+			}
+		}
+		v = w.loseDoubted(v, by)
+	}
+	return v
+}
+
+func (w *walker) loseDoubted(v, by *graph.Value) *graph.Value {
+	if w.referenceCollection(v) == no && v.Kind == collectionKind {
+		parts, _ := w.parts(v)
+		for _, p := range parts {
+			if p.value != nil && (w.referenceCollection(p.value) != no || p.value.Kind == "id") {
+				spread{&w.state}.mutation().loseMembers(p.value, by)
+			}
+		}
+		return v
+	}
+	s := w.temporary()
+	w.set(s, v)
+	spread{&w.state}.mutation().loseMembers(v, by)
+	return w.now.env.get(s)
+}
+
+func (w *walker) findPartValue(v *graph.Value, at syntax.Node) *graph.Value {
+	if v == nil || !at.Valid() {
+		return nil
+	}
+	if v.Span == spanOf(at) {
+		return v
+	}
+	parts, _ := w.parts(v)
+	for _, p := range parts {
+		if got := w.findPartValue(p.value, at); got != nil {
+			return got
+		}
+	}
+	return nil
 }

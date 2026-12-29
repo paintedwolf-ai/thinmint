@@ -126,7 +126,16 @@ type Row struct {
 type Cell struct {
 	Target, Value syntax.Node
 	Key           *LoopKey
-	Name          string // resolved key of a named binding, empty for ordered inputs
+	Name          string      // resolved key of a named binding, empty for ordered inputs
+	Doubt         []CellDoubt // calls that may have mutated this cell or a part of it before the row runs
+}
+
+// CellDoubt records a call or argument that may have changed a cell (or a
+// nested part of it) without replacing the table spine itself.
+type CellDoubt struct {
+	At     syntax.Node // call or argument that received the value
+	Part   syntax.Node // nested expression received; invalid means the whole cell
+	Shared bool        // true when the cell's value is also named by another row or reference
 }
 
 // LoopKey identifies a dense position or a written map key. A discarded
