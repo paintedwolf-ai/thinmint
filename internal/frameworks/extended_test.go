@@ -301,6 +301,27 @@ func TestExtendedDottedAmbientCollisionsAndControls(t *testing.T) {
 	// - distinct module name (custom-pkg/expect.assertions)
 	// - loaded callable + custom member on node:assert
 	// - enabled subsets and permitted built-in overlap (jest + vitest expect.assertions)
+	t.Run("like-check-table-with-names-without-effect-loads-as-checks", func(t *testing.T) {
+		t.Parallel()
+		dir := directory(t, map[string]string{
+			"custom_chai.yaml": "framework: custom_chai\nsurfaces: [js]\nbind:\n- {import: custom-chai}\nlike: chai-assert\nnames:\n  equal: {failure: record}\n",
+		})
+		set, err := Extended(dir)
+		if err != nil {
+			t.Fatalf("Extended(like check table with names without effect) failed: %v", err)
+		}
+		var found *Table
+		for _, tbl := range set.Tables() {
+			if tbl.Framework == "custom_chai" {
+				found = tbl
+				break
+			}
+		}
+		if found == nil || len(found.Checks["equal"]) == 0 || found.Checks["equal"][0].Failure != "record" {
+			t.Fatalf("expected custom_chai to load as a check table inheriting from chai-assert, got %+v", found)
+		}
+	})
+
 	t.Run("legal-controls-and-real-resolution-across-js-ts-tsx", func(t *testing.T) {
 		t.Parallel()
 		legal := directory(t, map[string]string{

@@ -79,21 +79,25 @@ names:
   include:
   - {takes: {types: [any, text]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, real]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  - {takes: {types: [any, bool]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, object]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   notInclude:
   - {takes: {types: [any, text]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, real]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
+  - {takes: {types: [any, bool]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, object]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}]}
   - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], negates: next}
   deepInclude:
   - {takes: {types: [any, text]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, real]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  - {takes: {types: [any, bool]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, object]}, effect: check, kind: contains, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   notDeepInclude:
   - {takes: {types: [any, text]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, real]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
+  - {takes: {types: [any, bool]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, object]}, effect: check, kind: excludes, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep]}
   - {takes: {types: [any, object]}, effect: check, kind: superset, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], compares: [deep], negates: next}
   match: {effect: check, kind: pattern, subject: {argument: 0}, operands: [{expected: 1}, {message: 2}], syntax: regex}
