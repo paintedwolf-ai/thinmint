@@ -1,39 +1,54 @@
 package core
 
 import (
+	"maps"
 	"path"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
+type goBindingKind uint8
+
+const (
+	goBindNone goBindingKind = iota
+	goBindPackage
+	goBindObject // assert.New(t) / require.New(t) — condition starts at arg 0 (584.1)
+	goBindShadow
+)
+
+type goBinding struct {
+	kind goBindingKind
+	lib  string // "assert" or "require"
+}
+
 // extractGoChecks walks one Go test file.
-// Per 581:
+// Per 581 & 584:
 //   - Go guards (`if cond { t.Fatal/Error/Fail... }`) only count as recognized checks
 //     so the file is marked read; T405 does NOT judge their condition.
 //   - testify `assert` / `require` (with local import aliases) are recognized and
 //     evaluated for T405 on True / Equal / NotEqual.
+//   - `assert := assert.New(t)` / `require.New(t)` is handled as object form
+//     (arguments start at index 0), and any other shadowing keeps that name quiet.
 func extractGoChecks(tree *syntax.Tree) []Check {
 	root := tree.Root()
-	testifyAliases := collectGoTestifyAliases(root)
+	pkgBindings := collectGoTestifyAliases(root)
 	var out []Check
 	w := &goWalker{
-		tree:           tree,
-		testifyAliases: testifyAliases,
-		out:            &out,
+		tree: tree,
+		out:  &out,
 	}
-	w.walkNode(root, "", "")
+	w.walkNode(root, "", "", pkgBindings)
 	return out
 }
 
 type goWalker struct {
-	tree           *syntax.Tree
-	testifyAliases map[string]string // local name -> "assert" or "require"
-	out            *[]Check
+	tree *syntax.Tree
+	out  *[]Check
 }
 
-func collectGoTestifyAliases(root syntax.Node) map[string]string {
-	aliases := map[string]string{}
+func collectGoTestifyAliases(root syntax.Node) map[string]goBinding {
+	aliases := map[string]goBinding{}
 	var visit func(syntax.Node)
 	visit = func(n syntax.Node) {
 		if !n.Valid() {
@@ -58,7 +73,7 @@ func collectGoTestifyAliases(root syntax.Node) map[string]string {
 						local = v.Name()
 					}
 				}
-				aliases[local] = lib
+				aliases[local] = goBinding{kind: goBindPackage, lib: lib}
 			}
 			return
 		}
@@ -73,21 +88,33 @@ func collectGoTestifyAliases(root syntax.Node) map[string]string {
 	return aliases
 }
 
-func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string) {
+func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[string]goBinding) {
 	if !n.Valid() {
 		return
 	}
 	switch n.Kind() {
-	case syntax.Function:
+	case syntax.Function, syntax.Lambda:
 		name := n.Name()
 		tp := goTestingParamName(n)
+		fnBindings := maps.Clone(bindings)
+		// Shadow package bindings if a parameter has the same name (584.2).
+		for _, p := range n.All(syntax.PartParameters) {
+			if p.Kind() != syntax.Parameter {
+				continue
+			}
+			if target := p.One(syntax.PartTarget); target.Valid() && target.Kind() == syntax.Name {
+				if _, exists := fnBindings[target.Name()]; exists {
+					fnBindings[target.Name()] = goBinding{kind: goBindShadow}
+				}
+			}
+		}
+		// Detect local `x := assert.New(t)` / `x := require.New(t)` or shadowing inside the function (584.1, 584.2).
 		if body := n.One(syntax.PartBody); body.Valid() {
-			w.walkNode(body, name, tp)
+			collectGoLocalBindings(body, fnBindings)
+			w.walkNode(body, name, tp, fnBindings)
 		}
 		return
 	case syntax.Branch:
-		// Recognize `if cond { t.Fatal(...) }` guards as checks that make the file count
-		// as read, WITHOUT judging their condition for T405 (581).
 		if tParam != "" && goBranchHasTFail(n, tParam) {
 			*w.out = append(*w.out, Check{
 				Path:         w.tree.Path(),
@@ -100,24 +127,27 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string) {
 			})
 		}
 	case syntax.Call:
-		if lib, method, ok := w.matchTestifyCall(n); ok {
+		if b, method, ok := matchTestifyCall(n, bindings); ok {
 			constTrue := false
 			args := n.All(syntax.PartArguments)
-			// testify signature: assert.True(t, cond, ...), assert.Equal(t, expected, actual, ...)
+			argOffset := 1
+			if b.kind == goBindObject {
+				argOffset = 0
+			}
 			switch method {
 			case "True":
-				if len(args) >= 2 {
-					expr := argValue(args[1])
-					hasNonLitFurther := hasNonLiteralArg(args[2:])
+				if len(args) > argOffset {
+					expr := argValue(args[argOffset])
+					hasNonLitFurther := hasNonLiteralArg(args[argOffset+1:])
 					constTrue = isConstantTrue("go", expr, hasNonLitFurther)
 				}
 			case "Equal", "EqualValues", "Exactly":
-				if len(args) >= 3 {
-					constTrue = literalEqual("go", argValue(args[1]), argValue(args[2]))
+				if len(args) > argOffset+1 {
+					constTrue = literalEqual("go", argValue(args[argOffset]), argValue(args[argOffset+1]))
 				}
 			case "NotEqual", "NotEqualValues":
-				if len(args) >= 3 {
-					constTrue = literalNotEqual("go", argValue(args[1]), argValue(args[2]))
+				if len(args) > argOffset+1 {
+					constTrue = literalNotEqual("go", argValue(args[argOffset]), argValue(args[argOffset+1]))
 				}
 			}
 			*w.out = append(*w.out, Check{
@@ -125,7 +155,7 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string) {
 				Function:     fnName,
 				Span:         n.Span(),
 				Text:         w.tree.Source(n.Span()),
-				Library:      "testify/" + lib,
+				Library:      "testify/" + b.lib,
 				Language:     "go",
 				ConstantTrue: constTrue,
 			})
@@ -133,28 +163,81 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string) {
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName, tParam)
+		w.walkNode(ch, fnName, tParam, bindings)
 	}
 }
 
-func (w *goWalker) matchTestifyCall(call syntax.Node) (lib, method string, ok bool) {
-	if len(w.testifyAliases) == 0 {
-		return "", "", false
+// collectGoLocalBindings records `x := assert.New(t)` / `require.New(t)` bindings
+// and marks any other local rebinding of a package name as shadowed (584.1, 584.2).
+func collectGoLocalBindings(n syntax.Node, bindings map[string]goBinding) {
+	if !n.Valid() || n.Kind() == syntax.Function {
+		return
+	}
+	if n.Kind() == syntax.Binding {
+		targets := n.All(syntax.PartTargets)
+		values := n.All(syntax.PartValues)
+		if len(targets) == 1 && len(values) == 1 && targets[0].Kind() == syntax.Name {
+			tName := targets[0].Name()
+			if lib := goTestifyNewCall(values[0], bindings); lib != "" {
+				bindings[tName] = goBinding{kind: goBindObject, lib: lib}
+				return
+			}
+			if _, exists := bindings[tName]; exists {
+				bindings[tName] = goBinding{kind: goBindShadow}
+				return
+			}
+		} else {
+			for _, t := range targets {
+				if t.Kind() == syntax.Name {
+					if _, exists := bindings[t.Name()]; exists {
+						bindings[t.Name()] = goBinding{kind: goBindShadow}
+					}
+				}
+			}
+		}
+	}
+	for _, ch := range n.Children() {
+		collectGoLocalBindings(ch, bindings)
+	}
+}
+
+func goTestifyNewCall(n syntax.Node, bindings map[string]goBinding) string {
+	if !n.Valid() || n.Kind() != syntax.Call {
+		return ""
+	}
+	callee := n.One(syntax.PartCallee)
+	if !callee.Valid() || callee.Kind() != syntax.Member {
+		return ""
+	}
+	obj := callee.One(syntax.PartObject)
+	name := callee.One(syntax.PartName)
+	if !obj.Valid() || obj.Kind() != syntax.Name || !name.Valid() || name.Name() != "New" {
+		return ""
+	}
+	if b, ok := bindings[obj.Name()]; ok && b.kind == goBindPackage {
+		return b.lib
+	}
+	return ""
+}
+
+func matchTestifyCall(call syntax.Node, bindings map[string]goBinding) (goBinding, string, bool) {
+	if len(bindings) == 0 {
+		return goBinding{}, "", false
 	}
 	callee := call.One(syntax.PartCallee)
 	if !callee.Valid() || callee.Kind() != syntax.Member {
-		return "", "", false
+		return goBinding{}, "", false
 	}
 	obj := callee.One(syntax.PartObject)
 	name := callee.One(syntax.PartName)
 	if !obj.Valid() || obj.Kind() != syntax.Name || !name.Valid() {
-		return "", "", false
+		return goBinding{}, "", false
 	}
-	lib, found := w.testifyAliases[obj.Name()]
-	if !found {
-		return "", "", false
+	b, found := bindings[obj.Name()]
+	if !found || (b.kind != goBindPackage && b.kind != goBindObject) {
+		return goBinding{}, "", false
 	}
-	return lib, name.Name(), true
+	return b, name.Name(), true
 }
 
 func goTestingParamName(fn syntax.Node) string {

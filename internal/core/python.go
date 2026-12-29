@@ -55,7 +55,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, fnHasLoss bo
 			lib = w.env.testCaseClasses[clsName]
 		}
 		for _, m := range n.All(syntax.PartMembers) {
-			w.walkNode(m, "", lib, false)
+			w.walkNode(m, "", lib, fnHasLoss)
 		}
 		return
 	case syntax.Function:

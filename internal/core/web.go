@@ -2,7 +2,9 @@ package core
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -16,75 +18,96 @@ type WebConfig struct {
 	HasVitest bool
 }
 
-// detectWebConfig checks test configuration files in root for jest or vitest.
+// detectWebConfig walks upward from relFile's directory to root (inclusive)
+// and reads the nearest package.json, jest.config.*, vitest.config.*, and
+// tsconfig.json using the protected regular-file reader (584.3).
+// No heuristic substring checks on scripts.
 func detectWebConfig(root string) WebConfig {
+	return detectWebConfigForFile(root, ".")
+}
+
+func detectWebConfigForFile(root, relFile string) WebConfig {
 	var cfg WebConfig
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return cfg
+	dir := path.Dir(filepath.ToSlash(relFile))
+	if dir == "" {
+		dir = "."
 	}
-	for _, e := range entries {
-		name := strings.ToLower(e.Name())
-		switch {
-		case strings.HasPrefix(name, "jest.config."):
-			cfg.HasJest = true
-		case strings.HasPrefix(name, "vitest.config."):
-			cfg.HasVitest = true
-		case name == "package.json":
-			data, err := os.ReadFile(filepath.Join(root, e.Name()))
-			if err != nil {
-				continue
-			}
-			var pkg struct {
-				Jest            any               `json:"jest"`
-				Dependencies    map[string]string `json:"dependencies"`
-				DevDependencies map[string]string `json:"devDependencies"`
-				Scripts         map[string]string `json:"scripts"`
-			}
-			if json.Unmarshal(data, &pkg) != nil {
-				continue
-			}
-			if pkg.Jest != nil {
-				cfg.HasJest = true
-			}
-			for _, m := range []map[string]string{pkg.Dependencies, pkg.DevDependencies} {
-				if _, ok := m["jest"]; ok {
+	sawPackageJSON := false
+	for {
+		absDir := root
+		if dir != "." {
+			absDir = filepath.Join(root, filepath.FromSlash(dir))
+		}
+		entries, err := os.ReadDir(absDir)
+		if err == nil {
+			for _, e := range entries {
+				name := strings.ToLower(e.Name())
+				rel := e.Name()
+				if dir != "." {
+					rel = dir + "/" + e.Name()
+				}
+				switch {
+				case strings.HasPrefix(name, "jest.config."):
 					cfg.HasJest = true
-				}
-				if _, ok := m["vitest"]; ok {
+				case strings.HasPrefix(name, "vitest.config."):
 					cfg.HasVitest = true
-				}
-			}
-			for _, sc := range pkg.Scripts {
-				if strings.Contains(sc, "jest") {
-					cfg.HasJest = true
-				}
-				if strings.Contains(sc, "vitest") {
-					cfg.HasVitest = true
-				}
-			}
-		case name == "tsconfig.json":
-			data, err := os.ReadFile(filepath.Join(root, e.Name()))
-			if err != nil {
-				continue
-			}
-			var ts struct {
-				CompilerOptions struct {
-					Types []string `json:"types"`
-				} `json:"compilerOptions"`
-			}
-			if json.Unmarshal(data, &ts) != nil {
-				continue
-			}
-			for _, t := range ts.CompilerOptions.Types {
-				switch strings.ToLower(t) {
-				case "jest":
-					cfg.HasJest = true
-				case "vitest", "vitest/globals":
-					cfg.HasVitest = true
+				case name == "package.json" && !sawPackageJSON:
+					sawPackageJSON = true
+					data, err := readRegularFile(root, rel)
+					if err != nil {
+						continue
+					}
+					var pkg struct {
+						Jest            any               `json:"jest"`
+						Dependencies    map[string]string `json:"dependencies"`
+						DevDependencies map[string]string `json:"devDependencies"`
+					}
+					if json.Unmarshal(data, &pkg) != nil {
+						continue
+					}
+					if pkg.Jest != nil {
+						cfg.HasJest = true
+					}
+					for _, m := range []map[string]string{pkg.Dependencies, pkg.DevDependencies} {
+						if _, ok := m["jest"]; ok {
+							cfg.HasJest = true
+						}
+						if _, ok := m["vitest"]; ok {
+							cfg.HasVitest = true
+						}
+					}
+				case name == "tsconfig.json":
+					data, err := readRegularFile(root, rel)
+					if err != nil {
+						continue
+					}
+					var ts struct {
+						CompilerOptions struct {
+							Types []string `json:"types"`
+						} `json:"compilerOptions"`
+					}
+					if json.Unmarshal(data, &ts) != nil {
+						continue
+					}
+					for _, t := range ts.CompilerOptions.Types {
+						switch strings.ToLower(t) {
+						case "jest":
+							cfg.HasJest = true
+						case "vitest", "vitest/globals":
+							cfg.HasVitest = true
+						}
+					}
 				}
 			}
 		}
+		if dir == "." || (cfg.HasJest && cfg.HasVitest) {
+			break
+		}
+		next := path.Dir(dir)
+		if next == dir {
+			break
+		}
+		dir = next
 	}
 	return cfg
 }
@@ -99,7 +122,6 @@ func collectWebEnv(root syntax.Node, cfg WebConfig) webEnv {
 		assertAliases: map[string]string{},
 		expectAliases: map[string]string{},
 	}
-	// Importless jest/vitest globals only when declared in project config.
 	if cfg.HasVitest {
 		env.expectAliases["expect"] = "vitest"
 	} else if cfg.HasJest {
@@ -107,58 +129,150 @@ func collectWebEnv(root syntax.Node, cfg WebConfig) webEnv {
 	}
 
 	for _, item := range root.All(syntax.PartItems) {
-		if item.Kind() != syntax.Import {
-			continue
-		}
-		mod := ""
-		if p := item.One(syntax.PartPath); p.Valid() && p.Kind() == syntax.Literal {
-			mod = p.Literal().Value
-		}
-		lib := classifyWebModule(mod)
-		if lib == "" {
-			continue
-		}
-		form := item.Attr(syntax.AttrForm)
-		if form == "whole" || form == "default" {
+		switch item.Kind() {
+		case syntax.Import:
+			mod := ""
+			if p := item.One(syntax.PartPath); p.Valid() && p.Kind() == syntax.Literal {
+				mod = p.Literal().Value
+			}
+			lib := classifyWebModule(mod)
+			if lib == "" {
+				continue
+			}
+			form := item.Attr(syntax.AttrForm)
+			if form == "whole" || form == "default" {
+				for _, entry := range item.All(syntax.PartNames) {
+					local := entry.One(syntax.PartValue)
+					if !local.Valid() || local.Kind() != syntax.Name {
+						continue
+					}
+					if lib == "node:assert" || lib == "chai" {
+						env.assertAliases[local.Name()] = lib
+					}
+				}
+				continue
+			}
 			for _, entry := range item.All(syntax.PartNames) {
+				if entry.Kind() != syntax.Entry {
+					continue
+				}
+				orig := entry.One(syntax.PartKey)
 				local := entry.One(syntax.PartValue)
 				if !local.Valid() || local.Kind() != syntax.Name {
 					continue
 				}
-				if lib == "node:assert" {
+				origName := local.Name()
+				if orig.Valid() && orig.Kind() == syntax.Name {
+					origName = orig.Name()
+				}
+				switch {
+				case origName == "default" && (lib == "node:assert" || lib == "chai"):
+					env.assertAliases[local.Name()] = lib
+				case origName == "expect" && (lib == "jest" || lib == "vitest" || lib == "chai"):
+					env.expectAliases[local.Name()] = lib
+				case origName == "assert" && (lib == "chai" || lib == "node:assert"):
+					env.assertAliases[local.Name()] = lib
+				case origName == "ok" && lib == "node:assert":
 					env.assertAliases[local.Name()] = lib
 				}
 			}
-			continue
-		}
-		for _, entry := range item.All(syntax.PartNames) {
-			if entry.Kind() != syntax.Entry {
-				continue
-			}
-			orig := entry.One(syntax.PartKey)
-			local := entry.One(syntax.PartValue)
-			if !local.Valid() || local.Kind() != syntax.Name {
-				continue
-			}
-			origName := local.Name()
-			if orig.Valid() && orig.Kind() == syntax.Name {
-				origName = orig.Name()
-			}
-			switch {
-			case origName == "default" && lib == "node:assert":
-				env.assertAliases[local.Name()] = lib
-			case origName == "default" && lib == "chai":
-				env.assertAliases[local.Name()] = lib
-			case origName == "expect" && (lib == "jest" || lib == "vitest" || lib == "chai"):
-				env.expectAliases[local.Name()] = lib
-			case origName == "assert" && (lib == "chai" || lib == "node:assert"):
-				env.assertAliases[local.Name()] = lib
-			case origName == "ok" && lib == "node:assert":
-				env.assertAliases[local.Name()] = lib
-			}
+		case syntax.Binding:
+			// 584.4: CommonJS `const assert = require('assert')` and `const assert = require('chai').assert`.
+			collectWebRequireBinding(item, &env)
 		}
 	}
 	return env
+}
+
+func collectWebRequireBinding(b syntax.Node, env *webEnv) {
+	target := b.One(syntax.PartTargets)
+	val := b.One(syntax.PartValues)
+	if !target.Valid() || !val.Valid() {
+		return
+	}
+	// `const assert = require('node:assert')`
+	if lib := matchRequireCall(val); lib != "" {
+		if target.Kind() == syntax.Name {
+			if lib == "node:assert" || lib == "chai" {
+				env.assertAliases[target.Name()] = lib
+			}
+		} else if target.Kind() == syntax.Pattern {
+			for _, part := range target.All(syntax.PartParts) {
+				if part.Kind() == syntax.Entry {
+					k := part.One(syntax.PartKey)
+					v := part.One(syntax.PartValue)
+					if k.Valid() && v.Valid() && v.Kind() == syntax.Name {
+						switch k.Name() {
+						case "expect":
+							if lib == "jest" || lib == "vitest" || lib == "chai" {
+								env.expectAliases[v.Name()] = lib
+							}
+						case "assert":
+							if lib == "chai" || lib == "node:assert" {
+								env.assertAliases[v.Name()] = lib
+							}
+						case "ok":
+							if lib == "node:assert" {
+								env.assertAliases[v.Name()] = lib
+							}
+						}
+					}
+				} else if part.Kind() == syntax.Name {
+					switch part.Name() {
+					case "expect":
+						if lib == "jest" || lib == "vitest" || lib == "chai" {
+							env.expectAliases[part.Name()] = lib
+						}
+					case "assert":
+						if lib == "chai" || lib == "node:assert" {
+							env.assertAliases[part.Name()] = lib
+						}
+					}
+				}
+			}
+		}
+		return
+	}
+	// `const assert = require('chai').assert`
+	if val.Kind() == syntax.Member && target.Kind() == syntax.Name {
+		obj := val.One(syntax.PartObject)
+		member := val.One(syntax.PartName)
+		if lib := matchRequireCall(obj); lib != "" && member.Valid() {
+			switch member.Name() {
+			case "assert":
+				if lib == "chai" || lib == "node:assert" {
+					env.assertAliases[target.Name()] = lib
+				}
+			case "expect":
+				if lib == "jest" || lib == "vitest" || lib == "chai" {
+					env.expectAliases[target.Name()] = lib
+				}
+			case "strict":
+				if lib == "node:assert" {
+					env.assertAliases[target.Name()] = lib
+				}
+			}
+		}
+	}
+}
+
+func matchRequireCall(n syntax.Node) string {
+	if !n.Valid() || n.Kind() != syntax.Call {
+		return ""
+	}
+	callee := n.One(syntax.PartCallee)
+	if !callee.Valid() || callee.Kind() != syntax.Name || callee.Name() != "require" {
+		return ""
+	}
+	args := n.All(syntax.PartArguments)
+	if len(args) != 1 {
+		return ""
+	}
+	v := argValue(args[0])
+	if !v.Valid() || v.Kind() != syntax.Literal || v.Literal().Form != "text" {
+		return ""
+	}
+	return classifyWebModule(v.Literal().Value)
 }
 
 func classifyWebModule(mod string) string {
@@ -183,51 +297,80 @@ func extractWebChecks(tree *syntax.Tree, lang string, cfg WebConfig) []Check {
 	w := &webWalker{
 		tree: tree,
 		lang: lang,
-		env:  env,
 		out:  &out,
 	}
-	w.walkNode(root, "")
+	w.walkNode(root, "", env)
 	return out
 }
 
 type webWalker struct {
 	tree *syntax.Tree
 	lang string
-	env  webEnv
 	out  *[]Check
 }
 
-func (w *webWalker) walkNode(n syntax.Node, fnName string) {
+func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 	if !n.Valid() {
 		return
 	}
 	switch n.Kind() {
-	case syntax.Function:
+	case syntax.Function, syntax.Lambda:
 		name := n.Name()
 		if name == "" {
 			name = fnName
 		}
+		fnEnv := webEnv{
+			assertAliases: maps.Clone(env.assertAliases),
+			expectAliases: maps.Clone(env.expectAliases),
+		}
+		// Shadow imported/global names if rebound as a parameter (584.2).
+		for _, p := range n.All(syntax.PartParameters) {
+			if p.Kind() != syntax.Parameter {
+				continue
+			}
+			if t := p.One(syntax.PartTarget); t.Valid() && t.Kind() == syntax.Name {
+				delete(fnEnv.assertAliases, t.Name())
+				delete(fnEnv.expectAliases, t.Name())
+			}
+		}
 		if body := n.One(syntax.PartBody); body.Valid() {
-			w.walkNode(body, name)
+			shadowWebLocals(body, &fnEnv)
+			w.walkNode(body, name, fnEnv)
 		}
 		return
 	case syntax.Call:
-		if c, ok := w.matchExpectMatcher(n, fnName); ok {
+		if c, ok := w.matchExpectMatcher(n, fnName, env); ok {
 			*w.out = append(*w.out, c)
 			return
 		}
-		if c, ok := w.matchAssertCall(n, fnName); ok {
+		if c, ok := w.matchAssertCall(n, fnName, env); ok {
 			*w.out = append(*w.out, c)
 			return
 		}
 	}
 	for _, ch := range n.Children() {
-		w.walkNode(ch, fnName)
+		w.walkNode(ch, fnName, env)
 	}
 }
 
-// matchExpectMatcher recognizes `expect(actual).toBe(expected)` / `.toEqual` / `.toStrictEqual` / `.toBeTruthy()`.
-func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string) (Check, bool) {
+func shadowWebLocals(n syntax.Node, env *webEnv) {
+	if !n.Valid() || n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
+		return
+	}
+	if n.Kind() == syntax.Binding {
+		for _, t := range n.All(syntax.PartTargets) {
+			if t.Kind() == syntax.Name {
+				delete(env.assertAliases, t.Name())
+				delete(env.expectAliases, t.Name())
+			}
+		}
+	}
+	for _, ch := range n.Children() {
+		shadowWebLocals(ch, env)
+	}
+}
+
+func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string, env webEnv) (Check, bool) {
 	callee := call.One(syntax.PartCallee)
 	if !callee.Valid() || callee.Kind() != syntax.Member {
 		return Check{}, false
@@ -241,7 +384,7 @@ func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string) (Check, 
 	if !expectCallee.Valid() || expectCallee.Kind() != syntax.Name {
 		return Check{}, false
 	}
-	lib, ok := w.env.expectAliases[expectCallee.Name()]
+	lib, ok := env.expectAliases[expectCallee.Name()]
 	if !ok {
 		return Check{}, false
 	}
@@ -270,15 +413,14 @@ func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string) (Check, 
 	}, true
 }
 
-// matchAssertCall recognizes `assert(x)`, `assert.ok(x)`, `assert.equal(a, b)`, `assert.strictEqual(a, b)`, etc.
-func (w *webWalker) matchAssertCall(call syntax.Node, fnName string) (Check, bool) {
+func (w *webWalker) matchAssertCall(call syntax.Node, fnName string, env webEnv) (Check, bool) {
 	callee := call.One(syntax.PartCallee)
 	if !callee.Valid() {
 		return Check{}, false
 	}
 	args := call.All(syntax.PartArguments)
 	if callee.Kind() == syntax.Name {
-		lib, ok := w.env.assertAliases[callee.Name()]
+		lib, ok := env.assertAliases[callee.Name()]
 		if !ok {
 			return Check{}, false
 		}
@@ -302,7 +444,7 @@ func (w *webWalker) matchAssertCall(call syntax.Node, fnName string) (Check, boo
 		if !obj.Valid() || obj.Kind() != syntax.Name || !name.Valid() {
 			return Check{}, false
 		}
-		lib, ok := w.env.assertAliases[obj.Name()]
+		lib, ok := env.assertAliases[obj.Name()]
 		if !ok {
 			return Check{}, false
 		}
