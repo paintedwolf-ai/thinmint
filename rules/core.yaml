@@ -33,5 +33,5 @@ rules:
     where:
       fact: [discarded_check, item]
   detail: discarded_reason
-  risk: The check result is discarded, so it cannot fail the test.
+  risk: The check result is discarded, so its value is never checked.
   advice: Assert the result or complete the matcher chain.

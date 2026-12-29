@@ -102,10 +102,26 @@ function makeExpect(y: unknown) {
 		makeExpect(2).toBe(2);
 		(cond ? expect(a) : expect(b)).toBe(1);
 		expect(() => { expect(x); }).toThrow();
+		expect(screen.getByText("x"));
+		expect(getAllByRole("button"));
+		expect(await screen.findByText("x"));
+		expect(await findAllByTestId("row"));
 	});
 `, WebConfig{HasVitest: true})
 	if hasRule(returned, "T411") {
-		t.Fatalf("returned/conditional expect must stay quiet: %+v", returned.Findings)
+		t.Fatalf("returned/conditional/throwing-query expect must stay quiet: %+v", returned.Findings)
+	}
+
+	// Positive: queryBy and queryAllBy do not throw, so bare expect(...) still reports.
+	nonThrowing := scanLang(t, "query.test.ts", `
+import { expect, it } from "vitest";
+it("nonthrowing", () => {
+	expect(screen.queryByText("x"));
+	expect(screen.queryAllByRole("button"));
+});
+`, WebConfig{HasVitest: true})
+	if got := countRule(nonThrowing, "T411"); got != 2 {
+		t.Fatalf("expected 2 T411 findings for queryBy/queryAllBy, got %d: %+v", got, nonThrowing.Findings)
 	}
 }
 
