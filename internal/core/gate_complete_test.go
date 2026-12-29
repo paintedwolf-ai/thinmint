@@ -35,7 +35,7 @@ func TestGateReturnsAllMatchesAndComparesAbove32(t *testing.T) {
 		t.Fatalf("got %d findings for 33 equal checks, want 33", len(res33.Findings))
 	}
 
-	// 5000 equal findings in one file are all returned without hitting the per-candidate visit budget.
+	// 5000 equal findings in one file are all returned.
 	src5000 := repeatedPyFindings(5000)
 	res5000 := ScanBytes("test_many.py", surf, []byte(src5000))
 	if res5000.Unread != nil {
