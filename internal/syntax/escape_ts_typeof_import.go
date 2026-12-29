@@ -110,7 +110,9 @@ func tsReplaceTypeofImportTypeArgs(root *node, source []byte) []byte {
 			out = slices.Clone(source)
 		}
 		for k := start; k < end; k++ {
-			out[k] = ' '
+			if out[k] != '\n' && out[k] != '\r' {
+				out[k] = ' '
+			}
 		}
 		out[start] = 'T'
 		i = j - 1
