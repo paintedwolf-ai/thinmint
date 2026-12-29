@@ -348,12 +348,12 @@ func TestDeclaredSequenceWitnesses(t *testing.T) {
 					delete(want, g.Test)
 					continue
 				}
-				if f.Witness.CallName != "items" || f.Span.Path != g.Declaration.Path || f.Span.Line != g.Declaration.Span.Line || len(f.Related) == 0 {
+				if f.Witness.CallName != "items" || f.Span.Path != g.Declaration.Path || f.Span.Line != g.Declaration.Line || len(f.Related) == 0 {
 					t.Errorf("%s: unexpected attribution span=%+v related=%+v call=%q", g.Test, f.Span, f.Related, f.Witness.CallName)
 				}
 				for _, rel := range f.Related {
-					if rel.Path != g.Declaration.Path || rel.Line != g.Declaration.Span.Line {
-						t.Errorf("%s: related span %+v outside test line %d", g.Test, rel, g.Declaration.Span.Line)
+					if rel.Path != g.Declaration.Path || rel.Line != g.Declaration.Line {
+						t.Errorf("%s: related span %+v outside test line %d", g.Test, rel, g.Declaration.Line)
 					}
 				}
 				alt, validInts := decodeIntSlice(f.Witness.Value)
