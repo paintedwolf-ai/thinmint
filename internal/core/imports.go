@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -131,6 +132,70 @@ func pyImportBindings(n syntax.Node) []pyImportBinding {
 		return out
 	}
 	return nil
+}
+
+// pyBoundNames returns every local name directly bound by node n across all
+// Python binding forms: assignments, for targets, except as, with as, imports,
+// def, class, parameters, and match bind patterns.
+func pyBoundNames(n syntax.Node) []string {
+	if !n.Valid() {
+		return nil
+	}
+	var names []string
+	var collectTarget func(syntax.Node)
+	collectTarget = func(t syntax.Node) {
+		if !t.Valid() {
+			return
+		}
+		if t.Kind() == syntax.Name {
+			if t.Name() != "" && t.Name() != "_" {
+				names = append(names, t.Name())
+			}
+			return
+		}
+		if t.Kind() == syntax.Pattern && t.Attr(syntax.AttrForm) == "bind" {
+			if t.Name() != "" && t.Name() != "_" {
+				names = append(names, t.Name())
+			}
+			return
+		}
+		for _, ch := range t.Children() {
+			collectTarget(ch)
+		}
+	}
+	switch n.Kind() {
+	case syntax.Binding:
+		for _, t := range n.All(syntax.PartTargets) {
+			collectTarget(t)
+		}
+	case syntax.Loop, syntax.Handler, syntax.Parameter:
+		collectTarget(n.One(syntax.PartTarget))
+	case syntax.Resource:
+		for _, item := range n.All(syntax.PartItems) {
+			if item.Kind() == syntax.Binding {
+				for _, t := range item.All(syntax.PartTargets) {
+					collectTarget(t)
+				}
+			}
+		}
+	case syntax.Function, syntax.Class:
+		if name := n.Name(); name != "" {
+			names = append(names, name)
+		}
+	case syntax.Import:
+		for _, b := range pyImportBindings(n) {
+			names = append(names, b.local)
+		}
+	case syntax.Pattern:
+		if n.Attr(syntax.AttrForm) == "bind" && n.Name() != "" && n.Name() != "_" {
+			names = append(names, n.Name())
+		}
+	}
+	return names
+}
+
+func pyNodeBindsName(n syntax.Node, name string) bool {
+	return slices.Contains(pyBoundNames(n), name)
 }
 
 func collectPyImports(n syntax.Node, env *pyEnv) {

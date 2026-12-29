@@ -477,4 +477,32 @@ def test_both(fn):
 	if reasons["T405"] == "" || reasons["T409"] == "" || reasons["T405"] == reasons["T409"] {
 		t.Fatalf("expected distinct non-empty reasons for T405 and T409, got %+v", reasons)
 	}
+
+	// Control: `for e in items:` inside `pytest.raises(...) as e` rebinds `e` (T409 quiet).
+	forRebind := scanPy(t, `import pytest
+def test_for_rebind(fn, items):
+    with pytest.raises(ValueError) as e:
+        fn()
+        for e in items:
+            assert e > 0
+`)
+	if hasRule(forRebind, "T409") {
+		t.Fatalf("for loop rebinding caught name must keep T409 quiet: %+v", forRebind.Findings)
+	}
+
+	// Control: parameter named `pytest` shadows the imported `pytest` module.
+	shadowPytest := scanPy(t, `import pytest
+def test_shadowed(pytest):
+    with pytest.raises(ValueError) as e:
+        pytest.do_work()
+        assert e.value
+`)
+	if hasRule(shadowPytest, "T409") {
+		t.Fatalf("shadowed pytest param must not trigger T409: %+v", shadowPytest.Findings)
+	}
+	for _, c := range shadowPytest.Checks {
+		if c.Library == "pytest" {
+			t.Fatalf("shadowed pytest param must not record a pytest check: %+v", c)
+		}
+	}
 }

@@ -78,6 +78,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, tc testScope
 		sub.inTest = isTestFn
 		sub.inSuppressed = false
 		sub.lenShadowed = tc.lenShadowed || pyParamsContainName(n, "len")
+		sub.pytestShadowed = tc.pytestShadowed || pyParamsContainName(n, "pytest")
 		if body := n.One(syntax.PartBody); body.Valid() {
 			w.walkNode(body, name, classLib, sub)
 		}
@@ -85,13 +86,13 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, tc testScope
 	case syntax.Block:
 		blk := tc
 		for _, ch := range n.All(syntax.PartItems) {
-			if ch.Kind() == syntax.Binding {
-				for _, t := range ch.All(syntax.PartTargets) {
-					if pyTargetMentionsName(t, "len") {
-						blk.lenShadowed = true
-					}
-				}
-			} else if blk.inTest && !blk.inSuppressed {
+			if pyNodeBindsName(ch, "len") {
+				blk.lenShadowed = true
+			}
+			if pyNodeBindsName(ch, "pytest") {
+				blk.pytestShadowed = true
+			}
+			if ch.Kind() != syntax.Binding && blk.inTest && !blk.inSuppressed {
 				if reason, ok := pyDiscardedComparisonReason(ch, w.env, blk.lenShadowed); ok {
 					*w.out = append(*w.out, newDiscardedCheck(w.tree, fnName, ch.Span(), "python", "py", reason))
 					continue
@@ -138,7 +139,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, tc testScope
 		return
 	case syntax.Resource:
 		// Check if this is a recognized expected-error `with` / `async with` block.
-		if lib := w.expectedErrorLib(n, classLib); lib != "" {
+		if lib := w.expectedErrorLib(n, classLib); lib != "" && !(lib == "pytest" && tc.pytestShadowed) {
 			// pytest.raises / assertRaises itself counts as a recognized check
 			// (so a file whose only check is `with pytest.raises(...)` is not unread).
 			*w.out = append(*w.out, Check{
@@ -164,7 +165,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, tc testScope
 		}
 		return
 	case syntax.Call:
-		if c, ok := w.asCheck(n, fnName, classLib); ok {
+		if c, ok := w.asCheck(n, fnName, classLib); ok && !(c.Library == "pytest" && tc.pytestShadowed) {
 			*w.out = append(*w.out, c)
 			posErr := false
 			if tc.active != nil {
@@ -180,8 +181,11 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, tc testScope
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
 		}
-		if tc.testID != 0 && (w.env.expectedErrorCallLib(n, classLib, true) != "" || (tc.active == nil && pyHasAssertPrefix(n.One(syntax.PartCallee)))) {
-			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
+		if tc.testID != 0 {
+			lib := w.env.expectedErrorCallLib(n, classLib, true)
+			if (lib != "" && !(lib == "pytest" && tc.pytestShadowed)) || (tc.active == nil && pyHasAssertPrefix(n.One(syntax.PartCallee))) {
+				w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
+			}
 		}
 	}
 	for _, ch := range n.Children() {
@@ -426,46 +430,15 @@ func pyNodeAssignsName(n syntax.Node, targetName string) bool {
 	if !n.Valid() {
 		return false
 	}
+	if pyNodeBindsName(n, targetName) {
+		return true
+	}
 	switch n.Kind() {
 	case syntax.Function, syntax.Class, syntax.Lambda:
-		if n.Kind() != syntax.Lambda && n.Name() == targetName {
-			return true
-		}
 		return false
-	case syntax.Import:
-		for _, b := range pyImportBindings(n) {
-			if b.local == targetName {
-				return true
-			}
-		}
-	case syntax.Pattern:
-		if n.Attr(syntax.AttrForm) == "bind" && n.Name() == targetName {
-			return true
-		}
-	case syntax.Binding:
-		for _, t := range n.All(syntax.PartTargets) {
-			if pyTargetMentionsName(t, targetName) {
-				return true
-			}
-		}
 	}
 	for _, ch := range n.Children() {
 		if pyNodeAssignsName(ch, targetName) {
-			return true
-		}
-	}
-	return false
-}
-
-func pyTargetMentionsName(n syntax.Node, targetName string) bool {
-	if !n.Valid() {
-		return false
-	}
-	if n.Kind() == syntax.Name {
-		return n.Name() == targetName
-	}
-	for _, ch := range n.Children() {
-		if pyTargetMentionsName(ch, targetName) {
 			return true
 		}
 	}

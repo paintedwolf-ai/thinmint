@@ -248,27 +248,8 @@ func rustIsMatchesMacroCall(n syntax.Node) bool {
 
 func pyRootShadowsName(root syntax.Node, name string) bool {
 	for _, ch := range root.Children() {
-		switch ch.Kind() {
-		case syntax.Binding:
-			for _, t := range ch.All(syntax.PartTargets) {
-				if pyTargetMentionsName(t, name) {
-					return true
-				}
-			}
-		case syntax.Function:
-			if ch.Name() == name {
-				return true
-			}
-		case syntax.Import:
-			for _, entry := range ch.All(syntax.PartNames) {
-				v := entry.One(syntax.PartValue)
-				if !v.Valid() {
-					v = entry.One(syntax.PartKey)
-				}
-				if v.Valid() && v.Kind() == syntax.Name && v.Name() == name {
-					return true
-				}
-			}
+		if pyNodeBindsName(ch, name) {
+			return true
 		}
 	}
 	return false
@@ -276,10 +257,8 @@ func pyRootShadowsName(root syntax.Node, name string) bool {
 
 func pyParamsContainName(fn syntax.Node, name string) bool {
 	for _, p := range fn.All(syntax.PartParameters) {
-		if p.Kind() == syntax.Parameter {
-			if pyTargetMentionsName(p.One(syntax.PartTarget), name) {
-				return true
-			}
+		if p.Kind() == syntax.Parameter && pyNodeBindsName(p, name) {
+			return true
 		}
 	}
 	return false

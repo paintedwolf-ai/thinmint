@@ -30,10 +30,11 @@ type testScope struct {
 	innerErrIf   bool
 	checkDrop    bool // true inside Go test functions where discarded results are flagged
 	panicScope   bool // true inside expect(...), #[should_panic], or #[bench] where discards are expected
-	inTest       bool // Python: inside a test_* function
-	inSuppressed bool // Python: inside a with/try block
-	lenShadowed  bool // Python: builtin len is shadowed
-	inPropTest   bool // Rust: inside proptest! macro or #[quickcheck]
+	inTest         bool // Python: inside a test_* function
+	inSuppressed   bool // Python: inside a with/try block
+	lenShadowed    bool // Python: builtin len is shadowed
+	pytestShadowed bool // Python: name pytest is shadowed
+	inPropTest     bool // Rust: inside proptest! macro or #[quickcheck]
 }
 
 type handlerTracker struct {
