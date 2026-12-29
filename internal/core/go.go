@@ -95,9 +95,15 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 	switch n.Kind() {
 	case syntax.Function, syntax.Lambda:
 		name := n.Name()
+		if name == "" {
+			name = fnName
+		}
 		tp := goTestingParamName(n)
+		if tp == "" && n.Kind() == syntax.Lambda {
+			tp = tParam
+		}
 		fnBindings := maps.Clone(bindings)
-		// Shadow package bindings if a parameter has the same name (584.2).
+		// Shadow package/object bindings if a parameter has the same name (584.2, 586).
 		for _, p := range n.All(syntax.PartParameters) {
 			if p.Kind() != syntax.Parameter {
 				continue
@@ -108,10 +114,38 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				}
 			}
 		}
-		// Detect local `x := assert.New(t)` / `x := require.New(t)` or shadowing inside the function (584.1, 584.2).
 		if body := n.One(syntax.PartBody); body.Valid() {
-			collectGoLocalBindings(body, fnBindings)
 			w.walkNode(body, name, tp, fnBindings)
+		}
+		return
+	case syntax.Block:
+		// 586: clone bindings per block so bindings apply in order from their
+		// declaration to the end of the block, and leaving the block restores outer state.
+		blockBindings := maps.Clone(bindings)
+		for _, ch := range n.Children() {
+			w.walkNode(ch, fnName, tParam, blockBindings)
+		}
+		return
+	case syntax.Binding:
+		// Walk RHS before applying the new binding in this block.
+		for _, v := range n.All(syntax.PartValues) {
+			w.walkNode(v, fnName, tParam, bindings)
+		}
+		targets := n.All(syntax.PartTargets)
+		values := n.All(syntax.PartValues)
+		if len(targets) == 1 && len(values) == 1 && targets[0].Kind() == syntax.Name {
+			tName := targets[0].Name()
+			if lib := goTestifyNewCall(values[0], bindings); lib != "" {
+				bindings[tName] = goBinding{kind: goBindObject, lib: lib}
+				return
+			}
+		}
+		for _, t := range targets {
+			if t.Kind() == syntax.Name {
+				if _, exists := bindings[t.Name()]; exists {
+					bindings[t.Name()] = goBinding{kind: goBindShadow}
+				}
+			}
 		}
 		return
 	case syntax.Branch:
@@ -164,40 +198,6 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 	}
 	for _, ch := range n.Children() {
 		w.walkNode(ch, fnName, tParam, bindings)
-	}
-}
-
-// collectGoLocalBindings records `x := assert.New(t)` / `require.New(t)` bindings
-// and marks any other local rebinding of a package name as shadowed (584.1, 584.2).
-func collectGoLocalBindings(n syntax.Node, bindings map[string]goBinding) {
-	if !n.Valid() || n.Kind() == syntax.Function {
-		return
-	}
-	if n.Kind() == syntax.Binding {
-		targets := n.All(syntax.PartTargets)
-		values := n.All(syntax.PartValues)
-		if len(targets) == 1 && len(values) == 1 && targets[0].Kind() == syntax.Name {
-			tName := targets[0].Name()
-			if lib := goTestifyNewCall(values[0], bindings); lib != "" {
-				bindings[tName] = goBinding{kind: goBindObject, lib: lib}
-				return
-			}
-			if _, exists := bindings[tName]; exists {
-				bindings[tName] = goBinding{kind: goBindShadow}
-				return
-			}
-		} else {
-			for _, t := range targets {
-				if t.Kind() == syntax.Name {
-					if _, exists := bindings[t.Name()]; exists {
-						bindings[t.Name()] = goBinding{kind: goBindShadow}
-					}
-				}
-			}
-		}
-	}
-	for _, ch := range n.Children() {
-		collectGoLocalBindings(ch, bindings)
 	}
 }
 

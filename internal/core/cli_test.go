@@ -69,7 +69,7 @@ func TestRunChangedGateAndAck(t *testing.T) {
 		t.Fatalf("expected exit 0 with exact ack, got %d (%+v)", res.ExitCode, res.Report)
 	}
 
-	// Unreadable (broken syntax) changed file with --gate -> exit 2.
+	// 585.1: partial syntax loss is reported in Unread but does NOT fail the build with exit 2.
 	if err := os.WriteFile(testFile, []byte("def test_broken(:\n    assert\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,10 @@ func TestRunChangedGateAndAck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.ExitCode != 2 {
-		t.Fatalf("expected exit 2 on unreadable changed file with --gate, got %d (%+v)", res.ExitCode, res.Report)
+	if res.ExitCode != 0 {
+		t.Fatalf("expected exit 0 on syntax loss under 585.1, got %d (%+v)", res.ExitCode, res.Report)
+	}
+	if len(res.Report.Unread) == 0 {
+		t.Fatalf("expected syntax loss to be reported in Unread, got %+v", res.Report)
 	}
 }

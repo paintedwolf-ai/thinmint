@@ -203,7 +203,7 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 		rep.Unread = append(preUnread, rep.Unread...)
 	}
 	for _, u := range rep.Unread {
-		if strings.HasPrefix(u.Reason, "parse error:") || strings.HasPrefix(u.Reason, "read error:") {
+		if strings.HasPrefix(u.Reason, "read error:") {
 			hasUnreadable = true
 		}
 	}
@@ -259,7 +259,7 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 			if f.Surface.Name == "js" || f.Surface.Name == "ts" || f.Surface.Name == "tsx" {
 				cfg = webCfg.forFile(f.RelPath)
 			}
-			results[i] = ScanBytesWithConfig(plan, f.RelPath, f.Surface, data, cfg)
+			results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(f.RelPath, f.Surface))
 		}
 	} else {
 		jobs := make(chan int, len(files))
@@ -283,7 +283,7 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 					if f.Surface.Name == "js" || f.Surface.Name == "ts" || f.Surface.Name == "tsx" {
 						cfg = webCfg.forFile(f.RelPath)
 					}
-					results[i] = ScanBytesWithConfig(plan, f.RelPath, f.Surface, data, cfg)
+					results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(f.RelPath, f.Surface))
 				}
 			}()
 		}
@@ -427,10 +427,11 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 				hasUnreadable = true
 				unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error (base): %v", it.baseEnt.err)})
 			} else {
-				bRes := ScanBytesWithConfig(plan, it.rel, it.surf, baseBlobs[i], cfg)
+				// 585.1: On the base side, findings from functions with parse loss DO count
+				// so an old finding does not look new once the syntax becomes readable.
+				bRes := scanBytesInternal(plan, it.rel, it.surf, baseBlobs[i], cfg, false, false)
 				baseFindings = append(baseFindings, bRes.Findings...)
 				if bRes.Unread != nil && strings.HasPrefix(bRes.Unread.Reason, "parse error:") {
-					hasUnreadable = true
 					unread = append(unread, Unread{Path: it.rel, Reason: bRes.Unread.Reason + " (base)"})
 				}
 			}
@@ -443,14 +444,11 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 			unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error: %v", it.headErr)})
 			continue
 		}
-		hRes := ScanBytesWithConfig(plan, it.rel, it.surf, it.headData, cfg)
+		hRes := scanBytesInternal(plan, it.rel, it.surf, it.headData, cfg, true, isRunnerCollectedTestFile(it.rel, it.surf))
 		checksRecognized += len(hRes.Checks)
 		headFindings = append(headFindings, hRes.Findings...)
 		if hRes.Unread != nil {
 			unread = append(unread, *hRes.Unread)
-			if strings.HasPrefix(hRes.Unread.Reason, "parse error:") {
-				hasUnreadable = true
-			}
 		}
 	}
 
@@ -479,9 +477,15 @@ func hasNewOrUnclassified(findings []Finding) bool {
 	return false
 }
 
-// isCandidateTestFile selects conventional test files from a repository-relative
-// slash path (single owner for both full and changed scans, 582.4).
+// isCandidateTestFile selects ONLY files the test runner itself collects by its
+// documented rules (single owner for read, judge, and unread reporting, 587).
 func isCandidateTestFile(relSlash string, surf *language.Surface) bool {
+	return isRunnerCollectedTestFile(relSlash, surf)
+}
+
+// isRunnerCollectedTestFile selects files that a test runner itself collects by
+// default conventions (excluding __init__.py, conftest.py, fixtures, and samples).
+func isRunnerCollectedTestFile(relSlash string, surf *language.Surface) bool {
 	rel := strings.ToLower(relSlash)
 	base := rel
 	if i := strings.LastIndexByte(rel, '/'); i >= 0 {
@@ -489,19 +493,18 @@ func isCandidateTestFile(relSlash string, surf *language.Surface) bool {
 	}
 	switch surf.Name {
 	case "py":
-		if strings.HasPrefix(base, "test_") || strings.HasSuffix(base, "_test.py") || base == "tests.py" {
-			return true
+		if base == "__init__.py" || base == "conftest.py" {
+			return false
 		}
-		return strings.HasPrefix(rel, "tests/") || strings.HasPrefix(rel, "test/") ||
-			strings.Contains(rel, "/tests/") || strings.Contains(rel, "/test/")
+		return strings.HasPrefix(base, "test_") || strings.HasSuffix(base, "_test.py") || base == "tests.py"
 	case "go":
 		return strings.HasSuffix(base, "_test.go")
 	case "js", "ts", "tsx":
 		return strings.Contains(base, ".test.") || strings.Contains(base, ".spec.") ||
-			strings.HasPrefix(rel, "__tests__/") || strings.HasPrefix(rel, "tests/") || strings.HasPrefix(rel, "test/") ||
-			strings.Contains(rel, "/__tests__/") || strings.Contains(rel, "/tests/") || strings.Contains(rel, "/test/")
+			base == "test.js" || base == "test.jsx" || base == "test.ts" || base == "test.tsx" ||
+			strings.HasPrefix(rel, "__tests__/") || strings.Contains(rel, "/__tests__/")
 	case "rs":
-		return strings.HasSuffix(base, ".rs") && (strings.HasPrefix(rel, "tests/") || strings.Contains(rel, "/tests/") || strings.Contains(base, "test"))
+		return strings.HasSuffix(base, ".rs") && (strings.HasPrefix(rel, "tests/") || strings.Contains(rel, "/tests/"))
 	default:
 		return false
 	}

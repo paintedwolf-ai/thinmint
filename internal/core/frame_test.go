@@ -32,8 +32,8 @@ func TestFrame582Controls(t *testing.T) {
 		}
 	})
 
-	// 582.2: base file with parse error -> exit 2 with --gate.
-	t.Run("base_parse_error_exit_2", func(t *testing.T) {
+	// 585.1: base file with partial parse loss still counts its findings and does NOT exit 2.
+	t.Run("base_parse_loss_counts_and_exit_0", func(t *testing.T) {
 		dir := t.TempDir()
 		runGit(t, dir, "init", "-b", "main")
 		p := filepath.Join(dir, "test_bad.py")
@@ -49,8 +49,11 @@ func TestFrame582Controls(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.ExitCode != 2 {
-			t.Fatalf("base parse error must exit 2, got %d (%+v)", res.ExitCode, res.Report)
+		if res.ExitCode != 0 {
+			t.Fatalf("base parse loss must not exit 2 or turn old finding new (585.1), got %d (%+v)", res.ExitCode, res.Report)
+		}
+		if len(res.Report.Unread) == 0 {
+			t.Fatalf("expected base parse loss reported in Unread, got %+v", res.Report)
 		}
 	})
 
@@ -80,18 +83,23 @@ func TestFrame582Controls(t *testing.T) {
 		}
 	})
 
-	// 582.4: relative tests/x.py matched in both full and changed scans.
+	// 582.4 & 587: relative tests/test_x.py matched in both full and changed scans;
+	// non-collected sample tests/x.py is ignored.
 	t.Run("relative_tests_dir_matched", func(t *testing.T) {
 		dir := t.TempDir()
 		runGit(t, dir, "init", "-b", "main")
 		if err := os.MkdirAll(filepath.Join(dir, "tests"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		p := filepath.Join(dir, "tests", "x.py")
+		p := filepath.Join(dir, "tests", "test_x.py")
 		if err := os.WriteFile(p, []byte("def test_ok():\n    assert True\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		runGit(t, dir, "add", "tests/x.py")
+		sample := filepath.Join(dir, "tests", "sample.py")
+		if err := os.WriteFile(sample, []byte("def helper():\n    assert 1 == 1\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		runGit(t, dir, "add", "tests/test_x.py", "tests/sample.py")
 		runGit(t, dir, "commit", "-m", "base")
 		if err := os.WriteFile(p, []byte("def test_bad():\n    assert 1 == 1\n"), 0o644); err != nil {
 			t.Fatal(err)
@@ -100,20 +108,21 @@ func TestFrame582Controls(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if fullRes.ExitCode != 1 {
-			t.Fatalf("full scan must find tests/x.py (exit 1), got %d (%+v)", fullRes.ExitCode, fullRes.Report)
+		if fullRes.ExitCode != 1 || fullRes.Report.FilesScanned != 1 {
+			t.Fatalf("full scan must scan only tests/test_x.py (exit 1), got %d files=%d (%+v)", fullRes.ExitCode, fullRes.Report.FilesScanned, fullRes.Report)
 		}
 		chgRes, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if chgRes.ExitCode != 1 {
-			t.Fatalf("changed scan must find tests/x.py (exit 1), got %d (%+v)", chgRes.ExitCode, chgRes.Report)
+		if chgRes.ExitCode != 1 || chgRes.Report.FilesScanned != 1 {
+			t.Fatalf("changed scan must scan only tests/test_x.py (exit 1), got %d files=%d (%+v)", chgRes.ExitCode, chgRes.Report.FilesScanned, chgRes.Report)
 		}
 	})
 
-	// 582.6: full scan with unreadable file and --gate exits 2.
-	t.Run("full_scan_unreadable_exit_2", func(t *testing.T) {
+	// 585.1: full scan with parse loss reports it in Unread without exit 2;
+	// non-file/symlink/missing read error DOES exit 2.
+	t.Run("full_scan_parse_loss_exit_0_read_error_exit_2", func(t *testing.T) {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "test_bad.py"), []byte("def test_broken(:\n    assert\n"), 0o644); err != nil {
 			t.Fatal(err)
@@ -122,8 +131,16 @@ func TestFrame582Controls(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.ExitCode != 2 {
-			t.Fatalf("full scan unreadable with --gate must exit 2, got %d (%+v)", res.ExitCode, res.Report)
+		if res.ExitCode != 0 || len(res.Report.Unread) == 0 {
+			t.Fatalf("full scan parse loss must exit 0 with Unread (585.1), got %d (%+v)", res.ExitCode, res.Report)
+		}
+		// Unreadable target path must exit 2.
+		resErr, err := Run(plan, Options{Root: dir, Paths: []string{"missing_test.py"}, Gate: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resErr.ExitCode != 2 {
+			t.Fatalf("full scan read error with --gate must exit 2, got %d (%+v)", resErr.ExitCode, resErr.Report)
 		}
 	})
 
