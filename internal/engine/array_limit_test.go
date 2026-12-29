@@ -159,21 +159,21 @@ func TestPerFileArrayLimitBaseOnlyTestFile(t *testing.T) {
 
 	const smallSrc = "def test_case():\n    assert compute() == 2\n"
 	bigSrc := paddedPython("def test_case():\n    assert compute() == 2\n", 120)
-	const baseWeakened = "def test_weakened():\n    assert compute() == 2\n"
-	const headWeakened = "def test_weakened():\n    assert compute() >= 2\n"
+	const baseWeakened = "def test_weak():\n    assert compute() == 2\n"
+	const headWeakened = "def test_weak():\n    assert compute() >= 2\n"
 	if err := os.WriteFile("test_case.py", []byte(bigSrc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile("test_weakened.py", []byte(baseWeakened), 0o600); err != nil {
+	if err := os.WriteFile("test_weak.py", []byte(baseWeakened), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	testgit.Run(t, dir, "init", "-q")
-	testgit.Run(t, dir, "add", "test_case.py", "test_weakened.py")
+	testgit.Run(t, dir, "add", "test_case.py", "test_weak.py")
 	testgit.Run(t, dir, "commit", "-qm", "base")
 	if err := os.WriteFile("test_case.py", []byte(smallSrc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile("test_weakened.py", []byte(headWeakened), 0o600); err != nil {
+	if err := os.WriteFile("test_weak.py", []byte(headWeakened), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -182,6 +182,9 @@ func TestPerFileArrayLimitBaseOnlyTestFile(t *testing.T) {
 	rep, err := scan(plan, opts, syntax.NewStorage(syntax.StorageLimit, limit), graph.FileLimit)
 	if err != nil {
 		t.Fatalf("changed scan aborted on base-only array limit: %v", err)
+	}
+	if rep.Run.Tests != 2 {
+		t.Fatalf("tests=%d, want 2 (test_case.py and test_weak.py)", rep.Run.Tests)
 	}
 	if len(rep.Run.Errors) != 0 {
 		t.Fatalf("unexpected scanner errors: %+v", rep.Run.Errors)
@@ -213,13 +216,13 @@ func TestPerFileArrayLimitBaseOnlyTestFile(t *testing.T) {
 			if g.Declaration.Path == "test_case.py" {
 				t.Fatalf("unexpected change finding from base-only refused test file: %+v", f)
 			}
-			if g.Declaration.Path == "test_weakened.py" {
+			if g.Declaration.Path == "test_weak.py" {
 				sawReadableChange = true
 			}
 		}
 	}
 	if !sawReadableChange {
-		t.Fatalf("expected readable pair test_weakened.py to produce a change finding, got groups=%+v", rep.Groups)
+		t.Fatalf("expected readable pair test_weak.py to produce a change finding, got groups=%+v", rep.Groups)
 	}
 }
 
