@@ -310,15 +310,15 @@ func doubtCell(w *walker, v *graph.Value, c lifecycle.Cell) *graph.Value {
 		}
 		by := w.made(d.At, "id")
 		by.Unknown = true
-		if d.Part.Valid() && d.Part != c.Value {
-			if target := findPartValue(w, v, d.Part); target != nil {
-				spread{&w.state}.mutation().given(target, by)
-				continue
-			}
-		}
 		s := w.temporary()
 		w.set(s, v)
-		spread{&w.state}.mutation().given(v, by)
+		target := v
+		if d.Part.Valid() && d.Part != c.Value {
+			if part := findPartValue(w, v, d.Part); part != nil {
+				target = part
+			}
+		}
+		spread{&w.state}.mutation().given(target, by)
 		v = w.now.env.get(s)
 	}
 	return v
