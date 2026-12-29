@@ -267,7 +267,7 @@ func isExecCmdType(t types.Type, allowPointer bool) bool {
 // forwardsParameters requires the checked verb and argument slice to be
 // forwarded in order. A same-named local is a different object.
 func forwardsParameters(info *types.Info, file *ast.File, call *ast.CallExpr) bool {
-	if len(call.Args) != 2 || !call.Ellipsis.IsValid() {
+	if len(call.Args) < 2 || !call.Ellipsis.IsValid() {
 		return false
 	}
 	for _, decl := range file.Decls {

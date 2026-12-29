@@ -461,7 +461,7 @@ func (s *selection) untrackedTests(root checkout, dir string) (string, error) {
 	if dir != "." {
 		pathspec = ":(top,literal)" + dir
 	}
-	list, err := git(root.root, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", pathspec)
+	list, err := git("ls-files", root.root, "--others", "--exclude-standard", "--full-name", "-z", "--", pathspec)
 	if err != nil {
 		return "", err
 	}

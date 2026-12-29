@@ -79,7 +79,7 @@ func blobOID(b []byte) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
-func gitCommand(dir, subcmd string, args ...string) *exec.Cmd {
+func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
 	full := append([]string{"--no-pager", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", subcmd}, args...)
 	c := exec.Command("git", full...)
 	env := os.Environ()
@@ -100,8 +100,8 @@ func gitCommand(dir, subcmd string, args ...string) *exec.Cmd {
 	return c
 }
 
-func git(dir, subcmd string, args ...string) (string, error) {
-	cmd := gitCommand(dir, subcmd, args...)
+func git(subcmd, dir string, args ...string) (string, error) {
+	cmd := gitCommand(subcmd, dir, args...)
 	var out string
 	var e error
 	if subcmd == "ls-tree" || subcmd == "ls-files" {
@@ -128,7 +128,7 @@ func commitRevision(dir, ref string) (string, error) {
 	if ref == "" {
 		return "", nil
 	}
-	out, err := git(dir, "rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
+	out, err := git("rev-parse", dir, "--verify", "--quiet", "--end-of-options", ref+"^{commit}")
 	if err != nil {
 		return "", fmt.Errorf("%q does not name a commit", ref)
 	}
@@ -213,12 +213,12 @@ func snapshotOf(dir, rev string, paths []string, workers int, conventions *frame
 	}
 	var list string
 	if rev != "" {
-		list, err = git(s.root.root, "ls-tree", "-rlz", "--full-tree", rev)
+		list, err = git("ls-tree", s.root.root, "-rlz", "--full-tree", rev)
 	} else {
 		s.oids = map[string]string{}
 		s.selected = map[string]bool{}
 		s.named = newSelection(paths, conventions, storage)
-		list, err = git(s.root.root, "ls-files", "--stage", "--full-name", "-z", "--", ":/")
+		list, err = git("ls-files", s.root.root, "--stage", "--full-name", "-z", "--", ":/")
 	}
 	if err != nil {
 		return nil, err
@@ -425,7 +425,7 @@ func snapshotOf(dir, rev string, paths []string, workers int, conventions *frame
 // untrackedSource says how many files the scan would read if Git tracked them.
 // What they define or change is not seen.
 func untrackedSource(dir string, set *frameworks.Set) (string, error) {
-	list, err := git(dir, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
+	list, err := git("ls-files", dir, "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
 	if err != nil {
 		return "", err
 	}
@@ -448,7 +448,7 @@ func untrackedSource(dir string, set *frameworks.Set) (string, error) {
 
 // baseTreeOIDs reads only the tree metadata for base (no blobs, no parsing).
 func baseTreeOIDs(dir, base string, set *frameworks.Set) (oids map[string]string, bad map[string]bool, err error) {
-	list, err := git(dir, "ls-tree", "-rlz", "--full-tree", base)
+	list, err := git("ls-tree", dir, "-rlz", "--full-tree", base)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -602,7 +602,7 @@ func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileM
 
 // blob reads one object that is small enough to analyze.
 func blob(dir, oid string) ([]byte, error) {
-	text, err := git(dir, "cat-file", "-s", oid)
+	text, err := git("cat-file", dir, "-s", oid)
 	if err != nil {
 		return nil, err
 	}
@@ -617,7 +617,7 @@ func blob(dir, oid string) ([]byte, error) {
 
 // Read raw blobs by immutable object IDs. No Git filters, hooks or checkout.
 func blobs(dir string, count int, source func(int) (string, int), emit func(int, []byte) error) error {
-	cmd := gitCommand(dir, "cat-file", "--batch")
+	cmd := gitCommand("cat-file", dir, "--batch")
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err
