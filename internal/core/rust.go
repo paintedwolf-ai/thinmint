@@ -15,17 +15,20 @@ func extractRustChecks(tree *syntax.Tree) []Check {
 	root := tree.Root()
 	inTestsDir := strings.HasPrefix(tree.Path(), "tests/") || strings.Contains(tree.Path(), "/tests/")
 	var out []Check
+	hasCustom := rustHasCustomMatches(root)
 	w := &rustWalker{
-		tree: tree,
-		out:  &out,
+		tree:             tree,
+		hasCustomMatches: hasCustom,
+		out:              &out,
 	}
 	w.walkNode(root, "", inTestsDir)
 	return out
 }
 
 type rustWalker struct {
-	tree *syntax.Tree
-	out  *[]Check
+	tree             *syntax.Tree
+	hasCustomMatches bool
+	out              *[]Check
 }
 
 func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
@@ -51,6 +54,28 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool) {
 			w.walkNode(body, name, fnInTest)
 		}
 		return
+	case syntax.Block:
+		if inTestScope && !w.hasCustomMatches {
+			items := n.All(syntax.PartItems)
+			discardsTail := n.Has(syntax.DiscardsTail)
+			for i, item := range items {
+				if (i < len(items)-1 || discardsTail) && rustIsMatchesMacroCall(item) {
+					*w.out = append(*w.out, Check{
+						Path:            w.tree.Path(),
+						Function:        fnName,
+						Span:            item.Span(),
+						Text:            w.tree.Source(item.Span()),
+						Library:         "std",
+						Language:        "rs",
+						DiscardedCheck:  true,
+						DiscardedReason: "matches!(...) statement discards its boolean result",
+					})
+					continue
+				}
+				w.walkNode(item, fnName, inTestScope)
+			}
+			return
+		}
 	case syntax.Call:
 		if !inTestScope {
 			return

@@ -14,6 +14,8 @@ const (
 	goBindNone goBindingKind = iota
 	goBindPackage
 	goBindObject // assert.New(t) / require.New(t) — condition starts at arg 0
+	goBindReflect
+	goBindCmp
 	goBindShadow
 )
 
@@ -74,6 +76,10 @@ func collectGoImports(root syntax.Node) (map[string]goBinding, map[string]bool) 
 				aliases[local] = goBinding{kind: goBindPackage, lib: "assert"}
 			case "github.com/stretchr/testify/require":
 				aliases[local] = goBinding{kind: goBindPackage, lib: "require"}
+			case "reflect":
+				aliases[local] = goBinding{kind: goBindReflect, lib: "reflect"}
+			case "github.com/google/go-cmp/cmp":
+				aliases[local] = goBinding{kind: goBindCmp, lib: "cmp"}
 			}
 			return
 		}
@@ -129,6 +135,19 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		for _, ch := range n.Children() {
 			if ch.Kind() == syntax.Binding {
 				w.applyGoBinding(ch, fnName, &tp, blockBindings)
+				continue
+			}
+			if lib, reason, ok := goDiscardedCheckReason(ch, blockBindings); ok {
+				*w.out = append(*w.out, Check{
+					Path:            w.tree.Path(),
+					Function:        fnName,
+					Span:            ch.Span(),
+					Text:            w.tree.Source(ch.Span()),
+					Library:         lib,
+					Language:        "go",
+					DiscardedCheck:  true,
+					DiscardedReason: reason,
+				})
 				continue
 			}
 			w.walkNode(ch, fnName, tp, blockBindings)

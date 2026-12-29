@@ -25,6 +25,7 @@ func Registry() query.Registry {
 			"has_prior_stmt_in_block": {"Check"},
 			"reads_caught_error":      {"Check"},
 			"caught_error_reassigned": {"Check"},
+			"discarded_check":         {"Check"},
 		},
 		Witnesses: map[string][]string{
 			"source_span": {"Check"},
@@ -79,6 +80,8 @@ func EvaluateChecks(plan *query.Plan, checks []Check) []Finding {
 		reason := m.Rule.Risk
 		if m.Rule.Detail == "constant_reason" && c.ConstantReason != "" {
 			reason = c.ConstantReason
+		} else if m.Rule.Detail == "discarded_reason" && c.DiscardedReason != "" {
+			reason = c.DiscardedReason
 		}
 		findings = append(findings, Finding{
 			RuleID:    m.Rule.ID,
@@ -121,6 +124,8 @@ func evalFact(name string, args []any) query.Truth {
 		return boolTruth(c.ReadsCaughtError)
 	case "caught_error_reassigned":
 		return boolTruth(c.CaughtErrorReassigned)
+	case "discarded_check":
+		return boolTruth(c.DiscardedCheck)
 	default:
 		return query.Unknown
 	}

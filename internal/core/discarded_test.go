@@ -1,0 +1,225 @@
+package core
+
+import "testing"
+
+func TestT411DiscardedCheckWeb(t *testing.T) {
+	// Positive: bare expect(x), expect(await x), uncalled expect(x).toBeTruthy, expect(x).not.toBeNull.
+	pos := scanLang(t, "a.test.ts", `
+import { expect, test } from "vitest";
+test("t", async () => {
+	expect(got);
+	expect(await getAsync());
+	expect(got).toBeTruthy;
+	expect(got).not.toBeNull;
+});
+`, WebConfig{HasVitest: true})
+	if got := countRule(pos, "T411"); got != 4 {
+		t.Fatalf("expected 4 T411 findings in vitest test, got %d: %+v", got, pos.Findings)
+	}
+
+	// Positive: Jest uncalled matcher + Playwright uncalled matcher.
+	jest := scanLang(t, "b.test.js", `
+import { expect } from "@jest/globals";
+test("j", () => {
+	expect(a).toEqual;
+	expect(b).resolves.toBe;
+});
+`, WebConfig{})
+	if got := countRule(jest, "T411"); got != 2 {
+		t.Fatalf("expected 2 T411 findings in jest test, got %d: %+v", got, jest.Findings)
+	}
+
+	pw := scanLang(t, "c.spec.ts", `
+import { expect, test } from "@playwright/test";
+test("pw", async () => {
+	expect(page).toHaveLength;
+});
+`, WebConfig{})
+	if got := countRule(pw, "T411"); got != 1 {
+		t.Fatalf("expected 1 T411 finding in playwright test, got %d: %+v", got, pw.Findings)
+	}
+
+	// Control: normal completed matcher chain.
+	completed := scanLang(t, "ok.test.ts", `
+import { expect, test } from "vitest";
+test("ok", () => {
+	expect(got).toBe(1);
+	expect(got).not.toBeNull();
+	const e = expect(got);
+	e.toBe(1);
+});
+`, WebConfig{HasVitest: true})
+	if hasRule(completed, "T411") {
+		t.Fatalf("completed/assigned expect must not trigger T411: %+v", completed.Findings)
+	}
+
+	// Control: Chai property assertions stay quiet.
+	chai := scanLang(t, "chai.test.js", `
+import { expect } from "chai";
+it("c", () => {
+	expect(x).to.be.true;
+	expect(x).toBeTruthy;
+});
+`, WebConfig{})
+	if hasRule(chai, "T411") {
+		t.Fatalf("chai property assertions must stay quiet: %+v", chai.Findings)
+	}
+
+	// Control: file's own expect function stays quiet.
+	own := scanLang(t, "own.test.js", `
+function expect(x) { return x; }
+it("own", () => {
+	expect(x);
+	expect(x).toBeTruthy;
+});
+`, WebConfig{HasJest: true})
+	if hasRule(own, "T411") {
+		t.Fatalf("local expect function must stay quiet: %+v", own.Findings)
+	}
+}
+
+func TestT411DiscardedCheckPython(t *testing.T) {
+	// Positive: is / is not, len(...), pytest.approx(...).
+	pos := scanLang(t, "test_a.py", `
+import pytest
+def test_bad():
+	x is None
+	x is not None
+	len(items) == 3
+	y == pytest.approx(1.0)
+`, WebConfig{})
+	if got := countRule(pos, "T411"); got != 4 {
+		t.Fatalf("expected 4 T411 findings in python test, got %d: %+v", got, pos.Findings)
+	}
+
+	// Controls: plain == literal, inside with/try, assert, non-test fn, shadowed len.
+	quiet := scanLang(t, "test_q.py", `
+import pytest
+def helper():
+	x is None
+def test_ok():
+	assert x is None
+	assert len(items) == 3
+	col == "foo"
+	with pytest.raises(ValueError):
+		x is None
+		len(items) == 0
+	try:
+		x is not None
+	except Exception:
+		pass
+def test_shadow_len(len):
+	len(items) == 3
+`, WebConfig{})
+	if hasRule(quiet, "T411") {
+		t.Fatalf("python quiet controls must not trigger T411: %+v", quiet.Findings)
+	}
+}
+
+func TestT411DiscardedCheckGo(t *testing.T) {
+	// Positive: reflect.DeepEqual, cmp.Equal (2 args), cmp.Diff (2 args), assert.ObjectsAreEqual(Values).
+	pos := scanLang(t, "a_test.go", `package p
+import (
+	"reflect"
+	"testing"
+	"github.com/google/go-cmp/cmp"
+	"github.com/stretchr/testify/assert"
+)
+func TestBad(t *testing.T) {
+	reflect.DeepEqual(a, b)
+	cmp.Equal(a, b)
+	cmp.Diff(a, b)
+	assert.ObjectsAreEqual(a, b)
+	assert.ObjectsAreEqualValues(a, b)
+}
+`, WebConfig{})
+	if got := countRule(pos, "T411"); got != 5 {
+		t.Fatalf("expected 5 T411 findings in go test, got %d: %+v", got, pos.Findings)
+	}
+
+	// Controls: cmp with option arg, assigned result, errors.As, shadowed reflect.
+	quiet := scanLang(t, "q_test.go", `package p
+import (
+	"errors"
+	"reflect"
+	"testing"
+	"github.com/google/go-cmp/cmp"
+)
+func TestOK(t *testing.T) {
+	if !reflect.DeepEqual(a, b) {
+		t.Fatal("mismatch")
+	}
+	cmp.Equal(a, b, cmp.Reporter(r))
+	cmp.Diff(a, b, opt)
+	errors.As(err, &target)
+	reflect := custom{}
+	reflect.DeepEqual(a, b)
+}
+`, WebConfig{})
+	if hasRule(quiet, "T411") {
+		t.Fatalf("go quiet controls must not trigger T411: %+v", quiet.Findings)
+	}
+}
+
+func TestT411DiscardedCheckRust(t *testing.T) {
+	// Positive: matches!(...); statement in test.
+	pos := scanLang(t, "a.rs", `
+#[test]
+fn bad() {
+	matches!(got, Ok(_));
+}
+`, WebConfig{})
+	if got := countRule(pos, "T411"); got != 1 {
+		t.Fatalf("expected 1 T411 finding in rust test, got %d: %+v", got, pos.Findings)
+	}
+
+	// Control: trailing matches!(...) without semicolon is a return value.
+	tail := scanLang(t, "tail.rs", `
+#[test]
+fn ok() {
+	let f = || {
+		matches!(got, Ok(_))
+	};
+	assert!(f());
+}
+`, WebConfig{})
+	if hasRule(tail, "T411") {
+		t.Fatalf("trailing matches! without semicolon must stay quiet: %+v", tail.Findings)
+	}
+
+	// Control: file defines its own macro_rules! matches.
+	ownMacro := scanLang(t, "own.rs", `
+macro_rules! matches {
+	($x:expr) => { $x };
+}
+#[test]
+fn ok() {
+	matches!(got);
+}
+`, WebConfig{})
+	if hasRule(ownMacro, "T411") {
+		t.Fatalf("custom macro_rules! matches must stay quiet: %+v", ownMacro.Findings)
+	}
+
+	// Control: file imports matches.
+	impMacro := scanLang(t, "imp.rs", `
+use mylib::matches;
+#[test]
+fn ok() {
+	matches!(got, Ok(_));
+}
+`, WebConfig{})
+	if hasRule(impMacro, "T411") {
+		t.Fatalf("imported matches macro must stay quiet: %+v", impMacro.Findings)
+	}
+}
+
+func countRule(r FileResult, ruleID string) int {
+	n := 0
+	for _, f := range r.Findings {
+		if f.RuleID == ruleID {
+			n++
+		}
+	}
+	return n
+}

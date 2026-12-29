@@ -25,3 +25,13 @@ rules:
           fact: [caught_error_reassigned, item]
   risk: The expected error exits the block before this trailing check runs in a passing test.
   advice: Move the check outside the expected-error block so it runs after the error is caught.
+- id: T411
+  title: Discarded check
+  select:
+    from: file.checks
+    as: item
+    where:
+      fact: [discarded_check, item]
+  detail: discarded_reason
+  risk: The check result is discarded, so it cannot fail the test.
+  advice: Assert the result or complete the matcher chain.

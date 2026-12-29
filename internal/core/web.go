@@ -167,7 +167,7 @@ func collectWebEnv(root syntax.Node, cfg WebConfig) webEnv {
 				switch {
 				case origName == "default" && (lib == "node:assert" || lib == "chai"):
 					env.assertAliases[local.Name()] = lib
-				case origName == "expect" && (lib == "jest" || lib == "vitest" || lib == "chai"):
+				case origName == "expect" && (lib == "jest" || lib == "vitest" || lib == "chai" || lib == "playwright"):
 					env.expectAliases[local.Name()] = lib
 				case origName == "assert" && (lib == "chai" || lib == "node:assert"):
 					env.assertAliases[local.Name()] = lib
@@ -178,6 +178,11 @@ func collectWebEnv(root syntax.Node, cfg WebConfig) webEnv {
 		case syntax.Binding:
 			// CommonJS `const assert = require('assert')` and `const assert = require('chai').assert`.
 			collectWebRequireBinding(item, &env)
+		case syntax.Function:
+			if name := item.Name(); name != "" {
+				delete(env.assertAliases, name)
+				delete(env.expectAliases, name)
+			}
 		}
 	}
 	return env
@@ -217,7 +222,7 @@ func collectWebRequireBinding(b syntax.Node, env *webEnv) {
 					if k.Valid() && v.Valid() && v.Kind() == syntax.Name {
 						switch k.Name() {
 						case "expect":
-							if lib == "jest" || lib == "vitest" || lib == "chai" {
+							if lib == "jest" || lib == "vitest" || lib == "chai" || lib == "playwright" {
 								env.expectAliases[v.Name()] = lib
 							}
 						case "assert":
@@ -233,7 +238,7 @@ func collectWebRequireBinding(b syntax.Node, env *webEnv) {
 				} else if part.Kind() == syntax.Name {
 					switch part.Name() {
 					case "expect":
-						if lib == "jest" || lib == "vitest" || lib == "chai" {
+						if lib == "jest" || lib == "vitest" || lib == "chai" || lib == "playwright" {
 							env.expectAliases[part.Name()] = lib
 						}
 					case "assert":
@@ -257,7 +262,7 @@ func collectWebRequireBinding(b syntax.Node, env *webEnv) {
 					env.assertAliases[target.Name()] = lib
 				}
 			case "expect":
-				if lib == "jest" || lib == "vitest" || lib == "chai" {
+				if lib == "jest" || lib == "vitest" || lib == "chai" || lib == "playwright" {
 					env.expectAliases[target.Name()] = lib
 				}
 			case "strict":
@@ -298,6 +303,8 @@ func classifyWebModule(mod string) string {
 		return "jest"
 	case "vitest":
 		return "vitest"
+	case "@playwright/test":
+		return "playwright"
 	default:
 		return ""
 	}
@@ -430,6 +437,14 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 			expectAliases: maps.Clone(env.expectAliases),
 		}
 		for _, ch := range n.Children() {
+			if ch.Kind() == syntax.Function && ch.Name() != "" {
+				delete(blockEnv.assertAliases, ch.Name())
+				delete(blockEnv.expectAliases, ch.Name())
+			}
+			if c, ok := w.matchDiscardedExpectStmt(ch, fnName, blockEnv); ok {
+				*w.out = append(*w.out, c)
+				continue
+			}
 			w.walkNode(ch, fnName, blockEnv)
 		}
 		return

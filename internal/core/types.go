@@ -28,6 +28,10 @@ type Check struct {
 	HasPriorStmtInBlock   bool
 	ReadsCaughtError      bool
 	CaughtErrorReassigned bool
+
+	// T411 facts: a check whose result is discarded as a standalone statement.
+	DiscardedCheck  bool
+	DiscardedReason string
 }
 
 // Finding is one emitted T405 or T409 finding.
