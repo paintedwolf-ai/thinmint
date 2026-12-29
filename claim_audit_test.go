@@ -278,12 +278,22 @@ func TestShadowedComparisonNameNotInert(t *testing.T) {
 	if cf := hasCannotFail(findingsForTest(r, "TestAssertedComparisonPreservesInnerCheck")); len(cf) > 0 {
 		t.Errorf("TestAssertedComparisonPreservesInnerCheck: unexpected cannot_fail %v", cf)
 	}
+	for _, f := range findingsForTest(r, "TestAssertedComparisonPreservesInnerCheck") {
+		if f.Rule.ID == "T408" {
+			t.Errorf("TestAssertedComparisonPreservesInnerCheck: unexpected T408 finding %+v", f)
+		}
+	}
 
 	if d := requireDiagnostic(t, r, "TestShadowedComparisonNameNotInert"); d.Checks < 1 {
 		t.Errorf("TestShadowedComparisonNameNotInert: expected >= 1 modeled check, got %d", d.Checks)
 	}
 	if cf := hasCannotFail(findingsForTest(r, "TestShadowedComparisonNameNotInert")); len(cf) > 0 {
 		t.Errorf("TestShadowedComparisonNameNotInert: unexpected cannot_fail %v", cf)
+	}
+	for _, f := range findingsForTest(r, "TestShadowedComparisonNameNotInert") {
+		if f.Rule.ID == "T408" {
+			t.Errorf("TestShadowedComparisonNameNotInert: unexpected T408 finding %+v", f)
+		}
 	}
 }
 
