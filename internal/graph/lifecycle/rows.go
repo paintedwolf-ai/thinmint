@@ -452,7 +452,7 @@ func (e *reader) eachRow(items []syntax.Node, consts []resolve.Constant, r role,
 			return nil, false
 		}
 		if len(consts) == len(items) {
-			if !e.attachRowDoubts(&row, consts[i], whole) {
+			if !e.attachRowDoubts(&row, consts[i], targets, whole) {
 				return nil, false
 			}
 		} else if len(consts) > 0 {

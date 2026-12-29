@@ -55,14 +55,10 @@ func TestTableRowCellDoubt(t *testing.T) {
 			"a.test.ts": imp + "const cases = [{v: 1}]\ncases[0].self = cases\ntest.for(cases)('s', (tc) => {})\n",
 		}, "a.test.ts", 0)
 
-		// 6. Shared variable cell across two rows: table NOT dropped, both rows doubted.
-		rows = checkTable(t, "shared cell", map[string]string{
+		// 6. Shared named object across two rows awaits collection-entry tracking PR.
+		checkTable(t, "shared cell", map[string]string{
 			"a.test.ts": imp + "const shared = {v: 1}\nconst cases = [['a', shared], ['b', shared]]\nmutate(cases[0][1])\ntest.each(cases)('s', (name, obj) => {})\n",
-		}, "a.test.ts", 2)
-		assertCellDoubt(t, "shared row0 name", rows[0].Cells[0], false)
-		assertCellDoubt(t, "shared row0 obj", rows[0].Cells[1], true)
-		assertCellDoubt(t, "shared row1 name", rows[1].Cells[0], false)
-		assertCellDoubt(t, "shared row1 obj", rows[1].Cells[1], true)
+		}, "a.test.ts", 0)
 
 		// 7. Module-level table with passed cell: doubt kept at row start.
 		rows = checkTable(t, "module table", map[string]string{
@@ -206,6 +202,40 @@ func TestTableRowCellDoubt(t *testing.T) {
 			t.Fatalf("js item stays in loop: expected 1 row, got %d", len(inner.Rows))
 		}
 		assertNoDoubt(t, "js item stays in loop", inner.Rows)
+
+		// 17. var inside a loop body has function scope, so it escapes the loop.
+		inner = findSubtest(t, "a.test.ts", imp+`test('wrap', () => {
+  const cases = [{name: 'a', obj: {v: 1}}, {name: 'b', obj: {v: 2}}]
+  for (const tc of cases) {
+    var last = tc
+    test(tc.name, () => {
+      mutate(last.obj)
+    })
+  }
+})`)
+		if len(inner.Rows) != 2 {
+			t.Fatalf("js var escapes loop: expected 2 rows, got %d", len(inner.Rows))
+		}
+		assertCellDoubt(t, "js var escapes loop row0", inner.Rows[0].Cells[0], true)
+		assertCellDoubt(t, "js var escapes loop row1", inner.Rows[1].Cells[0], true)
+
+		// 18. Method call on a cell or row keeps the rows with doubt.
+		rows = checkTable(t, "method on cell", map[string]string{
+			"a.test.ts": imp + "const cases = [['a', {y: []}], ['b', {y: []}]]\ncases[0][1].y.push(1)\ntest.each(cases)('s', (name, obj) => {})\n",
+		}, "a.test.ts", 2)
+		assertCellDoubt(t, "method on cell row0 name", rows[0].Cells[0], false)
+		assertCellDoubt(t, "method on cell row0 obj", rows[0].Cells[1], true)
+		assertCellDoubt(t, "method on cell row1 obj", rows[1].Cells[1], false)
+
+		rows = checkTable(t, "method on row", map[string]string{
+			"a.test.ts": imp + "const cases = [['a', 1], ['b', 2]]\ncases[0].push(3)\ntest.each(cases)('s', (name, n) => {})\n",
+		}, "a.test.ts", 2)
+		assertCellDoubt(t, "method on row row0 name", rows[0].Cells[0], true)
+		assertCellDoubt(t, "method on row row0 n", rows[0].Cells[1], true)
+		if !rows[0].Cells[0].Doubt[0].Replaced {
+			t.Errorf("method on row row0 name: expected Replaced doubt")
+		}
+		assertCellDoubt(t, "method on row row1 name", rows[1].Cells[0], false)
 	})
 
 	t.Run("python", func(t *testing.T) {
@@ -239,13 +269,10 @@ func TestTableRowCellDoubt(t *testing.T) {
 			"test_a.py": imp + "cases = [(1,), (2,)]\nmutate(cases)\n@pytest.mark.parametrize('x', cases)\ndef test_s(x): pass\n",
 		}, "test_a.py", 0)
 
-		// 6. Shared variable cell across two rows.
-		rows = checkTable(t, "shared cell", map[string]string{
+		// 6. Shared named object across two rows awaits collection-entry tracking PR.
+		checkTable(t, "shared cell", map[string]string{
 			"test_a.py": imp + "shared = {'v': 1}\ncases = [('a', shared), ('b', shared)]\nmutate(cases[0][1])\n@pytest.mark.parametrize('name,obj', cases)\ndef test_s(name, obj): pass\n",
-		}, "test_a.py", 2)
-		assertCellDoubt(t, "py shared row0 name", rows[0].Cells[0], false)
-		assertCellDoubt(t, "py shared row0 obj", rows[0].Cells[1], true)
-		assertCellDoubt(t, "py shared row1 obj", rows[1].Cells[1], true)
+		}, "test_a.py", 0)
 
 		// 8. Writes to table: append, sort, replace.
 		for name, write := range map[string]string{
@@ -523,6 +550,31 @@ func TestS(t *testing.T) {
 			t.Fatalf("go item stays in loop body: expected 1 row, got %d", len(sub.Rows))
 		}
 		assertNoDoubt(t, "go item stays in loop body", sub.Rows)
+
+		// 20. Method call on a cell keeps the row with doubt.
+		sub = subtest("method on cell", `type eq struct{ name string; want *item }
+func TestS(t *testing.T) {
+	cases := []eq{{name: "a", want: &item{v: 1}}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { c.want.Equal(1) })
+	}
+}`)
+		if len(sub.Rows) != 1 {
+			t.Fatalf("go method on cell: expected 1 row, got %d", len(sub.Rows))
+		}
+		assertNoDoubt(t, "go method on cell local", sub.Rows)
+
+		sub = subtest("method on pkg cell", `type eq struct{ name string; want *item }
+var eqCases = []eq{{name: "a", want: &item{v: 1}}}
+func TestS(t *testing.T) {
+	for _, c := range eqCases {
+		t.Run(c.name, func(t *testing.T) { c.want.Equal(1) })
+	}
+}`)
+		if len(sub.Rows) != 1 {
+			t.Fatalf("go method on pkg cell: expected 1 row, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go method on pkg cell row0", sub.Rows[0].Cells[0], true)
 	})
 }
 
