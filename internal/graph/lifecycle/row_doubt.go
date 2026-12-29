@@ -20,6 +20,7 @@ func applyLoopDoubts(e *reader, t *Test, f *found, loop iteration, rows []Row, s
 	)
 	for i := range rows {
 		item := loop.table.consts[i]
+		rows[i].Cells[0].Opaque = hasLateOpaque(e, item)
 		var all []CellDoubt
 		collectDoubt(e, item, true, nil, &all)
 		if len(all) == 0 {
@@ -43,6 +44,26 @@ func applyLoopDoubts(e *reader, t *Test, f *found, loop iteration, rows []Row, s
 			}
 		}
 	}
+}
+
+// hasLateOpaque reports whether a stored table cell contains a call or a
+// non-fresh address expression that must not be re-evaluated at subtest start.
+func hasLateOpaque(e *reader, c resolve.Constant) bool {
+	if c.At.Valid() {
+		switch c.At.Kind() {
+		case syntax.Call:
+			return true
+		case syntax.Function, syntax.Lambda:
+			return false
+		case syntax.OperatorNode:
+			ops, operands := c.At.Ops(), c.At.All(syntax.PartOperands)
+			if len(ops) == 1 && ops[0] == syntax.OpAddress && len(operands) == 1 && operands[0].Kind() == syntax.Collection {
+				return !freshCell(e, c.At)
+			}
+		}
+	}
+	return slices.ContainsFunc(c.Keys, func(k resolve.Constant) bool { return hasLateOpaque(e, k) }) ||
+		slices.ContainsFunc(c.Items, func(item resolve.Constant) bool { return hasLateOpaque(e, item) })
 }
 
 // freshCell reports whether n is written out as a new value each time it is

@@ -9,7 +9,6 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph/lifecycle"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
-	"github.com/paintedwolf-ai/thinmint/internal/syntax/resolve"
 )
 
 const unreadRegistrationReason = "the value computed while registering a row is not known"
@@ -121,77 +120,6 @@ func unreadRegistration(w *walker, u unknown) *graph.Value {
 	return v
 }
 
-// isStoredRowCell reports whether a row cell lives outside a loop's range
-// expression, so evaluating it at subtest start would read a later state.
-func isStoredRowCell(c lifecycle.Cell) bool {
-	if !c.Value.Valid() || c.Value.Kind() == syntax.Literal {
-		return false
-	}
-	for p := c.Value.Parent(); p.Valid(); p = p.Parent() {
-		if p.Kind() == syntax.Loop && within(c.Value, p.One(syntax.PartOver)) {
-			return false
-		}
-		if p.Kind() == syntax.Function || p.Kind() == syntax.Lambda || p.Kind() == syntax.Binding {
-			return true
-		}
-	}
-	return true
-}
-
-// lateCellValue evaluates a cell from a stored table without reading variables
-// or recording calls in the subtest's later state.
-func lateCellValue(w *walker, n syntax.Node) *graph.Value {
-	if !n.Valid() {
-		return unreadRegistration(w, unknown{at: n, extent: graph.VariableExtent, reason: unreadRegistrationReason})
-	}
-	switch n.Kind() {
-	case syntax.Literal:
-		return w.eval(n)
-	case syntax.OperatorNode:
-		ops, operands := n.Ops(), n.All(syntax.PartOperands)
-		if len(ops) == 1 && ops[0] == syntax.OpAddress && len(operands) == 1 && operands[0].Kind() == syntax.Collection {
-			return lateCellValue(w, operands[0])
-		}
-		return unreadRegistration(w, unknown{at: n, extent: graph.VariableExtent, reason: unreadRegistrationReason})
-	case syntax.Collection:
-		form := n.Attr(syntax.AttrForm)
-		var parts []*graph.Value
-		for _, e := range n.All(syntax.PartEntries) {
-			if e.Kind() != syntax.Entry || e.Attr(syntax.AttrSpread) != "" {
-				return unreadRegistration(w, unknown{at: n, extent: graph.VariableExtent, reason: unreadRegistrationReason})
-			}
-			val := lateCellValue(w, e.One(syntax.PartValue))
-			key := e.One(syntax.PartKey)
-			if !key.Valid() {
-				parts = append(parts, val)
-				continue
-			}
-			field, known := resolve.FieldKey(e, w.Identity)
-			if !known {
-				return unreadRegistration(w, unknown{at: n, extent: graph.VariableExtent, reason: unreadRegistrationReason})
-			}
-			if field {
-				p := w.derived(e, pairKind, val)
-				p.Name = key.Name()
-				parts = append(parts, p)
-				continue
-			}
-			parts = append(parts, w.pair(e, lateCellValue(w, key), val))
-		}
-		v := w.derived(n, collectionKind, parts...)
-		v.Type, v.Name = collectionKind, form
-		var a about
-		w.layout(n, &a)
-		a.instance = w.madeOf(n)
-		w.about[v] = a
-		least, most := w.size(v)
-		v.Iterates(least, most)
-		return v
-	default:
-		return unreadRegistration(w, unknown{at: n, extent: graph.VariableExtent, reason: unreadRegistrationReason})
-	}
-}
-
 // A call that supplied the table is not a call made by the test.
 func (t *trial) registrationValue(n syntax.Node) bool {
 	return isPureRegistrationValue(t.rules, n)
@@ -243,8 +171,12 @@ func bindRow(w *walker, row *lifecycle.Row, held []*slot) []rowSpecialization {
 	for i, c := range row.Cells {
 		var v *graph.Value
 		switch {
-		case held == nil && isStoredRowCell(c):
-			v = lateCellValue(w, c.Value)
+		case held == nil && c.Opaque:
+			at := c.Value
+			if !at.Valid() {
+				at = row.At
+			}
+			v = unreadRegistration(w, unknown{at: at, extent: graph.VariableExtent, reason: unreadRegistrationReason})
 		case held == nil || c.Value.Valid() && c.Value.Kind() == syntax.Literal:
 			v = w.eval(c.Value)
 		case held[i] != nil:
