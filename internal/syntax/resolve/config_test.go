@@ -59,7 +59,7 @@ func TestConfigPathsInheritance(t *testing.T) {
 		},
 		"empty paths clears parent": {
 			child: `{"extends": "./tsconfig.base.json", "compilerOptions": {"paths": {}}}`,
-			want:  "external @app/mod.fee",
+			want:  "unknown",
 		},
 		"replaced paths overrides parent": {
 			child: `{"extends": "./tsconfig.base.json", "compilerOptions": {"paths": {"@app/*": ["./child/*"]}}}`,

@@ -215,14 +215,14 @@ var surfaces = map[string]*expressions{
 		path: "x.ts", before: "async function f() { x = ", after: "; }",
 		atoms:     []string{"a", "b.c", "f(d)", "1", "g<T>(d)"},
 		forms:     slices.Concat(webForms, unary(8, 8, "· as T", "· satisfies T"), unary(14, 14, "·!", "·.g<T>(h)")),
-		means:     `\+\+|--|<[^<>()&|=]*> ?\(|! =|(as|satisfies) T [&|<]`,
+		means:     `\+\+|--| <[^<>()&|=]*> ?\(|! =|(as|satisfies) T [&|<]`,
 		allowLoss: []lossRule{{pattern: `< \(-1\)`, kind: lossEither}}, // tree-sitter-typescript parses < (-1) === as ambiguous generic
 	},
 	"tsx": {
 		path: "x.tsx", before: "async function f() { x = ", after: "; }",
 		atoms:     []string{"a", "b.c", "f(d)", "1", "g<T>(d)"},
 		forms:     slices.Concat(webForms, unary(8, 8, "· as T", "· satisfies T"), unary(14, 14, "·!", "·.g<T>(h)")),
-		means:     `\+\+|--|<[^<>()&|=]*> ?\(|! =|(as|satisfies) T [&|<]`,
+		means:     `\+\+|--| <[^<>()&|=]*> ?\(|! =|(as|satisfies) T [&|<]`,
 		allowLoss: []lossRule{{pattern: `< \(-1\)`, kind: lossEither}}, // tree-sitter-tsx parses < (-1) === as ambiguous generic
 	},
 	// Python reference, 6.17. Comparisons form a chain, so a second one needs
