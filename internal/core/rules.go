@@ -40,7 +40,7 @@ var (
 	bundledErr  error
 )
 
-// DefaultPlan compiles and caches the bundled T405 + T409 YAML rules.
+// DefaultPlan compiles and caches the bundled T405, T409, T410, and T411 YAML rules.
 func DefaultPlan() (*query.Plan, error) {
 	bundledOnce.Do(func() {
 		bundledPlan, bundledErr = query.Compile([]query.Source{

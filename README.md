@@ -2,14 +2,197 @@
 
 A small, fast, read-only static linter for tests in **Python, Go, JavaScript, TypeScript/TSX, and Rust**. It judges **one file at a time** — its text, its file-local imports, and the project's test runner settings — without executing, building, or installing the scanned project.
 
+## Install
+
+Requires **Go 1.26.12** or newer.
+
+Build from a checkout:
+
+```sh
+git clone https://github.com/paintedwolf-ai/thinmint.git
+cd thinmint
+go build -o thinmint .
+```
+
+Or install into your Go bin directory:
+
+```sh
+go install github.com/paintedwolf-ai/thinmint@latest
+```
+
 ## Rules
 
 | Rule | Languages | Reports |
 | --- | --- | --- |
-| **T405** (`True constant`) | Python, Go, JS/TS/TSX, Rust | A check whose own expression passes even when the behavior under test is wrong (for a conditional expression such as `a == b if c else 4`, it always passes on the branch where the constant stands) in one of these forms: (1) a truthy constant arm of a conditional not written as `True`/`true` (e.g. `assert (x if cond else 4)`), (2) a truthy constant after a non-constant in `or`/`\|\|` (e.g. `assert compute() or "ok"`), (3) a non-empty tuple or list literal (and empty `[]` in JS/TS/TSX; e.g. `assert [a, b]`), (4) a lone text or number literal followed by a non-literal further argument (e.g. `assert "ok", repr(x)`), or (5) a non-negative length check on an unshadowed `len(...)` (`len(x) >= 0` or `0 <= len(x)` in Python and Go, and `len(x) < 0` or `0 > len(x)` in Go guards). Deliberately quiet: `assert True`, comparisons of two constants, dictionaries, and sets. |
-| **T409** (`Check after expected error`) | Python only | Trailing direct checks inside a recognized `with`/`async with` expected-error block (`pytest.raises`, `unittest.TestCase.assertRaises`/`assertRaisesRegex`, `django.test.assertRaisesMessage`, with `as <name>`) that read the caught error name after at least one prior statement. Quiet if the name is reassigned in the block or the class base is unknown from the file. |
-| **T410** (`Check only runs on error`) | Python, Go, JS/TS/TSX, Rust | A check that runs only inside an error handler (such as `except`, `catch`, `if err != nil`, or `Err(...)`), so the test checks nothing if no error occurs. Quiet if the test has a check outside the handler, requires the error (e.g. `raise`/`fail`), in Go does not prove the caught value is an error (Go requires `x.Error()`, `errors.Is`/`errors.As`, or testify `Error`/`ErrorIs`/`ErrorAs`/`ErrorContains`/`EqualError`), or in JS/TS/TSX calls the test callback parameter inside the handler. |
-| **T411** (`Discarded check`) | Python, Go, JS/TS/TSX, Rust | A check whose value is discarded instead of asserted or returned. Quiet if the check result is used (assigned, returned, awaited, yielded, asserted on, or in JS/TS/TSX chained through a check method). |
+| **T405** (`True constant`) | Python, Go, JS/TS/TSX, Rust | A check that passes even when the behavior under test is wrong. |
+| **T409** (`Check after expected error`) | Python only | A trailing check inside an expected-error block that reads the caught error name before the block exits. |
+| **T410** (`Check only runs on error`) | Python, Go, JS/TS/TSX, Rust | A check that only runs inside an error handler, so the test checks nothing when no error occurs. |
+| **T411** (`Discarded check`) | Python, Go, JS/TS/TSX, Rust | A check whose value is thrown away instead of asserted or used. |
+
+See [docs/analysis.md](docs/analysis.md#rule-forms-and-quiet-cases) for the exact forms and quiet cases for each rule.
+
+### T405 — True constant
+
+Wrong (Python):
+
+```python
+def test_items():
+    items = get_items()
+    assert len(items) >= 0
+```
+
+Corrected:
+
+```python
+def test_items():
+    items = get_items()
+    assert len(items) > 0
+```
+
+### T409 — Check after expected error
+
+Wrong (Python):
+
+```python
+import pytest
+
+def test_parse_error():
+    with pytest.raises(ValueError) as exc:
+        parse("bad")
+        assert "bad" in str(exc.value)
+```
+
+Corrected:
+
+```python
+import pytest
+
+def test_parse_error():
+    with pytest.raises(ValueError) as exc:
+        parse("bad")
+    assert "bad" in str(exc.value)
+```
+
+### T410 — Check only runs on error
+
+Wrong (Python):
+
+```python
+def test_load():
+    try:
+        load("missing")
+    except FileNotFoundError as exc:
+        assert "missing" in str(exc)
+```
+
+Corrected:
+
+```python
+import pytest
+
+def test_load():
+    with pytest.raises(FileNotFoundError) as exc:
+        load("missing")
+    assert "missing" in str(exc.value)
+```
+
+Wrong (Go):
+
+```go
+package sample
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestOpen(t *testing.T) {
+	err := openFile("missing")
+	if err != nil {
+		assert.Equal(t, "missing", err.Error())
+	}
+}
+```
+
+Corrected:
+
+```go
+package sample
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestOpen(t *testing.T) {
+	err := openFile("missing")
+	assert.ErrorContains(t, err, "missing")
+}
+```
+
+Wrong (JavaScript):
+
+```js
+const assert = require("node:assert");
+
+test("rejects bad input", () => {
+  try {
+    parse("bad");
+  } catch (err) {
+    assert.match(err.message, /bad/);
+  }
+});
+```
+
+Corrected:
+
+```js
+const assert = require("node:assert");
+
+test("rejects bad input", () => {
+  assert.throws(() => parse("bad"), /bad/);
+});
+```
+
+### T411 — Discarded check
+
+Wrong (Python):
+
+```python
+def test_length():
+    items = get_items()
+    len(items) > 0
+```
+
+Corrected:
+
+```python
+def test_length():
+    items = get_items()
+    assert len(items) > 0
+```
+
+Wrong (JavaScript):
+
+```js
+import { expect, it } from "vitest";
+
+it("matches", () => {
+  expect(compute());
+});
+```
+
+Corrected:
+
+```js
+import { expect, it } from "vitest";
+
+it("matches", () => {
+  expect(compute()).toBe(42);
+});
+```
 
 ## Usage
 
@@ -32,6 +215,22 @@ scanned=1 checks=1 findings=1 unread=0
 - `--gate`: exits `0` when clean, `1` on any new finding, `2` on any unreadable file, file without a syntax tree (parse/work limit or recovered scanner panic), undecided check or evaluation limit (`not judged: ...`), or Git error. On `--changed`, if the base revision also had no tree (or was also not judged), only the notice is reported and exit stays `0`. Partial parse losses are reported in output and do **not** fail the build.
 - `--workers N`: parser workers (`1–6`, `0` for automatic).
 
+## When you get a finding
+
+You have two choices:
+
+1. **Correct the test** so the check can fail when the behavior under test is broken (see the examples above).
+2. **Accept the finding** with an explicit acknowledgement file passed via `--acknowledged PATH`:
+
+```yaml
+acknowledged:
+  - rule: T405
+    path: tests/test_example.py
+    text: 'assert "ok", repr(x)'
+```
+
+Each entry accepts **one** matching finding. If the same check appears twice, list two entries. On `--changed`, thinmint reads the acknowledgement file from the **base commit**, not the working tree, so a pull request cannot accept its own new findings.
+
 ## What thinmint does not see
 
 - No cross-file call following, value flow, or helper resolution. Mistakes inside custom helper modules are not reported.
@@ -42,3 +241,25 @@ scanned=1 checks=1 findings=1 unread=0
 
 - Files that could not be read, files without a syntax tree (`not judged: parse error: ...`), files with undecided checks or evaluation limits (`not judged: ...`), or files with partial syntax errors.
 - Runner-collected test files where no check library was recognized (`no check recognized in this file`).
+
+## Develop
+
+Run all verification steps from a checkout:
+
+```sh
+./task verify
+```
+
+Individual steps:
+
+```sh
+./task fmt:check
+./task vet
+./task build
+./task test
+./task test -- ./internal/core -run TestGateReturnsAllMatchesAndComparesAbove32
+./task test:race
+sh test/task.sh
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for commit sign-off, structural budgets, and shared runner usage.
