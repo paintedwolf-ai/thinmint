@@ -26,7 +26,8 @@ func arrayLimitBetween(t *testing.T, path, small, large string) uintptr {
 		t.Fatalf("no language for %s", path)
 	}
 	fits := func(src string, limit int) bool {
-		st := syntax.NewStorageWithArrayLimit(syntax.StorageLimit, uintptr(limit))
+		st := syntax.NewStorage(syntax.StorageLimit)
+		st.SetArrayLimit(uintptr(limit))
 		_, err := st.Parse(path, s, []byte(src))
 		if err != nil && !errors.Is(err, syntax.ErrArrayLimit) {
 			t.Fatalf("unexpected parse error at limit %d: %v", limit, err)
@@ -53,25 +54,14 @@ func paddedPython(header string, stmts int) string {
 	return b.String()
 }
 
-func hasRule(rep *Report, id string) bool {
-	for _, g := range rep.Groups {
-		for _, f := range g.Findings {
-			if f.Rule.ID == id {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func TestPerFileArrayLimitDependencyAndUnknownImport(t *testing.T) {
 	testgit.IsolateProcess(t)
 	plan := compileBuiltinPlan(t)
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	const testSrc = "from dep import helper\n\ndef test_app():\n    s = helper()\n    assert s.startswith(\"\")\n"
-	depSrc := paddedPython("def helper():\n    return \"ok\"\n", 120)
+	const testSrc = "from dep import helper\n\ndef test_app():\n    assert helper() == 1\n"
+	depSrc := paddedPython("def helper():\n    return 1\n", 120)
 	if err := os.WriteFile("test_app.py", []byte(testSrc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -87,12 +77,14 @@ func TestPerFileArrayLimitDependencyAndUnknownImport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("full scan failed: %v", err)
 	}
-	if !hasRule(full, "T405") {
-		t.Fatalf("expected full scan to report T405 via dep.helper, got groups=%+v", full.Groups)
+	if full.Run.Tests != 1 || full.Run.Checks != 1 || full.Run.Unresolved != 0 {
+		t.Fatalf("expected full scan to resolve dep.helper (tests=1 checks=1 unresolved=0), got tests=%d checks=%d unresolved=%d", full.Run.Tests, full.Run.Checks, full.Run.Unresolved)
 	}
 
 	limit := arrayLimitBetween(t, "dep.py", testSrc, depSrc)
-	rep, err := scan(plan, opts, syntax.NewStorageWithArrayLimit(syntax.StorageLimit, limit), graph.FileLimit)
+	st := syntax.NewStorage(syntax.StorageLimit)
+	st.SetArrayLimit(limit)
+	rep, err := scan(plan, opts, st, graph.FileLimit)
 	if err != nil {
 		t.Fatalf("scan aborted on dependency array limit: %v", err)
 	}
@@ -107,8 +99,8 @@ func TestPerFileArrayLimitDependencyAndUnknownImport(t *testing.T) {
 	}) {
 		t.Fatalf("expected dep.py array-limit warning, got %+v", rep.Run.Warnings)
 	}
-	if hasRule(rep, "T405") {
-		t.Fatalf("refused dependency import was resolved instead of staying unknown")
+	if rep.Run.Unresolved == 0 {
+		t.Fatalf("refused dependency import was resolved instead of staying unknown: unresolved=%d", rep.Run.Unresolved)
 	}
 	if rep.Run.Unresolved == 0 {
 		t.Fatalf("expected unresolved count > 0 for import from refused dependency, got %+v", rep.Run)
@@ -134,7 +126,9 @@ func TestPerFileArrayLimitTestFile(t *testing.T) {
 
 	limit := arrayLimitBetween(t, "test_big.py", smallSrc, bigSrc)
 	opts := Options{Frameworks: frameworks.Builtin(), Severity: "low", Workers: 1}
-	rep, err := scan(&query.Plan{}, opts, syntax.NewStorageWithArrayLimit(syntax.StorageLimit, limit), graph.FileLimit)
+	st := syntax.NewStorage(syntax.StorageLimit)
+	st.SetArrayLimit(limit)
+	rep, err := scan(&query.Plan{}, opts, st, graph.FileLimit)
 	if err != nil {
 		t.Fatalf("scan aborted on test file array limit: %v", err)
 	}
@@ -173,7 +167,9 @@ func TestPerFileArrayLimitBaseOnlyTestFile(t *testing.T) {
 
 	limit := arrayLimitBetween(t, "test_case.py", smallSrc, bigSrc)
 	opts := Options{Frameworks: frameworks.Builtin(), Severity: "low", Workers: 1, Base: "HEAD"}
-	rep, err := scan(&query.Plan{}, opts, syntax.NewStorageWithArrayLimit(syntax.StorageLimit, limit), graph.FileLimit)
+	st := syntax.NewStorage(syntax.StorageLimit)
+	st.SetArrayLimit(limit)
+	rep, err := scan(&query.Plan{}, opts, st, graph.FileLimit)
 	if err != nil {
 		t.Fatalf("changed scan aborted on base-only array limit: %v", err)
 	}

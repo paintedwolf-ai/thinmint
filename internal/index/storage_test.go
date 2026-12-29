@@ -92,7 +92,9 @@ func TestDualPurposeArrayLimitDropsSupport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	x := NewWithStorage(nil, set, syntax.NewStorageWithArrayLimit(syntax.StorageLimit, 1))
+	storage := syntax.NewStorage(syntax.StorageLimit)
+	storage.SetArrayLimit(1)
+	x := NewWithStorage(nil, set, storage)
 	if err := x.Add(path, []byte("x = 1\n")); !errors.Is(err, syntax.ErrArrayLimit) {
 		t.Fatalf("expected ErrArrayLimit, got %v", err)
 	}
