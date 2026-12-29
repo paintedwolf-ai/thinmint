@@ -17,12 +17,10 @@ the relevant source. Treat scanned projects as untrusted input.
 
 ## One rule language across adapters
 
-- **Rules live in `rules/core.yaml`.** Compile the bundled YAML rules into one
-  typed plan using the operators the code provides. Reject invalid input with
-  source locations. Never auto-load policy from a scanned checkout.
-- **Goal: powerful rules purely in YAML.** This is a goal, not a feature of
-  the current core. A new rule over existing facts should need no Go changes;
-  add a missing fact or operator once when a rule needs it.
+- **Rules live in `rules/core.yaml`.** The four bundled YAML rules are
+  compiled into one typed plan using the operators the code provides. Reject
+  invalid input with source locations. Never auto-load policy from a scanned
+  checkout.
 - **Adapters describe facts.** Parse language syntax and framework semantics
   into common facts. Keep matcher names and argument conventions in adapters.
   Adapters must not emit detector-specific findings.
