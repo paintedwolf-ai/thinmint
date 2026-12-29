@@ -598,8 +598,8 @@ def f(x):
 			t.Errorf("inside: got %s (%s), want first def", said(inside), inside.Reason)
 		}
 		outside := p.Identity(at(t, p, "reader.py", "#outside", "f"))
-		if outside.Outcome != Definite || outside.Decl != defs[1] {
-			t.Errorf("outside: got %s (%s), want last def", said(outside), outside.Reason)
+		if outside.Outcome != Unknown || outside.Reason != several || !slices.Equal(outside.Candidates, defs) {
+			t.Errorf("outside: got %s (%s, %d candidates), want unknown (%s, 2 candidates)", said(outside), outside.Reason, len(outside.Candidates), several)
 		}
 	})
 
@@ -735,8 +735,8 @@ def f(x):
 			t.Errorf("wildcard reader: got %s (%s), want unknown", said(id), id.Reason)
 		}
 		direct := p.Identity(at(t, p, "direct.py", "#1", "f"))
-		if direct.Outcome != Unknown || direct.Reason != unsure || !slices.Contains(direct.Candidates, sub.Root()) {
-			t.Errorf("direct reader: got %s (%s, %d candidates), want unknown (%s) with pkg/f.py", said(direct), direct.Reason, len(direct.Candidates), unsure)
+		if direct.Outcome != Unknown || direct.Reason != either || !slices.Contains(direct.Candidates, sub.Root()) {
+			t.Errorf("direct reader: got %s (%s, %d candidates), want unknown (%s) with pkg/f.py", said(direct), direct.Reason, len(direct.Candidates), either)
 		}
 	})
 
@@ -764,13 +764,13 @@ def f(x):
 			"a.py":     "def f():\n    return 1\nimport b\ndel f\n",
 			"b.py":     "from other import *\nfrom a import *\nf()  #1\n",
 		})
-		defs := funcDefs(t, p, "a.py", "f")
-		if len(defs) != 1 {
-			t.Fatalf("got %d defs of f in a.py, want 1", len(defs))
+		otherDefs := funcDefs(t, p, "other.py", "f")
+		if len(otherDefs) != 1 {
+			t.Fatalf("got %d defs of f in other.py, want 1", len(otherDefs))
 		}
 		id := p.Identity(at(t, p, "b.py", "#1", "f"))
-		if id.Outcome != Unknown || id.Reason != several || !slices.Contains(id.Candidates, defs[0]) {
-			t.Errorf("got %s (%s, %d candidates), want unknown (%s) with a.f", said(id), id.Reason, len(id.Candidates), several)
+		if id.Outcome != Unknown || id.Reason != "several imports supply it" || !slices.Equal(id.Candidates, otherDefs) {
+			t.Errorf("got %s (%s, %d candidates), want unknown (several imports supply it) with other.f", said(id), id.Reason, len(id.Candidates))
 		}
 	})
 
