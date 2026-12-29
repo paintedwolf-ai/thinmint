@@ -1,8 +1,6 @@
 package lifecycle
 
 import (
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
@@ -83,22 +81,18 @@ func TestTableRowCellDoubt(t *testing.T) {
 			}, "a.test.ts", 0)
 		}
 
-		// 9. mutate(tc) before test(tc.name, ...) vs inside test body.
-		tests, _, err := discoverIn(t, frameworks.Builtin(), "a.test.ts", map[string]string{
+		// 9. mutate(tc) before test(tc.name, ...) keeps the row with doubt;
+		// mutate(tc) inside a local loop body omits row-start doubt.
+		rows = checkTable(t, "mutate before register", map[string]string{
 			"a.test.ts": imp + "const cases = [{name: 'a', obj: {v: 1}}]\nfor (const tc of cases) {\n  mutate(tc)\n  test(tc.name, () => {})\n}\n",
-		})
-		if err != nil || len(tests) == 0 || !tests[0].RowsUnknown {
-			t.Fatalf("mutate before register: expected unknown rows, got err=%v tests=%v", err, tests)
-		}
-		if !slices.ContainsFunc(tests[0].Gaps, func(g Gap) bool { return strings.Contains(g.Reason, "unsupported") }) {
-			t.Errorf("mutate before register: expected unsupported gap, got %q", gaps(tests[0]))
-		}
+		}, "a.test.ts", 1)
+		assertCellDoubt(t, "mutate before register row0", rows[0].Cells[0], true)
 		checkTable(t, "mutate inside body", map[string]string{
 			"a.test.ts": imp + "const cases = [{name: 'a', obj: {v: 1}}]\nfor (const tc of cases) {\n  test(tc.name, () => { mutate(tc) })\n}\n",
 		}, "a.test.ts", 1)
 
 		// 10. Fresh local cell only touched in its own row body: no doubt at row start.
-		tests, _, err = discoverIn(t, frameworks.Builtin(), "a.test.ts", map[string]string{
+		tests, _, err := discoverIn(t, frameworks.Builtin(), "a.test.ts", map[string]string{
 			"a.test.ts": imp + "test('wrap', () => {\n  const cases = [{name: 'a', obj: {v: 1}}]\n  for (const tc of cases) {\n    test(tc.name, () => {\n      const before = tc.obj.v\n      mutate(tc.obj)\n      const after = tc.obj.v\n    })\n  }\n})\n",
 		})
 		if err != nil {
@@ -179,6 +173,39 @@ func TestTableRowCellDoubt(t *testing.T) {
 			t.Fatalf("js table alias: expected 2 rows, got %d", len(inner.Rows))
 		}
 		assertCellDoubt(t, "js table alias row1", inner.Rows[1].Cells[0], true)
+
+		// 15. Item stored in a name declared outside the loop body loses its loop route.
+		inner = findSubtest(t, "a.test.ts", imp+`test('wrap', () => {
+  const cases = [{name: 'a', obj: {v: 1}}, {name: 'b', obj: {v: 2}}]
+  let last
+  for (const tc of cases) {
+    last = tc
+    test(tc.name, () => {
+      check(tc.obj)
+      mutate(last.obj)
+    })
+  }
+})`)
+		if len(inner.Rows) != 2 {
+			t.Fatalf("js item escapes loop: expected 2 rows, got %d", len(inner.Rows))
+		}
+		assertCellDoubt(t, "js item escapes loop row0", inner.Rows[0].Cells[0], true)
+		assertCellDoubt(t, "js item escapes loop row1", inner.Rows[1].Cells[0], true)
+
+		// 16. Item stored in a name declared inside the loop body stays precise.
+		inner = findSubtest(t, "a.test.ts", imp+`test('wrap', () => {
+  const cases = [{name: 'a', obj: {v: 1}}]
+  for (const tc of cases) {
+    const local = tc
+    test(tc.name, () => {
+      mutate(local.obj)
+    })
+  }
+})`)
+		if len(inner.Rows) != 1 {
+			t.Fatalf("js item stays in loop: expected 1 row, got %d", len(inner.Rows))
+		}
+		assertNoDoubt(t, "js item stays in loop", inner.Rows)
 	})
 
 	t.Run("python", func(t *testing.T) {
@@ -406,8 +433,7 @@ func TestS(t *testing.T) {
 		}
 		assertCellDoubt(t, "go nested copied struct row0", sub.Rows[0].Cells[0], true)
 
-		// 16. Field passed before t.Run: reading the doubted field in the title makes it unknown;
-		// reading a disjoint scalar field keeps the row with the doubted field marked.
+		// 16. Field passed before t.Run keeps the row with the doubted field marked.
 		sub = subtest("field passed read in title", `type tagged struct{ name string; tags []string }
 func TestS(t *testing.T) {
 	cases := []tagged{{name: "a", tags: []string{"x"}}}
@@ -416,9 +442,10 @@ func TestS(t *testing.T) {
 		t.Run(c.tags[0], func(t *testing.T) {})
 	}
 }`)
-		if !sub.RowsUnknown {
-			t.Errorf("go field passed read in title: expected unknown rows, got %d", len(sub.Rows))
+		if len(sub.Rows) != 1 {
+			t.Fatalf("go field passed read in title: expected 1 row, got %d unknown=%v gaps=%q", len(sub.Rows), sub.RowsUnknown, gaps(sub))
 		}
+		assertCellDoubt(t, "go field passed read in title row0", sub.Rows[0].Cells[0], true)
 		sub = subtest("field passed disjoint title", `type tagged struct{ name string; tags []string }
 func TestS(t *testing.T) {
 	cases := []tagged{{name: "a", tags: []string{"x"}}}
@@ -431,6 +458,71 @@ func TestS(t *testing.T) {
 			t.Fatalf("go field passed disjoint title: expected 1 row, got %d unknown=%v gaps=%q", len(sub.Rows), sub.RowsUnknown, gaps(sub))
 		}
 		assertCellDoubt(t, "go field passed disjoint title row0", sub.Rows[0].Cells[0], true)
+
+		// 17. Every writing use is checked, regardless of call order.
+		sub = subtest("two calls safe first", `type inCase struct{ name string; in *item }
+func TestS(t *testing.T) {
+	cases := []inCase{{name: "a", in: &item{v: 1}}, {name: "b", in: &item{v: 2}}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			mutate(c.in)
+			mutate(cases[1].in)
+		})
+	}
+}`)
+		if len(sub.Rows) != 2 {
+			t.Fatalf("go two calls safe first: expected 2 rows, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go two calls safe first row1", sub.Rows[1].Cells[0], true)
+
+		sub = subtest("two calls unsafe first", `type inCase struct{ name string; in *item }
+func TestS(t *testing.T) {
+	cases := []inCase{{name: "a", in: &item{v: 1}}, {name: "b", in: &item{v: 2}}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			mutate(cases[1].in)
+			mutate(c.in)
+		})
+	}
+}`)
+		if len(sub.Rows) != 2 {
+			t.Fatalf("go two calls unsafe first: expected 2 rows, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go two calls unsafe first row1", sub.Rows[1].Cells[0], true)
+
+		// 18. Item stored in a variable declared outside the loop body loses its loop route.
+		sub = subtest("item escapes loop parallel", `func TestS(t *testing.T) {
+	cases := []tc{{name: "a", obj: &item{v: 1}}, {name: "b", obj: &item{v: 2}}}
+	var last *item
+	for _, c := range cases {
+		last = c.obj
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			_ = c.obj
+			mutate(last)
+		})
+	}
+}`)
+		if len(sub.Rows) != 2 {
+			t.Fatalf("go item escapes loop parallel: expected 2 rows, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go item escapes loop parallel row0", sub.Rows[0].Cells[0], true)
+		assertCellDoubt(t, "go item escapes loop parallel row1", sub.Rows[1].Cells[0], true)
+
+		// 19. Item stored in a variable declared inside the loop body stays precise.
+		sub = subtest("item stays in loop body", `func TestS(t *testing.T) {
+	cases := []tc{{name: "a", obj: &item{v: 1}}}
+	for _, c := range cases {
+		local := c.obj
+		t.Run(c.name, func(t *testing.T) {
+			mutate(local)
+		})
+	}
+}`)
+		if len(sub.Rows) != 1 {
+			t.Fatalf("go item stays in loop body: expected 1 row, got %d", len(sub.Rows))
+		}
+		assertNoDoubt(t, "go item stays in loop body", sub.Rows)
 	})
 }
 

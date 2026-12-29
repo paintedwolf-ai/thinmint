@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 
@@ -10,7 +11,7 @@ import (
 
 type receiptKey struct{ at, use syntax.Node }
 
-type route struct {
+type useRoute struct {
 	loop  syntax.Node
 	mixed bool
 }
@@ -64,7 +65,7 @@ func (q evaluation) held(b Binding, d *decl, c Constant) receipt {
 	h := holding{q.query, map[syntax.Node][]syntax.Node{}, map[receiptKey]syntax.Node{}, map[Binding]map[seenKey]bool{}}
 	held := []Constant{c}
 	// An assignment can be a value itself, as in a = b = [] and f(b := []).
-	ok := h.name(b, d.node(), held, route{}) && (d.from.Kind() != syntax.Binding || h.use(d.from, held, route{}))
+	ok := h.name(b, d.node(), held, useRoute{}) && (d.from.Kind() != syntax.Binding || h.use(d.from, held, useRoute{}))
 	return receipt{h.calls, h.routes, ok}
 }
 
@@ -226,13 +227,32 @@ func jumpsAfter(n, at syntax.Node) bool {
 func (h holding) shared(c Constant) Constant {
 	if calls := h.calls[c.At]; len(calls) > 0 {
 		c.Shared = append(slices.Clone(c.Shared), calls...)
-		for _, use := range calls {
-			if loop, ok := h.routes[receiptKey{c.At, use}]; ok && loop.Valid() {
-				if c.SharedVia == nil {
-					c.SharedVia = map[syntax.Node]syntax.Node{}
+		var via map[syntax.Node]syntax.Node
+		ensure := func() {
+			if via == nil {
+				via = maps.Clone(c.SharedVia)
+				if via == nil {
+					via = map[syntax.Node]syntax.Node{}
 				}
-				c.SharedVia[use] = loop
 			}
+		}
+		for _, use := range calls {
+			loop, ok := h.routes[receiptKey{c.At, use}]
+			if ok && loop.Valid() {
+				if prev, had := c.SharedVia[use]; had && prev != loop {
+					ensure()
+					delete(via, use)
+				} else if !had {
+					ensure()
+					via[use] = loop
+				}
+			} else if _, had := c.SharedVia[use]; had {
+				ensure()
+				delete(via, use)
+			}
+		}
+		if via != nil {
+			c.SharedVia = via
 		}
 	}
 	inside := func(cs []Constant) []Constant {
@@ -249,7 +269,7 @@ func (h holding) shared(c Constant) Constant {
 }
 
 // name checks every use of a variable that holds one of several lists.
-func (h holding) name(b Binding, decl syntax.Node, held []Constant, r route) bool {
+func (h holding) name(b Binding, decl syntax.Node, held []Constant, r useRoute) bool {
 	seen := h.seen[b]
 	if seen == nil {
 		seen = map[seenKey]bool{}
@@ -297,7 +317,7 @@ func (h holding) means(n syntax.Node, b Binding, decl syntax.Node) bool {
 
 // use follows one value outwards from the place that reads it, for as long as
 // it can be the list or a part of it.
-func (h holding) use(at syntax.Node, held []Constant, r route) bool {
+func (h holding) use(at syntax.Node, held []Constant, r useRoute) bool {
 	for {
 		if by, _ := target(at); by.Valid() {
 			return false
@@ -366,11 +386,11 @@ func (h holding) use(at syntax.Node, held []Constant, r route) bool {
 			if up.One(syntax.PartOver) != at || !item.Valid() {
 				return true
 			}
-			next := route{loop: up}
+			next := useRoute{loop: up}
 			if r.loop.Valid() || r.mixed {
-				next = route{mixed: true}
+				next = useRoute{mixed: true}
 			}
-			return h.given(item, items(held), next)
+			return h.given(item, items(held), next, true)
 		case syntax.Arm:
 			if up.One(syntax.PartBody) != at {
 				return true
@@ -393,13 +413,13 @@ func (h holding) use(at syntax.Node, held []Constant, r route) bool {
 				return !h.anyShares(items(held))
 			}
 			values, targets := up.All(syntax.PartValues), up.All(syntax.PartTargets)
-			if i := slices.Index(values, at); h.anyShares(held) && (i < 0 || len(values) != len(targets) || !h.given(targets[i], held, r)) {
+			if i := slices.Index(values, at); h.anyShares(held) && (i < 0 || len(values) != len(targets) || !h.given(targets[i], held, r, false)) {
 				return false
 			}
 		case syntax.Entry:
 			switch {
 			case up.Parent().Kind() == syntax.Import:
-				return h.given(up.One(syntax.PartValue), held, r)
+				return h.given(up.One(syntax.PartValue), held, r, false)
 			case up.Attr(syntax.AttrSpread) != "":
 				return !h.anyShares(items(held))
 			}
@@ -412,32 +432,51 @@ func (h holding) use(at syntax.Node, held []Constant, r route) bool {
 }
 
 // given follows a list into the names that a target or an import binds.
-func (h holding) given(t syntax.Node, held []Constant, r route) bool {
+// inLoop is true only for the loop's own iteration target.
+func (h holding) given(t syntax.Node, held []Constant, r useRoute, inLoop bool) bool {
 	if !t.Valid() || !h.anyShares(held) {
 		return true
 	}
 	switch t.Kind() {
 	case syntax.Name:
+		var (
+			b    Binding
+			decl syntax.Node
+		)
 		if d := h.fileOf(t).saidAt(t); d != nil {
-			return h.name(d.binding(h.fileOf(t).rules), d.node(), held, r)
+			b, decl = d.binding(h.fileOf(t).rules), d.node()
+		} else {
+			id := h.identity(t)
+			if !id.Binding.Scope.Valid() {
+				return false
+			}
+			b, decl = id.Binding, id.Decl
 		}
-		id := h.identity(t)
-		return id.Binding.Scope.Valid() && h.name(id.Binding, id.Decl, held, r)
+		if r.loop.Valid() && !r.mixed {
+			scope := r.loop.One(syntax.PartBody)
+			if inLoop {
+				scope = r.loop
+			}
+			if !within(decl, scope) {
+				r = useRoute{mixed: true}
+			}
+		}
+		return h.name(b, decl, held, r)
 	case syntax.Binding:
-		return all(t.All(syntax.PartTargets), func(n syntax.Node) bool { return h.given(n, held, r) })
+		return all(t.All(syntax.PartTargets), func(n syntax.Node) bool { return h.given(n, held, r, inLoop) })
 	case syntax.Entry: // the value beside its index
-		return h.given(t.One(syntax.PartValue), held, r)
+		return h.given(t.One(syntax.PartValue), held, r, inLoop)
 	case syntax.Pattern:
 		held = append(slices.Clone(held), items(held)...)
 		if h.fileOf(t).saidAt(t) != nil {
 			return false
 		}
-		return all(t.All(syntax.PartParts), func(n syntax.Node) bool { return h.given(n, held, r) })
+		return all(t.All(syntax.PartParts), func(n syntax.Node) bool { return h.given(n, held, r, inLoop) })
 	}
 	return false
 }
 
-func (h holding) received(call syntax.Node, held []Constant, r route) {
+func (h holding) received(call syntax.Node, held []Constant, r useRoute) {
 	for _, c := range held {
 		k := receiptKey{c.At, call}
 		if !slices.Contains(h.calls[c.At], call) {
