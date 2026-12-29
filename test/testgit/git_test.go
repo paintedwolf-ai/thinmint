@@ -164,6 +164,39 @@ func TestSnapshotObjectsDirDetectsObjectsAndPacksWhileIgnoringMaintenanceLock(t 
 		t.Fatal(err)
 	}
 
+	// Non-object files left under .git/objects (tmp_obj and top-level stray file) must show.
+	tmpObjDir := filepath.Join(repo, ".git", "objects", "ab")
+	if err := os.MkdirAll(tmpObjDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tmpObjPath := filepath.Join(tmpObjDir, "tmp_obj_x")
+	strayPath := filepath.Join(repo, ".git", "objects", "stray.txt")
+	if err := os.WriteFile(tmpObjPath, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(strayPath, []byte("s"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	withStray := testgit.SnapshotObjectsDir(t, filepath.Join(repo, ".git", "objects"))
+	hasTmpObj, hasStray := false, false
+	for _, entry := range withStray {
+		if entry == "ab/tmp_obj_x" {
+			hasTmpObj = true
+		}
+		if entry == "stray.txt" {
+			hasStray = true
+		}
+	}
+	if !hasTmpObj || !hasStray {
+		t.Fatalf("expected ab/tmp_obj_x and stray.txt in snapshot, got %v", withStray)
+	}
+	if err := os.Remove(tmpObjPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(strayPath); err != nil {
+		t.Fatal(err)
+	}
+
 	// Positive loose-object write detection.
 	cmd := testgit.FixtureCommand(repo, "hash-object", "-w", "--stdin")
 	cmd.Stdin = strings.NewReader("loose object payload\n")
@@ -175,21 +208,65 @@ func TestSnapshotObjectsDirDetectsObjectsAndPacksWhileIgnoringMaintenanceLock(t 
 		t.Fatalf("loose object write was not detected in snapshot: %v", afterLoose.Objects)
 	}
 
-	// Positive pack coverage detection.
+	// Positive pack coverage detection: require matching .pack and .idx, and an info/ entry.
 	testgit.Run(t, repo, "repack", "-ad", "-q")
 	afterPack := testgit.SnapshotRepo(t, repo)
 	if reflect.DeepEqual(afterLoose.Objects, afterPack.Objects) {
 		t.Fatalf("repack was not detected in snapshot: %v", afterPack.Objects)
 	}
-	hasPack := false
+	packs := map[string]bool{}
+	idxs := map[string]bool{}
+	hasInfo := false
 	for _, entry := range afterPack.Objects {
-		if strings.HasPrefix(entry, "pack/") {
-			hasPack = true
+		switch {
+		case strings.HasPrefix(entry, "pack/") && strings.HasSuffix(entry, ".pack"):
+			packs[strings.TrimSuffix(entry, ".pack")] = true
+		case strings.HasPrefix(entry, "pack/") && strings.HasSuffix(entry, ".idx"):
+			idxs[strings.TrimSuffix(entry, ".idx")] = true
+		case strings.HasPrefix(entry, "info/"):
+			hasInfo = true
+		}
+	}
+	hasPair := false
+	for name := range packs {
+		if idxs[name] {
+			hasPair = true
 			break
 		}
 	}
-	if !hasPack {
-		t.Fatalf("expected pack/ entries in snapshot after repack, got %v", afterPack.Objects)
+	if !hasPair {
+		t.Fatalf("expected matching .pack and .idx under pack/, got %v", afterPack.Objects)
+	}
+	if !hasInfo {
+		t.Fatalf("expected an entry under info/, got %v", afterPack.Objects)
+	}
+}
+
+func TestCommandAndIsolateProcessDisableAutoMaintenanceAndGC(t *testing.T) {
+	repo := t.TempDir()
+	testgit.Run(t, repo, "init", "-q")
+	testgit.Run(t, repo, "config", "maintenance.auto", "true")
+	testgit.Run(t, repo, "config", "gc.auto", "100")
+
+	for key, want := range map[string]string{"maintenance.auto": "false", "gc.auto": "0"} {
+		out, err := testgit.Command(repo, "config", "--get", key).Output()
+		if err != nil {
+			t.Fatalf("Command config --get %s: %v", key, err)
+		}
+		if got := strings.TrimSpace(string(out)); got != want {
+			t.Fatalf("Command %s = %q, want %q", key, got, want)
+		}
+	}
+
+	testgit.IsolateProcess(t)
+	for key, want := range map[string]string{"maintenance.auto": "false", "gc.auto": "0"} {
+		out, err := exec.Command("git", "-C", repo, "config", "--get", key).Output()
+		if err != nil {
+			t.Fatalf("git after IsolateProcess config --get %s: %v", key, err)
+		}
+		if got := strings.TrimSpace(string(out)); got != want {
+			t.Fatalf("IsolateProcess %s = %q, want %q", key, got, want)
+		}
 	}
 }
 

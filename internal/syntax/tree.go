@@ -3,7 +3,6 @@
 package syntax
 
 import (
-	"cmp"
 	"fmt"
 	"iter"
 	"math/bits"
@@ -70,9 +69,6 @@ func (t *Tree) Comments() []Span { return t.comments }
 // Position identifies a node within a single tree.
 // Its zero value represents an absent node, distinct from the root.
 type Position struct{ index int32 }
-
-// Compare orders positions within one tree by preorder, independent of source spans.
-func (p Position) Compare(q Position) int { return cmp.Compare(p.index, q.index) }
 
 // Position returns the local position of n, or zero if n is absent or foreign.
 func (t *Tree) Position(n Node) Position {
