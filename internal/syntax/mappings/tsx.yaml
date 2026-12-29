@@ -301,6 +301,7 @@ kinds:
 
   # Declarations
   lexical_declaration:
+    ignores: {kind: not read}
     every: {child: [variable_declarator]}
     is: binding
     set: {declares: true}

@@ -252,7 +252,7 @@ func TestBuildKeepsEachChildOccurrence(t *testing.T) {
 	inner.Span = syntax.Span{Line: 1, Column: 1, End: len(source)}
 	P(syntax.PartUnread, N(syntax.Loss, A(syntax.AttrForm, "missing")))(inner)
 	call := Call(Name("f"), inner, x)
-	A(syntax.AttrForm, "plain")(call)
+	A(syntax.AttrForm, "construct")(call)
 	tree, err := syntax.Build("x.js", Surface(t, "js"), source, call)
 	if err != nil {
 		t.Fatal(err)
@@ -274,7 +274,7 @@ func TestBuildKeepsEachChildOccurrence(t *testing.T) {
 	if nested.Span() != inner.Span || first.Span() != x.Span || last.Span() != x.Span || tree.Source(last.Span()) != "x" {
 		t.Fatal("overlapping source spans changed")
 	}
-	if root.Attr(syntax.AttrForm) != "plain" || nested.Attr(syntax.AttrForm) != "" || args[1].Attributes() != "" ||
+	if root.Attr(syntax.AttrForm) != "construct" || nested.Attr(syntax.AttrForm) != "plain" || args[1].Attributes() != "" ||
 		first.Name() != "x" || last.Name() != "x" || last.One(syntax.PartValue).Valid() {
 		t.Fatal("attribute or child leaked across a sibling boundary")
 	}
