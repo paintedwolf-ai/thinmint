@@ -296,7 +296,7 @@ func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
 	// and plain code in the other, in both directions), checked under the
 	// hostile foreign GIT_* environment above and then without foreign GIT_*
 	// variables.
-	checkUntrackedIsolation := func(label string) {
+	checkUntrackedIsolation := func(t *testing.T, label string) {
 		t.Helper()
 		// Root untracked warning must name repoB's untracked file and never repoA's.
 		repRoot, err := Scan(plan, Options{Dir: repoB, Severity: "low"})
@@ -351,12 +351,12 @@ func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
 	}
 
 	// Hostile foreign GIT_* env is active here (pointing to repoA).
-	checkUntrackedIsolation("hostile GIT_* env")
+	checkUntrackedIsolation(t, "hostile GIT_* env")
 
 	// Also verify the same-filename both-directions checks with clean process Git env.
 	t.Run("clean process git env", func(t *testing.T) {
 		testgit.IsolateProcess(t)
-		checkUntrackedIsolation("clean env")
+		checkUntrackedIsolation(t, "clean env")
 	})
 }
 
@@ -411,4 +411,97 @@ func TestUncommittedTestChangesAcrossObjectFormats(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
+	testgit.IsolateProcess(t)
+
+	plan, err := catalog.Compile(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const (
+		testA = "import unittest\nclass ATests(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(1 + 1, 2)\n"
+		testB = "import unittest\nclass BTests(unittest.TestCase):\n    def test_b(self):\n        self.assertEqual(2 + 2, 4)\n"
+		plain = "def helper():\n    return 42\n"
+	)
+
+	newRepo := func(t *testing.T) string {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "keep"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(dir, "other"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "keep", "test_a.py"), []byte(testA), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "other", "test_b.py"), []byte(testB), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "keep", "plain.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.InitCommit(t, dir)
+		return dir
+	}
+
+	t.Run("deleting committed test file sets UncommittedTestChanges", func(t *testing.T) {
+		dir := newRepo(t)
+		if err := os.Remove(filepath.Join(dir, "other", "test_b.py")); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after deleting test file failed: %v", err)
+		}
+		if !rep.Run.UncommittedTestChanges {
+			t.Fatalf("UncommittedTestChanges = false after deleting committed test file, want true")
+		}
+	})
+
+	t.Run("deleting only plain file keeps UncommittedTestChanges false", func(t *testing.T) {
+		dir := newRepo(t)
+		if err := os.Remove(filepath.Join(dir, "keep", "plain.py")); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after deleting plain file failed: %v", err)
+		}
+		if rep.Run.UncommittedTestChanges {
+			t.Fatalf("UncommittedTestChanges = true after deleting only plain file, want false")
+		}
+	})
+
+	t.Run("removing all tests from committed test file sets UncommittedTestChanges", func(t *testing.T) {
+		dir := newRepo(t)
+		if err := os.WriteFile(filepath.Join(dir, "keep", "test_a.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after emptying test file failed: %v", err)
+		}
+		if !rep.Run.UncommittedTestChanges {
+			t.Fatalf("UncommittedTestChanges = false after removing all tests from committed test file, want true")
+		}
+	})
+
+	t.Run("deleting test file outside Paths keeps UncommittedTestChanges false", func(t *testing.T) {
+		dir := newRepo(t)
+		if err := os.Remove(filepath.Join(dir, "other", "test_b.py")); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Scan(plan, Options{Dir: dir, Paths: []string{"keep"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan with Paths after deleting outside test file failed: %v", err)
+		}
+		if rep.Run.UncommittedTestChanges {
+			t.Fatalf("UncommittedTestChanges = true when deleted test file is outside Paths, want false")
+		}
+	})
 }
