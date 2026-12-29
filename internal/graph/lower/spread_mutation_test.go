@@ -70,11 +70,67 @@ func TestSpreadMutationAcrossExits(t *testing.T) {
 				if !slices.Contains(path.Checks, g.Checks[0]) {
 					t.Fatal("an unrelated list lost its known value")
 				}
-				before = before || slices.Contains(path.Checks, g.Checks[1])
-				after = after || slices.Contains(path.Checks, g.Checks[2])
+				hasBefore := slices.Contains(path.Checks, g.Checks[1])
+				hasAfter := slices.Contains(path.Checks, g.Checks[2])
+				if hasBefore && hasAfter {
+					t.Fatal("one path carried mutually exclusive if/else checks")
+				}
+				before = before || hasBefore
+				after = after || hasAfter
 			}
 			if before != tc.before || after != tc.after {
 				t.Errorf("branches before=%t after=%t, want %t and %t", before, after, tc.before, tc.after)
+			}
+		})
+	}
+}
+
+func TestNestedSpreadReceiverWriteReachesLiveOccupants(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, call, subject string
+		wantIf, wantElse          bool
+	}{
+		{"outer element then nested write via nested list spread", "outer[0] = peer\n        x[0][0] = 2", "put(*[*[outer]])", "peer", true, true},
+		{"outer element then nested write via nested dict spread", "outer[0] = peer\n        x[0][0] = 2", "put(**{**{'x': outer}})", "peer", true, true},
+		{"outer element then nested write direct control", "outer[0] = peer\n        x[0][0] = 2", "put(outer)", "peer", false, true},
+		{"nested write before outer replacement preserves peer", "x[0][0] = 2\n        outer[0] = peer", "put(*[*[outer]])", "peer", true, false},
+		{"inner write then nested write via nested list spread", "inner[0] = 1\n        x[0][0] = 2", "put(*[*[outer]])", "inner", true, true},
+		{"inner write then nested write direct control", "inner[0] = 1\n        x[0][0] = 2", "put(outer)", "inner", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := lowerPythonTest(t, fmt.Sprintf(`def test_case():
+    def put(x):
+        %s
+    inner = [1]
+    peer = [1]
+    other = [1]
+    outer = [inner]
+    %s
+    if other[0] == 1:
+        assert other
+    if %s[0] == 1:
+        assert %s
+    else:
+        assert %s[0] == 2
+`, tc.body, tc.call, tc.subject, tc.subject, tc.subject))
+			if g.Incomplete() || len(g.Checks) != 3 {
+				t.Fatalf("checks=%d incomplete=%t", len(g.Checks), g.Incomplete())
+			}
+			var gotIf, gotElse bool
+			for _, path := range g.Paths {
+				if !slices.Contains(path.Checks, g.Checks[0]) {
+					t.Fatal("unrelated other list lost its known value")
+				}
+				hasIf := slices.Contains(path.Checks, g.Checks[1])
+				hasElse := slices.Contains(path.Checks, g.Checks[2])
+				if hasIf && hasElse {
+					t.Fatal("one path carried mutually exclusive if/else checks")
+				}
+				gotIf = gotIf || hasIf
+				gotElse = gotElse || hasElse
+			}
+			if gotIf != tc.wantIf || gotElse != tc.wantElse {
+				t.Errorf("branches if=%t else=%t, want %t and %t", gotIf, gotElse, tc.wantIf, tc.wantElse)
 			}
 		})
 	}
