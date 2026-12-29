@@ -73,7 +73,7 @@ Quiet cases:
 
 - **Python**: other bare comparisons such as `x == 1`, comparisons inside `with` or `try`, or shadowed `len`.
 - **Go**: `cmp.Equal` / `cmp.Diff` with options (more than two arguments), `reflect.DeepEqual` with other than two arguments, Go benchmarks (`*testing.B`), or functions calling `recover()`.
-- **JS/TS/TSX**: Chai property assertions (only Jest/Vitest/Playwright uncalled matcher properties report), a Testing Library `getBy*` / `getAllBy*` / `findBy*` / `findAllBy*` query that throws (except in Playwright where `getBy*` is lazy), or a check inside `expect(...)`'s arguments.
+- **JS/TS/TSX**: Chai property assertions (only Jest/Vitest/Playwright uncalled matcher properties report), a Testing Library `getBy*` / `getAllBy*` / `findBy*` / `findAllBy*` query that throws (except in Playwright where `getBy*` is lazy), a check inside `expect(...)`'s arguments, or a direct call to a same-file helper function inside `expect(...)`'s arguments.
 - **Rust**: a file defining or importing its own `matches!` macro, or functions inside `#[should_panic]` or `#[bench]`.
 
 ## Limitations

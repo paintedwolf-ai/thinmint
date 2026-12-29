@@ -16,7 +16,8 @@ import (
 // Also flags `expect(compute());` in JS/TS, `reflect.DeepEqual(a, b)` in Go,
 // and `matches!(val, Some(_));` in Rust.
 // Quiet when the result is assigned/returned/asserted, when Go passes cmp
-// options, for Chai property assertions, or for Testing Library throwing queries.
+// options, for Chai property assertions, for Testing Library throwing queries,
+// or in JS/TS/TSX when expect(...) directly calls a same-file helper function.
 var ruleT411 = coreRule{
 	id:     "T411",
 	title:  "Discarded check",
@@ -88,10 +89,12 @@ func (w *webWalker) matchDiscardedExpectStmt(n syntax.Node, fnName string, env w
 		if lib, ok := matchWebExpectCall(n, env); ok {
 			// Testing Library getBy*/findBy* throw on missing elements, except in
 			// Playwright where getBy* only builds a lazy Locator and never throws.
-			// Also stay quiet if an argument itself executes a check (.should, assert*, expect(...).m()).
+			// Also stay quiet if an argument itself executes a check (.should, assert*, expect(...).m())
+			// or directly calls a same-file helper function (which may contain a check of its own).
 			for _, arg := range n.All(syntax.PartArguments) {
 				val := argValue(arg)
-				if (lib != "playwright" && argCallsThrowingQuery(val)) || argContainsWebCheck(val, env) {
+				if (lib != "playwright" && argCallsThrowingQuery(val)) || argContainsWebCheck(val, env) ||
+					(val.Kind() != syntax.Function && val.Kind() != syntax.Lambda && hasLocalCall(val, w.sameFileFns, nil)) {
 					return Check{}, false
 				}
 			}
