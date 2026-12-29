@@ -138,7 +138,7 @@ func (s *handlerTracker) evaluate(tree *syntax.Tree) []Check {
 		if handlerUnconditionallyFails(h.body, h.failSpans) {
 			continue
 		}
-		if hasLocalCallOutsideHandlers(h.testRoot, h.sameFileFns, spansByTest[h.testID]) {
+		if hasLocalCall(h.testRoot, h.sameFileFns, spansByTest[h.testID]) {
 			continue
 		}
 		if h.tryBody.Valid() && tryBodyHasRaiseOrThrow(h.tryBody) {
@@ -299,16 +299,16 @@ func isLitFalse(lang string, n syntax.Node) bool {
 	return (v.kind == "bool" && !v.b) || (v.kind == "int" && v.i == 0)
 }
 
-// Quiet if any call outside handlers calls a same-file function or a self/this/cls method,
-// because that helper may contain a check of its own.
-func hasLocalCallOutsideHandlers(testRoot syntax.Node, sameFileFns map[string]bool, handlerSpans []syntax.Span) bool {
+// Quiet if any call outside excludeSpans calls a same-file function or a
+// self/this/cls method, because that helper may contain a check of its own.
+func hasLocalCall(root syntax.Node, sameFileFns map[string]bool, excludeSpans []syntax.Span) bool {
 	found := false
 	var visit func(syntax.Node)
 	visit = func(n syntax.Node) {
-		if !n.Valid() || found || spanInsideAny(n.Span(), handlerSpans) {
+		if !n.Valid() || found || spanInsideAny(n.Span(), excludeSpans) {
 			return
 		}
-		if n != testRoot && (n.Kind() == syntax.Function || n.Kind() == syntax.Lambda) {
+		if n != root && (n.Kind() == syntax.Function || n.Kind() == syntax.Lambda) {
 			return
 		}
 		if n.Kind() == syntax.Call {
@@ -331,7 +331,7 @@ func hasLocalCallOutsideHandlers(testRoot syntax.Node, sameFileFns map[string]bo
 			visit(ch)
 		}
 	}
-	visit(testRoot)
+	visit(root)
 	return found
 }
 
