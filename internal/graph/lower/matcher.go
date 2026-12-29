@@ -125,10 +125,7 @@ func tolerant(c *graph.Check, s checks.Step, subject *graph.Value, operands []*g
 		return false
 	}
 	var expected, absolute, relative, i int
-	for _, o := range s.Operands {
-		if o.Role == frameworks.AsMessage || o.Role == frameworks.AsHandle {
-			continue
-		}
+	for _, o := range s.ValueOperands() {
 		i++
 		if o.Matcher != nil {
 			return false
