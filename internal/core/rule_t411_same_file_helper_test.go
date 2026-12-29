@@ -1,10 +1,6 @@
 package core
 
-import (
-	"os"
-	"path/filepath"
-	"testing"
-)
+import "testing"
 
 func TestT411SameFileHelperInExpect(t *testing.T) {
 	t.Parallel()
@@ -112,22 +108,8 @@ test('t', () => {
 		for _, tc := range cases {
 			t.Run(ext[1:]+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
-				dir := t.TempDir()
-				p := filepath.Join(dir, "sample.test"+ext)
-				if err := os.WriteFile(p, []byte(tc.src), 0o644); err != nil {
-					t.Fatal(err)
-				}
-				rep, err := Scan(Options{Root: dir, Files: []string{p}})
-				if err != nil {
-					t.Fatalf("Scan: %v", err)
-				}
-				got := 0
-				for _, f := range rep.Findings {
-					if f.RuleID == "T411" {
-						got++
-					}
-				}
-				if got != tc.wantCount {
+				rep := scanLang(t, "sample.test"+ext, tc.src, WebConfig{HasVitest: true})
+				if got := countRule(rep, "T411"); got != tc.wantCount {
 					t.Fatalf("T411 findings = %d, want %d (all=%+v)", got, tc.wantCount, rep.Findings)
 				}
 			})
