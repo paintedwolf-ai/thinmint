@@ -609,7 +609,7 @@ kinds:
     parts:
       patterns: {every: {field: type}, is: pattern, set: {form: type}, parts: {type: {item: true}}}
       body: {is: block, parts: {items: {in: [{child: [statement_list]}, {child: [_statement]}]}}}
-  select_statement: {is: branch, parts: {arms: {child: [communication_case, default_case]}}}
+  select_statement: {is: branch, set: {form: select}, parts: {arms: {child: [communication_case, default_case]}}}
   communication_case:
     is: arm
     parts:
