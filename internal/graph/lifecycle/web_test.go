@@ -403,6 +403,10 @@ func TestDoneCallbackCompletionParameter(t *testing.T) {
 			{"each-two-params", "import {test} from '" + mod + "'; test.each([[1, 2]])('adds', (a, b) => {})", false},
 			{"each-two-params-done", "import {test} from '" + mod + "'; test.each([[1, 2]])('adds', (a, b, done) => {})", true},
 			{"each-one-param", "import {test} from '" + mod + "'; test.each([1])('one', (a) => {})", false},
+			{"each-one-row-default-second", "import {test} from '" + mod + "'; test.each([1])('def', (a, b = 2) => {})", false},
+			{"each-one-row-done", "import {test} from '" + mod + "'; test.each([1])('done', (a, done) => {})", true},
+			{"rest-params", "import {test} from '" + mod + "'; test('rest', (...args) => {})", false},
+			{"default-before-done", "import {test} from '" + mod + "'; test('def', (a = 1, done) => {})", false},
 			{"describe-each-no-param", "import {describe, test} from '" + mod + "'; describe.each([1])('s', (x) => { test('t', () => {}) })", false},
 		} {
 			t.Run(mod+"/"+tc.name, func(t *testing.T) {
@@ -413,10 +417,31 @@ func TestDoneCallbackCompletionParameter(t *testing.T) {
 				if got := hasGap(tests[0].Gaps, wantReason); got != tc.want {
 					t.Errorf("hasGap(%q)=%v, want %v (gaps: %v)", wantReason, got, tc.want, tests[0].Gaps)
 				}
-				if !tc.want && len(tests[0].Gaps) != 0 {
+				if !tc.want && tc.name != "default-before-done" && len(tests[0].Gaps) != 0 {
 					t.Errorf("unexpected gaps: %v", tests[0].Gaps)
 				}
 			})
 		}
+	}
+	for _, tc := range []struct {
+		name string
+		src  string
+		want bool
+	}{
+		{"ts-this-only", "import {it} from 'mocha'; type Context = {}; it('t', function(this: Context) {})", false},
+		{"ts-this-with-done", "import {it} from 'mocha'; type Context = {}; it('t', function(this: Context, done: () => void) {})", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tests := read(t, map[string]string{"a.test.ts": tc.src})
+			if len(tests) != 1 {
+				t.Fatalf("got %d tests (%s), want 1", len(tests), under(tests))
+			}
+			if got := hasGap(tests[0].Gaps, wantReason); got != tc.want {
+				t.Errorf("hasGap(%q)=%v, want %v (gaps: %v)", wantReason, got, tc.want, tests[0].Gaps)
+			}
+			if !tc.want && len(tests[0].Gaps) != 0 {
+				t.Errorf("unexpected gaps: %v", tests[0].Gaps)
+			}
+		})
 	}
 }

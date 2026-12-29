@@ -196,26 +196,33 @@ func (d declared) hook() Hook {
 	return h
 }
 
-// remainingParameters returns the callback parameters not already filled by supplied.
-func remainingParameters(c callable, supplied []syntax.Node) []syntax.Node {
-	var out []syntax.Node
-	for _, p := range c.parameters() {
-		if !slices.Contains(supplied, p) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 // completionParameter returns the parameter at row.Completion among the
-// remaining parameters, if present.
+// parameters left after supplied, when JavaScript Function.prototype.length
+// (stopping before the first default or rest parameter) includes it.
 func completionParameter(c callable, row *frameworks.LifecycleRow, supplied []syntax.Node) (syntax.Node, bool) {
 	if row == nil || row.Completion == nil || !c.valid() {
 		return syntax.Node{}, false
 	}
-	rem := remainingParameters(c, supplied)
-	if *row.Completion < len(rem) {
-		return rem[*row.Completion], true
+	params := c.parameters()
+	length := 0
+	for _, p := range params {
+		if p.One(syntax.PartDefault).Valid() || variadic(p) {
+			break
+		}
+		length++
+	}
+	rem := 0
+	for i, p := range params {
+		if i >= length {
+			return syntax.Node{}, false
+		}
+		if slices.Contains(supplied, p) {
+			continue
+		}
+		if rem == *row.Completion {
+			return p, true
+		}
+		rem++
 	}
 	return syntax.Node{}, false
 }
