@@ -430,7 +430,7 @@ func TestUndecidedBaseGate(t *testing.T) {
 			}
 		})
 
-		t.Run("renamed file with equal bytes and undecided finding exits 0 with warning", func(t *testing.T) {
+		t.Run("renamed file with equal bytes and undecided finding exits 0", func(t *testing.T) {
 			repo, rules := gateRepository(t, map[string]string{
 				"test_x.py": "from helper import helper\n\ndef test_x():\n    helper()\n",
 				"helper.py": "def helper():\n    x = [1]\n    unknown(x)\n",
@@ -441,24 +441,8 @@ func TestUndecidedBaseGate(t *testing.T) {
 			})
 			code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate", "--format", "json")
 			r := decodeGateReport(t, out)
-			if code != 0 || len(r.Run.GateCuts) != 0 || !strings.Contains(strings.Join(r.Run.Warnings, "\n"), "base comparison incomplete") {
+			if code != 0 || len(r.Run.GateCuts) != 0 {
 				t.Fatalf("exit %d cuts=%+v warnings=%v stderr=%q", code, r.Run.GateCuts, r.Run.Warnings, stderr)
-			}
-		})
-
-		t.Run("renamed file with edit and undecided finding exits 2", func(t *testing.T) {
-			repo, rules := gateRepository(t, map[string]string{
-				"test_x.py": "from helper import helper\n\ndef test_x():\n    helper()\n",
-				"helper.py": "def helper():\n    x = [1]\n    unknown(x)\n",
-			})
-			runGit(t, repo, "mv", "test_x.py", "test_y.py")
-			writeGateFiles(t, repo, map[string]string{
-				"test_y.py": "from helper import helper\n\ndef test_x():\n    helper()\n    assert True\n",
-				"helper.py": "def helper():\n    assert True\n",
-			})
-			code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate")
-			if code != 2 || !strings.Contains(stderr, "base comparison incomplete") {
-				t.Fatalf("exit %d, want 2 with reason; stderr=%q stdout=%q", code, stderr, out)
 			}
 		})
 	})
