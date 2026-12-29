@@ -265,6 +265,40 @@ func (f *file) lastWilds(wilds, seen []*decl) []*decl {
 	})
 }
 
+// importBetween reports whether a module-level import runs between an earlier
+// declaration and the last one at module level.
+func (f *file) importBetween(ds []*decl) bool {
+	if len(ds) < 2 || len(f.imports) == 0 {
+		return false
+	}
+	first, last := -1, -1
+	for _, d := range ds {
+		if d.elsewhere() || d.from.Tree() != f.tree {
+			continue
+		}
+		end := d.ends()
+		if first < 0 || end < first {
+			first = end
+		}
+		if end > last {
+			last = end
+		}
+	}
+	if first < 0 || first == last {
+		return false
+	}
+	for _, imp := range f.imports {
+		if imp.from.Tree() != f.tree {
+			continue
+		}
+		span := imp.from.Span()
+		if span.Start >= first && span.End <= last && functionAround(imp.from) == f.root {
+			return true
+		}
+	}
+	return false
+}
+
 // final is what a scope holds for a name once all of it has run.
 func (f *file) final(n syntax.Node, name string, r role) sight {
 	own := f.scopes[n]
