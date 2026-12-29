@@ -234,31 +234,56 @@ func headCandidatesForUncommittedCheck(current *snapshot, headEntries map[string
 	return out
 }
 
-func readHeadBlobsBatch(dir string, entries map[string]blobMeta, paths []string) (map[string][]byte, error) {
+var errFoundHeadTest = errors.New("found test at HEAD")
+
+type blobBatchReader func(dir string, count int, source func(int) (string, int), emit func(int, []byte) error) error
+
+func readHeadSettings(dir string, entries map[string]blobMeta, headBad map[string]bool, settingPaths []string, readBlobs blobBatchReader) runnerSettings {
+	var headSettings runnerSettings
 	var toRead []string
-	for _, p := range paths {
-		if e, ok := entries[p]; ok && e.oid != "" {
-			toRead = append(toRead, p)
+	for _, sp := range settingPaths {
+		if headBad[sp] {
+			headSettings.add(sp, nil)
+			continue
+		}
+		if e, ok := entries[sp]; ok && e.oid != "" {
+			toRead = append(toRead, sp)
+		} else {
+			headSettings.add(sp, nil)
 		}
 	}
-	out := make(map[string][]byte, len(toRead))
 	if len(toRead) == 0 {
-		return out, nil
+		return headSettings
 	}
-	err := blobs(dir, len(toRead),
+	seen := make(map[string]bool, len(toRead))
+	_ = readBlobs(dir, len(toRead),
 		func(i int) (string, int) {
 			e := entries[toRead[i]]
 			return e.oid, e.size
 		},
 		func(i int, b []byte) error {
-			out[toRead[i]] = b
+			sp := toRead[i]
+			seen[sp] = true
+			if b == nil {
+				b = []byte{}
+			}
+			headSettings.add(sp, b)
 			return nil
 		},
 	)
-	return out, err
+	for _, sp := range toRead {
+		if !seen[sp] {
+			headSettings.add(sp, nil)
+		}
+	}
+	return headSettings
 }
 
 func checkUncommittedTestChanges(o Options, current *snapshot, storage *syntax.Storage) (bool, []string, error) {
+	return checkUncommittedTestChangesWithBlobs(o, current, storage, blobs)
+}
+
+func checkUncommittedTestChangesWithBlobs(o Options, current *snapshot, storage *syntax.Storage, readBlobs blobBatchReader) (bool, []string, error) {
 	head, err := commitRevision(o.Dir, "HEAD")
 	if err != nil || head == "" {
 		return false, nil, nil
@@ -295,88 +320,102 @@ func checkUncommittedTestChanges(o Options, current *snapshot, storage *syntax.S
 			}
 		}
 	}
+	settingSeen := map[string]bool{}
 	var headSettingPaths []string
-	var headSettings runnerSettings
 	for p := range headEntries {
 		if set.Configures(p) && neededDirs[path.Dir(p)] {
+			settingSeen[p] = true
 			headSettingPaths = append(headSettingPaths, p)
 		}
 	}
 	for p := range headBad {
-		if set.Configures(p) && neededDirs[path.Dir(p)] {
-			headSettings.add(p, nil)
+		if set.Configures(p) && neededDirs[path.Dir(p)] && !settingSeen[p] {
+			settingSeen[p] = true
+			headSettingPaths = append(headSettingPaths, p)
 		}
 	}
 	slices.Sort(headSettingPaths)
-
-	batchPaths := make([]string, 0, len(headSettingPaths)+len(headChanged))
-	batchPaths = append(batchPaths, headSettingPaths...)
-	for _, p := range headChanged {
-		if !headBad[p] {
-			batchPaths = append(batchPaths, p)
-		}
-	}
-	blobData, batchErr := readHeadBlobsBatch(current.root.dir, headEntries, batchPaths)
-	for _, sp := range headSettingPaths {
-		if data, ok := blobData[sp]; ok {
-			if data == nil {
-				data = []byte{}
-			}
-			headSettings.add(sp, data)
-		} else {
-			headSettings.add(sp, nil)
-		}
-	}
+	headSettings := readHeadSettings(current.root.dir, headEntries, headBad, headSettingPaths, readBlobs)
 
 	var warnings []string
 	warn := func(p string) {
 		warnings = append(warnings, fmt.Sprintf("%s: could not determine whether it held tests at HEAD", display.Path(p)))
 	}
-	for _, p := range headChanged {
-		_, existsNow := current.files[p]
-		if headBad[p] || headEntries[p].oid == "" {
-			warn(p)
-			continue
-		}
-		data, ok := blobData[p]
-		if !ok {
-			if batchErr != nil {
-				if fallback, err := blob(current.root.dir, headEntries[p].oid); err == nil {
-					data, ok = fallback, true
-				}
-			}
-			if !ok {
-				warn(p)
-				continue
-			}
-		}
+	judge := func(p string, data []byte) bool {
 		code, err := classifyBlob(p, data, set, headSettings, storage)
 		if err != nil {
 			warn(p)
-			continue
+			return false
 		}
 		if code.Tests {
-			return true, warnings, nil
+			return true
 		}
 		if !code.Known {
-			if !existsNow {
+			if _, existsNow := current.files[p]; !existsNow {
 				warn(p)
-				continue
+				return false
 			}
 			curData, err := current.root.workingFile(p)
 			if err != nil {
 				warn(p)
-				continue
+				return false
 			}
 			curCode, err := classifyBlob(p, curData, set, current.named.workingSettings(current.root), storage)
 			if err != nil {
 				warn(p)
-				continue
+				return false
 			}
 			if curCode.Known && !curCode.Tests {
 				warn(p)
 			}
 		}
+		return false
+	}
+
+	var streamPaths []string
+	for _, p := range headChanged {
+		if !headBad[p] && headEntries[p].oid != "" {
+			streamPaths = append(streamPaths, p)
+		}
+	}
+	visited := make(map[string]bool, len(streamPaths))
+	var streamErr error
+	if len(streamPaths) > 0 {
+		streamErr = readBlobs(current.root.dir, len(streamPaths),
+			func(i int) (string, int) {
+				e := headEntries[streamPaths[i]]
+				return e.oid, e.size
+			},
+			func(i int, b []byte) error {
+				p := streamPaths[i]
+				visited[p] = true
+				if judge(p, b) {
+					return errFoundHeadTest
+				}
+				return nil
+			},
+		)
+	}
+	if errors.Is(streamErr, errFoundHeadTest) {
+		return true, warnings, nil
+	}
+	for _, p := range headChanged {
+		if headBad[p] || headEntries[p].oid == "" {
+			warn(p)
+			continue
+		}
+		if visited[p] {
+			continue
+		}
+		if streamErr != nil {
+			if fallback, err := blob(current.root.dir, headEntries[p].oid); err == nil {
+				if judge(p, fallback) {
+					return true, warnings, nil
+				}
+				continue
+			}
+		}
+		warn(p)
 	}
 	return false, warnings, nil
 }
