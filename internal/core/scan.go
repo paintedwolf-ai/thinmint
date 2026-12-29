@@ -26,6 +26,10 @@ func ScanBytes(plan *query.Plan, path string, surface *language.Surface, src []b
 // ScanBytesWithConfig parses and analyzes a single test file with optional
 // project-level JS/TS test runner configuration (for importless jest/vitest).
 func ScanBytesWithConfig(plan *query.Plan, path string, surface *language.Surface, src []byte, webCfg WebConfig) FileResult {
+	return scanBytesInternal(plan, path, surface, src, webCfg, true, true)
+}
+
+func scanBytesInternal(plan *query.Plan, path string, surface *language.Surface, src []byte, webCfg WebConfig, suppressLoss, reportNoCheck bool) FileResult {
 	tree, err := syntax.Parse(path, surface, src)
 	if err != nil {
 		return FileResult{
@@ -36,7 +40,7 @@ func ScanBytesWithConfig(plan *query.Plan, path string, surface *language.Surfac
 	var checks []Check
 	switch surface.Name {
 	case "py":
-		checks = extractPythonChecks(tree)
+		checks = extractPythonChecks(tree, suppressLoss)
 	case "go":
 		checks = extractGoChecks(tree)
 	case "js", "ts", "tsx":
@@ -44,21 +48,29 @@ func ScanBytesWithConfig(plan *query.Plan, path string, surface *language.Surfac
 	case "rs":
 		checks = extractRustChecks(tree)
 	default:
+		if !reportNoCheck {
+			return FileResult{Path: path}
+		}
 		return FileResult{
 			Path:   path,
 			Unread: &Unread{Path: path, Reason: ReasonNoCheckRecognized},
 		}
 	}
 	if len(checks) == 0 {
-		// If the file could not be parsed cleanly and had no recognized checks,
-		// report the parse loss; otherwise report "no check recognized in this file" (581).
-		reason := ReasonNoCheckRecognized
+		// 585.1 & 585.2: Report parse loss if present; only report "no check
+		// recognized in this file" for files the test runner itself collects.
 		if tree.HasLoss() {
-			reason = fmt.Sprintf("parse error: %d unreadable syntax region(s)", tree.LossCount())
+			return FileResult{
+				Path:   path,
+				Unread: &Unread{Path: path, Reason: fmt.Sprintf("parse error: %d unreadable syntax region(s)", tree.LossCount())},
+			}
+		}
+		if !reportNoCheck {
+			return FileResult{Path: path}
 		}
 		return FileResult{
 			Path:   path,
-			Unread: &Unread{Path: path, Reason: reason},
+			Unread: &Unread{Path: path, Reason: ReasonNoCheckRecognized},
 		}
 	}
 	var unread *Unread

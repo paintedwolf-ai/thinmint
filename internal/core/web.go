@@ -184,6 +184,20 @@ func collectWebEnv(root syntax.Node, cfg WebConfig) webEnv {
 	return env
 }
 
+func tryApplyWebRequireBinding(b syntax.Node, env *webEnv) bool {
+	val := b.One(syntax.PartValues)
+	if !val.Valid() {
+		return false
+	}
+	if matchRequireCall(val) == "" {
+		if val.Kind() != syntax.Member || matchRequireCall(val.One(syntax.PartObject)) == "" {
+			return false
+		}
+	}
+	collectWebRequireBinding(b, env)
+	return true
+}
+
 func collectWebRequireBinding(b syntax.Node, env *webEnv) {
 	target := b.One(syntax.PartTargets)
 	val := b.One(syntax.PartValues)
@@ -323,7 +337,7 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 			assertAliases: maps.Clone(env.assertAliases),
 			expectAliases: maps.Clone(env.expectAliases),
 		}
-		// Shadow imported/global names if rebound as a parameter (584.2).
+		// Shadow imported/global names if rebound as a parameter (584.2, 586).
 		for _, p := range n.All(syntax.PartParameters) {
 			if p.Kind() != syntax.Parameter {
 				continue
@@ -334,8 +348,33 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 			}
 		}
 		if body := n.One(syntax.PartBody); body.Valid() {
-			shadowWebLocals(body, &fnEnv)
 			w.walkNode(body, name, fnEnv)
+		}
+		return
+	case syntax.Block:
+		// 586: clone bindings per block so bindings apply in order from their
+		// declaration to the end of the block, and leaving the block restores outer state.
+		blockEnv := webEnv{
+			assertAliases: maps.Clone(env.assertAliases),
+			expectAliases: maps.Clone(env.expectAliases),
+		}
+		for _, ch := range n.Children() {
+			w.walkNode(ch, fnName, blockEnv)
+		}
+		return
+	case syntax.Binding:
+		// Walk RHS before applying the new/shadowing binding in this block.
+		for _, v := range n.All(syntax.PartValues) {
+			w.walkNode(v, fnName, env)
+		}
+		if tryApplyWebRequireBinding(n, &env) {
+			return
+		}
+		for _, t := range n.All(syntax.PartTargets) {
+			if t.Kind() == syntax.Name {
+				delete(env.assertAliases, t.Name())
+				delete(env.expectAliases, t.Name())
+			}
 		}
 		return
 	case syntax.Call:
@@ -350,23 +389,6 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv) {
 	}
 	for _, ch := range n.Children() {
 		w.walkNode(ch, fnName, env)
-	}
-}
-
-func shadowWebLocals(n syntax.Node, env *webEnv) {
-	if !n.Valid() || n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
-		return
-	}
-	if n.Kind() == syntax.Binding {
-		for _, t := range n.All(syntax.PartTargets) {
-			if t.Kind() == syntax.Name {
-				delete(env.assertAliases, t.Name())
-				delete(env.expectAliases, t.Name())
-			}
-		}
-	}
-	for _, ch := range n.Children() {
-		shadowWebLocals(ch, env)
 	}
 }
 

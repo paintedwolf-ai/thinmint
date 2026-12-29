@@ -5,24 +5,27 @@ import (
 )
 
 // extractPythonChecks walks one parsed Python tree and returns all recognized checks
-// with their T405 and T409 facts.
-func extractPythonChecks(tree *syntax.Tree) []Check {
+// with their T405 and T409 facts. When suppressLoss is true (head scans),
+// functions containing a syntax.Loss node emit no findings (582.11, 585.1).
+func extractPythonChecks(tree *syntax.Tree, suppressLoss bool) []Check {
 	root := tree.Root()
 	env := collectPyEnv(root)
 	var out []Check
 	w := &pyWalker{
-		tree: tree,
-		env:  env,
-		out:  &out,
+		tree:         tree,
+		env:          env,
+		out:          &out,
+		suppressLoss: suppressLoss,
 	}
-	w.walkNode(root, "", "", tree.ModuleLoss().Valid())
+	w.walkNode(root, "", "", suppressLoss && tree.ModuleLoss().Valid())
 	return out
 }
 
 type pyWalker struct {
-	tree *syntax.Tree
-	env  *pyEnv
-	out  *[]Check
+	tree         *syntax.Tree
+	env          *pyEnv
+	out          *[]Check
+	suppressLoss bool
 }
 
 // nodeHasLoss reports whether n or any descendant contains a syntax.Loss node (582.11).
@@ -60,7 +63,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, fnHasLoss bo
 		return
 	case syntax.Function:
 		name := n.Name()
-		hasLoss := fnHasLoss || nodeHasLoss(n)
+		hasLoss := fnHasLoss || (w.suppressLoss && nodeHasLoss(n))
 		if body := n.One(syntax.PartBody); body.Valid() {
 			w.walkNode(body, name, classLib, hasLoss)
 		}

@@ -98,6 +98,25 @@ func TestShadow(t *testing.T, assert any) {
 	if hasRule(shadow, "T405") {
 		t.Fatalf("shadowed parameter assert must stay quiet, got %+v", shadow.Findings)
 	}
+
+	// 586: in-order block scoping: call BEFORE binding, INSIDE closure, and AFTER closure.
+	scoped := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestScoped(t *testing.T) {
+	assert.Equal(t, 1, 1)
+	t.Run("inner", func(t *testing.T) {
+		assert := assert.New(t)
+		assert.Equal(2, 2)
+	})
+	assert.Equal(t, 3, 3)
+}
+`, WebConfig{})
+	if len(scoped.Findings) != 3 {
+		t.Fatalf("expected 3 T405 findings (before, inside, after closure), got %d: %+v", len(scoped.Findings), scoped.Findings)
+	}
 }
 
 func TestWebChecksAndT405(t *testing.T) {
