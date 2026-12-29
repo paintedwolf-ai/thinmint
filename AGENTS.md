@@ -23,12 +23,12 @@ the relevant source. Treat scanned projects as untrusted input.
   policy from a scanned checkout.
 - **Compose named predicates.** Express reusable relationships with typed
   parameters. Predicates can call other predicates and must preserve unknown
-  results. Only rules emit findings, request evidence and assign priority.
+  results. Only rules emit findings.
   A new detector over existing facts should require no Go changes.
 - **Adapters describe facts.** Parse language syntax and framework semantics
   into common facts about declarations, values, calls, assertions, branches
   and effects. Keep matcher names and argument conventions in adapters.
-  Adapters must not assign severity or emit detector-specific findings.
+  Adapters must not emit detector-specific findings.
 - **The engine provides reusable operations.** Add a missing semantic
   primitive once. Never dispatch on a detector ID or put project-specific
   exceptions in the engine. Reports present the engine's evidence without
@@ -40,7 +40,7 @@ the relevant source. Treat scanned projects as untrusted input.
 ## Single sources of truth
 
 Maintain one owner per semantic decision across discovery, resolution, fact
-extraction, rule compilation, witness replay, reporting and CLI specification.
+extraction, rule compilation, reporting and CLI specification.
 
 - Reuse the existing owner when extending a capability and delete competing
   implementations, duplicate tables and secondary decoders in the same change.
@@ -53,8 +53,8 @@ extraction, rule compilation, witness replay, reporting and CLI specification.
 ## No heuristics
 
 Heuristics are prohibited throughout thinmint. This applies to every stage,
-including discovery, resolution, fact extraction, rule evaluation, witness
-selection, reporting and gating. A deterministic guess is still a heuristic.
+including discovery, resolution, fact extraction, rule evaluation,
+reporting and gating. A deterministic guess is still a heuristic.
 
 Require direct evidence from parsed structure, resolved identities, explicit
 language or framework semantics, or declared policy. A framework's documented

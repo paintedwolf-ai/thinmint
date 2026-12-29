@@ -16,6 +16,7 @@ thinmint scans each runner-collected test file independently using a pure-Go tre
 - Single-file scope: no cross-file call following, type inference, or value tracking.
 - Helper modules are ignored unless collected by the runner.
 - `T409` is Python-only; Go, JS/TS/TSX, and Rust have no caught-error binding inside the same block.
-- Literal comparisons check same-kind binary `==`/`!=` (and JS `===`/`!==`) only.
 - Partial parse losses suppress findings in the affected function on head (while still counting findings on base so old findings do not become new) and are reported without exiting `2`.
 - Default runner file-collection tables live in `internal/core/runners.yaml`. Python `python_files` is read from `pytest.ini`, `pyproject.toml`, `setup.cfg`, and `tox.ini`.
+- Mocha `spec` patterns from `.mocharc.{json,yaml,yml}` are matched segment by segment (`**` and `path.Match`); braces, `!`, extglob, and invalid patterns emit an unread notice instead of being guessed.
+- If a root `package.json` exists and neither it nor a configuration file names `jest`, `vitest`, or `mocha`, one unread notice is emitted on `package.json` (`no supported test runner found, JavaScript and TypeScript tests may be skipped`); in changed scans it is emitted only when JS/TS/TSX files changed.
