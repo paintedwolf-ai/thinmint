@@ -283,6 +283,10 @@ func TestSettlingPreservesExactGuardAssignmentsAndJoinedCorrelation(t *testing.T
 			for _, perm := range permute(elems) {
 				w := &merging{ways: &ways{maker: &maker{}, memory: newMemory()}}
 				a, b := &graph.Value{}, &graph.Value{}
+				sA, sB := &slot{name: "a"}, &slot{name: "b"}
+				e := &env{}
+				w.put(e, sA, a)
+				w.put(e, sB, b)
 				var paths []path
 				for _, bit := range perm {
 					av, bv := bit/2 == 1, bit%2 == 1
@@ -295,11 +299,7 @@ func TestSettlingPreservesExactGuardAssignmentsAndJoinedCorrelation(t *testing.T
 					paths = append(paths, path{known: c})
 				}
 				before := evalMask(paths, a, b)
-				out := paths
-				for n := 0; n != len(out); {
-					n = len(out)
-					out = w.settle(out)
-				}
+				out := w.merge(flow{env: e, paths: paths}).paths
 				after := evalMask(out, a, b)
 				if after != before {
 					t.Fatalf("swap=%v perm=%v: represented assignments drifted before=0b%04b after=0b%04b (outLen=%d)",
@@ -319,6 +319,10 @@ func TestSettlingPreservesExactGuardAssignmentsAndJoinedCorrelation(t *testing.T
 		a, b := &graph.Value{}, &graph.Value{}
 		j := &graph.Value{Kind: graph.JoinKind}
 		v1, v2 := &graph.Value{}, &graph.Value{}
+		e := &env{}
+		w.put(e, &slot{name: "a"}, a)
+		w.put(e, &slot{name: "b"}, b)
+		w.put(e, &slot{name: "j"}, j)
 		mk := func(av, bv bool, jv *graph.Value) path {
 			c := w.more(nil, a, nil, av)
 			c = w.more(c, b, nil, bv)
@@ -331,11 +335,7 @@ func TestSettlingPreservesExactGuardAssignmentsAndJoinedCorrelation(t *testing.T
 		}
 		paths := []path{mk(true, true, v1), mk(false, true, v1), mk(true, false, thirdVal)}
 		before := evalJoined(paths, a, b, j)
-		out := paths
-		for n := 0; n != len(out); {
-			n = len(out)
-			out = w.settle(out)
-		}
+		out := w.merge(flow{env: e, paths: paths}).paths
 		after := evalJoined(out, a, b, j)
 		if len(before) != len(after) {
 			t.Fatalf("sameJoin=%v: joined value count drifted before=%v after=%v", sameJoin, before, after)
