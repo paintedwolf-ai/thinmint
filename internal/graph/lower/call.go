@@ -274,11 +274,15 @@ func (c call) perform() *graph.Value {
 		return c.construct(known.class())
 	}
 	if callee.Valid() {
-		if id := c.Identity(callee); c.isFailureType(id) {
+		id := c.Identity(callee)
+		if c.isFailureType(id) {
 			v, made := c.operation(), c.makes(id, c.at.All(syntax.PartArguments))
 			v.Origin.Total = true
 			c.about[v] = about{failure: &made}
 			return v
+		}
+		if c.isPredeclaredConversion(id) {
+			return c.derived(c.at, "conversion", c.arguments[0].value)
 		}
 	}
 	if c.registers() {
@@ -289,6 +293,26 @@ func (c call) perform() *graph.Value {
 		c.standing.supply(v, nil)
 	}
 	return v
+}
+
+// isPredeclaredConversion reports whether a call expression is a single-argument
+// conversion to an implicitly imported built-in type in a language without
+// callable or keyword construction (such as Go's bool(false) or uint(1)).
+func (c call) isPredeclaredConversion(id resolve.Identity) bool {
+	if len(c.arguments) != 1 || c.arguments[0].spread || c.arguments[0].label() != "" || c.arguments[0].value == nil {
+		return false
+	}
+	if len(c.at.All(syntax.PartTypeArguments)) != 0 {
+		return false
+	}
+	if !slices.Equal(c.rules.Construct.By, []language.Choice{language.Literal}) {
+		return false
+	}
+	return id.Outcome == resolve.External &&
+		len(id.Assumed) == 0 &&
+		len(id.Members) == 1 &&
+		slices.Contains(c.rules.ImportImplicit.Modules, id.Module) &&
+		c.isTypeIdentity(id)
 }
 
 // bindReceiver puts a method value and a method expression in the same
