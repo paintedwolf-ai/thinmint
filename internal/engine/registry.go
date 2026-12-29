@@ -36,7 +36,7 @@ func Registry() query.Registry {
 			"Exit":                  {"region": "Region", "handler_checks": "[]Check"},
 			"Unknown":               {"call": "Operation", "reach": "[]Value"},
 			"Check":                 {"slice": "Slice", "subject": "Value", "expected": "Value", "message": "Value", "operands": "[]Value", "regions": "[]Region"},
-			"Path":                  {"checks": "[]Check", "guard": "Value", "guard_input": "Value", "compared": "Value", "constant": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
+			"Path":                  {"checks": "[]Check", "guard": "Value", "guard_input": "Value", "visits": "[]LoopVisit", "operations": "[]Operation", "assumptions": "[]Operation", "regions": "[]Region", "exits": "[]Exit"},
 			"LoopVisit":             {"loop": "Loop", "iterations": "Count"},
 			"Loop":                  {"element": "Value", "checks": "[]Check"},
 			"Value":                 {"arguments": "[]Value", "origin": "Operation", "dependencies": "[]Value", "iterable": "Value"},
@@ -114,15 +114,12 @@ func Registry() query.Registry {
 	add(FactClassPrimitive, "compatible_failure", "Operation", "Check")
 	add(FactClassPrimitive, "same_target same_inputs same_state", "Operation", "Operation")
 	add(FactClassPrimitive, "returned_expression", "Operation", "Value")
-	add(FactClassPrimitive, "iterated_membership", "Operation", "Loop")
 	add(FactClassPrimitive, "has_subject", "Effect")
 	add(FactClassPrimitive, "opposite_branches", "Path", "Path")
-	add(FactClassPrimitive, "branches_decided equality_branch", "Path")
-	add(FactClassPrimitive, "item_iteration", "Loop")
+	add(FactClassPrimitive, "branches_decided", "Path")
 
 	// Replay facts (static witness replay and alternative-answer simulation).
 	add(FactClassReplay, "accepts", "Test", "Value", "ScalarSubstitute")
-	add(FactClassReplay, "accepts_iteration", "Test", "Loop")
 	add(FactClassReplay, "accepts_empty_collection", "Test", "Value")
 	add(FactClassReplay, "accepts_literal", "Check", "Value")
 	add(FactClassReplay, "accepts_before accepts_after", "Change", "Value")
@@ -158,7 +155,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	// What can stop a test early
 	doc("opposite_branches", qEarly, "Two paths take opposite sides of the same single condition.", "either path has no single guard or is incomplete")
 	doc("branches_decided", qEarly, "The path requires no unresolved branch choice.", "the path is incomplete or the branch outcome is unproven")
-	doc("equality_branch", qEarly, "Path guard compares a value for equality against a constant.", "guard expression is unmodeled or non-equality branch is ambiguous")
 	doc("skipped", qEarly, "The runner skips the test or every modeled path skips it.", "a skip is conditional or path analysis cannot settle it")
 	doc("region_kind", qEarly, "Region has the named structural kind (body, branch, loop, handler, cleanup, expected_failure, detached, uninvoked).", "a branch on what a recovered failure gives may run without one, or nothing says whether a function runs")
 	doc("region_contains", qEarly, "First region is a strict ancestor of the second region.", "never")
@@ -227,8 +223,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 	doc("same_inputs", qEffect, "Two operations are invoked with statically equivalent arguments.", "arguments are unmodeled or non-comparable")
 	doc("same_state", qEffect, "Two operations execute under the same modeled receiver/setup state.", "intervening mutations or unresolved calls obscure state")
 	doc("has_subject", qEffect, "Side effect targets a modeled subject value.", "never")
-	doc("item_iteration", qEffect, "Loop iterates over elements of a collection or iterable.", "never")
-	doc("iterated_membership", qEffect, "The operation looks up membership in the same collection the loop iterates.", "the lookup or iterated collection is unresolved")
 	doc("observes_effect", qEffect, "Check observes state modified by the operation's side effect.", "effect target or check subject is unresolved")
 
 	// What is not known
@@ -239,7 +233,6 @@ func defaultFactDocs(facts map[string][]string, classes map[string]string) map[s
 
 	// What alternative answers pass
 	doc("accepts", qAlt, "Modeled checks on the value still pass under the named scalar substitute (argument, constant, empty, success).", "candidate domain is unmodeled, non-literal, budget-bounded, or replay is inconclusive")
-	doc("accepts_iteration", qAlt, "The modeled checks admit the same return value on every iteration for a call whose input depends on the loop element.", "a common return value cannot be proved across the checks and uses")
 	doc("accepts_empty_collection", qAlt, "Modeled checks on a collection result still pass when the collection is empty ([]).", "collection checks cannot be lowered or replayed against []")
 	doc("accepts_before", qAlt, "Value passes all modeled checks in the base revision of a changed test.", "base revision constraints cannot be lowered or replayed")
 	doc("accepts_after", qAlt, "Value passes all modeled checks in the revised test.", "revised constraints cannot be lowered or replayed")

@@ -56,8 +56,6 @@ func rulePairs() []rulePair {
 		return c
 	}
 	pairs := []rulePair{
-		example("T606", "x=3\nassert bump(x) == x+1", "x=3\nassert bump(x) == 4"),
-		example("T614", "a=1\nx=bump(a)\nassert a==1", "a=1\nx=bump(a)\nassert x==2"),
 		example("T306", "x=tag('a')\nassert 'bad' not in x", "x=tag('a')\nassert 'bad' not in x\nassert 'a' in x"),
 		example("T307", "assert 're' in tag('red')", "assert 'ed!' in tag('red')"),
 		{"T307", "test_whole_input.py", "", pythonCase("assert 'red' in tag('red')"), pythonCase("assert 'red!' in tag('red')")},
@@ -75,7 +73,6 @@ func rulePairs() []rulePair {
 		example("T612", "x=bump(1)\nx=2\nassert x == 2", "x=bump(1)\nassert x == 2\nx=2"),
 		{"T621", "test_T621.py", "", "from lib import fetch\n" + pythonCase("rows = fetch()\nfor item in rows:\n    assert item"), "from lib import fetch\n" + pythonCase("rows = fetch()\nassert rows\nfor item in rows:\n    assert item")},
 		example("T622", "x=bump(1)\nif x:\n    assert x == 2", "x=bump(1)\nif x:\n    assert x == 2\nelse:\n    assert x == 0"),
-		example("T623", "x=bump(1)\nif x == 0:\n    return\nassert x == 2", "x=bump(1)\nif muted:\n    return\nassert x == 2"),
 		example("T624", "try:\n    assert False\nexcept AssertionError:\n    pass", "try:\n    assert False\nexcept AssertionError:\n    raise"),
 	}
 	pairs = append(pairs, universalPairs()...)

@@ -39,7 +39,6 @@ rules:
   risk: The loop supplies the test inputs.
   advice: Derive independent inputs.
 `
-	const lookup = "{exists: {from: test.loops, as: cycle, where: {fact: [iterated_membership, c.subject.origin, cycle]}}}"
 	const member = "{all: [{fact: [check_operator, c, contains]}, {fact: [collection, c.subject]}]}"
 	const unrelated = "{all: [{fact: [check_operator, c, contains]}, {exists: {from: test.checks, as: other, where: {fact: [collection, other.subject]}}}]}"
 	const other = "{all: [{fact: [check_operator, c, contains]}, {fact: [collection, c.expected]}]}"
@@ -49,11 +48,9 @@ rules:
 		set   *frameworks.Set
 		want  []string
 	}{
-		{lookup, nil, []string{"go", "py"}},
 		{member, nil, []string{"go", "js", "py"}},
 		{other, nil, surfaces},
 		{unrelated, nil, surfaces},
-		{lookup, extended, surfaces},
 		{member, extended, surfaces},
 	} {
 		plan, err := query.Compile([]query.Source{{Name: "checks.yaml", Data: []byte(fmt.Sprintf(source, tc.where))}}, Registry())

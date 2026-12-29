@@ -8,7 +8,6 @@ A text check that expects a fragment of the input may accept returning the input
 | --- | --- | --- |
 | `accepts(test, value, …)` | constant, argument, success, empty | Does one scalar candidate satisfy the joint requirements? |
 | `consistent(test, value, literal)` | the given literal | Does the literal pass every check that depends on the value? |
-| `accepts_iteration(test, loop)` | fixed answer | Can the loop checks admit one answer across iterations? |
 
 Success means Boolean true. Empty includes zero, false, empty text or a supported empty collection.
 
@@ -17,11 +16,3 @@ A change rule can compare the earlier and later versions of a declaration throug
 ## Text
 
 [T307](../rules/constraints.yaml) tries each literal argument against every check on the result, including membership, prefix and suffix checks. The boundary checks include Go’s `strings.HasPrefix` and `strings.HasSuffix` and Python’s `str.startswith` and `str.endswith` with one argument. An exact comparison or a fragment missing from the argument rules out the replacement. Text candidates are limited to 4096 bytes.
-
-## One answer across iterations
-
-[T309](../rules/families.yaml) selects `test.loops` using `accepts_iteration(test, loop)`. The call must take an argument derived from the loop element. The rule asks whether the modeled checks accept one answer even if the arguments differ. It cannot establish that the loop actually runs or receives distinct inputs.
-
-If every category must be either red or blue, always returning red passes. Checking the expected category for each item can rule that out. For a text result checked only as a substring of a fixed text literal, returning the entire literal passes. A fixed collection obtained before the loop yields a symbolic member under a stable, nonempty collection assumption. Exact size-one checks yield a common shape without assuming an element type. An unrelated projection or unsupported use can prevent a proof.
-
-The replay scope is the loop. Other tests may already check the mapping, and membership or cardinality may be the intended invariant here. Review whether the loop should also check which result belongs to each input.

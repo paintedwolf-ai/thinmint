@@ -13,7 +13,6 @@ import (
 type arena struct {
 	comparison       *change
 	written          revisionWrites
-	iterations       map[*graph.Loop]iterationProof
 	indexed          map[*graph.Test]map[*graph.Operation]*operationInsight
 	open             map[*graph.Test][]*graph.Unknown
 	observationLimit bool
@@ -158,10 +157,8 @@ func (a *arena) wrap(x any) *node {
 		n = a.make("Path", v)
 		if guard := v.Guard; guard != nil {
 			a.field(n, "guard", guard)
-			input, compared, constant := branchValues(guard)
+			input, _ := branchValues(guard)
 			a.field(n, "guard_input", input)
-			a.field(n, "compared", compared)
-			a.field(n, "constant", constant)
 		}
 		n.Fields["checks"] = many(a, v.Checks)
 		n.Fields["visits"] = many(a, v.Visits)
@@ -443,13 +440,13 @@ func modeledPaths(t *graph.Test) []*graph.Path {
 // A literal can be replayed against the other operand. Only a direct
 // truth test or equality comparison identifies a call result as the
 // branch input. A nil error can decide a branch without a scalar replay.
-func branchValues(guard *graph.Value) (input, compared, constant *graph.Value) {
+func branchValues(guard *graph.Value) (input, constant *graph.Value) {
 	v, _ := branchSide(guard, true)
 	if v == nil || v.Unknown {
 		return
 	}
 	if v.Kind != "expression" {
-		return directResult(v), nil, nil
+		return directResult(v), nil
 	}
 	if len(v.Args) != 2 {
 		return
@@ -459,7 +456,7 @@ func branchValues(guard *graph.Value) (input, compared, constant *graph.Value) {
 		other := v.Args[1-i]
 		if literal, ok := scalarInput(arg); ok {
 			if v == guard {
-				compared, constant = other, arg
+				constant = arg
 			}
 			// Strict equality fixes the same scalar as SameValue for text
 			// and booleans. It does not distinguish the signs of zero.
@@ -470,7 +467,7 @@ func branchValues(guard *graph.Value) (input, compared, constant *graph.Value) {
 			return
 		}
 		if equality && arg != nil && arg.Kind == "null" && graph.GoResult(other) == "error" {
-			return directResult(other), nil, nil
+			return directResult(other), nil
 		}
 	}
 	return

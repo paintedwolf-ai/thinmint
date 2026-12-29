@@ -42,7 +42,7 @@ func (r *pendingRow) retained() uint64 {
 	n += uint64(len(r.cuts)+len(r.limits)) * uint64(unsafe.Sizeof("")+unsafe.Sizeof(true))
 	for i := range g.Findings {
 		f := &g.Findings[i]
-		n += backing(f.loopKeys) + textSize(f.loopKeys) + backing(f.Related) + backing(f.Assumed) + backing(f.Proof)
+		n += backing(f.Related) + backing(f.Assumed) + backing(f.Proof)
 		n += uint64(len(f.Binding) + len(f.Evidence) + len(f.dedupKey))
 		for _, assumption := range f.Assumed {
 			n += uint64(len(assumption.Name) + len(assumption.Reason))
