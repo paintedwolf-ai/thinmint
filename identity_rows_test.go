@@ -10,6 +10,7 @@ import (
 )
 
 func TestIdenticalSourceRowEvidence(t *testing.T) {
+	t.Parallel()
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		files := func(path, row string) map[string]string {
 			return map[string]string{
@@ -29,6 +30,7 @@ func TestIdenticalSourceRowEvidence(t *testing.T) {
 		} {
 			for _, dest := range []string{"example", "renamed", "exchange"} {
 				t.Run(ext+"/"+dest+"/"+tc.before+"-"+tc.after, func(t *testing.T) {
+					t.Parallel()
 					before, after := files("example", tc.before), files(dest, tc.after)
 					if dest == "exchange" {
 						const other = "export const ignored = 0;"
@@ -66,6 +68,7 @@ func TestIdenticalSourceRowEvidence(t *testing.T) {
 }
 
 func TestRowFamilyOutsideSelectedPair(t *testing.T) {
+	t.Parallel()
 	const path = "split.test.ts"
 	const table = "table.ts"
 	const old = "old.test.ts"
@@ -83,6 +86,7 @@ func TestRowFamilyOutsideSelectedPair(t *testing.T) {
 		{"other", old, "[[1]]", "added", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			before := map[string]string{old: importedRowTest, table: "export const cases = [[1],[2]];"}
 			if tc.existing {
 				before[path] = "export const n = 1;"
@@ -106,6 +110,7 @@ func TestRowFamilyOutsideSelectedPair(t *testing.T) {
 }
 
 func TestEditedRowValues(t *testing.T) {
+	t.Parallel()
 	const path = "example.test.ts"
 	for _, tc := range []struct{ before, after, change string }{
 		{"1", "2", "added"},
@@ -136,6 +141,7 @@ func TestEditedRowValues(t *testing.T) {
 }
 
 func TestRowValueFraming(t *testing.T) {
+	t.Parallel()
 	const path = "test_numbers.py"
 	files := func(row string) map[string]string {
 		return map[string]string{path: "import pytest\n@pytest.mark.parametrize('x,y', [(" + row + ")])\ndef test_row(x,y): assert True\n"}
@@ -151,6 +157,7 @@ func TestRowValueFraming(t *testing.T) {
 }
 
 func TestWholeTableEvidence(t *testing.T) {
+	t.Parallel()
 	const path = "example.test.ts"
 	const plain = `import {test,expect} from "vitest";
 test("reads", () => { expect(true).toStrictEqual(true) });
@@ -168,6 +175,7 @@ test("reads", () => { expect(true).toStrictEqual(true) });
 		{"plain edit", literal, "[[1]]", strings.Replace(literal, "expect(true)", "void 1; expect(true)", 1), "modified"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, map[string]string{path: tc.before, "table.ts": "export const cases = " + tc.source})
 			before := findingIDs(repo.scan(engine.Options{}), "GCONST")
 			repo.replace(map[string]string{path: tc.after, "table.ts": scalar})
@@ -192,6 +200,7 @@ func TestRows(t *testing.T) {
 `
 
 func TestLiteralRowAcknowledgements(t *testing.T) {
+	t.Parallel()
 	const first = `{title:"a",items:[]string{"x"}}`
 	const other = `{title:"a",items:[]string{"y"}}`
 	const shape = `[]struct{title string;items []string}`
@@ -248,6 +257,7 @@ func TestLiteralRowAcknowledgements(t *testing.T) {
 }
 
 func TestLocalCollectionRowSites(t *testing.T) {
+	t.Parallel()
 	const file = "cases_test.go"
 	const table = `[]struct{ title string; items []string }{
 		{title:"a", items: []string{"x"}},
@@ -282,6 +292,7 @@ func TestLocalCollectionRowSites(t *testing.T) {
 		{"other type", table, strings.Replace(table, "title string;", "title string; unused int;", 1), 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, map[string]string{file: fmt.Sprintf(collectionRowTest, tc.before), "p.go": "package p"})
 			prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
 			repo.replace(map[string]string{file: fmt.Sprintf(collectionRowTest, tc.after), "p.go": "package p\n"})
@@ -324,6 +335,7 @@ func TestLocalCollectionRowSites(t *testing.T) {
 }
 
 func TestAffectedTable(t *testing.T) {
+	t.Parallel()
 	const cases = `import pytest
 from lib import helper
 
@@ -347,6 +359,7 @@ def test_rows(run,entry):
 		{"one dependency", cases, "def helper(x): return x+1\n", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, files(cases, same))
 			ids := findingIDs(repo.scan(engine.Options{}), "GCONST")
 			if len(ids) != 3 {
@@ -387,6 +400,7 @@ def test_rows(run,entry):
 }
 
 func TestTableSelectionAndExternalOrigins(t *testing.T) {
+	t.Parallel()
 	const path = "rows.tsx"
 	const table = `import { it, expect } from 'vitest';
 import { helper } from './lib';
@@ -406,6 +420,7 @@ it.each([[1],[1]])('reads', x => {
 		{"local loss", table + damage, helper, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, map[string]string{path: tc.prior, "lib.ts": helper, "lost.ts": damage})
 			repo.replace(map[string]string{path: table, "lib.ts": tc.dependency})
 			ids := findingIDs(repo.scan(engine.Options{}), "GCONST")
@@ -435,6 +450,7 @@ it.each([[1],[1]])('reads', x => {
 }
 
 func TestOpenRowAcknowledgements(t *testing.T) {
+	t.Parallel()
 	const original = `{title:"a",items:[]string{prefix+"x"}}`
 	const replacement = `{title:"a",items:[]string{prefix+"j"}}`
 	const literal = `{title:"a",items:[]string{"y"}}`
@@ -487,6 +503,7 @@ func TestOpenRowAcknowledgements(t *testing.T) {
 }
 
 func TestNamedRowBindings(t *testing.T) {
+	t.Parallel()
 	files := func(names, row string) map[string]string {
 		return map[string]string{
 			"data.py": fmt.Sprintf("names = '%s'\nrows = [%s]\n", names, row),
@@ -514,6 +531,7 @@ def test_row(x, y): assert True
 		{"other fixture", "x", "1", "y", "1", false},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, files(tc.names, tc.row))
 			before := findingIDs(repo.scan(engine.Options{}), "GCONST")
 			repo.replace(files(tc.after, tc.values))
@@ -536,6 +554,7 @@ def test_row(x, y): assert True
 	}
 	for _, names := range []string{"x,x", "x,missing"} {
 		t.Run(names, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, files(names, "(1,2)"))
 			repo.replace(files("x,y", "(3,4)"))
 			changed := repo.scan(engine.Options{Base: "HEAD"})
@@ -547,6 +566,7 @@ def test_row(x, y): assert True
 }
 
 func TestNamedRowDeclaration(t *testing.T) {
+	t.Parallel()
 	const path = "test_columns.py"
 	files := func(binding, params string) map[string]string {
 		return map[string]string{path: fmt.Sprintf("import pytest\n@pytest.mark.parametrize(%s)\ndef test_row(%s): assert True\n", binding, params)}
@@ -566,6 +586,7 @@ func TestNamedRowDeclaration(t *testing.T) {
 		{"collection", "'x',[[1]]", "x", "'x',[[1]]", "tmp_path,x", "ambiguous", true},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, files(tc.before, tc.params))
 			before := findingIDs(repo.scan(engine.Options{}), "GCONST")
 			repo.replace(files(tc.after, tc.updated))
@@ -579,6 +600,7 @@ func TestNamedRowDeclaration(t *testing.T) {
 }
 
 func TestSubtestSequenceRows(t *testing.T) {
+	t.Parallel()
 	const row = "struct{Title string}"
 	const one = `{Title:"one"}`
 	const dense = `{0:{},1:` + one + "}"
@@ -622,6 +644,7 @@ func TestSubtestSequenceRows(t *testing.T) {
 	} {
 		for _, saved := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/saved=%t", tc.name, saved), func(t *testing.T) {
+				t.Parallel()
 				r := newIdentityRepo(t, files(tc.table, saved)).scan(engine.Options{})
 				if len(r.Run.Errors) != 0 || r.Run.Checks != max(1, tc.rows) || len(findingIDs(r, "GCONST")) != r.Run.Checks || len(r.GateFindings(false)) != tc.rows {
 					t.Fatalf("checks=%d unresolved=%d findings=%v gates=%d errors=%v", r.Run.Checks, r.Run.Unresolved, findingIDs(r, "GCONST"), len(r.GateFindings(false)), r.Run.Errors)
@@ -636,6 +659,7 @@ func TestSubtestSequenceRows(t *testing.T) {
 	}
 
 	t.Run("intervening write", func(t *testing.T) {
+		t.Parallel()
 		docs := files("cfg.Rows{0:{},"+one+"}", true)
 		docs["rows_test.go"] = strings.Replace(docs["rows_test.go"], "for _, tc", "cases[1].Title = \"changed\"\n	for _, tc", 1)
 		r := newIdentityRepo(t, docs).scan(engine.Options{})
@@ -646,6 +670,7 @@ func TestSubtestSequenceRows(t *testing.T) {
 
 	for _, target := range []string{"i, tc", "i"} {
 		t.Run("observed position "+target, func(t *testing.T) {
+			t.Parallel()
 			input := func(table string) map[string]string {
 				docs := files("[2]"+row+table, true)
 				s := strings.Replace(docs["rows_test.go"], "_, tc :=", target+" :=", 1)
@@ -674,6 +699,7 @@ func TestSubtestSequenceRows(t *testing.T) {
 	}
 
 	t.Run("positions and acknowledgements", func(t *testing.T) {
+		t.Parallel()
 		const typ = "[2]" + row
 		repo := newIdentityRepo(t, files(typ+dense, true))
 		prior := findingIDs(repo.scan(engine.Options{}), "GCONST")
@@ -713,6 +739,7 @@ func TestSubtestSequenceRows(t *testing.T) {
 }
 
 func TestScalarPositionAcknowledgements(t *testing.T) {
+	t.Parallel()
 	// Per-row expected survival mask: true means prior[row] must be acknowledged,
 	// false means prior[row] must NOT be acknowledged (row identity changed).
 	keys := map[string][2]bool{
@@ -734,6 +761,7 @@ func TestScalarPositionAcknowledgements(t *testing.T) {
 		{"i, v", "_, _ = i, v", "map[string]int", `read():10,"b":20`, map[string][2]bool{`read():10,"b":20`: {false, true}}},
 	} {
 		t.Run(tc.table+"/"+tc.target, func(t *testing.T) {
+			t.Parallel()
 			input := func(values string) map[string]string {
 				return map[string]string{"cases_test.go": fmt.Sprintf(`package p
 import ("testing"; "github.com/stretchr/testify/assert")
@@ -786,6 +814,7 @@ func TestRows(t *testing.T) {
 		{"reassigned key drops original literal authorization", "k = 99"},
 	} {
 		t.Run(reassign.name, func(t *testing.T) {
+			t.Parallel()
 			render := func(stmt string) map[string]string {
 				return map[string]string{"cases_test.go": fmt.Sprintf(`package p
 import ("testing"; "github.com/stretchr/testify/assert")
@@ -826,6 +855,7 @@ func TestRows(t *testing.T) {
 }
 
 func TestRowBindingTransitions(t *testing.T) {
+	t.Parallel()
 	const py = "test_value.py"
 	const plain = "def test_value(): assert True"
 	const named = "import pytest\n@pytest.mark.parametrize('n', [1])\ndef test_value(n): assert True"
@@ -833,6 +863,7 @@ func TestRowBindingTransitions(t *testing.T) {
 		{"introduce", plain, named}, {"collapse", named, plain},
 	} {
 		t.Run(change.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, map[string]string{py: change.before})
 			repo.replace(map[string]string{py: change.after})
 			repo.checkOrigin(py, "ambiguous")
@@ -868,12 +899,14 @@ func TestRowBindingTransitions(t *testing.T) {
 		{"mixed loop and table value change only", "for (const a of [1]) { test.each([[2]])('rate', n => { expect(true).toBe(true) }) }", "for (const a of [1]) { test.each([[3]])('rate', n => { expect(true).toBe(true) }) }", "added"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, files(tc.before))
 			repo.replace(files(tc.after))
 			repo.checkOrigin(path, tc.change)
 		})
 	}
 	t.Run("mixed loop and table flattened with unchanged values pairs without false gate", func(t *testing.T) {
+		t.Parallel()
 		before := files("for (const a of [1]) { test.each([[2]])('rate', n => { expect(true).toBe(true) }) }")
 		after := files("test.each([[1, 2]])('rate', (a, n) => { expect(true).toBe(true) })")
 		repo := newIdentityRepo(t, before)
@@ -891,6 +924,7 @@ func TestRowBindingTransitions(t *testing.T) {
 		}
 	})
 	t.Run("suite external width beside unrelated edit", func(t *testing.T) {
+		t.Parallel()
 		const local = "import {cases} from './table'; describe.each(cases)('rates', (n,m) => { " + single + " });"
 		for _, tc := range []struct {
 			name, beforeBody, afterBody string
@@ -903,6 +937,7 @@ func TestRowBindingTransitions(t *testing.T) {
 			{"changed registration", local, "import {cases} from './table'; describe.each(cases)('rates', (n,m) => { test('value', () => { expect(1).toBe(1) }); });", "added", 1},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				before := files(tc.beforeBody)
 				before["table.js"] = "export const cases = [[1]]"
 				after := files(tc.afterBody)
@@ -920,6 +955,7 @@ func TestRowBindingTransitions(t *testing.T) {
 			})
 		}
 		t.Run("same-file edited table stays added", func(t *testing.T) {
+			t.Parallel()
 			before := files("const cases = [[1]];\ndescribe.each(cases)('rates', (n,m) => { " + single + " });")
 			after := files("const cases = [[1,2]];\ndescribe.each(cases)('rates', (n,m) => { " + single + " });")
 			repo := newIdentityRepo(t, before)
@@ -932,6 +968,7 @@ func TestRowBindingTransitions(t *testing.T) {
 			}
 		})
 		t.Run("duplicate suite origins stay ambiguous", func(t *testing.T) {
+			t.Parallel()
 			const dup = "import {cases} from './table';\ndescribe.each(cases)('rates', (n,m) => { " + single + " });\ndescribe.each(cases)('rates', (n,m) => { " + single + " });"
 			before := files(dup)
 			before["table.js"] = "export const cases = [[1]]"
@@ -955,6 +992,7 @@ func TestRowBindingTransitions(t *testing.T) {
 		})
 	})
 	t.Run("external width", func(t *testing.T) {
+		t.Parallel()
 		table := func(rows string) map[string]string {
 			project := files("import {cases} from './table'; test.each(cases)('value', (n,m) => {expect(true).toBe(true)})")
 			project["table.js"] = "export const cases = " + rows
@@ -971,6 +1009,7 @@ func TestRowBindingTransitions(t *testing.T) {
 		}
 	})
 	t.Run("unrelated addition beside repeated cases", func(t *testing.T) {
+		t.Parallel()
 		repo := newIdentityRepo(t, files(single+single))
 		repo.replace(files(row + row + strings.Replace(single, "value", "peer", 1)))
 		full := repo.scan(engine.Options{})

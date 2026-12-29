@@ -78,6 +78,7 @@ func TestCommandBehavior(t *testing.T) {
 	t.Parallel()
 	bin := buildThinmintBinary(t)
 	t.Run("formats-agree-on-findings", func(t *testing.T) {
+		t.Parallel()
 
 		dir := initGitFixture(t, map[string]string{"test_dual.py": weakDualSameRulePy})
 
@@ -111,6 +112,7 @@ func TestCommandBehavior(t *testing.T) {
 		}
 	})
 	t.Run("explicit-policy-files", func(t *testing.T) {
+		t.Parallel()
 
 		dir := initGitFixture(t, map[string]string{
 			"prod.py":        targetProdPy,
@@ -171,6 +173,7 @@ func TestCommandBehavior(t *testing.T) {
 		}
 	})
 	t.Run("target-examples-and-exit-codes", func(t *testing.T) {
+		t.Parallel()
 
 		dir := initGitFixture(t, map[string]string{
 			"prod.py":        targetProdPy,

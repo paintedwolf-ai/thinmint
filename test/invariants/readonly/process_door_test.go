@@ -482,4 +482,56 @@ func git(subcmd string, args ...string) (string, error) {
 		resOK := invariants.Evaluate(cOK, rule)
 		snibtest.Expect(t, resOK, snibtest.Passes, 0)
 	})
+
+	t.Run("three-parameter git door checks forwarding order and flags after dir", func(t *testing.T) {
+		t.Parallel()
+		const repoFile = "internal/engine/repository.go"
+		const threeParamRepo = `package engine
+
+import "os/exec"
+
+func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
+	full := append([]string{"--no-pager", subcmd}, args...)
+	c := exec.Command("git", full...)
+	if dir != "" {
+		c.Dir = dir
+	}
+	return c
+}
+
+func git(subcmd, dir string, args ...string) (string, error) {
+	b, err := gitCommand(subcmd, dir, args...).Output()
+	return string(b), err
+}
+`
+		// 1. Valid 3-parameter forwarding passes (even with a clean call passing "--" as dir).
+		okFiles := snibtest.With(cleanTree, map[string]string{
+			repoFile:                    threeParamRepo,
+			"internal/engine/caller.go": "package engine\n\nfunc ok() { _, _ = git(\"cat-file\", \"--\", \"-p\", \"HEAD:a.go\") }\n",
+		})
+		cOK := snibtest.Fixture(t, invariants.Layout, "", okFiles)
+		defer cOK.Close()
+		snibtest.Expect(t, invariants.Evaluate(cOK, rule), snibtest.Passes, 0)
+
+		// 2. Swapping verb and directory parameters in git -> gitCommand fails.
+		swappedFiles := snibtest.With(cleanTree, map[string]string{
+			repoFile: strings.Replace(threeParamRepo, "gitCommand(subcmd, dir, args...)", "gitCommand(dir, subcmd, args...)", 1),
+		})
+		cSwap := snibtest.Fixture(t, invariants.Layout, "", swappedFiles)
+		defer cSwap.Close()
+		resSwap := invariants.Evaluate(cSwap, rule)
+		snibtest.Expect(t, resSwap, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, resSwap.Violations, repoFile, 15, 12, invariants.ID{Call: "git_door", Finding: "invalid_forward", Key: repoFile + ":git"})
+
+		// 3. A forbidden flag after dir (even when dir is constant "--") still fails.
+		flagFiles := snibtest.With(cleanTree, map[string]string{
+			repoFile:                      threeParamRepo,
+			"internal/engine/bad_flag.go": "package engine\n\nfunc bad() { _, _ = git(\"cat-file\", \"--\", \"--textconv\", \"HEAD:a.go\") }\n",
+		})
+		cFlag := snibtest.Fixture(t, invariants.Layout, "", flagFiles)
+		defer cFlag.Close()
+		resFlag := invariants.Evaluate(cFlag, rule)
+		snibtest.Expect(t, resFlag, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, resFlag.Violations, "internal/engine/bad_flag.go", 3, 43, invariants.ID{Call: "git_door", Finding: "forbidden_flag", Key: "internal/engine/bad_flag.go:bad:--textconv"})
+	})
 }

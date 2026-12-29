@@ -7,14 +7,14 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
-func scanIdentity(t *testing.T, files map[string]string) (*query.Plan, *engine.Report) {
+func scanIdentity(t *testing.T, files map[string]string) (*query.Plan, *engine.Report, string) {
 	t.Helper()
 	plan, err := compile("internal/graph/conformance/probes.yaml", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	initFactTestRepo(t, files)
-	return plan, mustScan(t, plan, engine.Options{Rules: []string{"same_value"}, Severity: "low", Diagnostics: true})
+	dir, _ := stageFixtureDir(t, nil, files)
+	return plan, mustScan(t, plan, engine.Options{Dir: dir, Rules: []string{"same_value"}, Severity: "low", Diagnostics: true}), dir
 }
 
 func TestAttributeAssignmentAliasControls(t *testing.T) {
@@ -122,7 +122,7 @@ def test_local_binding_alias():
     assert alias == new_doc
 `,
 		}
-		plan, rep := scanIdentity(t, files)
+		plan, rep, dir := scanIdentity(t, files)
 
 		for _, name := range []string{
 			"test_external_attribute_setter_withholds",
@@ -139,7 +139,7 @@ def test_local_binding_alias():
 			if hasRuleForTest(*rep, "same_value", name) {
 				t.Errorf("%s: unexpected same_value on attribute setter/getter check, got %+v", name, findingsForTest(rep, name))
 			}
-			why, err := engine.ExplainRule(plan, engine.Options{}, "same_value", "test_attr_alias.py::"+name)
+			why, err := engine.ExplainRule(plan, engine.Options{Dir: dir}, "same_value", "test_attr_alias.py::"+name)
 			if err != nil {
 				t.Fatalf("ExplainRule(same_value, %s): %v", name, err)
 			}
@@ -177,7 +177,7 @@ func TestPlainStructFieldAlias(t *testing.T) {
 }
 `,
 		}
-		_, rep := scanIdentity(t, files)
+		_, rep, _ := scanIdentity(t, files)
 		if !hasRuleForTest(*rep, "same_value", "TestPlainStructFieldAlias") {
 			t.Errorf("TestPlainStructFieldAlias: expected same_value on Go struct field alias, got %+v", findingsForTest(rep, "TestPlainStructFieldAlias"))
 		}
@@ -212,7 +212,7 @@ class ChildProperty(BaseProperty):
         self.assertEqual(self.doc, new_doc)
 `,
 		}
-		_, rep := scanIdentity(t, files)
+		_, rep, _ := scanIdentity(t, files)
 		if !hasRuleForTest(*rep, "same_value", "test_inherited_plain_alias") {
 			t.Errorf("test_inherited_plain_alias: expected same_value on plain inherited setUp field alias, got %+v", findingsForTest(rep, "test_inherited_plain_alias"))
 		}

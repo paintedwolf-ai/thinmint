@@ -317,6 +317,7 @@ func TestGatePresentation(t *testing.T) {
 	t.Parallel()
 	bin := buildThinmintBinary(t)
 	t.Run("untouched context after filtering", func(t *testing.T) {
+		t.Parallel()
 		const path = "test_change.py"
 		const src = `def helper():
     return 1
@@ -352,6 +353,7 @@ def test_edited():
 		}
 	})
 	t.Run("grouped gates and diagnostics", func(t *testing.T) {
+		t.Parallel()
 		const a, b = "test_a\nb.py", "test_a\\u000ab.py"
 		const broken = "def test_bad():\n    assert ((True\n"
 		repo, rules := gateRepository(t, map[string]string{a: weakTest, b: broken})

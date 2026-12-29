@@ -179,6 +179,7 @@ func TestPackRejections(t *testing.T) {
 		{"predicate cycle", with(manifest("predicates.yaml"), "predicates.yaml", strings.Replace(packPredicateYAML, "{fact: [check_operator, c, constant]}", "{call: [team.constant, c]}", 1)), nil, "predicates.yaml:", "cycle"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			dir := writeTree(t, tc.files)
 			for name, target := range tc.links {
 				if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {

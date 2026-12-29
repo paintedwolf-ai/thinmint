@@ -102,21 +102,6 @@ func TestRows(t *testing.T) {
 func scanRevisionExact(t *testing.T, base, working map[string]string, opts engine.Options) *engine.Report {
 	t.Helper()
 	dir := t.TempDir()
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(wd) })
-	t.Setenv("GIT_DIR", filepath.Join(dir, ".git"))
-	t.Setenv("GIT_WORK_TREE", dir)
-	t.Setenv("GIT_INDEX_FILE", filepath.Join(dir, ".git", "index"))
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	t.Setenv("GIT_AUTHOR_DATE", "2020-01-01T00:00:00Z")
-	t.Setenv("GIT_COMMITTER_DATE", "2020-01-01T00:00:00Z")
 	git := func(args ...string) {
 		t.Helper()
 		testgit.RunWithEnv(t, dir, []string{
@@ -126,10 +111,11 @@ func scanRevisionExact(t *testing.T, base, working map[string]string, opts engin
 	}
 	write := func(files map[string]string) {
 		for name, content := range files {
-			if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			full := filepath.Join(dir, filepath.FromSlash(name))
+			if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(name, []byte(content), 0600); err != nil {
+			if err := os.WriteFile(full, []byte(content), 0600); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -140,13 +126,14 @@ func scanRevisionExact(t *testing.T, base, working map[string]string, opts engin
 	git("commit", "--quiet", "-m", "base")
 	for name := range base {
 		if _, ok := working[name]; !ok {
-			if err := os.Remove(name); err != nil {
+			if err := os.Remove(filepath.Join(dir, filepath.FromSlash(name))); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	write(working)
 	git("add", "--all")
+	opts.Dir = dir
 	p := bundledPlanForTests(t)
 	return mustScan(t, p, opts)
 }

@@ -32,7 +32,9 @@ func lowerForExits(t *testing.T, path string, files map[string]string) *graph.Te
 }
 
 func TestGraphExitsAndCatchesRepairs(t *testing.T) {
+	t.Parallel()
 	t.Run("custom exception under except Exception preserves uncertainty", func(t *testing.T) {
+		t.Parallel()
 		r := lossScan(t, nil, map[string]string{
 			"prod.py": "def compute(x):\n    return x + 1\n",
 			"test_exc.py": `from prod import compute
@@ -52,6 +54,7 @@ def test_custom_exc():
 	})
 
 	t.Run("expected_failure matches only compatible throws and detached failures do not invalidate parent", func(t *testing.T) {
+		t.Parallel()
 		// Exact match: ValueError absorbed, post-block check reachable.
 		ef := lossScan(t, nil, map[string]string{
 			"prod.py": "def compute(x):\n    return x + 1\n",
@@ -119,6 +122,7 @@ def test_custom():
 	})
 
 	t.Run("T624 unittest.mock", func(t *testing.T) {
+		t.Parallel()
 		mockSwallow := lossScan(t, nil, map[string]string{
 			"test_mock.py": `from unittest.mock import Mock
 def test_swallow_mock():
@@ -136,6 +140,7 @@ def test_swallow_mock():
 	})
 
 	t.Run("explicit conditional failure guards, swallowed/return controls, and previously dropped blocks", func(t *testing.T) {
+		t.Parallel()
 		clears := []struct {
 			name  string
 			files map[string]string
@@ -183,6 +188,7 @@ def test_try_else():
 		}
 		for _, tc := range clears {
 			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
 				r := lossScan(t, nil, tc.files)
 				if r.Run.Tests != 1 || r.Run.Checks != 1 || hasRule(r, "T409") {
 					t.Fatalf("expected one reachable check: %+v", r.Run)
@@ -227,6 +233,7 @@ def test_ret_before_fail():
 	})
 
 	t.Run("403 unified call_throw probes: nonthrowing call, no-return mid check, unmatched finally+outer, missing/shadowed expected_failure", func(t *testing.T) {
+		t.Parallel()
 		// 3a. Missing expected throw (no call, no throw) must NOT justify successful continuation.
 		noThrowEF := lowerSingleForExits(t, "test_no_throw_ef.py", `import pytest
 def test_missing_throw():
@@ -293,6 +300,7 @@ def test_unknown():
 	})
 
 	t.Run("ordered handlers with uncertain earlier clause withhold T409", func(t *testing.T) {
+		t.Parallel()
 		const prod = "def compute(x):\n    return x + 1\ndef risky():\n    raise ValueError('boom')\n"
 
 		// Positive: first clause (KeyError) cannot catch resolved ValueError, second clause returns early -> post-try check unreachable on successful path (T409).
