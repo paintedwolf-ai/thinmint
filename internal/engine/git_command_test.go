@@ -20,7 +20,7 @@ func TestGitCommandHardening(t *testing.T) {
 	t.Setenv("GIT_LITERAL_PATHSPECS", "1")
 
 	untrustedArg := "path with spaces; --textconv $(id)"
-	cmd := gitCommand("", "cat-file", "-p", untrustedArg)
+	cmd := gitCommand("cat-file", "", "-p", untrustedArg)
 
 	wantArgs := []string{
 		"git",

@@ -18,11 +18,11 @@ import (
 type checkout struct{ root, prefix string }
 
 func openCheckout(dir string) (checkout, error) {
-	root, err := git(dir, "rev-parse", "--show-toplevel")
+	root, err := git("rev-parse", dir, "--show-toplevel")
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}
-	prefix, err := git(dir, "rev-parse", "--show-prefix")
+	prefix, err := git("rev-parse", dir, "--show-prefix")
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}
@@ -200,7 +200,7 @@ func treeEntries(commit, path string) ([]treeEntry, error) {
 	if path != "" {
 		args = append(args, "--", path)
 	}
-	list, err := git("", "ls-tree", args...)
+	list, err := git("ls-tree", "", args...)
 	if err != nil {
 		return nil, err
 	}
