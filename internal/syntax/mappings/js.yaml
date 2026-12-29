@@ -19,7 +19,6 @@ kinds:
   using_declaration:
     ignores: {"'await'": not read}
     is: resource
-    
     parts:
       items:
         every: {child: [variable_declarator]}

@@ -339,7 +339,6 @@ kinds:
     # `X | None`
     - when: [{of: {in: [{child: [binary_operator]}, {field: right}]}, kind: [none]}, {of: {in: [{child: [binary_operator]}, {field: left}]}, kind: [identifier, attribute, subscript, string]}]
       is: type
-      
       parts: {name: {any: [{in: [{child: [binary_operator]}, {field: left, where: [{kind: [subscript]}]}, {field: value}]}, {in: [{child: [binary_operator]}, {field: left}]}]}, arguments: {every: {in: [{child: [binary_operator]}, {field: left, where: [{kind: [subscript]}]}, {field: subscript}]}, is: type, parts: {name: {item: true}}}}
     - {when: [{of: {in: [{child: [binary_operator]}, {field: operator}]}, kind: ["'|'"]}], is: type, set: {form: union}, parts: {arguments: {every: {in: [{child: [binary_operator]}, {all: [{field: left}, {field: right}]}]}, is: type, parts: {name: {item: true}}}}}
     - {when: [{of: {child: [_expression]}, kind: [subscript]}], is: type, parts: {name: {in: [{child: [subscript]}, {field: value}]}, arguments: {every: {in: [{child: [subscript]}, {field: subscript}]}, is: type, parts: {name: {item: true}}}}}

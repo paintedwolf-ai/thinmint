@@ -280,7 +280,6 @@ kinds:
       - {when: [{has: {use: has_cfg}}], is: branch, set: {decided: build}, parts: {arms: {is: arm, parts: {test: {use: cfg}, body: {is: block, parts: {items: {use: let}}}}}}}
       - when: [{has: {field: alternative}}]
         is: branch
-        
         parts: {arms: {all: [{is: arm, parts: {test: {is: conversion, set: {form: test}, parts: {value: {field: value}, type: {field: type}, pattern: {use: let_pattern}}}, body: {is: block}}}, {is: arm, parts: {body: {field: alternative}}}]}}
         ignores: {mutable_specifier: a write shows it}
       - {use: let}
@@ -305,10 +304,7 @@ kinds:
   const_block: {field: body}
   label: {transparent: none}
   # The value of an async block is what calling an async function gives.
-  async_block:
-    cases:
-      - {when: [{has: {child: ["'move'"]}}], is: call, set: {form: plain}, parts: {callee: {is: lambda, set: {value: last}, parts: {body: {child: [block]}}}}}
-      - {is: call, set: {form: plain}, parts: {callee: {is: lambda, set: {value: last}, parts: {body: {child: [block]}}}}}
+  async_block: {is: call, set: {form: plain}, parts: {callee: {is: lambda, set: {value: last}, parts: {body: {child: [block]}}}}, ignores: {"'move'": not read}}
   gen_block: {opaque: an unstable form with no settled meaning}
   try_block: {opaque: an unstable form with no settled meaning}
   if_expression: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {field: condition}, body: {field: consequence}}}, {every: {in: [{field: alternative}, {child: [block, if_expression]}]}, is: arm, parts: {body: {item: true, as: block}}}]}}}

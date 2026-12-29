@@ -288,7 +288,7 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 	// statements for T409.
 	isAssertCheck := make([]bool, len(stmts))
 	for i, s := range stmts {
-		_, ok := w.asAssertionCheck(s, fnName, classLib)
+		_, ok := w.asAssertionCheck(s, fnName, classLib, env)
 		isAssertCheck[i] = ok
 	}
 
@@ -302,9 +302,15 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 		}
 	}
 
+	curEnv := env
 	for i, s := range stmts {
+		if s.Kind() == syntax.Import {
+			curEnv = curEnv.applyImport(s)
+		} else if names := pyBoundNames(s); len(names) > 0 {
+			curEnv = curEnv.dropNamesIfPresent(names)
+		}
 		if isAssertCheck[i] {
-			c, _ := w.asAssertionCheck(s, fnName, classLib)
+			c, _ := w.asAssertionCheck(s, fnName, classLib, curEnv)
 			c.InExpectedErrorBlock = true
 			c.TrailingCheck = i >= trailingStart
 			c.HasPriorStmtInBlock = i > 0 && trailingStart > 0
@@ -315,12 +321,12 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 		}
 		// Recurse into nested statements only for T405 (and other nested with blocks),
 		// never granting them T409 facts from this outer block.
-		w.walkNode(s, fnName, classLib, env, testScope{inSuppressed: true})
+		w.walkNode(s, fnName, classLib, curEnv, testScope{inSuppressed: true})
 	}
 }
 
 func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string, env *pyEnv) (Check, bool) {
-	if c, ok := w.asAssertionCheck(n, fnName, classLib); ok {
+	if c, ok := w.asAssertionCheck(n, fnName, classLib, env); ok {
 		return c, true
 	}
 	if !n.Valid() || n.Kind() != syntax.Call {
@@ -358,7 +364,7 @@ func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string, env *pyEnv) (
 	return Check{}, false
 }
 
-func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string) (Check, bool) {
+func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string, env *pyEnv) (Check, bool) {
 	if !n.Valid() || n.Kind() != syntax.Call {
 		return Check{}, false
 	}
@@ -366,13 +372,18 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string) (Che
 	if !callee.Valid() {
 		return Check{}, false
 	}
+	hasLen := env.hasBuiltinLen()
 	// Built-in `assert <expr> [, <msg>]`.
 	if callee.Kind() == syntax.Name && callee.Name() == "assert" && callee.Attr(syntax.AttrSpace) == "keyword" {
 		args := n.All(syntax.PartArguments)
 		constTrue := false
 		constReason := ""
 		if len(args) >= 1 {
-			constTrue, constReason = constantTrueForm("py", argValue(args[0]), hasNonLiteralArg(args[1:]))
+			expr := argValue(args[0])
+			constTrue, constReason = constantTrueForm("py", expr, hasNonLiteralArg(args[1:]))
+			if !constTrue && hasLen {
+				constTrue, constReason = isNonNegativeLenComparison("py", expr)
+			}
 		}
 		return Check{
 			Path:           w.tree.Path(),
@@ -394,6 +405,15 @@ func (w *pyWalker) asAssertionCheck(n syntax.Node, fnName, classLib string) (Che
 		if name == "assertTrue" && len(args) >= 1 {
 			cond, rest := pyUnittestAssertTrueArgs(args)
 			constTrue, constReason = constantTrueForm("py", cond, hasNonLiteralArg(rest))
+			if !constTrue && hasLen {
+				constTrue, constReason = isNonNegativeLenComparison("py", cond)
+			}
+		} else if hasLen && len(args) >= 2 {
+			if name == "assertGreaterEqual" && isBuiltinLenCall(argValue(args[0])) && isZeroLiteral(argValue(args[1])) {
+				constTrue, constReason = true, "len(...) is never negative, so assertGreaterEqual(len(...), 0) always passes"
+			} else if name == "assertLessEqual" && isZeroLiteral(argValue(args[0])) && isBuiltinLenCall(argValue(args[1])) {
+				constTrue, constReason = true, "len(...) is never negative, so assertLessEqual(0, len(...)) always passes"
+			}
 		}
 		return Check{
 			Path:           w.tree.Path(),

@@ -565,17 +565,14 @@ kinds:
               - {field: initializer}
               - {is: branch, parts: {subject: {field: value}, arms: {child: [expression_case, default_case]}}}
       - is: branch
-        
         parts: {subject: {field: value}, arms: {child: [expression_case, default_case]}}
   expression_case:
     is: arm
-    
     parts:
       patterns: {in: [{field: value}, {child: [_expression]}], as: pattern}
       body: {is: block, parts: {items: {in: [{child: [statement_list]}, {child: [_statement]}]}}}
   default_case:
     is: arm
-    
     parts: {body: {is: block, parts: {items: {in: [{child: [statement_list]}, {child: [_statement]}]}}}}
   # The arm it ends has the flag falls.
   fallthrough_statement: {transparent: none}
@@ -588,7 +585,6 @@ kinds:
             all:
               - {field: initializer}
               - is: branch
-                
                 parts:
                   subject:
                     any:
@@ -599,7 +595,6 @@ kinds:
                       - {field: value}
                   arms: {child: [type_case, default_case]}
       - is: branch
-        
         parts:
           subject:
             any:
@@ -658,7 +653,6 @@ kinds:
   index_expression: {is: index, parts: {object: {field: operand}, keys: {field: index}}}
   slice_expression:
     is: index
-    
     parts:
       object: {field: operand}
       keys: {all: [{is: range, parts: {from: {field: start}, to: {field: end}}}, {field: capacity}]}

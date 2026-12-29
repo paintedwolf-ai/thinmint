@@ -352,7 +352,6 @@ kinds:
         set: {variadic: list}
         parts: {annotations: {field: decorator}, target: {in: [{field: pattern}, {child: [pattern]}]}, type: {field: type}}
       - is: parameter
-        
         parts: {annotations: {field: decorator}, target: {field: pattern}, type: {field: type}, default: {field: value}}
   optional_parameter:
     ignores: {"'readonly'": not read}
@@ -363,7 +362,6 @@ kinds:
         parts: {arguments: {all: [{field: type}, {is: literal, set: {form: "null", value: undefined}}]}}
         ignores: {name: a label with no meaning}
       - is: parameter
-        
         parts: {annotations: {field: decorator}, target: {field: pattern}, type: {field: type}, default: {field: value}}
   accessibility_modifier: {transparent: none, ignores: {any: the compiler alone checks it}}
   override_modifier: {transparent: none}
@@ -415,7 +413,6 @@ kinds:
           key: {use: key}
           value:
             is: function
-            
             parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - when: [{has: {child: ["'get'"]}}]
@@ -506,7 +503,6 @@ kinds:
           body: {any: [{following: [any], as: block}, {is: block}]}
       - when: [{has: {in: [{child: [await_expression]}, {child: [assignment_expression]}, {child: ["'using'"]}]}}]
         is: resource
-        
         parts:
           items: {every: {in: [{child: [await_expression]}, {child: [assignment_expression]}]}, is: binding, set: {declares: true}, parts: {values: {in: [{item: true}, {field: right}]}, targets: {in: [{item: true}, {field: left}]}}}
           body: {any: [{following: [any], as: block}, {is: block}]}
@@ -525,7 +521,6 @@ kinds:
   switch_body: {transparent: true}
   switch_case:
     is: arm
-    
     parts:
       patterns: {is: pattern, set: {form: value, op: same}, parts: {value: {field: value}}}
       body: {any: [{field: body, as: block}, {is: block}]}
@@ -597,10 +592,6 @@ kinds:
       - when: [{of: {field: arguments}, kind: [template_string]}]
         is: template
         parts: {tag: {field: function}, parts: {in: [{field: arguments}, {child: [escape_sequence, string_fragment, template_substitution]}]}}
-      - when: [{nearest: {of: [_chain_end], is: [parenthesized_expression]}}, {nearest: {of: [do_statement, if_statement, switch_statement, while_statement, call_expression, member_expression, subscript_expression], is: [call_expression, member_expression, subscript_expression]}}]
-        is: call
-        set: {form: plain}
-        parts: {callee: {field: function}, type_arguments: {field: type_arguments}, arguments: {field: arguments, as: argument}}
       - is: call
         set: {form: plain}
         parts: {callee: {field: function}, type_arguments: {field: type_arguments}, arguments: {field: arguments, as: argument}}
@@ -620,23 +611,13 @@ kinds:
   member_expression:
     cases:
       - {when: [{has: {self: true}}], use: grouping}
-      - when: [{nearest: {of: [_chain_end], is: [parenthesized_expression]}}, {nearest: {of: [do_statement, if_statement, switch_statement, while_statement, call_expression, member_expression, subscript_expression], is: [call_expression, member_expression, subscript_expression]}}]
-        is: member
-        
-        parts: {object: {field: object}, name: {field: property}}
       - is: member
-        
         parts: {object: {field: object}, name: {field: property}}
   nested_identifier: {is: member, parts: {object: {field: object}, name: {field: property}}}
   subscript_expression:
     cases:
       - {when: [{has: {self: true}}], use: grouping}
-      - when: [{nearest: {of: [_chain_end], is: [parenthesized_expression]}}, {nearest: {of: [do_statement, if_statement, switch_statement, while_statement, call_expression, member_expression, subscript_expression], is: [call_expression, member_expression, subscript_expression]}}]
-        is: index
-        
-        parts: {object: {field: object}, keys: {field: index}}
       - is: index
-        
         parts: {object: {field: object}, keys: {field: index}}
   optional_chain: {transparent: none}
   arrow_function:
@@ -675,10 +656,6 @@ kinds:
   update_expression:
     cases:
       - {when: [{has: {self: true}}], use: grouping}
-      - when: [{has: {any: [{field: argument, after: "'++'"}, {field: argument, after: "'--'"}]}}]
-        is: binding
-        set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}}
-        parts: {values: {use: one}, targets: {field: argument}}
       - is: binding
         set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}}
         parts: {values: {use: one}, targets: {field: argument}}
