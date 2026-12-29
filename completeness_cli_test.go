@@ -347,3 +347,139 @@ func TestEvidenceCutGate(t *testing.T) {
 		})
 	}
 }
+
+func TestUndecidedBaseGate(t *testing.T) {
+	bin := buildThinmintBinary(t)
+	ackFile := func(t *testing.T, id string) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "ack.yaml")
+		if err := os.WriteFile(path, []byte("schema: thinmint.ack/v1\nacknowledged:\n  - id: "+id+"\n    reason: reviewed\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+
+	t.Run("python", func(t *testing.T) {
+		const (
+			pyUnknown = "def test_x():\n    assert unknown()\n"
+			pyKnown   = "def test_x():\n    assert len([1]) == 1\n"
+			pyWeak    = "def test_x():\n    assert True\n"
+		)
+
+		t.Run("unknown base to weak head exits 2", func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{"test_x.py": pyUnknown})
+			writeGateFiles(t, repo, map[string]string{"test_x.py": pyWeak})
+			code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate")
+			if code != 2 || !strings.Contains(stderr, "base comparison incomplete") {
+				t.Fatalf("exit %d, want 2 with reason; stderr=%q stdout=%q", code, stderr, out)
+			}
+		})
+
+		t.Run("known base to weak head exits 1", func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{"test_x.py": pyKnown})
+			writeGateFiles(t, repo, map[string]string{"test_x.py": pyWeak})
+			code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate")
+			if code != 1 {
+				t.Fatalf("exit %d, want 1; stderr=%q stdout=%q", code, stderr, out)
+			}
+		})
+
+		t.Run("unknown base untouched test with edited helper exits 0", func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{
+				"test_x.py": "from helper import helper\n\ndef test_x():\n    assert unknown()\n    helper()\n",
+				"helper.py": "def helper():\n    return 1\n",
+			})
+			writeGateFiles(t, repo, map[string]string{
+				"helper.py": "def helper():\n    assert True\n",
+			})
+			code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate", "--format", "json")
+			r := decodeGateReport(t, out)
+			if code != 0 || len(r.Run.GateCuts) != 0 {
+				t.Fatalf("exit %d cuts=%+v stderr=%q", code, r.Run.GateCuts, stderr)
+			}
+		})
+
+		t.Run("unknown base to weak head acknowledged exits 0", func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{"test_x.py": pyUnknown})
+			writeGateFiles(t, repo, map[string]string{"test_x.py": pyWeak})
+			code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate", "--format", "json")
+			r := decodeGateReport(t, out)
+			if code != 2 || len(r.Groups) != 1 || len(r.Groups[0].Findings) != 1 || len(r.Run.GateCuts) != 1 || r.Run.GateCuts[0].Reason != "base comparison incomplete" {
+				t.Fatalf("exit %d groups=%+v cuts=%+v stderr=%q", code, r.Groups, r.Run.GateCuts, stderr)
+			}
+			ack := ackFile(t, r.Groups[0].Findings[0].ID)
+			code, out, stderr = runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate", "--acknowledged", ack, "--format", "json")
+			r = decodeGateReport(t, out)
+			if code != 0 || len(r.Acknowledged) != 1 || len(r.Run.GateCuts) != 0 {
+				t.Fatalf("acknowledged exit %d ack=%+v cuts=%+v stderr=%q", code, r.Acknowledged, r.Run.GateCuts, stderr)
+			}
+		})
+
+		t.Run("unknown base plus proven blocker in another test exits 1", func(t *testing.T) {
+			repo, rules := gateRepository(t, map[string]string{
+				"test_x.py": pyUnknown,
+				"test_y.py": pyKnown,
+			})
+			writeGateFiles(t, repo, map[string]string{
+				"test_x.py": pyWeak,
+				"test_y.py": pyWeak,
+			})
+			code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate")
+			if code != 1 {
+				t.Fatalf("exit %d, want 1; stderr=%q stdout=%q", code, stderr, out)
+			}
+		})
+	})
+
+	for _, tc := range []struct {
+		name  string
+		files func(body string) map[string]string
+		unk   string
+		known string
+		weak  string
+	}{
+		{
+			name: "go",
+			files: func(body string) map[string]string {
+				return map[string]string{
+					"go.mod":    "module example.test/m\n",
+					"m_test.go": "package m\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {\n\t" + body + "\n}\n",
+				}
+			},
+			unk:   "if unknown() { t.Fatal(\"bad\") }",
+			known: "if len([]int{1}) != 1 { t.Fatal(\"bad\") }",
+			weak:  "if false { t.Fatal(\"bad\") }",
+		},
+		{
+			name: "typescript",
+			files: func(body string) map[string]string {
+				return map[string]string{
+					"m.test.ts": "import { test, expect } from 'vitest';\n\ntest('x', () => {\n  " + body + "\n});\n",
+				}
+			},
+			unk:   "expect(unknown()).toBeTruthy();",
+			known: "expect([1].length).toBe(1);",
+			weak:  "expect(true).toBeTruthy();",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Run("unknown base to weak head exits 2", func(t *testing.T) {
+				repo, rules := gateRepository(t, tc.files(tc.unk))
+				writeGateFiles(t, repo, tc.files(tc.weak))
+				code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate")
+				if code != 2 || !strings.Contains(stderr, "base comparison incomplete") {
+					t.Fatalf("exit %d, want 2 with reason; stderr=%q stdout=%q", code, stderr, out)
+				}
+			})
+
+			t.Run("known base to weak head exits 1", func(t *testing.T) {
+				repo, rules := gateRepository(t, tc.files(tc.known))
+				writeGateFiles(t, repo, tc.files(tc.weak))
+				code, out, stderr := runBinary(t, bin, repo, "scan", "--changed", "HEAD", "--rules-file", rules, "--gate")
+				if code != 1 {
+					t.Fatalf("exit %d, want 1; stderr=%q stdout=%q", code, stderr, out)
+				}
+			})
+		})
+	}
+}
