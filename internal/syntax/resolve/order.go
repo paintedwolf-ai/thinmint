@@ -121,7 +121,7 @@ func (f *file) isTypingModule(imp syntax.Node) bool {
 	if name != "typing" && name != "typing_extensions" {
 		return false
 	}
-	return f.externalImport == nil || f.externalImport(imp)
+	return f.externalImport != nil && f.externalImport(imp)
 }
 
 // visibleTypingImport finds the single imported declaration of name visible at
