@@ -748,19 +748,6 @@
               "minItems": 2,
               "prefixItems": [
                 {
-                  "const": "item_iteration"
-                },
-                {
-                  "$ref": "#/$defs/path"
-                }
-              ],
-              "type": "array"
-            },
-            {
-              "items": false,
-              "minItems": 2,
-              "prefixItems": [
-                {
                   "const": "killed"
                 },
                 {
