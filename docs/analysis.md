@@ -46,7 +46,7 @@ Changed scans keep all file graphs for comparison and charge the original
 
 Exceeding the per-file 128 MiB syntax array limit leaves that file unanalyzed
 with its reason instead of stopping the scan; if the file may hold tests,
-the scan is marked incomplete. Exceeding the cumulative 512 MiB storage
+the gate is marked incomplete. Exceeding the cumulative 512 MiB storage
 limit, any graph allowance, or an interrupted parse still stops the scan with
 exit 2 before it writes a report.
 These allowances cover specific allocation requests. Peak process memory also
