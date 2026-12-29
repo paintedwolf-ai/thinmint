@@ -234,11 +234,15 @@ func parsePytestPythonFiles(filename string, data []byte) ([]string, bool) {
 		buf := val
 		for i+1 < len(lines) {
 			next := lines[i+1]
-			if next == "" || (next[0] != ' ' && next[0] != '\t') {
+			if strings.TrimSpace(next) == "" {
+				i++
+				continue
+			}
+			if next[0] != ' ' && next[0] != '\t' {
 				break
 			}
 			trimmed := strings.TrimSpace(next)
-			if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
+			if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
 				i++
 				continue
 			}
@@ -249,6 +253,33 @@ func parsePytestPythonFiles(filename string, data []byte) ([]string, bool) {
 		return pats, len(pats) > 0
 	}
 	return nil, false
+}
+
+// matchFnmatch matches pat against s with pytest fnmatch_ex semantics:
+// '*' matches any sequence including '/', and '?' matches any single byte.
+func matchFnmatch(pat, s string) bool {
+	pi, si := 0, 0
+	starIdx, matchIdx := -1, 0
+	for si < len(s) {
+		if pi < len(pat) && (pat[pi] == s[si] || pat[pi] == '?') {
+			pi++
+			si++
+		} else if pi < len(pat) && pat[pi] == '*' {
+			starIdx = pi
+			matchIdx = si
+			pi++
+		} else if starIdx != -1 {
+			pi = starIdx + 1
+			matchIdx++
+			si = matchIdx
+		} else {
+			return false
+		}
+	}
+	for pi < len(pat) && pat[pi] == '*' {
+		pi++
+	}
+	return pi == len(pat)
 }
 
 // isCollectedByRunner reports whether relSlash should be read/judged for surf,
@@ -283,14 +314,17 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 		if !tbl.CaseSensitive {
 			pat = strings.ToLower(pat)
 		}
-		target := matchBase
 		if strings.Contains(pat, "/") {
-			target = relSlash
+			target := relSlash
 			if !tbl.CaseSensitive {
 				target = strings.ToLower(relSlash)
 			}
+			if matchFnmatch(pat, target) || (!strings.HasPrefix(pat, "/") && matchFnmatch("*/"+pat, target)) {
+				return true
+			}
+			continue
 		}
-		if matched, err := path.Match(pat, target); err == nil && matched {
+		if matched, err := path.Match(pat, matchBase); err == nil && matched {
 			return true
 		}
 	}

@@ -35,7 +35,7 @@ scanned=1 checks=1 findings=1 unread=0
 ## What thinmint does not see
 
 - No cross-file call following, value flow, or helper resolution. Mistakes inside custom helper modules are not reported.
-- Go `if cond { t.Fatal(...) }` guards make a file count as read; `T405` does not judge their condition.
+- Go `if cond { t.Fatal(...) }` guards make a file count as read; `T405` checks unshadowed `len` non-negative comparisons in their condition and does not judge other conditions.
 - Only files collected by each test runner's documented rules and settings are read, judged, and reported as unread during directory and `--changed` scans. A file named directly on the CLI is judged even if the runner would not collect it, and duplicate paths to the same file are judged once. Unrecognized runner configurations (such as Mocha without readable patterns) are noted in output.
 
 ## Unread reporting

@@ -168,29 +168,52 @@ func TestDuplicateCLIPathsJudgedOnce(t *testing.T) {
 }
 
 func TestPytestPythonFilesMultilineAndSlashPatterns(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "pytest.ini"), []byte(
-		"[pytest]\npython_files =\n    check_*.py\n    specs/*.py\n    # comment\n    other_*.py\n",
-	), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	rs := loadRepoSettings(dir)
 	py, ok := language.ForPath("a.py")
 	if !ok {
 		t.Fatal("missing py surface")
 	}
+
+	// Indented multiline list with a blank line and comment inside.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pytest.ini"), []byte(
+		"[pytest]\npython_files =\n    check_*.py\n\n    # comment\n    other_*.py\n",
+	), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rs := loadRepoSettings(dir)
 	for _, tc := range []struct {
 		rel  string
 		want bool
 	}{
 		{"sub/check_foo.py", true},
-		{"specs/one.py", true},
 		{"other/one.py", false},
 		{"other_one.py", true},
 		{"test_default.py", false},
 	} {
 		if got := rs.isCollectedByRunner(tc.rel, py); got != tc.want {
-			t.Errorf("isCollectedByRunner(%q) = %v, want %v (patterns=%v)", tc.rel, got, tc.want, rs.PytestPatterns)
+			t.Errorf("multiline isCollectedByRunner(%q) = %v, want %v (patterns=%v)", tc.rel, got, tc.want, rs.PytestPatterns)
+		}
+	}
+
+	// Patterns with '/' match with pytest fnmatch_ex semantics:
+	// leading '*/' is allowed and '*' matches '/'.
+	slashDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(slashDir, "pytest.ini"), []byte(
+		"[pytest]\npython_files =\n    suite/check_*.py\n\n    suite/*.py\n",
+	), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	slashRS := loadRepoSettings(slashDir)
+	for _, tc := range []struct {
+		rel  string
+		want bool
+	}{
+		{"a/suite/check_x.py", true},
+		{"suite/deep/check_x.py", true},
+		{"other/check_x.py", false},
+	} {
+		if got := slashRS.isCollectedByRunner(tc.rel, py); got != tc.want {
+			t.Errorf("slash isCollectedByRunner(%q) = %v, want %v (patterns=%v)", tc.rel, got, tc.want, slashRS.PytestPatterns)
 		}
 	}
 }
@@ -244,10 +267,12 @@ func TestAcknowledgedPathRelativeToRoot(t *testing.T) {
 }
 
 func TestGoErrorHandlerRequiresErrorProof(t *testing.T) {
-	// Controls: x != nil alone does not prove x is an error.
+	// Controls: x != nil alone does not prove x is an error, nor do t.Error(p),
+	// log.Error(p), a shadowed errors variable, or p in a testify message argument.
 	quiet := scanLang(t, "nonerr_test.go", `package p
 
 import (
+	"errors"
 	"testing"
 	"github.com/stretchr/testify/assert"
 )
@@ -267,16 +292,51 @@ func TestPointerCheckPlain(t *testing.T) {
 		}
 	}
 }
+
+func TestPointerCheckTError(t *testing.T) {
+	p := lookup()
+	if p != nil {
+		if p.Name != "x" {
+			t.Error(p)
+		}
+	}
+}
+
+func TestPointerCheckLogError(t *testing.T) {
+	p := lookup()
+	if p != nil {
+		log.Error(p)
+		assert.Equal(t, "x", p.Name)
+	}
+}
+
+func TestPointerCheckShadowedErrors(t *testing.T) {
+	errors := fakeErrors{}
+	p := lookup()
+	if p != nil {
+		_ = errors.Is(p, target)
+		assert.Equal(t, "x", p.Name)
+	}
+}
+
+func TestPointerCheckMessageArgOnly(t *testing.T) {
+	p := lookup()
+	if p != nil {
+		assert.Error(t, otherErr, p)
+		assert.Equal(t, "x", p.Name)
+	}
+}
 `, WebConfig{})
 	if got := countRule(quiet, "T410"); got != 0 {
 		t.Fatalf("expected 0 T410 findings for non-error nil checks, got %d: %+v", got, quiet.Findings)
 	}
 
-	// Positive: handler calls err.Error() / errors.Is / testify ErrorIs.
+	// Positive: handler calls 0-arg err.Error(), bound errors.Is (including alias),
+	// or testify Error/ErrorIs on the checked argument.
 	pos := scanLang(t, "err_test.go", `package p
 
 import (
-	"errors"
+	errs "errors"
 	"testing"
 	"github.com/stretchr/testify/assert"
 )
@@ -288,17 +348,24 @@ func TestErrMethod(t *testing.T) {
 	}
 }
 
-func TestErrorsIs(t *testing.T) {
+func TestErrorsIsAliased(t *testing.T) {
 	err := run()
 	if err != nil {
-		if !errors.Is(err, target) {
+		if !errs.Is(err, target) {
 			t.Fatalf("unexpected: %v", err)
 		}
 	}
 }
+
+func TestTestifyErrorIs(t *testing.T) {
+	err := run()
+	if err != nil {
+		assert.ErrorIs(t, err, target)
+	}
+}
 `, WebConfig{})
-	if got := countRule(pos, "T410"); got != 2 {
-		t.Fatalf("expected 2 T410 findings for error handlers with proof, got %d: %+v", got, pos.Findings)
+	if got := countRule(pos, "T410"); got != 3 {
+		t.Fatalf("expected 3 T410 findings for error handlers with proof, got %d: %+v", got, pos.Findings)
 	}
 }
 
