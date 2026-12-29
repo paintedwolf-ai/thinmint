@@ -50,11 +50,37 @@ it("changed",()=>{const value: string = render(2); expect(value.length).toBe(2)}
 		}
 	}
 	r := scanRevisions(t, base, now, "T654")
-	supported := map[string]bool{"render_test.go": true, "test_render.py": true}
+	supported := map[string]struct {
+		spanLine    int
+		relatedLine []int
+	}{
+		"render_test.go": {spanLine: 3, relatedLine: []int{3}},
+		"test_render.py": {spanLine: 4, relatedLine: []int{2, 3, 4}},
+	}
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
-			if !strings.Contains(strings.ToLower(g.Test), "render") || !supported[g.Declaration.Path] || f.Witness == nil || len(f.Related) == 0 {
+			want, ok := supported[g.Declaration.Path]
+			if !strings.Contains(strings.ToLower(g.Test), "render") || !ok || f.Witness == nil || len(f.Related) == 0 {
 				t.Fatalf("unexpected finding in %s: %+v", g.Test, f)
+			}
+			if f.Witness.CallName != "render" {
+				t.Errorf("%s: CallName = %q, want render", g.Test, f.Witness.CallName)
+			}
+			if f.Span.Line != want.spanLine {
+				t.Errorf("%s: Span.Line = %d, want %d", g.Test, f.Span.Line, want.spanLine)
+			}
+			var gotLines []int
+			for _, rel := range f.Related {
+				if rel.Path != g.Declaration.Path {
+					t.Errorf("%s: related span path = %q, want %q", g.Test, rel.Path, g.Declaration.Path)
+				}
+				if !slices.Contains(gotLines, rel.Line) {
+					gotLines = append(gotLines, rel.Line)
+				}
+			}
+			slices.Sort(gotLines)
+			if !slices.Equal(gotLines, want.relatedLine) {
+				t.Errorf("%s: related lines = %v, want %v", g.Test, gotLines, want.relatedLine)
 			}
 			if f.Witness.RejectingKind != "equality" || f.RecommendedCheck != "equality" {
 				t.Errorf("%s: missing prior equality in revision guidance: %+v", g.Test, f)
@@ -93,12 +119,40 @@ func TestSequenceRevisionRequiresPreservation(t *testing.T) {
 		base[file] = head + "assert x == [1,2]\n"
 		now[file] = head + body + "\n"
 	}
-	want := map[string]bool{"test_membership": true, "test_presence": true, "test_joint": true, "test_reversed": true}
+	want := map[string]struct {
+		spanLine    int
+		relatedLine []int
+	}{
+		"test_membership": {spanLine: 4, relatedLine: []int{2, 3, 4}},
+		"test_presence":   {spanLine: 4, relatedLine: []int{2, 3, 4}},
+		"test_joint":      {spanLine: 4, relatedLine: []int{2, 3, 4, 5}},
+		"test_reversed":   {spanLine: 4, relatedLine: []int{2, 3, 4, 5}},
+	}
 	r := scanRevisions(t, base, now, "T501", "T504", "T654")
 	for _, g := range r.Groups {
 		for _, f := range g.Findings {
-			if !want[g.Test] || f.Rule.ID != "T654" || f.Witness == nil || len(f.Related) == 0 {
+			spec, ok := want[g.Test]
+			if !ok || f.Rule.ID != "T654" || f.Witness == nil || len(f.Related) == 0 {
 				t.Fatalf("unexpected %s %+v", g.Test, f)
+			}
+			if f.Witness.CallName != "render" {
+				t.Errorf("%s: CallName = %q, want render", g.Test, f.Witness.CallName)
+			}
+			if f.Span.Line != spec.spanLine {
+				t.Errorf("%s: Span.Line = %d, want %d", g.Test, f.Span.Line, spec.spanLine)
+			}
+			var gotLines []int
+			for _, rel := range f.Related {
+				if rel.Path != g.Declaration.Path {
+					t.Errorf("%s: related path = %q, want %q", g.Test, rel.Path, g.Declaration.Path)
+				}
+				if !slices.Contains(gotLines, rel.Line) {
+					gotLines = append(gotLines, rel.Line)
+				}
+			}
+			slices.Sort(gotLines)
+			if !slices.Equal(gotLines, spec.relatedLine) {
+				t.Errorf("%s: related lines = %v, want %v", g.Test, gotLines, spec.relatedLine)
 			}
 			delete(want, g.Test)
 			var alt []int
@@ -272,14 +326,15 @@ func TestDeclaredSequenceWitnesses(t *testing.T) {
 	t.Run("changed", func(t *testing.T) {
 		r := scanRevisions(t, sequenceTests(old), sequenceTests(now), "T654")
 		want := map[string]struct {
-			orig   []int
-			admits func([]int) bool
+			callName string
+			orig     []int
+			admits   func([]int) bool
 		}{
-			"TestExplicit": {[]int{1, 0}, func(v []int) bool { return len(v) == 2 }},
-			"TestNamed":    {[]int{1, 1}, func(v []int) bool { return len(v) == 2 && slices.Contains(v, 1) }},
-			"TestAlias":    {[]int{1, 1}, func(v []int) bool { return len(v) == 2 && slices.Contains(v, 1) }},
-			"TestList":     {[]int{1}, func(v []int) bool { return slices.Contains(v, 1) }},
-			"TestVariable": {[]int{1}, func(v []int) bool { return len(v) == 1 }},
+			"TestExplicit": {"fixed", []int{1, 0}, func(v []int) bool { return len(v) == 2 }},
+			"TestNamed":    {"named", []int{1, 1}, func(v []int) bool { return len(v) == 2 && slices.Contains(v, 1) }},
+			"TestAlias":    {"alias", []int{1, 1}, func(v []int) bool { return len(v) == 2 && slices.Contains(v, 1) }},
+			"TestList":     {"list", []int{1}, func(v []int) bool { return slices.Contains(v, 1) }},
+			"TestVariable": {"variable", []int{1}, func(v []int) bool { return len(v) == 1 }},
 		}
 		for _, g := range r.Groups {
 			for _, f := range g.Findings {
@@ -293,6 +348,14 @@ func TestDeclaredSequenceWitnesses(t *testing.T) {
 					t.Errorf("%s: invalid witness evidence %+v", g.Test, f.Witness)
 					delete(want, g.Test)
 					continue
+				}
+				if f.Witness.CallName != w.callName || f.Span.Path != g.Declaration.Path || f.Span.Line != g.Declaration.Line || len(f.Related) == 0 {
+					t.Errorf("%s: unexpected attribution span=%+v related=%+v call=%q want=%q", g.Test, f.Span, f.Related, f.Witness.CallName, w.callName)
+				}
+				for _, rel := range f.Related {
+					if rel.Path != g.Declaration.Path || rel.Line != g.Declaration.Line {
+						t.Errorf("%s: related span %+v outside test line %d", g.Test, rel, g.Declaration.Line)
+					}
 				}
 				alt, validInts := decodeIntSlice(f.Witness.Value)
 				if !validInts || slices.Equal(alt, w.orig) || !w.admits(alt) {
