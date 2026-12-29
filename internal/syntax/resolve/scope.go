@@ -199,7 +199,7 @@ func newFile(t *syntax.Tree) *file {
 		f.prune()
 	}
 	f.exportList = sync.OnceValues(f.readExports)
-	f.calls = sync.OnceValue(func() callList { return listCalls(f.root, f.rules) })
+	f.calls = sync.OnceValue(f.listCalls)
 	f.owned = sync.OnceValue(f.listOwned)
 	return f
 }
