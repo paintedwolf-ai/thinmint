@@ -50,8 +50,20 @@ func samples(t *testing.T, name string) []*sample {
 	if err != nil {
 		t.Fatal(err)
 	}
+	all, err := parseSamples(name, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return all
+}
+
+func parseSamples(name string, data []byte) ([]*sample, error) {
+	parts := strings.Split("\n"+string(data), "\n=== ")
+	if strings.TrimSpace(parts[0]) != "" || len(parts) < 2 {
+		return nil, fmt.Errorf("%s: damaged or missing first case header", name)
+	}
 	var all []*sample
-	for _, text := range strings.Split("\n"+string(data), "\n=== ")[1:] {
+	for _, text := range parts[1:] {
 		head, rest, _ := strings.Cut(text, "\n--- ")
 		lines := strings.Split(strings.TrimSpace(head), "\n")
 		s := &sample{name: lines[0], files: map[string]string{}}
@@ -59,7 +71,7 @@ func samples(t *testing.T, name string) []*sample {
 		for _, line := range lines[1:] {
 			key, value, _ := strings.Cut(line, ": ")
 			if keys[key] == nil || value == "" || *keys[key] != "" {
-				t.Fatalf("%s: %s: line %q", name, s.name, line)
+				return nil, fmt.Errorf("%s: %s: line %q", name, s.name, line)
 			}
 			*keys[key] = value
 		}
@@ -77,11 +89,28 @@ func samples(t *testing.T, name string) []*sample {
 			}
 		}
 		if asked != 1 || s.file == "" {
-			t.Fatalf("%s: %s: a case needs one answer and a place", name, s.name)
+			return nil, fmt.Errorf("%s: %s: a case needs one answer and a place", name, s.name)
 		}
 		all = append(all, s)
 	}
-	return all
+	return all, nil
+}
+
+func TestParseSamplesRejectsDamagedFirstLine(t *testing.T) {
+	t.Parallel()
+	const valid = "=== ok\nis: a.py:1 function\n--- a.py\ndef f(): pass\nf() #? f\n"
+	if got, err := parseSamples("good.cases", []byte(valid)); err != nil || len(got) != 1 {
+		t.Fatalf("valid case file failed: %v (len=%d)", err, len(got))
+	}
+	for name, bad := range map[string]string{
+		"truncated header":   "== broken\nis: a.py:1 function\n--- a.py\ndef f(): pass\nf() #? f\n",
+		"leading garbage":    "garbage\n" + valid,
+		"empty file":         "   \n",
+	} {
+		if _, err := parseSamples(name+".cases", []byte(bad)); err == nil {
+			t.Errorf("%s: expected error for damaged first line, got nil", name)
+		}
+	}
 }
 
 // marked finds the last name or member on the marked line that has the text.

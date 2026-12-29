@@ -325,7 +325,13 @@ var signs = map[string]string{string(OpSub): string(OpNeg), string(OpAdd): strin
 // tokenBefore returns the place of the last token between from and an operand,
 // where only parentheses may follow it.
 func (t tight) tokenBefore(from int, operand Span) Span {
-	text := strings.TrimRight(string(t.source[from:operand.Start]), "( \t\r\n")
+	raw := slices.Clone(t.source[from:operand.Start])
+	for _, m := range comments.FindAllIndex(raw, -1) {
+		for i := m[0]; i < m[1]; i++ {
+			raw[i] = ' '
+		}
+	}
+	text := strings.TrimRight(string(raw), "( \t\r\n")
 	at := from + max(len(text)-1, 0)
 	s := t.place(at, operand)
 	s.End = at + 1

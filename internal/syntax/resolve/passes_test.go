@@ -20,15 +20,25 @@ func TestTouchesBesideManyUses(t *testing.T) {
 		for i := range files {
 			source[fmt.Sprintf("a%d_test.go", i)] = fmt.Sprintf("package m\n\nfunc use%d() {\n\ttable[\"k\"] = %d\n\tset(\"a\")\n\tif table[\"k\"] != %d {\n\t\tpanic(table)\n\t}\n}\n\nfunc other%d() {\n\ttable := 1\n\t_ = table\n}\n", i, i, i, i)
 		}
-		p := project(t, nil, source)
+		trees, support := parsed(t, source)
 		ask := func(file, name string) float64 {
-			tree, _ := p.Tree(file)
-			fn := tree.Root().All(syntax.PartItems)[slices.IndexFunc(tree.Root().All(syntax.PartItems), func(n syntax.Node) bool { return n.Name() == name })]
-			got := p.Touches(fn)
-			if name != "own" && (len(got.Writes) != 1 || got.Writes[0].Name != "table") || name == "own" && len(got.Writes) != 0 {
-				t.Errorf("%s writes %v", name, got.Writes)
+			const runs = 5
+			programs := make([]*Program, runs+1)
+			var fn syntax.Node
+			for i := range programs {
+				programs[i] = New(trees, support, nil, nil)
 			}
-			return testing.AllocsPerRun(5, func() { p.Touches(fn) })
+			tree, _ := programs[0].Tree(file)
+			fn = tree.Root().All(syntax.PartItems)[slices.IndexFunc(tree.Root().All(syntax.PartItems), func(n syntax.Node) bool { return n.Name() == name })]
+			run := 0
+			return testing.AllocsPerRun(runs, func() {
+				p := programs[run]
+				run++
+				got := p.Touches(fn)
+				if name != "own" && (len(got.Writes) != 1 || got.Writes[0].Name != "table") || name == "own" && len(got.Writes) != 0 {
+					t.Errorf("%s writes %v", name, got.Writes)
+				}
+			})
 		}
 		return ask("a.go", "set"), ask("b.go", "own")
 	}

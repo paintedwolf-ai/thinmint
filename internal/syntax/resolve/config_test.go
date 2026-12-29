@@ -46,3 +46,41 @@ func TestPackageSearchIndexes(t *testing.T) {
 	expect(t, p, "use.py", []want{{"#1", "fee", "unknown"}})
 	expect(t, p, "use.js", []want{{"#1", "fee", "fees.js:1 function"}})
 }
+
+func TestConfigPathsInheritance(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		child string
+		want  string
+	}{
+		"missing paths inherits parent": {
+			child: `{"extends": "./tsconfig.base.json"}`,
+			want:  "parent.ts:1 function",
+		},
+		"empty paths clears parent": {
+			child: `{"extends": "./tsconfig.base.json", "compilerOptions": {"paths": {}}}`,
+			want:  "external @app/mod.fee",
+		},
+		"replaced paths overrides parent": {
+			child: `{"extends": "./tsconfig.base.json", "compilerOptions": {"paths": {"@app/*": ["./child/*"]}}}`,
+			want:  "mod.ts:1 function",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{
+				"tsconfig.base.json": `{"compilerOptions": {"paths": {"@app/*": ["./base/*"]}}}`,
+				"tsconfig.json":      tc.child,
+				"base/mod.ts":        "export function fee() { return 1 }\n",
+				"child/mod.ts":       "export function fee() { return 2 }\n",
+				"use.ts":             "import {fee} from '@app/mod'\nfee() // #1\n",
+			}
+			// Rename base/mod.ts to distinguish parent vs child clearly.
+			files["base/parent.ts"] = files["base/mod.ts"]
+			delete(files, "base/mod.ts")
+			files["tsconfig.base.json"] = `{"compilerOptions": {"paths": {"@app/mod": ["./base/parent.ts"]}}}`
+			p := project(t, nil, files)
+			expect(t, p, "use.ts", []want{{"#1", "fee", tc.want}})
+		})
+	}
+}
