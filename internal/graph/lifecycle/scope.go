@@ -243,13 +243,19 @@ func (e *engine) declareAll(items []syntax.Node, s *scope, m mark) {
 			}
 		case syntax.Function, syntax.Field, syntax.Binding:
 			e.declare(n, s, m)
-			e.stops(valueOf(n), s, m)
+			if v := valueOf(n); !v.IsElement() {
+				e.stops(v, s, m)
+			}
 		case syntax.Import:
 			e.adopt(n, s, m)
 		case syntax.Exit:
-			e.stops(n.One(syntax.PartValue), s, m)
+			if v := n.One(syntax.PartValue); !v.IsElement() {
+				e.stops(v, s, m)
+			}
 		case syntax.Call:
-			e.stops(n, s, m)
+			if !n.IsElement() {
+				e.stops(n, s, m)
+			}
 		}
 	}
 }
@@ -343,7 +349,7 @@ func (e *engine) stops(n syntax.Node, s *scope, m mark) {
 	if n.Kind() == syntax.Call {
 		name = n.One(syntax.PartCallee)
 	}
-	if name.Kind() != syntax.Name && name.Kind() != syntax.Member {
+	if !name.Valid() || name.Kind() != syntax.Name && name.Kind() != syntax.Member {
 		return
 	}
 	id := e.Identity(name)
