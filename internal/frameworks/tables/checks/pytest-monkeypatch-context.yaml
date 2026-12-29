@@ -4,8 +4,15 @@ surfaces: [py]
 bind: [{chain: pytest-monkeypatch-context}]
 names:
   setattr:
-  - {takes: {count: [2], names: [target, name, value, raising]}, effect: double, replaces: {argument: 0}, during: block, original: not_called, sets: binding, operands: [{result: 1}]}
-  - {takes: {count: [3, 4], names: [target, name, value, raising]}, effect: double, replaces: {object: 0, member: 1}, during: block, original: not_called, sets: binding, operands: [{result: 2}, {arguments: 3}]}
+    takes: {count: [2, 3, 4], names: [target, name, value, raising]}
+    effect: double
+    replaces: {argument: 0}
+    during: block
+    original: not_called
+    sets: binding
+    operands: [{result: 1}, {arguments: 3}]
+    options:
+    - {at: {argument: 2}, not: [], then: {replaces: {object: 0, member: 1}, operands: [{result: 2}, {arguments: 3}]}}
   setitem: {effect: scoped_state, during: block, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}
   delitem: setitem
   syspath_prepend: setitem

@@ -65,11 +65,23 @@ func (s *Set) settle() error {
 		}
 		for _, name := range sortedNames(t.Lifecycle) {
 			for _, r := range t.Lifecycle[name] {
-				named := r.Convention != nil && r.Convention.FileOption != "" || r.Marks != nil && (r.Marks.Given != nil || r.Marks.Declared != nil)
+				rows := make([]*LifecycleRow, 1, 1+len(r.Options))
+				rows[0] = r
+				for _, o := range r.Options {
+					if o.row != nil {
+						rows = append(rows, o.row)
+					}
+				}
+				named := slices.ContainsFunc(rows, func(row *LifecycleRow) bool {
+					return row.Convention != nil && row.Convention.FileOption != "" || row.Marks != nil && (row.Marks.Given != nil || row.Marks.Declared != nil)
+				})
+				hasMarks := slices.ContainsFunc(rows, func(row *LifecycleRow) bool {
+					return row.Marks != nil
+				})
 				if named && !stated[t.Framework] {
 					errs = append(errs, fmt.Errorf("%s: %s names an option, and no table states the settings of %s", t.Name, name, t.Framework))
 				}
-				if r.Marks != nil && !read[t.Framework] {
+				if hasMarks && !read[t.Framework] {
 					errs = append(errs, fmt.Errorf("%s: %s has marks, and no table states who reads the marks of %s", t.Name, name, t.Framework))
 				}
 			}
