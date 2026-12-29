@@ -360,38 +360,79 @@ func pairFileTests(old, current *snapshot, moves fileMoves, from, path string, b
 }
 
 func pairUntouchedTests(before, after []*graph.Test) map[*graph.Test]*graph.Test {
-	if len(before) == 0 || len(before) != len(after) {
-		return nil
+	type declKey struct {
+		path       string
+		start, end int
 	}
-	type declSpan struct{ start, end int }
-	bySpan := make(map[declSpan][]*graph.Test, len(before))
+	bByKey := make(map[declKey][]*graph.Test, len(before))
 	for _, t := range before {
-		k := declSpan{t.Span.Start, t.Span.End}
-		bySpan[k] = append(bySpan[k], t)
+		k := declKey{t.Span.Path, t.Span.Start, t.Span.End}
+		bByKey[k] = append(bByKey[k], t)
+	}
+	aByKey := make(map[declKey][]*graph.Test, len(after))
+	for _, t := range after {
+		k := declKey{t.Span.Path, t.Span.Start, t.Span.End}
+		aByKey[k] = append(aByKey[k], t)
 	}
 	paired := make(map[*graph.Test]*graph.Test, len(after))
-	for _, t := range after {
-		k := declSpan{t.Span.Start, t.Span.End}
-		list := bySpan[k]
-		if len(list) == 0 {
-			return nil
+	for k, as := range aByKey {
+		bs := bByKey[k]
+		if len(bs) != len(as) || len(as) == 0 {
+			continue
 		}
-		paired[t] = list[0]
-		bySpan[k] = list[1:]
+		if len(as) == 1 {
+			if bs[0].Path == as[0].Path && bs[0].Name == as[0].Name && bs[0].Lang == as[0].Lang {
+				paired[as[0]] = bs[0]
+			}
+			continue
+		}
+		used := make([]bool, len(bs))
+		group := make(map[*graph.Test]*graph.Test, len(as))
+		complete := true
+		for _, a := range as {
+			matched := false
+			for i, b := range bs {
+				if !used[i] && graph.SameFacts(b, a) {
+					used[i] = true
+					group[a] = b
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				complete = false
+				break
+			}
+		}
+		if complete {
+			for a, b := range group {
+				paired[a] = b
+			}
+		}
 	}
 	return paired
+}
+
+// pairFileTests aligns sites and pairs tests between one prior file and one
+// current file, computing the positional-row inventory when needed.
+func pairFileTests(old, current *snapshot, moves fileMoves, from, path string, before, after []*graph.Test) (registrationSites, map[registration]enrollment, map[string]*graph.Test, map[*graph.Test]*graph.Test) {
+	sites := moves.sitesBetween(old, current, from, path)
+	if from == path && old.files[path] != "" && old.files[path] == current.files[path] && !old.bad[path] && !current.bad[path] {
+		if paired := pairUntouchedTests(before, after); len(paired) == len(after) {
+			return sites, nil, nil, paired
+		}
+	}
+	var settled map[registration]enrollment
+	var residual map[string]*graph.Test
+	if slices.ContainsFunc(after, positional) {
+		settled, residual = sites.inventory()
+	}
+	return sites, settled, residual, pairTests(before, after, sites, settled)
 }
 
 // pair resolves shared uncertainty once per file. Identical bytes permit
 // site comparisons. Across edits an unresolved row leaves its family open.
 func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path string, tests []*graph.Test, others func() (*candidateSources, error)) error {
-	if from == path && old.files[path] != "" && old.files[path] == current.files[path] && !old.bad[path] && !current.bad[path] {
-		if paired := pairUntouchedTests(p.tests, tests); paired != nil {
-			p.sites = moves.sitesBetween(old, current, from, path)
-			p.paired = paired
-			return nil
-		}
-	}
 	var settled map[registration]enrollment
 	var residual map[string]*graph.Test
 	p.sites, settled, residual, p.paired = pairFileTests(old, current, moves, from, path, p.tests, tests)

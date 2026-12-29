@@ -210,4 +210,89 @@ func TestUntouchedFilePairing(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("imported_rows_changed_same_count_pairs_only_matching_facts", func(t *testing.T) {
+		testFile := "import pytest\nfrom cases import ROWS\n\n@pytest.mark.parametrize('a,b', ROWS)\ndef test_rows(a, b):\n    assert a == b\n"
+		base := map[string]string{
+			"cases.py":     "ROWS = [(1, 1), (2, 3)]\n",
+			"test_keep.py": testFile,
+		}
+		after := map[string]string{
+			"cases.py":     "ROWS = [(2, 3), (4, 4)]\n",
+			"test_keep.py": testFile,
+		}
+		r := scanRevisions(t, base, after, "T405")
+		foundNew := false
+		for _, g := range r.Groups {
+			if g.Declaration.Path == "test_keep.py" {
+				for _, fi := range g.Findings {
+					if fi.Rule.ID == "T405" && r.IsNewFinding(g, fi.ID) {
+						foundNew = true
+					}
+				}
+			}
+		}
+		if !foundNew {
+			t.Fatalf("expected changed imported row (4,4) to report new T405, got groups=%+v", r.Groups)
+		}
+	})
+
+	t.Run("imported_rows_swapped_nothing_new", func(t *testing.T) {
+		testFile := "import pytest\nfrom cases import ROWS\n\n@pytest.mark.parametrize('a,b', ROWS)\ndef test_rows(a, b):\n    assert a == b\n"
+		base := map[string]string{
+			"cases.py":     "ROWS = [(1, 1), (2, 3)]\n",
+			"test_keep.py": testFile,
+		}
+		after := map[string]string{
+			"cases.py":     "ROWS = [(2, 3), (1, 1)]\n",
+			"test_keep.py": testFile,
+		}
+		r := scanRevisions(t, base, after, "T405")
+		for _, g := range r.Groups {
+			if g.Declaration.Path == "test_keep.py" {
+				for _, fi := range g.Findings {
+					if r.IsNewFinding(g, fi.ID) {
+						t.Fatalf("swapped imported rows must not report a new finding: %+v", fi)
+					}
+				}
+			}
+		}
+	})
+
+	t.Run("go_t_run_imported_rows_swapped_nothing_new", func(t *testing.T) {
+		testFile := `package demo
+
+import "testing"
+
+func TestRows(t *testing.T) {
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.a != tc.b {
+				t.Errorf("%d != %d", tc.a, tc.b)
+			}
+		})
+	}
+}
+`
+		base := map[string]string{
+			"go.mod":       "module example.com/demo\n\ngo 1.22\n",
+			"cases.go":     "package demo\n\ntype row struct{ name string; a, b int }\nvar rows = []row{{name: \"x\", a: 1, b: 1}, {name: \"y\", a: 2, b: 3}}\n",
+			"demo_test.go": testFile,
+		}
+		after := map[string]string{
+			"go.mod":       base["go.mod"],
+			"cases.go":     "package demo\n\ntype row struct{ name string; a, b int }\nvar rows = []row{{name: \"y\", a: 2, b: 3}, {name: \"x\", a: 1, b: 1}}\n",
+			"demo_test.go": testFile,
+		}
+		r := scanRevisions(t, base, after, "T405")
+		for _, g := range r.Groups {
+			if g.Declaration.Path == "demo_test.go" {
+				for _, fi := range g.Findings {
+					if r.IsNewFinding(g, fi.ID) {
+						t.Fatalf("swapped Go t.Run imported rows must not report a new finding: %+v", fi)
+					}
+				}
+			}
+		}
+	})
 }
