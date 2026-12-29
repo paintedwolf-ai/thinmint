@@ -275,3 +275,62 @@ func pyParamsContainName(fn syntax.Node, name string) bool {
 	}
 	return false
 }
+
+func goIsBenchmarkParam(fn syntax.Node, testingAliases map[string]bool) bool {
+	for _, p := range fn.All(syntax.PartParameters) {
+		if p.Kind() != syntax.Parameter {
+			continue
+		}
+		typ := p.One(syntax.PartType)
+		if !typ.Valid() {
+			continue
+		}
+		src := strings.TrimPrefix(strings.TrimSpace(fn.Tree().Source(typ.Span())), "*")
+		pkg, typeName, ok := strings.Cut(src, ".")
+		if ok && testingAliases[pkg] && typeName == "B" {
+			return true
+		}
+	}
+	return false
+}
+
+func goFnCallsRecover(fn syntax.Node) bool {
+	found := false
+	var visit func(syntax.Node, bool)
+	visit = func(n syntax.Node, inDefer bool) {
+		if !n.Valid() || found {
+			return
+		}
+		if n != fn && n.Kind() == syntax.Function {
+			return
+		}
+		if n != fn && n.Kind() == syntax.Lambda && !inDefer {
+			return
+		}
+		nextDefer := inDefer || n.Kind() == syntax.Defer
+		if n.Kind() == syntax.Call {
+			if c := n.One(syntax.PartCallee); c.Valid() && c.Kind() == syntax.Name && c.Name() == "recover" {
+				found = true
+				return
+			}
+		}
+		for _, ch := range n.Children() {
+			visit(ch, nextDefer)
+		}
+	}
+	visit(fn, false)
+	return found
+}
+
+func isInsideExpectArg(fn syntax.Node, env webEnv) bool {
+	arg := fn.Parent()
+	if !arg.Valid() || arg.Kind() != syntax.Argument {
+		return false
+	}
+	call := arg.Parent()
+	if !call.Valid() || call.Kind() != syntax.Call {
+		return false
+	}
+	_, ok := matchWebExpectCall(call, env)
+	return ok
+}
