@@ -326,6 +326,7 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 			old.unread[from] = reason
 		}
 	}
+	seenBaseErrors := map[Unanalyzed]bool{}
 	for i, part := range reports {
 		if loss != nil && loss[i] != readable {
 			current.parsing[paths[i]] = loss[i]
@@ -346,7 +347,15 @@ func (r *Report) analyzeFiles(p *query.Plan, o Options, current, old *snapshot, 
 			a.addCut(limit, c.first, slices.Collect(maps.Keys(c.tests))...)
 		}
 		a.Warnings = append(a.Warnings, b.Warnings...)
-		a.Errors = append(a.Errors, b.Errors...)
+		for _, e := range b.Errors {
+			if strings.HasPrefix(e.Reason, inBase) {
+				if seenBaseErrors[e] {
+					continue
+				}
+				seenBaseErrors[e] = true
+			}
+			a.Errors = append(a.Errors, e)
+		}
 		a.UnanalyzedPaths = append(a.UnanalyzedPaths, b.UnanalyzedPaths...)
 		for k, v := range b.Unknowns.Extents {
 			a.Unknowns.Extents[k] += v

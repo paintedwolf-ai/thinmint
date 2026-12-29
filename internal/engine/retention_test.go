@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -112,4 +113,138 @@ func TestFullFileRefusalKeepsFirstDefect(t *testing.T) {
 	if r.Run.Incomplete(false) || !r.Run.Incomplete(true) {
 		t.Fatalf("limitOnly: Incomplete(false)=%v Incomplete(true)=%v, want false/true", r.Run.Incomplete(false), r.Run.Incomplete(true))
 	}
+}
+
+func TestComparisonRefusalWithDefectRecordsError(t *testing.T) {
+	rules := fmt.Sprintf(callsTemplate, "fact: [pure, op]")
+	plan, err := query.Compile([]query.Source{{Name: "calls.yaml", Data: []byte(rules)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusalWithDefect := func(path, defect string) error {
+		live := &graphlower.Retention{Path: path, Limit: graph.FileLimit}
+		live.NoteDefect(defect)
+		return live.Keep(graph.FileLimit + 1)
+	}
+
+	t.Run("current file lower", func(t *testing.T) {
+		current := snapshot{
+			digest:   "new",
+			selected: map[string]bool{"test_a.py": true},
+			read: func(path string, _ graphlower.Consumer) ([]*graph.Test, error) {
+				return nil, refusalWithDefect(path, "current lower defect")
+			},
+		}
+		old := snapshot{digest: "old", bad: map[string]bool{}, unread: map[string]string{}}
+		r := newReport(plan.Digest)
+		if err := r.analyzeFiles(plan, Options{}, &current, &old, fileMoves{}); err != nil {
+			t.Fatalf("analyzeFiles: %v", err)
+		}
+		want := []Unanalyzed{{Path: "test_a.py", Reason: "current lower defect"}}
+		if !slices.Equal(r.Run.Errors, want) {
+			t.Fatalf("Run.Errors = %+v, want %+v", r.Run.Errors, want)
+		}
+		if !r.Run.Incomplete(false) {
+			t.Fatal("expected Incomplete(false)=true")
+		}
+	})
+
+	t.Run("base file priorTests", func(t *testing.T) {
+		current := snapshot{
+			digest:   "new",
+			selected: map[string]bool{"test_a.py": true},
+			files:    map[string]string{"test_a.py": "d-new"},
+			tracked:  map[string]bool{"test_a.py": true},
+			read: func(path string, _ graphlower.Consumer) ([]*graph.Test, error) {
+				tests := revision(1, "")[:1]
+				tests[0].Path = path
+				return tests, nil
+			},
+		}
+		old := snapshot{
+			digest:  "old",
+			files:   map[string]string{"test_a.py": "d-old"},
+			tracked: map[string]bool{"test_a.py": true},
+			bad:     map[string]bool{},
+			unread:  map[string]string{},
+			read: func(path string, _ graphlower.Consumer) ([]*graph.Test, error) {
+				return nil, refusalWithDefect(path, "base priorTests defect")
+			},
+		}
+		r := newReport(plan.Digest)
+		if err := r.analyzeFiles(plan, Options{}, &current, &old, fileMoves{}); err != nil {
+			t.Fatalf("analyzeFiles: %v", err)
+		}
+		want := []Unanalyzed{{Path: "test_a.py", Reason: inBase + "base priorTests defect"}}
+		if !slices.Equal(r.Run.Errors, want) {
+			t.Fatalf("Run.Errors = %+v, want %+v", r.Run.Errors, want)
+		}
+		if !r.Run.Incomplete(false) {
+			t.Fatal("expected Incomplete(false)=true")
+		}
+	})
+
+	t.Run("removed base file priorCandidates deduplicated across changed family files", func(t *testing.T) {
+		current := snapshot{
+			digest:   "new",
+			selected: map[string]bool{"test_a.py": true, "test_b.py": true},
+			files:    map[string]string{"test_a.py": "d-a", "test_b.py": "d-b"},
+			tracked:  map[string]bool{"test_a.py": true, "test_b.py": true},
+			read: func(path string, _ graphlower.Consumer) ([]*graph.Test, error) {
+				tests := revision(1, "")[:1]
+				tests[0].Path = path
+				tests[0].Name = "added_" + path
+				return tests, nil
+			},
+		}
+		old := snapshot{
+			digest:  "old",
+			files:   map[string]string{"test_removed.py": "d-removed"},
+			tracked: map[string]bool{"test_removed.py": true},
+			bad:     map[string]bool{},
+			unread:  map[string]string{},
+			read: func(path string, _ graphlower.Consumer) ([]*graph.Test, error) {
+				if path == "test_removed.py" {
+					return nil, refusalWithDefect(path, "removed base defect")
+				}
+				return nil, nil
+			},
+		}
+		r := newReport(plan.Digest)
+		if err := r.analyzeFiles(plan, Options{}, &current, &old, fileMoves{}); err != nil {
+			t.Fatalf("analyzeFiles: %v", err)
+		}
+		want := []Unanalyzed{{Path: "test_removed.py", Reason: inBase + "removed base defect"}}
+		if !slices.Equal(r.Run.Errors, want) {
+			t.Fatalf("Run.Errors = %+v, want %+v", r.Run.Errors, want)
+		}
+		if !r.Run.Incomplete(false) {
+			t.Fatal("expected Incomplete(false)=true")
+		}
+	})
+
+	t.Run("identical inputs coverIdentical", func(t *testing.T) {
+		sel := newSelection([]string{"test_a.py"}, nil, nil)
+		sel.coverage["test_a.py"].read = []string{"test_a.py"}
+		current := snapshot{
+			digest:  "same",
+			named:   sel,
+			parsing: map[string]parseCoverage{},
+			read: func(path string, _ graphlower.Consumer) ([]*graph.Test, error) {
+				return nil, refusalWithDefect(path, "identical cover defect")
+			},
+		}
+		old := snapshot{digest: "same"}
+		r := newReport(plan.Digest)
+		if err := r.analyzeFiles(plan, Options{}, &current, &old, fileMoves{}); err != nil {
+			t.Fatalf("analyzeFiles: %v", err)
+		}
+		want := []Unanalyzed{{Path: "test_a.py", Reason: "identical cover defect"}}
+		if !slices.Equal(r.Run.Errors, want) {
+			t.Fatalf("Run.Errors = %+v, want %+v", r.Run.Errors, want)
+		}
+		if !r.Run.Incomplete(false) {
+			t.Fatal("expected Incomplete(false)=true")
+		}
+	})
 }
