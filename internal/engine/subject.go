@@ -10,7 +10,7 @@ import (
 // A field name alone cannot tell apart the results of fetch(1) and fetch(2)
 // after the same variable has held both. Never compare a truncated key.
 func revisionCheckKey(c *graph.Check) string {
-	if c.Kind != "condition" {
+	if c.Kind != "condition" && !c.Relation.Open {
 		key, _ := operandKey(c.Operands, nil, c.Kind, c.Variant)
 		return key
 	}
