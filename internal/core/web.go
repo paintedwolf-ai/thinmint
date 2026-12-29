@@ -526,7 +526,7 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc testSc
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
 		}
-		if tc.testID != 0 && isWebExplicitFailCall(n, env) {
+		if tc.testID != 0 && isWebTrackerOnlyCheck(n, env, tc.active == nil) {
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
 		}
 	}
@@ -535,13 +535,16 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc testSc
 	}
 }
 
-func isWebExplicitFailCall(call syntax.Node, env webEnv) bool {
+func isWebTrackerOnlyCheck(call syntax.Node, env webEnv, outsideHandler bool) bool {
 	callee := call.One(syntax.PartCallee)
 	if !callee.Valid() {
 		return false
 	}
-	if callee.Kind() == syntax.Name && (callee.Name() == "fail" || callee.Name() == "assert") {
-		return true
+	if callee.Kind() == syntax.Name {
+		if callee.Name() == "fail" || callee.Name() == "assert" {
+			return true
+		}
+		return outsideHandler && strings.HasPrefix(callee.Name(), "assert")
 	}
 	if callee.Kind() == syntax.Member {
 		obj := callee.One(syntax.PartObject)
@@ -553,21 +556,36 @@ func isWebExplicitFailCall(call syntax.Node, env webEnv) bool {
 			if obj.Name() == "assert" {
 				return true
 			}
-			if _, ok := env.expectAliases[obj.Name()]; ok && (name.Name() == "fail" || name.Name() == "unreachable") {
-				return true
+			if _, ok := env.expectAliases[obj.Name()]; ok {
+				switch name.Name() {
+				case "fail", "unreachable", "assertions", "hasAssertions":
+					return true
+				}
 			}
 			if obj.Name() == "done" && name.Name() == "fail" {
 				return true
 			}
+			if obj.Name() == "t" && name.Name() == "plan" {
+				return true
+			}
 		}
-		// Match `expect(...).rejects.<matcher>(...)` chains.
+		// Match `expect(...).rejects.<matcher>(...)` and (outside handlers)
+		// any member chain containing an `assert*` or `should` segment.
 		hasRejects := false
-		cur := obj
+		cur := callee
 		for cur.Valid() && cur.Kind() == syntax.Member {
-			if m := cur.One(syntax.PartName); m.Valid() && m.Name() == "rejects" {
-				hasRejects = true
+			if m := cur.One(syntax.PartName); m.Valid() {
+				if m.Name() == "rejects" {
+					hasRejects = true
+				}
+				if outsideHandler && (strings.HasPrefix(m.Name(), "assert") || m.Name() == "should") {
+					return true
+				}
 			}
 			cur = cur.One(syntax.PartObject)
+		}
+		if outsideHandler && cur.Valid() && cur.Kind() == syntax.Name && strings.HasPrefix(cur.Name(), "assert") {
+			return true
 		}
 		if hasRejects && cur.Valid() && cur.Kind() == syntax.Call {
 			if ec := cur.One(syntax.PartCallee); ec.Valid() && ec.Kind() == syntax.Name {

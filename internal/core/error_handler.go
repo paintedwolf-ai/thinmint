@@ -91,6 +91,9 @@ func (s *handlerTracker) evaluate(tree *syntax.Tree) []Check {
 		if insideUnconditionalLoop(h.stmt, h.testRoot) {
 			continue
 		}
+		if (h.lang == "js" || h.lang == "ts") && handlerUsesTestParam(h.testRoot, h.body) {
+			continue
+		}
 		if hasCheckOutside(s.checks, h.testID, spansByTest[h.testID]) {
 			continue
 		}
@@ -333,6 +336,24 @@ func extractHandlerErrName(h syntax.Node) string {
 		return t.Name()
 	}
 	return ""
+}
+
+func handlerUsesTestParam(testRoot, body syntax.Node) bool {
+	if !testRoot.Valid() || !body.Valid() {
+		return false
+	}
+	for _, p := range testRoot.All(syntax.PartParameters) {
+		if p.Kind() != syntax.Parameter {
+			continue
+		}
+		target := p.One(syntax.PartTarget)
+		if target.Valid() && target.Kind() == syntax.Name && target.Name() != "" {
+			if astReadsName(body, target.Name()) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func insideUnconditionalLoop(stmt, testRoot syntax.Node) bool {

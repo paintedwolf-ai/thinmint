@@ -68,6 +68,20 @@ from hypothesis import given, strategies as st
 def local_helper():
 	pass
 
+@pytest.mark.xfail
+def test_xfail():
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+
+def test_other_assert_lib():
+	m.assert_called_once()
+	try:
+		ext_call()
+	except ValueError as e:
+		assert "boom" in str(e)
+
 @given(st.text())
 def test_hypothesis_given(s):
 	try:
@@ -135,6 +149,13 @@ def test_assert_not_e():
 		assert not e
 
 class MyTest(unittest.TestCase):
+	@unittest.expectedFailure
+	def test_expected_failure(self):
+		try:
+			ext_call()
+		except ValueError as e:
+			assert "boom" in str(e)
+
 	def test_unittest_fail(self):
 		try:
 			ext_call()
@@ -278,6 +299,54 @@ test("bad assert", () => {
 	quiet := scanLang(t, "q.test.ts", `
 import assert from "node:assert";
 import { expect, test } from "vitest";
+test("expectAssertions", () => {
+	expect.assertions(1);
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("expectHasAssertions", () => {
+	expect.hasAssertions();
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("tPlan", (t) => {
+	t.plan(1);
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("callbackInHandler", (finish) => {
+	try {
+		load("x");
+	} catch (e) {
+		expect(e.message).toBe("bad");
+		finish();
+	}
+});
+test("sinonAssert", () => {
+	sinon.assert.called(spy);
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
+test("shouldChain", () => {
+	val.should.equal(1);
+	try {
+		extCall();
+	} catch (e) {
+		expect(e.message).toContain("boom");
+	}
+});
 test("unresolvedAssertFail", () => {
 	try {
 		shallow();

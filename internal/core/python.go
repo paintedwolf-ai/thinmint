@@ -70,7 +70,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, tc testScope
 		name := n.Name()
 		isTestFn := strings.HasPrefix(name, "test")
 		sub := tc
-		if isTestFn && !w.pyHasHypothesisGiven(n) {
+		if isTestFn && !w.pySkipsErrorHandler(n) {
 			sub = testScope{testID: w.tracker.newTestID(), testRoot: n, inTest: true}
 		} else if tc.testID != 0 {
 			sub.inNested = true
@@ -180,7 +180,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, tc testScope
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
 			return
 		}
-		if tc.testID != 0 && w.isPyExpectedErrorCall(n, classLib) {
+		if tc.testID != 0 && (w.isPyExpectedErrorCall(n, classLib) || (tc.active == nil && pyHasAssertPrefix(n.One(syntax.PartCallee)))) {
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
 		}
 	}
@@ -214,7 +214,24 @@ func (w *pyWalker) isPyExpectedErrorCall(call syntax.Node, classLib string) bool
 	return false
 }
 
-func (w *pyWalker) pyHasHypothesisGiven(fn syntax.Node) bool {
+func pyHasAssertPrefix(callee syntax.Node) bool {
+	for callee.Valid() {
+		switch callee.Kind() {
+		case syntax.Name:
+			return strings.HasPrefix(callee.Name(), "assert")
+		case syntax.Member:
+			if m := callee.One(syntax.PartName); m.Valid() && strings.HasPrefix(m.Name(), "assert") {
+				return true
+			}
+			callee = callee.One(syntax.PartObject)
+		default:
+			return false
+		}
+	}
+	return false
+}
+
+func (w *pyWalker) pySkipsErrorHandler(fn syntax.Node) bool {
 	for _, ann := range fn.All(syntax.PartAnnotations) {
 		val := ann.One(syntax.PartValue)
 		if !val.Valid() {
@@ -224,7 +241,11 @@ func (w *pyWalker) pyHasHypothesisGiven(fn syntax.Node) bool {
 		if val.Kind() == syntax.Call {
 			target = val.One(syntax.PartCallee)
 		}
-		if target.Valid() && w.env.resolveRef(target) == "hypothesis.given" {
+		if !target.Valid() {
+			continue
+		}
+		switch w.env.resolveRef(target) {
+		case "hypothesis.given", "pytest.mark.xfail", "unittest.expectedFailure":
 			return true
 		}
 	}
