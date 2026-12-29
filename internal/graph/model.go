@@ -490,7 +490,7 @@ type Output struct {
 type Operation struct {
 	Roles            *ArgumentRoles // nil for positional arguments
 	Discarded        bool
-	ResultTypes      []string // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
+	ResultTypes      []string  // of each result: slice, pointer, a type outside the tree as its file can write it in full, or empty
 	Outputs          []*Output // a modeled operation can describe its result without a local definition
 	Summary          *Summary
 	Returned         *Value
