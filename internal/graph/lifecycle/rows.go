@@ -42,10 +42,8 @@ func (e *reader) addRows(t *Test, f *found) {
 			loopBody := loop.at.One(syntax.PartBody)
 			tableLocal := ownerBody.Valid() && loop.table.at.Valid() && within(loop.table.at, ownerBody)
 			var (
-				sharedChecked  bool
-				shared         map[syntax.Node]bool
-				namesChecked   bool
-				bodyNamesTable bool
+				sharedChecked bool
+				shared        map[syntax.Node]bool
 			)
 			for i := range rows {
 				item := loop.table.consts[i]
@@ -58,15 +56,11 @@ func (e *reader) addRows(t *Test, f *found) {
 					sharedChecked = true
 					shared = sharedConstNodes(loop.table.consts)
 				}
-				if !namesChecked {
-					namesChecked = true
-					bodyNamesTable = e.bodyNamesTable(t.Body, loop.at.One(syntax.PartOver))
-				}
-				copied := e.copiesRecord(item.At)
 				for _, d := range all {
-					// A mutable row or field passed in the loop body before test registration
-					// can alter the test name, skip flag, or nested rows (unsupported).
-					if !copied && loopBody.Valid() && within(d.At, loopBody) && !within(d.At, t.Body) {
+					// If the doubt occurs in the loop body before test registration and the
+					// registration itself reads the doubted part, fail closed as unsupported.
+					if loopBody.Valid() && within(d.At, loopBody) && !within(d.At, t.Body) &&
+						e.registrationReadsDoubt(f.decl, t.Body, loop.at, item, d) {
 						t.RowsUnknown = true
 						t.Gaps = append(t.Gaps, Gap{
 							At:     loop.at,
@@ -81,10 +75,9 @@ func (e *reader) addRows(t *Test, f *found) {
 						part = item.At
 					}
 					d.Shared = part.Valid() && shared[part]
-					external := loop.table.at.Valid() && part.Valid() && !within(part, loop.table.at)
 					// Omit doubt at row start only when a fresh cell in a single local loop
-					// can be reached solely through this row's own loop variable.
-					canOmit := tableLocal && singleLoop && !bodyNamesTable && !d.Shared && !external && within(d.At, t.Body)
+					// is reached solely through this loop's own item.
+					canOmit := tableLocal && singleLoop && d.Via == loop.at && !d.Shared && within(d.At, t.Body)
 					if !canOmit {
 						rows[i].Cells[0].Doubt = append(rows[i].Cells[0].Doubt, d)
 					}
@@ -548,29 +541,126 @@ func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, whole bool) bo
 	return true
 }
 
-// bodyNamesTable reports whether body references the table binding iterated by over.
-func (e *reader) bodyNamesTable(body, over syntax.Node) bool {
-	if !body.Valid() || !over.Valid() || over.Kind() == syntax.Collection {
-		return false
-	}
-	tableID := e.entryIdentity(over)
-	if !tableID.Binding.Scope.Valid() && !tableID.Decl.Valid() {
+// registrationReadsDoubt reports whether decl (outside body) reads the part
+// of item that d may mutate before the test body runs.
+func (e *reader) registrationReadsDoubt(decl, body, loop syntax.Node, item resolve.Constant, d CellDoubt) bool {
+	if !decl.Valid() {
 		return true
 	}
+	_, loopItem := loop.IterationTargets()
+	if !loopItem.Valid() {
+		return true
+	}
+	if loopItem.Kind() == syntax.Binding {
+		loopItem = loopItem.One(syntax.PartTargets)
+	}
+	itemID := e.entryIdentity(loopItem)
+	if !itemID.Binding.Scope.Valid() && !itemID.Decl.Valid() {
+		return true
+	}
+	doubted := d.Part
+	if !doubted.Valid() {
+		doubted = item.At
+	}
+	copiedWhole := e.copiesRecord(doubted)
+	path, foundPath := constFieldPath(item, doubted)
 	var walk func(n syntax.Node) bool
 	walk = func(n syntax.Node) bool {
-		if n.Kind() == syntax.Name || n.Kind() == syntax.Member {
+		if !n.Valid() || n == body {
+			return false
+		}
+		if n.Kind() == syntax.Name {
 			id := e.entryIdentity(n)
-			if tableID.Binding.Scope.Valid() && id.Binding == tableID.Binding {
-				return true
-			}
-			if tableID.Decl.Valid() && id.Decl == tableID.Decl {
-				return true
+			same := itemID.Binding.Scope.Valid() && id.Binding == itemID.Binding ||
+				itemID.Decl.Valid() && id.Decl == itemID.Decl
+			if same {
+				fields := memberChain(n)
+				if copiedWhole {
+					return e.copiedFieldMayChange(item, fields)
+				}
+				if !foundPath || len(path) == 0 || pathsOverlap(path, fields) {
+					return true
+				}
+				return false
 			}
 		}
 		return slices.ContainsFunc(n.Children(), walk)
 	}
-	return walk(body)
+	return walk(decl)
+}
+
+func memberChain(n syntax.Node) []string {
+	var fields []string
+	for cur := n; cur.Parent().Valid() && cur.Parent().Kind() == syntax.Member && cur.Parent().One(syntax.PartObject) == cur; cur = cur.Parent() {
+		name := cur.Parent().One(syntax.PartName).Name()
+		if name == "" {
+			return nil
+		}
+		fields = append(fields, name)
+	}
+	return fields
+}
+
+func pathsOverlap(a, b []string) bool {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func constFieldPath(root resolve.Constant, target syntax.Node) ([]string, bool) {
+	if !target.Valid() {
+		return nil, false
+	}
+	if root.At == target {
+		return nil, true
+	}
+	for i, item := range root.Items {
+		var name string
+		if i < len(root.Keys) {
+			name = root.Keys[i].Literal.Value
+		}
+		if rest, ok := constFieldPath(item, target); ok {
+			if name != "" {
+				return append([]string{name}, rest...), true
+			}
+			return rest, true
+		}
+	}
+	return nil, false
+}
+
+func (e *reader) copiedFieldMayChange(c resolve.Constant, fields []string) bool {
+	cur := c
+	for _, f := range fields {
+		next, ok := constField(cur, f)
+		if !ok {
+			return true
+		}
+		cur = next
+	}
+	return e.constMayChangeViaCopy(cur)
+}
+
+func constField(c resolve.Constant, name string) (resolve.Constant, bool) {
+	for i, k := range c.Keys {
+		if k.Literal.Value == name && i < len(c.Items) {
+			return c.Items[i], true
+		}
+	}
+	return resolve.Constant{}, false
+}
+
+func (e *reader) constMayChangeViaCopy(c resolve.Constant) bool {
+	if c.At.Valid() && c.At.Kind() == syntax.Literal {
+		return false
+	}
+	if c.Items != nil && e.copiesRecord(c.At) {
+		return slices.ContainsFunc(c.Items, e.constMayChangeViaCopy)
+	}
+	return true
 }
 
 func findConst(c resolve.Constant, at syntax.Node) (resolve.Constant, bool) {

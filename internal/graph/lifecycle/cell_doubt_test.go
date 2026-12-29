@@ -164,6 +164,21 @@ func TestTableRowCellDoubt(t *testing.T) {
 			t.Fatalf("js alias inside body: expected 1 row, got %d", len(inner.Rows))
 		}
 		assertNoDoubt(t, "js alias inside body", inner.Rows)
+
+		// 14. Alias of table inside body mutating another row: must keep row-start doubt.
+		inner = findSubtest(t, "a.test.ts", imp+`test('wrap', () => {
+  const cases = [{name: 'a', obj: {v: 1}}, {name: 'b', obj: {v: 2}}]
+  for (const tc of cases) {
+    test(tc.name, () => {
+      const alias = cases
+      mutate(alias[1].obj)
+    })
+  }
+})`)
+		if len(inner.Rows) != 2 {
+			t.Fatalf("js table alias: expected 2 rows, got %d", len(inner.Rows))
+		}
+		assertCellDoubt(t, "js table alias row1", inner.Rows[1].Cells[0], true)
 	})
 
 	t.Run("python", func(t *testing.T) {
@@ -361,6 +376,61 @@ func TestS(t *testing.T) {
 			t.Fatalf("go alias inside body: expected 1 row, got %d", len(sub.Rows))
 		}
 		assertNoDoubt(t, "go alias inside body", sub.Rows)
+
+		// 14. Alias of table inside body mutating another row: must keep row-start doubt.
+		sub = subtest("table alias", `func TestS(t *testing.T) {
+	cases := []tc{{name: "a", obj: &item{v: 1}}, {name: "b", obj: &item{v: 2}}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			alias := cases
+			mutate(alias[1].obj)
+		})
+	}
+}`)
+		if len(sub.Rows) != 2 {
+			t.Fatalf("go table alias: expected 2 rows, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go table alias row1", sub.Rows[1].Cells[0], true)
+
+		// 15. Nested copied struct containing a slice: slice inside struct inside struct must be doubted.
+		sub = subtest("nested copied struct", `type inner struct{ s []int }
+type outer struct{ name string; in inner }
+var nestedCases = []outer{{name: "a", in: inner{s: []int{1}}}}
+func TestS(t *testing.T) {
+	for _, c := range nestedCases {
+		t.Run(c.name, func(t *testing.T) { mutate(c) })
+	}
+}`)
+		if len(sub.Rows) != 1 {
+			t.Fatalf("go nested copied struct: expected 1 row, got %d", len(sub.Rows))
+		}
+		assertCellDoubt(t, "go nested copied struct row0", sub.Rows[0].Cells[0], true)
+
+		// 16. Field passed before t.Run: reading the doubted field in the title makes it unknown;
+		// reading a disjoint scalar field keeps the row with the doubted field marked.
+		sub = subtest("field passed read in title", `type tagged struct{ name string; tags []string }
+func TestS(t *testing.T) {
+	cases := []tagged{{name: "a", tags: []string{"x"}}}
+	for _, c := range cases {
+		mutate(c.tags)
+		t.Run(c.tags[0], func(t *testing.T) {})
+	}
+}`)
+		if !sub.RowsUnknown {
+			t.Errorf("go field passed read in title: expected unknown rows, got %d", len(sub.Rows))
+		}
+		sub = subtest("field passed disjoint title", `type tagged struct{ name string; tags []string }
+func TestS(t *testing.T) {
+	cases := []tagged{{name: "a", tags: []string{"x"}}}
+	for _, c := range cases {
+		setup(c.tags)
+		t.Run(c.name, func(t *testing.T) { _ = c.tags })
+	}
+}`)
+		if len(sub.Rows) != 1 {
+			t.Fatalf("go field passed disjoint title: expected 1 row, got %d unknown=%v gaps=%q", len(sub.Rows), sub.RowsUnknown, gaps(sub))
+		}
+		assertCellDoubt(t, "go field passed disjoint title row0", sub.Rows[0].Cells[0], true)
 	})
 }
 
