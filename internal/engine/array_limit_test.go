@@ -349,26 +349,31 @@ func TestPerFileArrayLimitUnchangedTestWithChangedHelper(t *testing.T) {
 	if rep.Run.Tests != 1 {
 		t.Fatalf("tests=%d, want 1 (readable neighbour test_small.py)", rep.Run.Tests)
 	}
-	if !slices.ContainsFunc(rep.Run.UnanalyzedPaths, func(u Unanalyzed) bool {
-		return u.Path == "test_big.py" && strings.Contains(u.Reason, syntax.ErrArrayLimit.Error())
+	if !slices.ContainsFunc(rep.Run.Warnings, func(w string) bool {
+		return strings.Contains(w, "test_big.py") && strings.Contains(w, syntax.ErrArrayLimit.Error())
 	}) {
-		t.Fatalf("expected unchanged unread test_big.py in UnanalyzedPaths when helper changed, got %+v", rep.Run.UnanalyzedPaths)
+		t.Fatalf("expected array-limit warning for unchanged test_big.py, got %+v", rep.Run.Warnings)
 	}
-	if !rep.Run.Incomplete(true) {
-		t.Fatalf("expected gate scan to be marked incomplete when selected unread file could depend on changed helper")
+	if len(rep.Run.UnanalyzedPaths) != 0 {
+		t.Fatalf("expected unchanged unread test_big.py to stay out of UnanalyzedPaths, got %+v", rep.Run.UnanalyzedPaths)
+	}
+	if rep.Run.Incomplete(true) {
+		t.Fatalf("expected gate scan to stay complete when unread file was not changed")
 	}
 
-	// Control: when test_big.py is outside the selected paths, it must cause no gap.
-	narrowOpts := Options{Frameworks: frameworks.Builtin(), Severity: "low", Workers: 1, Base: "HEAD", Paths: []string{"test_small.py"}}
-	narrow, err := scan(plan, narrowOpts, syntax.NewStorage(syntax.StorageLimit, limit), graph.FileLimit)
+	// Control: naming the unchanged unread file explicitly reports it as a gap.
+	explicitOpts := Options{Frameworks: frameworks.Builtin(), Severity: "low", Workers: 1, Base: "HEAD", Paths: []string{"test_big.py"}}
+	explicit, err := scan(plan, explicitOpts, syntax.NewStorage(syntax.StorageLimit, limit), graph.FileLimit)
 	if err != nil {
-		t.Fatalf("narrow changed scan aborted: %v", err)
+		t.Fatalf("explicit changed scan aborted: %v", err)
 	}
-	if len(narrow.Run.UnanalyzedPaths) != 0 {
-		t.Fatalf("expected unselected unread test_big.py to stay out of UnanalyzedPaths, got %+v", narrow.Run.UnanalyzedPaths)
+	if !slices.ContainsFunc(explicit.Run.UnanalyzedPaths, func(u Unanalyzed) bool {
+		return u.Path == "test_big.py" && strings.Contains(u.Reason, syntax.ErrArrayLimit.Error())
+	}) {
+		t.Fatalf("expected explicitly named test_big.py in UnanalyzedPaths, got %+v", explicit.Run.UnanalyzedPaths)
 	}
-	if narrow.Run.Incomplete(true) {
-		t.Fatalf("expected narrow gate scan to stay complete when unread file is outside selection")
+	if !explicit.Run.Incomplete(true) {
+		t.Fatalf("expected gate scan to be marked incomplete when unread file is explicitly named")
 	}
 }
 
