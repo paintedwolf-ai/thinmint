@@ -36,16 +36,15 @@ type focus struct {
 }
 
 func mergeAssumed(a, b []resolve.Assumption) []resolve.Assumption {
-	if len(a) == 0 {
-		return slices.Clone(b)
+	if len(a) == 0 && len(b) == 0 {
+		return nil
 	}
-	if len(b) == 0 {
-		return slices.Clone(a)
-	}
-	out := slices.Clone(a)
-	for _, x := range b {
-		if !slices.Contains(out, x) {
-			out = append(out, x)
+	out := make([]resolve.Assumption, 0, len(a)+len(b))
+	for _, src := range [][]resolve.Assumption{a, b} {
+		for _, x := range src {
+			if !slices.Contains(out, x) {
+				out = append(out, x)
+			}
 		}
 	}
 	return out
