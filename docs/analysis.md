@@ -44,11 +44,15 @@ performed before a recovered failure.
 Changed scans keep all file graphs for comparison and charge the original
 128 MiB cumulatively. File charges do not bound the combined report across files.
 
-Exceeding the per-file 128 MiB syntax array limit leaves that file unanalyzed
-with its reason instead of stopping the scan; if the file may hold tests,
-the gate is marked incomplete. Exceeding the cumulative 512 MiB storage
-limit, any graph allowance, or an interrupted parse still stops the scan with
-exit 2 before it writes a report.
+Exceeding the per-file 128 MiB syntax array limit or a per-file graph,
+lowering work, graph turnover or evaluation visit allowance leaves that file
+in `run.unanalyzed_paths` with its resource and limit, discarding any groups,
+findings, counts, reasons or acknowledgements from earlier blocks of that file.
+Other files continue. Without `--gate`, the report is written and the scan
+exits 0; with `--gate`, the gate is marked incomplete and exits 2 unless a
+proven blocker in another file exits 1. Exceeding the cumulative 512 MiB
+storage limit, a Git listing limit, or an interrupted parse still stops the
+scan with exit 2 before it writes a report.
 These allowances cover specific allocation requests. Peak process memory also
 depends on parser memory, temporary structures, interned text,
 parse losses, resolver answers, evaluation and output.
