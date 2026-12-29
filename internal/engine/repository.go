@@ -478,18 +478,18 @@ func untrackedSource(dir string, set *frameworks.Set) (string, error) {
 	return fmt.Sprintf("%s, %s and %d more files: not tracked by Git, so they were not read", found[0], found[1], len(found)-2), nil
 }
 
-type treeEntry struct {
+type blobMeta struct {
 	oid  string
 	size int
 }
 
 // baseTreeOIDs reads only the tree metadata for base (no blobs, no parsing).
-func baseTreeOIDs(dir, base string, set *frameworks.Set) (entries map[string]treeEntry, bad map[string]bool, err error) {
+func baseTreeOIDs(dir, base string, set *frameworks.Set) (entries map[string]blobMeta, bad map[string]bool, err error) {
 	list, err := git("ls-tree", dir, "-rlz", "--full-tree", base)
 	if err != nil {
 		return nil, nil, err
 	}
-	entries = map[string]treeEntry{}
+	entries = map[string]blobMeta{}
 	bad = map[string]bool{}
 	for entry := range strings.SplitSeq(list, "\x00") {
 		header, path, ok := strings.Cut(entry, "\t")
@@ -509,7 +509,7 @@ func baseTreeOIDs(dir, base string, set *frameworks.Set) (entries map[string]tre
 			bad[path] = true
 			continue
 		}
-		entries[path] = treeEntry{oid: cols[2], size: size}
+		entries[path] = blobMeta{oid: cols[2], size: size}
 	}
 	return entries, bad, nil
 }
