@@ -628,9 +628,9 @@ func TestUnittestAsyncHooksScope(t *testing.T) {
 	t.Parallel()
 	const body = "    async def asyncSetUp(self): pass\n    async def asyncTearDown(self): pass\n    def setUp(self): pass\n    def tearDown(self): pass\n    def test_a(self): pass\n"
 	for name, tc := range map[string]struct {
-		head        string
-		wantBefore  int
-		wantAfter   int
+		head       string
+		wantBefore int
+		wantAfter  int
 	}{
 		"IsolatedAsyncioTestCase": {"import unittest\n\nclass A(unittest.IsolatedAsyncioTestCase):\n", 2, 2},
 		"TestCase":                {"import unittest\n\nclass A(unittest.TestCase):\n", 1, 1},

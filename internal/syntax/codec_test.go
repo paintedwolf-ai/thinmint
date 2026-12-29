@@ -62,10 +62,10 @@ func TestJSTemplateCarriageReturn(t *testing.T) {
 		src  string
 		want []string
 	}{
-		"bare cr template":        {"const x = `a\rb`;", []string{"a\nb"}},
-		"escaped cr template":     {"const x = `a\\rb`;", []string{"a\rb"}},
-		"bare cr with hole":       {"const x = `a\rb${y}c\rd`;", []string{"a\nb", "c\nd"}},
-		"escaped cr with hole":    {"const x = `a\\rb${y}c\\rd`;", []string{"a\rb", "c\rd"}},
+		"bare cr template":     {"const x = `a\rb`;", []string{"a\nb"}},
+		"escaped cr template":  {"const x = `a\\rb`;", []string{"a\rb"}},
+		"bare cr with hole":    {"const x = `a\rb${y}c\rd`;", []string{"a\nb", "c\nd"}},
+		"escaped cr with hole": {"const x = `a\\rb${y}c\\rd`;", []string{"a\rb", "c\rd"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
