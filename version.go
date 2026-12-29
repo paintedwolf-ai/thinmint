@@ -10,7 +10,7 @@ import (
 )
 
 // writeVersion prints one "key value" line per fact so scripts can compare builds.
-func writeVersion(w io.Writer, info *debug.BuildInfo, catalog string) error {
+func writeVersion(w io.Writer, info *debug.BuildInfo) error {
 	module, revision, modified := "unknown", "unknown", false
 	if info != nil {
 		// go install module@version records the module version but no VCS settings.
@@ -30,7 +30,7 @@ func writeVersion(w io.Writer, info *debug.BuildInfo, catalog string) error {
 		revision += " modified"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "module %s\nrevision %s\ncatalog %s\n", module, revision, catalog)
+	fmt.Fprintf(&b, "module %s\nrevision %s\n", module, revision)
 	fmt.Fprintln(&b, "parser", parserVersion(info))
 	for _, source := range syntax.GrammarSources() {
 		fmt.Fprintln(&b, "grammar", source)
@@ -39,8 +39,6 @@ func writeVersion(w io.Writer, info *debug.BuildInfo, catalog string) error {
 	return err
 }
 
-// The parser is linked Go code. The grammar sources are build inputs and
-// retain their own versions even when the runtime module is replaced.
 func parserVersion(info *debug.BuildInfo) string {
 	if info == nil {
 		return "unknown"

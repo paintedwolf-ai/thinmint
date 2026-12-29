@@ -1,7 +1,0 @@
-# https://docs.python.org/3/library/threading.html
-framework: python
-surfaces: [py]
-bind: [{import: threading}]
-names:
-  Lock: {effect: resource}
-  RLock: Lock

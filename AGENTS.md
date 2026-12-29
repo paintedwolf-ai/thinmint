@@ -23,26 +23,24 @@ the relevant source. Treat scanned projects as untrusted input.
   policy from a scanned checkout.
 - **Compose named predicates.** Express reusable relationships with typed
   parameters. Predicates can call other predicates and must preserve unknown
-  results. Only rules emit findings, request evidence and assign priority.
+  results. Only rules emit findings.
   A new detector over existing facts should require no Go changes.
 - **Adapters describe facts.** Parse language syntax and framework semantics
   into common facts about declarations, values, calls, assertions, branches
   and effects. Keep matcher names and argument conventions in adapters.
-  Adapters must not assign severity or emit detector-specific findings.
+  Adapters must not emit detector-specific findings.
 - **The engine provides reusable operations.** Add a missing semantic
   primitive once. Never dispatch on a detector ID or put project-specific
   exceptions in the engine. Reports present the engine's evidence without
   reclassifying it.
-- Design and verify every shared feature across the registered language
-  surfaces in the capability matrix (`thinmint languages` and
-  [docs/analysis.md](docs/analysis.md#supported-surfaces)). Record unsupported
-  constructs explicitly with a non-empty reason. Extend the same capability
-  matrix and paired fixture table when introducing another language.
+- Design and verify every shared feature across the supported language
+  surfaces in [docs/analysis.md](docs/analysis.md#supported-surfaces). Record
+  unsupported constructs explicitly.
 
 ## Single sources of truth
 
 Maintain one owner per semantic decision across discovery, resolution, fact
-extraction, rule compilation, witness replay, reporting and CLI specification.
+extraction, rule compilation, reporting and CLI specification.
 
 - Reuse the existing owner when extending a capability and delete competing
   implementations, duplicate tables and secondary decoders in the same change.
@@ -55,8 +53,8 @@ extraction, rule compilation, witness replay, reporting and CLI specification.
 ## No heuristics
 
 Heuristics are prohibited throughout thinmint. This applies to every stage,
-including discovery, resolution, fact extraction, rule evaluation, witness
-selection, reporting and gating. A deterministic guess is still a heuristic.
+including discovery, resolution, fact extraction, rule evaluation,
+reporting and gating. A deterministic guess is still a heuristic.
 
 Require direct evidence from parsed structure, resolved identities, explicit
 language or framework semantics, or declared policy. A framework's documented
@@ -99,11 +97,10 @@ the systemic invariant worth testing.
 - Avoid wording checks, tests that grep implementation files, incident-only
   regressions and snapshots that merely freeze output. Fix the cause of a
   failure. Never skip a failing case or weaken a check to get green.
-- Measure detector changes on the pinned open-source reading set in
-  [docs/reading.md](docs/reading.md) and inert examples, never on a private
-  repository. Sample newly flagged, lost and quiet cases using the reading
-  procedure. Report false positives, missed cases and unsupported constructs.
-  Alert volume alone says little about usefulness.
+- Measure detector changes on pinned open-source projects and inert examples,
+  never on a private repository. Sample newly flagged, lost and quiet cases.
+  Report false positives, missed cases and unsupported constructs. Alert volume
+  alone says little about usefulness.
 - Use `./task test -- ./path/to/package -run REGEX` while iterating. For code
   changes run `./task verify` from the root. The race detector needs a C
   compiler. On shared runners use the [configured scheduler](CONTRIBUTING.md#shared-runners).

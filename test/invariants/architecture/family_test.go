@@ -41,15 +41,11 @@ predicates:
 rules:
   - id: T900
     title: Sample rule
-    scope: test
-    severity: low
-    claim: cannot_fail
     select:
-      from: test.checks
+      from: file.checks
       as: item
       where:
-        call: [sample.is_check, item]
-    witness: source_span
+        fact: [constant_true, item]
     risk: Sample risk.
     advice: Sample advice.
 `,

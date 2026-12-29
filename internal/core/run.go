@@ -1,0 +1,508 @@
+package core
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/paintedwolf-ai/thinmint/internal/docload"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/query"
+)
+
+// Options configures a one-file core scan.
+type Options struct {
+	Root         string
+	Paths        []string
+	Changed      string // base git revision for changed-file comparison
+	Acknowledged string // path to YAML/JSON acknowledgements file
+	Gate         bool
+	Workers      int // 0 = automatic (min(6, GOMAXPROCS)), 1..6
+}
+
+// RunResult is the complete scan output and process exit code.
+type RunResult struct {
+	Report   Report
+	ExitCode int
+}
+
+// LoadAcks reads explicit YAML or JSON acknowledgements ({rule, path, text}).
+func LoadAcks(path string) ([]Ack, error) {
+	if path == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return decodeAcks(path, data)
+}
+
+func decodeAcks(name string, data []byte) ([]Ack, error) {
+	root, err := docload.Decode(docload.Source{Name: name, Data: data})
+	if err != nil {
+		return nil, err
+	}
+	var doc struct {
+		Acknowledged []Ack `doc:"acknowledged"`
+	}
+	if root.Object != nil {
+		if err := docload.Into(root, &doc); err != nil {
+			return nil, err
+		}
+		return doc.Acknowledged, nil
+	}
+	var list []Ack
+	if err := docload.Into(root, &list); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// loadBaseAcks reads acknowledgements from the base commit tree so a PR cannot
+// accept its own findings.
+func loadBaseAcks(c checkout, baseCommit, ackPath string, baseTree map[string]treeEntry) ([]Ack, error) {
+	if ackPath == "" {
+		return nil, nil
+	}
+	rel, ok := c.relative(ackPath)
+	if !ok {
+		// Explicit file outside the repository has no base version.
+		return LoadAcks(ackPath)
+	}
+	entry, exists := baseTree[rel]
+	if !exists {
+		// Absent at base: a PR cannot introduce a new ack file to accept its own findings.
+		return nil, nil
+	}
+	if entry.err != nil {
+		return nil, fmt.Errorf("base acknowledgements %s: %w", rel, entry.err)
+	}
+	var data []byte
+	err := readBlobs(c.dir, 1, func(int) (string, int) { return entry.oid, entry.size }, func(_ int, b []byte) error {
+		data = b
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("base acknowledgements %s: %w", rel, err)
+	}
+	return decodeAcks(rel, data)
+}
+
+func effectiveWorkers(n int) (int, error) {
+	if n < 0 || n > 6 {
+		return 0, fmt.Errorf("invalid worker count %d (expected 0 to 6)", n)
+	}
+	if n == 0 {
+		return min(6, runtime.GOMAXPROCS(0)), nil
+	}
+	return n, nil
+}
+
+// Run executes a full or changed-file scan using the one-file core.
+func Run(plan *query.Plan, opts Options) (RunResult, error) {
+	workers, err := effectiveWorkers(opts.Workers)
+	if err != nil {
+		return RunResult{}, err
+	}
+	root := opts.Root
+	if root == "" {
+		root = "."
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return RunResult{}, err
+	}
+
+	if opts.Changed != "" {
+		return runChanged(plan, absRoot, opts.Changed, opts.Acknowledged, opts.Gate, workers)
+	}
+
+	acks, err := LoadAcks(opts.Acknowledged)
+	if err != nil {
+		return RunResult{}, fmt.Errorf("load acknowledgements: %w", err)
+	}
+	targets := opts.Paths
+	if len(targets) == 0 {
+		targets = []string{absRoot}
+	}
+	repoSettings := loadRepoSettings(absRoot)
+	var files []FileEntry
+	var preUnread []Unread
+	hasUnreadable := false
+
+	for _, t := range targets {
+		absT := t
+		if !filepath.IsAbs(absT) {
+			absT = filepath.Join(absRoot, t)
+		}
+		info, err := os.Lstat(absT)
+		if err != nil {
+			hasUnreadable = true
+			rel, _ := filepath.Rel(absRoot, absT)
+			preUnread = append(preUnread, Unread{Path: filepath.ToSlash(rel), Reason: fmt.Sprintf("read error: %v", err)})
+			continue
+		}
+		if !info.IsDir() {
+			rel, err := filepath.Rel(absRoot, absT)
+			if err != nil || !filepath.IsLocal(rel) {
+				hasUnreadable = true
+				preUnread = append(preUnread, Unread{Path: filepath.ToSlash(t), Reason: "read error: outside root"})
+				continue
+			}
+			relSlash := filepath.ToSlash(rel)
+			surf, ok := language.ForPath(relSlash)
+			if !ok {
+				continue
+			}
+			files = append(files, FileEntry{RelPath: relSlash, AbsPath: absT, Surface: surf})
+			continue
+		}
+		err = filepath.WalkDir(absT, func(p string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			rel, rerr := filepath.Rel(absRoot, p)
+			if rerr != nil {
+				return nil
+			}
+			relSlash := filepath.ToSlash(rel)
+			if d.IsDir() {
+				if p != absT && excluded(relSlash) {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if excluded(relSlash) {
+				return nil
+			}
+			surf, ok := language.ForPath(relSlash)
+			if !ok || !repoSettings.isCollectedByRunner(relSlash, surf) {
+				return nil
+			}
+			files = append(files, FileEntry{RelPath: relSlash, AbsPath: p, Surface: surf})
+			return nil
+		})
+		if err != nil {
+			return RunResult{}, err
+		}
+	}
+
+	slices.SortFunc(files, func(a, b FileEntry) int {
+		return strings.Compare(a.RelPath, b.RelPath)
+	})
+	webCfgCache := newWebConfigCache(absRoot)
+	rep := scanFilesParallel(plan, absRoot, files, webCfgCache, repoSettings, workers)
+	if repoSettings.NoWebRunnerNotice != nil {
+		rep.Unread = append([]Unread{*repoSettings.NoWebRunnerNotice}, rep.Unread...)
+	}
+	if len(repoSettings.Notices) > 0 {
+		rep.Unread = append(repoSettings.Notices, rep.Unread...)
+	}
+	if len(preUnread) > 0 {
+		rep.Unread = append(preUnread, rep.Unread...)
+	}
+	for _, u := range rep.Unread {
+		if strings.HasPrefix(u.Reason, "read error:") {
+			hasUnreadable = true
+		}
+	}
+	if len(acks) > 0 {
+		cmp := Compare(nil, rep.Findings, acks)
+		rep.Findings = cmp.Findings
+	}
+	exitCode := 0
+	if opts.Gate && hasUnreadable {
+		exitCode = 2
+	} else if opts.Gate && hasNewOrUnclassified(rep.Findings) {
+		exitCode = 1
+	}
+	return RunResult{Report: rep, ExitCode: exitCode}, nil
+}
+
+type webConfigCache struct {
+	root  string
+	mu    sync.Mutex
+	byDir map[string]WebConfig
+}
+
+func newWebConfigCache(root string) *webConfigCache {
+	return &webConfigCache{root: root, byDir: map[string]WebConfig{}}
+}
+
+func (c *webConfigCache) forFile(relPath string) WebConfig {
+	dir := filepath.ToSlash(filepath.Dir(relPath))
+	if dir == "" {
+		dir = "."
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if cfg, ok := c.byDir[dir]; ok {
+		return cfg
+	}
+	cfg := detectWebConfigForFile(c.root, relPath)
+	c.byDir[dir] = cfg
+	return cfg
+}
+
+func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg *webConfigCache, rs RepoSettings, workers int) Report {
+	results := make([]FileResult, len(files))
+	readErrs := make([]error, len(files))
+	if workers <= 1 || len(files) <= 1 {
+		for i, f := range files {
+			data, err := readRegularFile(root, f.RelPath)
+			if err != nil {
+				readErrs[i] = err
+				continue
+			}
+			var cfg WebConfig
+			if f.Surface.Name == "js" || f.Surface.Name == "ts" || f.Surface.Name == "tsx" {
+				cfg = webCfg.forFile(f.RelPath)
+			}
+			results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
+		}
+	} else {
+		jobs := make(chan int, len(files))
+		for i := range files {
+			jobs <- i
+		}
+		close(jobs)
+		var wg sync.WaitGroup
+		for range min(workers, len(files)) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := range jobs {
+					f := files[i]
+					data, err := readRegularFile(root, f.RelPath)
+					if err != nil {
+						readErrs[i] = err
+						continue
+					}
+					var cfg WebConfig
+					if f.Surface.Name == "js" || f.Surface.Name == "ts" || f.Surface.Name == "tsx" {
+						cfg = webCfg.forFile(f.RelPath)
+					}
+					results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
+				}
+			}()
+		}
+		wg.Wait()
+	}
+
+	var rep Report
+	rep.FilesScanned = len(files)
+	for i, f := range files {
+		if readErrs[i] != nil {
+			rep.Unread = append(rep.Unread, Unread{Path: f.RelPath, Reason: fmt.Sprintf("read error: %v", readErrs[i])})
+			continue
+		}
+		fr := results[i]
+		rep.ChecksRecognized += len(fr.Checks)
+		rep.Findings = append(rep.Findings, fr.Findings...)
+		if fr.Unread != nil {
+			rep.Unread = append(rep.Unread, *fr.Unread)
+		}
+	}
+	return rep
+}
+
+func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, workers int) (RunResult, error) {
+	c, err := openCheckout(repoRoot)
+	if err != nil {
+		return RunResult{}, err
+	}
+	baseCommit, err := commitRevision(c.dir, baseRef)
+	if err != nil {
+		return RunResult{}, err
+	}
+	baseTree, err := lsTree(c.dir, baseCommit)
+	if err != nil {
+		return RunResult{}, err
+	}
+	acks, err := loadBaseAcks(c, baseCommit, ackPath, baseTree)
+	if err != nil {
+		return RunResult{}, fmt.Errorf("load acknowledgements: %w", err)
+	}
+
+	// List all tracked working-tree files with isolated Git (no diff/textconv/filters).
+	list, err := runGitCmd("ls-files", c.dir, "--stage", "--full-name", "-z", "--", ":/")
+	if err != nil {
+		return RunResult{}, err
+	}
+	seenPaths := map[string]bool{}
+	var candidates []string
+	for entry := range strings.SplitSeq(list, "\x00") {
+		_, rel, ok := strings.Cut(entry, "\t")
+		if !ok || rel == "" || excluded(rel) || seenPaths[rel] {
+			continue
+		}
+		seenPaths[rel] = true
+		candidates = append(candidates, rel)
+	}
+	for rel := range baseTree {
+		if excluded(rel) || seenPaths[rel] {
+			continue
+		}
+		candidates = append(candidates, rel)
+	}
+	slices.Sort(candidates)
+
+	repoSettings := loadRepoSettings(c.root)
+	webCfgCache := newWebConfigCache(c.root)
+	var baseFindings, headFindings []Finding
+	unread := slices.Clone(repoSettings.Notices)
+	if repoSettings.NoWebRunnerNotice != nil {
+		for _, rel := range candidates {
+			if surf, ok := language.ForPath(rel); ok && (surf.Name == "js" || surf.Name == "ts" || surf.Name == "tsx") {
+				unread = append(unread, *repoSettings.NoWebRunnerNotice)
+				break
+			}
+		}
+	}
+	filesScanned := 0
+	checksRecognized := 0
+	hasUnreadable := false
+
+	type changedItem struct {
+		rel      string
+		surf     *language.Surface
+		hasBase  bool
+		baseEnt  treeEntry
+		headData []byte
+		headOID  string
+		headErr  error
+	}
+	var items []changedItem
+	var fetchBase []int
+
+	for _, rel := range candidates {
+		surf, ok := language.ForPath(rel)
+		if !ok || !repoSettings.isCollectedByRunner(rel, surf) {
+			continue
+		}
+		baseEnt, hasBase := baseTree[rel]
+		headData, headErr := c.workingFile(rel)
+		headOID := ""
+		if headErr == nil {
+			headOID = blobOID(c.objectFormat, headData)
+		}
+		// Unchanged blob OID: skip entirely (no base/head diff for this file).
+		if hasBase && baseEnt.err == nil && headErr == nil && baseEnt.oid == headOID {
+			continue
+		}
+		// Deleted in working tree and absent in base: skip.
+		if !hasBase && errors.Is(headErr, errMissing) {
+			continue
+		}
+		idx := len(items)
+		items = append(items, changedItem{
+			rel:      rel,
+			surf:     surf,
+			hasBase:  hasBase,
+			baseEnt:  baseEnt,
+			headData: headData,
+			headOID:  headOID,
+			headErr:  headErr,
+		})
+		if hasBase && baseEnt.err == nil {
+			fetchBase = append(fetchBase, idx)
+		}
+	}
+
+	baseBlobs := make([][]byte, len(items))
+	if len(fetchBase) > 0 {
+		err := readBlobs(c.dir, len(fetchBase), func(k int) (string, int) {
+			it := items[fetchBase[k]]
+			return it.baseEnt.oid, it.baseEnt.size
+		}, func(k int, data []byte) error {
+			baseBlobs[fetchBase[k]] = bytes.Clone(data)
+			return nil
+		})
+		if err != nil {
+			return RunResult{}, fmt.Errorf("read base blobs: %w", err)
+		}
+	}
+
+	_ = workers // single-file parsing for changed items is fast; full scans use parallel pool
+	for i, it := range items {
+		filesScanned++
+		var cfg WebConfig
+		if it.surf.Name == "js" || it.surf.Name == "ts" || it.surf.Name == "tsx" {
+			cfg = webCfgCache.forFile(it.rel)
+		}
+		if it.hasBase {
+			if it.baseEnt.err != nil {
+				hasUnreadable = true
+				unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error (base): %v", it.baseEnt.err)})
+			} else {
+				// On the base side, findings from functions with parse loss DO count
+				// so an old finding does not look new once the syntax becomes readable.
+				bRes := scanBytesInternal(plan, it.rel, it.surf, baseBlobs[i], cfg, false, false)
+				baseFindings = append(baseFindings, bRes.Findings...)
+				if bRes.Unread != nil && strings.HasPrefix(bRes.Unread.Reason, "parse error:") {
+					unread = append(unread, Unread{Path: it.rel, Reason: bRes.Unread.Reason + " (base)"})
+				}
+			}
+		}
+		if errors.Is(it.headErr, errMissing) {
+			continue
+		}
+		if it.headErr != nil {
+			hasUnreadable = true
+			unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error: %v", it.headErr)})
+			continue
+		}
+		hRes := scanBytesInternal(plan, it.rel, it.surf, it.headData, cfg, true, isRunnerCollectedTestFile(repoSettings, it.rel, it.surf))
+		checksRecognized += len(hRes.Checks)
+		headFindings = append(headFindings, hRes.Findings...)
+		if hRes.Unread != nil {
+			unread = append(unread, *hRes.Unread)
+		}
+	}
+
+	cmp := Compare(baseFindings, headFindings, acks)
+	rep := Report{
+		Findings:         cmp.Findings,
+		Unread:           unread,
+		FilesScanned:     filesScanned,
+		ChecksRecognized: checksRecognized,
+	}
+	exitCode := 0
+	if hasUnreadable && gate {
+		exitCode = 2
+	} else if gate && cmp.NewCount > 0 {
+		exitCode = 1
+	}
+	return RunResult{Report: rep, ExitCode: exitCode}, nil
+}
+
+func hasNewOrUnclassified(findings []Finding) bool {
+	for _, f := range findings {
+		if f.Status == "new" || f.Status == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// isRunnerCollectedTestFile reports whether relSlash is explicitly named as a
+// runner-collected test file (for "no check recognized" reporting).
+// For Rust, only files under tests/ emit "no check recognized" when empty, since
+// src/*.rs files are scanned for #[cfg(test)] / #[test] modules.
+func isRunnerCollectedTestFile(rs RepoSettings, relSlash string, surf *language.Surface) bool {
+	if surf == nil {
+		return false
+	}
+	if surf.Name == "rs" {
+		return strings.HasSuffix(relSlash, ".rs") && (strings.HasPrefix(relSlash, "tests/") || strings.Contains(relSlash, "/tests/"))
+	}
+	return rs.isCollectedByRunner(relSlash, surf)
+}

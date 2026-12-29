@@ -1,0 +1,343 @@
+package core
+
+import (
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+)
+
+func mustPySurface(t *testing.T) *language.Surface {
+	t.Helper()
+	s, ok := language.ForPath("test_case.py")
+	if !ok {
+		t.Fatal("python surface not found")
+	}
+	return s
+}
+
+func scanPy(t *testing.T, src string) FileResult {
+	t.Helper()
+	plan, err := DefaultPlan()
+	if err != nil {
+		t.Fatalf("DefaultPlan: %v", err)
+	}
+	return ScanBytes(plan, "test_case.py", mustPySurface(t), []byte(src))
+}
+
+func hasRule(fr FileResult, rule string) bool {
+	for _, f := range fr.Findings {
+		if f.RuleID == rule {
+			return true
+		}
+	}
+	return false
+}
+
+func assertQuietAndRead(t *testing.T, fr FileResult, rule string) {
+	t.Helper()
+	if len(fr.Checks) == 0 {
+		t.Fatalf("expected check to be recognized, got 0 checks (unread=%+v)", fr.Unread)
+	}
+	if hasRule(fr, rule) {
+		t.Fatalf("expected no %s finding, got %+v", rule, fr.Findings)
+	}
+}
+
+func TestPythonT405Controls(t *testing.T) {
+	cases := []struct {
+		name      string
+		src       string
+		wantMatch bool
+		wantRead  bool
+	}{
+		// Failing constants are quiet.
+		{"assert_false_quiet", "def test_a():\n    assert False\n", false, true},
+		{"assert_empty_list_quiet", "def test_a():\n    assert []\n", false, true},
+		{"assert_empty_tuple_quiet", "def test_a():\n    assert ()\n", false, true},
+		{"assert_else_false_quiet", "def test_a(x, c):\n    assert x if c else False\n", false, true},
+		{"assert_x_and_true_quiet", "def test_a(x):\n    assert x and True\n", false, true},
+
+		// Constant arm counts unless written as True.
+		{"cond_else_4_match", "def test_a(a, b, c):\n    assert a == b if c else 4\n", true, true},
+		{"cond_else_str_match", "def test_a(a, b, c):\n    assert a == b if c else 'bad'\n", true, true},
+		{"cond_else_true_quiet", "def test_a(a, b, c):\n    assert a == b if c else True\n", false, true},
+
+		// Lone literal is quiet, EXCEPT lone text/number followed by non-literal further arg.
+		{"lone_true_quiet", "def test_a():\n    assert True\n", false, true},
+		{"lone_text_quiet", "def test_a():\n    assert 'marker'\n", false, true},
+		{"lone_number_quiet", "def test_a():\n    assert 1\n", false, true},
+		{"lone_text_with_literal_msg_quiet", "def test_a():\n    assert 'foo', 'bar'\n", false, true},
+		{"lone_text_with_nonlit_msg_match", "def test_a(x):\n    assert 'foo', repr(x)\n", true, true},
+		{"lone_num_with_nonlit_msg_match", "def test_a(x):\n    assert 1, repr(x)\n", true, true},
+
+		// `or` counts if truthy constant stands after non-constant. `True or f()` is quiet.
+		{"or_const_after_expr_num_match", "def test_a(x):\n    assert x == 1 or 2\n", true, true},
+		{"or_const_after_expr_true_match", "def test_a(x):\n    assert x or True\n", true, true},
+		{"or_const_first_quiet", "def test_a(f):\n    assert True or f()\n", false, true},
+
+		// Literal lists, tuples, and comparisons of literals.
+		{"nonempty_list_match", "def test_a():\n    assert [1, 2]\n", true, true},
+		{"nonempty_tuple_match", "def test_a():\n    assert (1, 'msg')\n", true, true},
+		// Literal-to-literal comparisons are now quiet.
+		{"lit_cmp_true_quiet", "def test_a():\n    assert 1 == 1\n", false, true},
+		{"lit_cmp_false_quiet", "def test_a():\n    assert 1 == 2\n", false, true},
+		{"computed_cmp_quiet", "def test_a(x):\n    assert x == 1\n", false, true},
+		// Dictionaries and sets are quiet.
+		{"nonempty_dict_quiet", "def test_a(x):\n    assert {x: 1}\n", false, true},
+		{"nonempty_set_quiet", "def test_a(x):\n    assert {x}\n", false, true},
+
+		// Unittest assertTrue.
+		{"unittest_else_4_match", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self, a, b, c):\n        self.assertTrue(a == b if c else 4)\n", true, true},
+		{"unittest_else_true_quiet", "import unittest\nclass T(unittest.TestCase):\n    def test_a(self, a, b, c):\n        self.assertTrue(a == b if c else True)\n", false, true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fr := scanPy(t, tc.src)
+			if tc.wantRead && len(fr.Checks) == 0 {
+				t.Fatalf("expected check to be recognized, got 0 checks (unread=%+v)", fr.Unread)
+			}
+			got := hasRule(fr, "T405")
+			if got != tc.wantMatch {
+				t.Fatalf("T405=%v, want %v; checks=%d findings=%+v", got, tc.wantMatch, len(fr.Checks), fr.Findings)
+			}
+		})
+	}
+}
+
+func TestPythonT409Controls(t *testing.T) {
+	cases := []struct {
+		name      string
+		src       string
+		wantMatch bool
+		wantRead  bool
+	}{
+		{
+			name: "pytest_raises_trailing_reads_exc_match",
+			src: `import pytest
+def test_bad(fn):
+    with pytest.raises(ValueError) as exc:
+        fn()
+        assert "boom" in str(exc.value)
+`,
+			wantMatch: true, wantRead: true,
+		},
+		{
+			name: "pytest_raises_alias_module_match",
+			src: `import pytest as pt
+def test_bad(fn):
+    with pt.raises(ValueError) as exc:
+        fn()
+        assert exc.value
+`,
+			wantMatch: true, wantRead: true,
+		},
+		{
+			name: "pytest_raises_alias_symbol_match",
+			src: `from pytest import raises as r
+def test_bad(fn):
+    with r(ValueError) as exc:
+        fn()
+        assert "x" in str(exc.value)
+`,
+			wantMatch: true, wantRead: true,
+		},
+		{
+			name: "pytest_raises_check_outside_quiet",
+			src: `import pytest
+def test_good(fn):
+    with pytest.raises(ValueError) as exc:
+        fn()
+    assert "boom" in str(exc.value)
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "pytest_raises_no_as_binding_quiet",
+			src: `import pytest
+def test_good(fn):
+    with pytest.raises(ValueError):
+        fn()
+        assert fn() == 1
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "pytest_raises_not_reading_exc_quiet",
+			src: `import pytest
+def test_good(fn, other):
+    with pytest.raises(ValueError) as exc:
+        fn()
+        assert other() == 1
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "pytest_raises_reassigned_quiet",
+			src: `import pytest
+def test_reassigned(fn):
+    with pytest.raises(ValueError) as exc:
+        exc = fn()
+        assert exc == 1
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "pytest_raises_no_prior_stmt_quiet",
+			src: `import pytest
+def test_only_check(fn):
+    with pytest.raises(ValueError) as exc:
+        assert exc.value
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "pytest_raises_inside_try_quiet",
+			src: `import pytest
+def test_in_try(fn):
+    with pytest.raises(ValueError) as exc:
+        try:
+            fn()
+            assert exc.value
+        except Exception:
+            pass
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "pytest_raises_inside_if_quiet",
+			src: `import pytest
+def test_in_if(fn, flag):
+    with pytest.raises(ValueError) as exc:
+        fn()
+        if flag:
+            assert exc.value
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "unittest_assert_raises_match",
+			src: `import unittest
+class T(unittest.TestCase):
+    def test_bad(self, fn):
+        with self.assertRaises(ValueError) as ctx:
+            fn()
+            self.assertIn("boom", str(ctx.exception))
+`,
+			wantMatch: true, wantRead: true,
+		},
+		{
+			name: "unittest_assert_raises_regex_match",
+			src: `import unittest
+class T(unittest.TestCase):
+    def test_bad(self, fn):
+        with self.assertRaisesRegex(ValueError, "boom") as ctx:
+            fn()
+            self.assertEqual(str(ctx.exception), "boom")
+`,
+			wantMatch: true, wantRead: true,
+		},
+		{
+			name: "django_assert_raises_message_match",
+			src: `from django.test import TestCase
+class T(TestCase):
+    def test_bad(self, fn):
+        with self.assertRaisesMessage(ValueError, "boom") as ctx:
+            fn()
+            self.assertTrue(ctx.exception)
+`,
+			wantMatch: true, wantRead: true,
+		},
+		{
+			name: "unknown_base_class_quiet",
+			src: `from other_pkg import TestCasePlus
+class T(TestCasePlus):
+    def test_bad(self, fn):
+        with self.assertRaises(ValueError) as ctx:
+            fn()
+            assert ctx.exception
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "async_with_pytest_raises_match",
+			src: `import pytest
+async def test_bad(fn):
+    async with pytest.raises(ValueError) as exc:
+        await fn()
+        assert "boom" in str(exc.value)
+`,
+			wantMatch: true, wantRead: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fr := scanPy(t, tc.src)
+			if tc.wantRead && len(fr.Checks) == 0 {
+				t.Fatalf("expected check to be recognized, got 0 checks (unread=%+v)", fr.Unread)
+			}
+			got := hasRule(fr, "T409")
+			if got != tc.wantMatch {
+				t.Fatalf("T409=%v, want %v; checks=%d findings=%+v", got, tc.wantMatch, len(fr.Checks), fr.Findings)
+			}
+		})
+	}
+}
+
+func TestPythonUnreadAndCompareAndAck(t *testing.T) {
+	fr := scanPy(t, "def helper(x):\n    return x + 1\n")
+	if fr.Unread == nil || fr.Unread.Reason != ReasonNoCheckRecognized {
+		t.Fatalf("expected unread %q, got %+v", ReasonNoCheckRecognized, fr.Unread)
+	}
+
+	// Count-based comparison: 2 on base + 3 on head = 1 new.
+	base := []Finding{
+		{RuleID: "T405", Path: "a.py", Function: "test_1", CheckText: "assert [1, 2]"},
+		{RuleID: "T405", Path: "b.py", Function: "test_2", CheckText: "assert [1, 2]"},
+	}
+	head := []Finding{
+		{RuleID: "T405", Path: "a.py", Function: "test_1", Line: 2, CheckText: "assert [1, 2]"},
+		{RuleID: "T405", Path: "b.py", Function: "test_2", Line: 2, CheckText: "assert [1, 2]"},
+		{RuleID: "T405", Path: "c.py", Function: "test_3", Line: 2, CheckText: "assert [1, 2]"},
+	}
+	cmpRes := Compare(base, head, nil)
+	if cmpRes.OldCount != 2 || cmpRes.NewCount != 1 {
+		t.Fatalf("expected 2 old and 1 new, got old=%d new=%d", cmpRes.OldCount, cmpRes.NewCount)
+	}
+	for _, f := range cmpRes.Findings {
+		if f.Path == "c.py" && f.Status != "new" {
+			t.Fatalf("expected c.py finding to be new (same path+fn matched first), got %+v", cmpRes.Findings)
+		}
+	}
+
+	// Ack requires (rule, path, text): ack on other.py must NOT accept c.py.
+	wrongAck := []Ack{{Rule: "T405", Path: "other.py", Text: "assert [1, 2]"}}
+	cmpWrong := Compare(base, head, wrongAck)
+	if cmpWrong.NewCount != 1 || cmpWrong.AckCount != 0 {
+		t.Fatalf("ack on wrong path must not accept finding: %+v", cmpWrong)
+	}
+	rightAck := []Ack{{Rule: "T405", Path: "c.py", Text: "assert [1, 2]"}}
+	cmpRight := Compare(base, head, rightAck)
+	if cmpRight.NewCount != 0 || cmpRight.AckCount != 1 {
+		t.Fatalf("ack on exact (rule,path,text) must accept finding: %+v", cmpRight)
+	}
+
+	// Check matching both T405 and T409 emits two findings, each with its own reason.
+	both := scanPy(t, `import pytest
+def test_both(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert (e.value, "x")
+`)
+	if len(both.Findings) != 2 {
+		t.Fatalf("expected 2 findings (T405 + T409), got %+v", both.Findings)
+	}
+	reasons := map[string]string{}
+	for _, f := range both.Findings {
+		reasons[f.RuleID] = f.Reason
+	}
+	if reasons["T405"] == "" || reasons["T409"] == "" || reasons["T405"] == reasons["T409"] {
+		t.Fatalf("expected distinct non-empty reasons for T405 and T409, got %+v", reasons)
+	}
+}
