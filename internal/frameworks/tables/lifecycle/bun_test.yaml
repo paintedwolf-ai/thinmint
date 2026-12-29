@@ -21,4 +21,4 @@ names:
   # An object is what extend is given on a test that extend made.
   ():
   - {takes: {count: [1], types: [object]}, modifies: [tag], yields: bun-test}
-  - {takes: {count: [1, 2, 3]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, yields: bun-test}
+  - {takes: {count: [1, 2, 3]}, registers: test, by: call, title: {argument: 0}, body: {argument: 1}, result: settles, completion_parameter: 0, yields: bun-test}

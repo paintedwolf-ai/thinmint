@@ -394,4 +394,29 @@ func TestDoneCallbackCompletionParameter(t *testing.T) {
 			}
 		})
 	}
+	for _, mod := range []string{"@jest/globals", "bun:test"} {
+		for _, tc := range []struct {
+			name string
+			src  string
+			want bool
+		}{
+			{"each-two-params", "import {test} from '" + mod + "'; test.each([[1, 2]])('adds', (a, b) => {})", false},
+			{"each-two-params-done", "import {test} from '" + mod + "'; test.each([[1, 2]])('adds', (a, b, done) => {})", true},
+			{"each-one-param", "import {test} from '" + mod + "'; test.each([1])('one', (a) => {})", false},
+			{"describe-each-no-param", "import {describe, test} from '" + mod + "'; describe.each([1])('s', (x) => { test('t', () => {}) })", false},
+		} {
+			t.Run(mod+"/"+tc.name, func(t *testing.T) {
+				tests := read(t, map[string]string{"a.test.js": tc.src})
+				if len(tests) != 1 {
+					t.Fatalf("got %d tests (%s), want 1", len(tests), under(tests))
+				}
+				if got := hasGap(tests[0].Gaps, wantReason); got != tc.want {
+					t.Errorf("hasGap(%q)=%v, want %v (gaps: %v)", wantReason, got, tc.want, tests[0].Gaps)
+				}
+				if !tc.want && len(tests[0].Gaps) != 0 {
+					t.Errorf("unexpected gaps: %v", tests[0].Gaps)
+				}
+			})
+		}
+	}
 }
