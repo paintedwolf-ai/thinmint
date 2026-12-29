@@ -215,14 +215,14 @@ var surfaces = map[string]*expressions{
 		path: "x.ts", before: "async function f() { x = ", after: "; }",
 		atoms:     []string{"a", "b.c", "f(d)", "1", "g<T>(d)"},
 		forms:     slices.Concat(webForms, unary(8, 8, "· as T", "· satisfies T"), unary(14, 14, "·!", "·.g<T>(h)")),
-		means:     `\+\+|--|<[^<>()&|=]*> ?\(|! =|(as|satisfies) T [&|<]`,
+		means:     `\+\+|--| <[^<>()&|=]*> ?\(|(^|[^.])g<T>\(d\)|! =|(as|satisfies) T [&|<]`,
 		allowLoss: []lossRule{{pattern: `< \(-1\)`, kind: lossEither}}, // tree-sitter-typescript parses < (-1) === as ambiguous generic
 	},
 	"tsx": {
 		path: "x.tsx", before: "async function f() { x = ", after: "; }",
 		atoms:     []string{"a", "b.c", "f(d)", "1", "g<T>(d)"},
 		forms:     slices.Concat(webForms, unary(8, 8, "· as T", "· satisfies T"), unary(14, 14, "·!", "·.g<T>(h)")),
-		means:     `\+\+|--|<[^<>()&|=]*> ?\(|! =|(as|satisfies) T [&|<]`,
+		means:     `\+\+|--| <[^<>()&|=]*> ?\(|(^|[^.])g<T>\(d\)|! =|(as|satisfies) T [&|<]`,
 		allowLoss: []lossRule{{pattern: `< \(-1\)`, kind: lossEither}}, // tree-sitter-tsx parses < (-1) === as ambiguous generic
 	},
 	// Python reference, 6.17. Comparisons form a chain, so a second one needs
@@ -409,7 +409,7 @@ func (e *expressions) check(t *testing.T) {
 		t.Errorf("only %d expressions parse", parsed)
 	}
 	for _, f := range e.forms {
-		if seen[f.form] == 0 && (e.means == "" || !means.MatchString(f.form)) {
+		if seen[f.form] == 0 {
 			t.Errorf("form %s was never read in both renderings", f.form)
 		}
 	}
@@ -625,4 +625,57 @@ func (m *mapping) operators() map[string]bool {
 		walk(r)
 	}
 	return out
+}
+
+func TestOpenRangeSignWithComment(t *testing.T) {
+	t.Parallel()
+	s, ok := language.ForPath("x.rs")
+	if !ok {
+		t.Fatal("missing rs surface")
+	}
+	for name, tc := range map[string]struct {
+		src      string
+		wantSpan string
+		wantLine int
+	}{
+		"block comment": {"fn f() { let _ = a..- /* comment */ b; }", "- /* comment */ b", 1},
+		"line comment":  {"fn f() { let _ = a..- // comment\nb; }", "- // comment\nb", 1},
+		"parens":        {"fn f() { let _ = a..- /* comment */ (b); }", "- /* comment */ (b)", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			// First verify the raw grammar produces binary_expression(range_expression, '-', comment, operand).
+			_, rawRoot, err := opened(s, tc.src)
+			if err != nil {
+				t.Fatalf("opened: %v", err)
+			}
+			var sawShape bool
+			var findRaw func(*node)
+			findRaw = func(n *node) {
+				if kindName(n) == "binary_expression" && len(n.kids) >= 3 && kindName(n.kids[0].node) == "range_expression" {
+					sawShape = true
+				}
+				for _, k := range n.kids {
+					findRaw(k.node)
+				}
+			}
+			findRaw(rawRoot.node)
+			if !sawShape {
+				t.Fatalf("raw grammar did not produce binary_expression(range_expression, ...)")
+			}
+
+			tree, err := Parse("x.rs", s, []byte(tc.src))
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			ops := collectKind(tree.Root(), OperatorNode)
+			if len(ops) != 1 || ops[0].Attr(AttrOps) != string(OpNeg) {
+				t.Fatalf("got %d operator nodes (%v), want 1 neg", len(ops), ops)
+			}
+			sp := ops[0].Span()
+			if got := tc.src[sp.Start:sp.End]; got != tc.wantSpan || sp.Line != tc.wantLine {
+				t.Errorf("neg span = %q (line %d), want %q (line %d)", got, sp.Line, tc.wantSpan, tc.wantLine)
+			}
+		})
+	}
 }

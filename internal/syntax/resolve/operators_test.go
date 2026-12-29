@@ -52,16 +52,39 @@ func TestConstantOperators(t *testing.T) {
 func TestConstantAdditionGrowth(t *testing.T) {
 	for _, start := range []string{`"x"`, "given"} {
 		cost := func(depth int) float64 {
+			const runs = 5
 			expr := start + strings.Repeat(` + "y"`, depth)
-			p, n := constantExpression(t, "join.go", "package m\nfunc join(given string) string { return "+expr+" }\n")
+			trees, support := parsed(t, map[string]string{"join.go": "package m\nfunc join(given string) string { return " + expr + " }\n"})
+			programs := make([]*Program, runs+1)
+			for i := range programs {
+				programs[i] = New(trees, support, nil, nil)
+			}
+			tree, _ := programs[0].Tree("join.go")
+			var operator func(syntax.Node) syntax.Node
+			operator = func(n syntax.Node) syntax.Node {
+				if n.Kind() == syntax.OperatorNode {
+					return n
+				}
+				for _, child := range n.Children() {
+					if found := operator(child); found.Valid() {
+						return found
+					}
+				}
+				return syntax.Node{}
+			}
+			n := operator(tree.Root())
 			want := "unknown"
 			if start != "given" {
 				want = "x" + strings.Repeat("y", depth)
 			}
-			if got := shown(p.Constant(n)); got != want {
-				t.Fatalf("%s gives %s, want %s", expr, got, want)
-			}
-			return testing.AllocsPerRun(5, func() { p.Constant(n) })
+			run := 0
+			return testing.AllocsPerRun(runs, func() {
+				p := programs[run]
+				run++
+				if got := shown(p.Constant(n)); got != want {
+					t.Fatalf("%s gives %s, want %s", expr, got, want)
+				}
+			})
 		}
 		if short, long := cost(6), cost(12); long > 4*short {
 			t.Errorf("doubling additions to %s took %.0f then %.0f allocations", start, short, long)

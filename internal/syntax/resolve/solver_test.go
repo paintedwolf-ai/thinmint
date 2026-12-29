@@ -220,6 +220,9 @@ func whole(p *Program, n syntax.Node) string {
 		for _, w := range id.Writes {
 			more = append(more, "write "+line(w))
 		}
+		for _, r := range id.routes() {
+			more = append(more, "route "+id.style.write(r))
+		}
 		slices.Sort(more)
 		out += fmt.Sprintf("; %d %s %s %q %s.%s %v", id.Outcome, line(id.Decl), id.FullName(), id.Reason, line(id.Binding.Scope), id.Binding.Name, more)
 	}
@@ -263,12 +266,17 @@ func TestClassesWithSharedBases(t *testing.T) {
 	p := project(t, nil, map[string]string{"t.py": py.String(), "go.mod": "module ex.com/m\n", "a.go": golang.String()})
 	for _, class := range []string{"t.py", "a.go"} {
 		tree, _ := p.Tree(class)
+		checked := 0
 		for _, n := range tree.Root().Children() {
 			if n.Kind() == syntax.Class && n.Name() == fmt.Sprintf("A%d", levels) {
+				checked++
 				if classes, _, _ := p.Lineage(n); len(classes) != 2*levels+1 {
 					t.Errorf("%s: %d classes", class, len(classes))
 				}
 			}
+		}
+		if checked != 1 {
+			t.Errorf("%s: checked %d classes named A%d, want 1", class, checked, levels)
 		}
 	}
 	expect(t, p, "t.py", []want{{"#1", fmt.Sprintf("A%d().end", levels), "t.py:2 function"}, {"#2", fmt.Sprintf("A%d().gone", levels), "unknown"}})
