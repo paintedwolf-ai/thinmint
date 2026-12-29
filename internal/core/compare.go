@@ -124,19 +124,26 @@ func Compare(base, head []Finding, acks []Ack) CompareResult {
 		}
 	}
 
-	// Pass 4: old findings consume matching ack entries first; remaining head
-	// findings are new unless an unused acknowledgement covers them.
+	// Pass 4a: all old findings consume matching ack entries first (regardless of line order).
 	var res CompareResult
 	for _, idx := range order {
-		f := &out[idx]
-		ak := ackKey{f.RuleID, f.Path, NormalizeText(f.CheckText)}
-		if assigned[idx] {
-			if ackCounts[ak] > 0 {
-				ackCounts[ak]--
-			}
-			res.OldCount++
+		if !assigned[idx] {
 			continue
 		}
+		f := &out[idx]
+		ak := ackKey{f.RuleID, f.Path, NormalizeText(f.CheckText)}
+		if ackCounts[ak] > 0 {
+			ackCounts[ak]--
+		}
+		res.OldCount++
+	}
+	// Pass 4b: remaining head findings are new unless an unused acknowledgement covers them.
+	for _, idx := range order {
+		if assigned[idx] {
+			continue
+		}
+		f := &out[idx]
+		ak := ackKey{f.RuleID, f.Path, NormalizeText(f.CheckText)}
 		if ackCounts[ak] > 0 {
 			ackCounts[ak]--
 			f.Status = "acknowledged"

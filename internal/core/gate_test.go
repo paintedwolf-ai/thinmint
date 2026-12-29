@@ -35,6 +35,24 @@ func TestAckCountsOnePerFinding(t *testing.T) {
 	if r4.OldCount != 0 || r4.NewCount != 1 || r4.AckCount != 1 {
 		t.Fatalf("0 old + 2 new with 1 ack: got old=%d new=%d ack=%d, want 0/1/1", r4.OldCount, r4.NewCount, r4.AckCount)
 	}
+
+	// Copy added ABOVE the old finding still leaves the new copy unacknowledged.
+	old := mk("old")
+	old.Line = 10
+	above := mk("above")
+	above.Line = 2
+	r5 := Compare([]Finding{old}, []Finding{above, old}, []Ack{ack})
+	if r5.OldCount != 1 || r5.NewCount != 1 || r5.AckCount != 0 {
+		t.Fatalf("new copy above old finding with 1 ack: got old=%d new=%d ack=%d, want 1/1/0", r5.OldCount, r5.NewCount, r5.AckCount)
+	}
+
+	// Copy added BELOW the old finding also leaves the new copy unacknowledged.
+	below := mk("below")
+	below.Line = 20
+	r6 := Compare([]Finding{old}, []Finding{old, below}, []Ack{ack})
+	if r6.OldCount != 1 || r6.NewCount != 1 || r6.AckCount != 0 {
+		t.Fatalf("new copy below old finding with 1 ack: got old=%d new=%d ack=%d, want 1/1/0", r6.OldCount, r6.NewCount, r6.AckCount)
+	}
 }
 
 func TestChangedIncludesUntrackedAndRejectsPaths(t *testing.T) {
