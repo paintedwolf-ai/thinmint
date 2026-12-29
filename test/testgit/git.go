@@ -9,9 +9,14 @@ package testgit
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// disabledXDGConfigHome points XDG_CONFIG_HOME below os.DevNull so Git never
+// falls back to host global ignore files and tests create no temporary dirs.
+var disabledXDGConfigHome = filepath.Join(os.DevNull, "thinmint-no-xdg")
 
 // StripEnv returns a copy of env with all GIT_* variables removed so inherited
 // repository, index, work-tree, and config overrides cannot redirect commands.
@@ -28,16 +33,23 @@ func StripEnv(env []string) []string {
 }
 
 // Env returns an isolated per-command environment based on os.Environ with all
-// inherited GIT_* variables stripped, global/system Git config disabled, and
-// extra appended last.
+// inherited GIT_* variables stripped, global/system Git config and XDG global
+// ignore files disabled, and extra appended last.
 func Env(extra ...string) []string {
 	base := StripEnv(os.Environ())
-	out := make([]string, 0, len(base)+3+len(extra))
-	out = append(out, base...)
+	out := make([]string, 0, len(base)+4+len(extra))
+	for _, entry := range base {
+		key, _, _ := strings.Cut(entry, "=")
+		if key == "XDG_CONFIG_HOME" {
+			continue
+		}
+		out = append(out, entry)
+	}
 	out = append(out,
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_TERMINAL_PROMPT=0",
+		"XDG_CONFIG_HOME="+disabledXDGConfigHome,
 	)
 	out = append(out, extra...)
 	return out
@@ -45,8 +57,9 @@ func Env(extra ...string) []string {
 
 // IsolateProcess strips all inherited GIT_* variables from the current test
 // process (restored automatically via t.Setenv) and disables global/system Git
-// config. Call only in non-parallel tests that run in-process production Git
-// readers (such as engine.Scan) inside a temporary checkout.
+// config and XDG global ignore files. Call only in non-parallel tests that run
+// in-process production Git readers (such as engine.Scan) inside a temporary
+// checkout.
 func IsolateProcess(t testing.TB) {
 	t.Helper()
 	for _, entry := range os.Environ() {
@@ -61,6 +74,7 @@ func IsolateProcess(t testing.TB) {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_TERMINAL_PROMPT", "0")
+	t.Setenv("XDG_CONFIG_HOME", disabledXDGConfigHome)
 }
 
 // Command returns an exec.Cmd for git scoped to dir (when non-empty) with an
