@@ -325,7 +325,20 @@ func pyNodeAssignsName(n syntax.Node, targetName string) bool {
 	}
 	switch n.Kind() {
 	case syntax.Function, syntax.Class, syntax.Lambda:
+		if n.Kind() != syntax.Lambda && n.Name() == targetName {
+			return true
+		}
 		return false
+	case syntax.Import:
+		for _, ent := range n.All(syntax.PartNames) {
+			if val := ent.One(syntax.PartValue); val.Valid() && val.Name() == targetName {
+				return true
+			}
+		}
+	case syntax.Pattern:
+		if n.Attr(syntax.AttrForm) == "bind" && n.Name() == targetName {
+			return true
+		}
 	case syntax.Binding:
 		for _, t := range n.All(syntax.PartTargets) {
 			if pyTargetMentionsName(t, targetName) {

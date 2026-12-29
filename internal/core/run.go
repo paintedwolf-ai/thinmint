@@ -137,6 +137,7 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 	var files []FileEntry
 	var preUnread []Unread
 	hasUnreadable := false
+	hasWebFile := false
 
 	for _, t := range targets {
 		absT := t
@@ -162,6 +163,9 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 			if !ok {
 				continue
 			}
+			if surf.Name == "js" || surf.Name == "ts" || surf.Name == "tsx" {
+				hasWebFile = true
+			}
 			files = append(files, FileEntry{RelPath: relSlash, AbsPath: absT, Surface: surf})
 			continue
 		}
@@ -184,7 +188,13 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 				return nil
 			}
 			surf, ok := language.ForPath(relSlash)
-			if !ok || !repoSettings.isCollectedByRunner(relSlash, surf) {
+			if !ok {
+				return nil
+			}
+			if surf.Name == "js" || surf.Name == "ts" || surf.Name == "tsx" {
+				hasWebFile = true
+			}
+			if !repoSettings.isCollectedByRunner(relSlash, surf) {
 				return nil
 			}
 			files = append(files, FileEntry{RelPath: relSlash, AbsPath: p, Surface: surf})
@@ -200,7 +210,7 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 	})
 	webCfgCache := newWebConfigCache(absRoot)
 	rep := scanFilesParallel(plan, absRoot, files, webCfgCache, repoSettings, workers)
-	if repoSettings.NoWebRunnerNotice != nil {
+	if repoSettings.NoWebRunnerNotice != nil && hasWebFile {
 		rep.Unread = append([]Unread{*repoSettings.NoWebRunnerNotice}, rep.Unread...)
 	}
 	if len(repoSettings.Notices) > 0 {

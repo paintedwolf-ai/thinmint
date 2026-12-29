@@ -269,6 +269,99 @@ async def test_bad(fn):
 `,
 			wantMatch: true, wantRead: true,
 		},
+		{
+			name: "rebound_by_for_quiet",
+			src: `import pytest
+def test_ok(fn, items):
+    with pytest.raises(ValueError) as e:
+        for e in items:
+            fn(e)
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_async_for_quiet",
+			src: `import pytest
+async def test_ok(fn, items):
+    with pytest.raises(ValueError) as e:
+        async for e in items:
+            await fn(e)
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_import_as_quiet",
+			src: `import pytest
+def test_ok(fn):
+    with pytest.raises(ValueError) as e:
+        import os as e
+        fn()
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_def_quiet",
+			src: `import pytest
+def test_ok(fn):
+    with pytest.raises(ValueError) as e:
+        def e():
+            return 1
+        fn()
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_class_quiet",
+			src: `import pytest
+def test_ok(fn):
+    with pytest.raises(ValueError) as e:
+        class e:
+            pass
+        fn()
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_except_as_quiet",
+			src: `import pytest
+def test_ok(fn):
+    with pytest.raises(ValueError) as e:
+        try:
+            fn()
+        except KeyError as e:
+            pass
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_case_quiet",
+			src: `import pytest
+def test_ok(fn, x):
+    with pytest.raises(ValueError) as e:
+        match x:
+            case e:
+                fn(e)
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "comprehension_target_stays_match",
+			src: `import pytest
+def test_bad(fn, items):
+    with pytest.raises(ValueError) as e:
+        vals = [e for e in items]
+        fn(vals)
+        assert "boom" in str(e.value)
+`,
+			wantMatch: true, wantRead: true,
+		},
 	}
 
 	for _, tc := range cases {

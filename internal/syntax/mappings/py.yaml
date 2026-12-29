@@ -89,7 +89,12 @@ kinds:
     - {field: body}
   conditional_expression: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {child: [_expression], at: 2}, body: {child: [_expression], at: 1, as: block}}}, {is: arm, parts: {body: {child: [_expression], at: 3, as: block}}}]}}}
   while_statement: {opaque: not modeled}
-  for_statement: {opaque: not modeled}
+  for_statement:
+    is: binding
+    parts:
+      targets: {field: left}
+      values: {all: [{field: right}, {field: body}, {field: alternative}]}
+    ignores: {"'async'": not read}
   with_statement: {is: resource, parts: {items: {child: [with_clause]}, body: {field: body}}, ignores: {"'async'": not read}}
   with_clause:
     ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}
@@ -104,7 +109,11 @@ kinds:
     - {when: [{parent: [case_pattern]}], is: pattern, set: {form: bind, name: {from: {child: [identifier]}}}, parts: {parts: {child: [case_pattern]}}}
     - {is: binding, parts: {values: {child: [_expression]}, targets: {field: alias}}}
   try_statement: {opaque: not modeled}
-  except_clause: {opaque: not modeled}
+  except_clause:
+    cases:
+    - {when: [{has: {child: ["'*'"]}}], opaque: "`except*` runs for a part of an exception group"}
+    - {when: [{has: {field: alias}}], is: binding, parts: {targets: {field: alias}, values: {all: [{field: value}, {child: [block]}]}}}
+    - {opaque: not modeled}
   finally_clause: {child: [block]}
   match_statement:
     ignores: {subject: not read}
