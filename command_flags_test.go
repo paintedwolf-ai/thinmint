@@ -40,6 +40,8 @@ func TestCommandOptions(t *testing.T) {
 		{"rules", "schema", "--gate"},
 		{"rules", "validate", "--format", "json"},
 		{"rules", "validate", "--format", "json", "valid_rule.yaml"},
+		{"rules", "--format", "json", "validate"},
+		{"rules", "--format", "json", "validate", "valid_rule.yaml"},
 		{"rules", "reference", "--gate"},
 		{"rules", "--by", "question", "test"},
 		{"rules", "test", "--by", "entity"},
@@ -63,6 +65,9 @@ func TestCommandOptions(t *testing.T) {
 		if code, out, err := runBinary(t, bin, dir, args...); code != 2 || out != "" || err == "" {
 			t.Errorf("%v: exit %d, stdout=%q stderr=%q", args, code, out, err)
 		}
+	}
+	if code, out, stderr := runBinary(t, bin, dir, "rules", "validate", "valid_rule.yaml"); code != 0 || stderr != "" {
+		t.Fatalf("rules validate valid_rule.yaml: exit %d, stdout=%q stderr=%q", code, out, stderr)
 	}
 	for _, tc := range []struct {
 		kind, name string
@@ -394,6 +399,9 @@ func TestRulesSubcommandFlagParity(t *testing.T) {
 		t.Error(msg)
 	}
 	dir := t.TempDir()
+	if code, out, stderr := runBinary(t, bin, dir, "rules", "validate", "valid_rule.yaml"); code != 0 || stderr != "" {
+		t.Fatalf("rules validate valid_rule.yaml: exit %d, stdout=%q stderr=%q", code, out, stderr)
+	}
 	for _, tc := range []struct {
 		args     []string
 		wantCode int
