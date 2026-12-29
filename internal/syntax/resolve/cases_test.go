@@ -103,9 +103,9 @@ func TestParseSamplesRejectsDamagedFirstLine(t *testing.T) {
 		t.Fatalf("valid case file failed: %v (len=%d)", err, len(got))
 	}
 	for name, bad := range map[string]string{
-		"truncated header":   "== broken\nis: a.py:1 function\n--- a.py\ndef f(): pass\nf() #? f\n",
-		"leading garbage":    "garbage\n" + valid,
-		"empty file":         "   \n",
+		"truncated header": "== broken\nis: a.py:1 function\n--- a.py\ndef f(): pass\nf() #? f\n",
+		"leading garbage":  "garbage\n" + valid,
+		"empty file":       "   \n",
 	} {
 		if _, err := parseSamples(name+".cases", []byte(bad)); err == nil {
 			t.Errorf("%s: expected error for damaged first line, got nil", name)

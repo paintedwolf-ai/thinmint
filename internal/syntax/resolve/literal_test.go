@@ -92,9 +92,9 @@ function fetchText() {
 func TestPythonEqualZeroDictKeys(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		expr      string
-		wantKeys  int
-		wantLast  string
+		expr     string
+		wantKeys int
+		wantLast string
 	}{
 		"zero and negative zero":       {`{0: "old", -0: "new"}`, 1, "new"},
 		"negative zero and zero":       {`{-0: "old", 0: "new"}`, 1, "new"},
