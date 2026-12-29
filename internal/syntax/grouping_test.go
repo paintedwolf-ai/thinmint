@@ -119,7 +119,7 @@ func (r lossRule) matches(src string, summary lossSummary) bool {
 	for _, sp := range all {
 		inside := false
 		for _, m := range matches {
-			if sp.Start < m[1] && sp.End > m[0] {
+			if sp.Start >= m[0] && sp.End <= m[1] {
 				inside = true
 				break
 			}
@@ -277,7 +277,7 @@ var surfaces = map[string]*expressions{
 		),
 		means: `as T <|&&\S`,
 		allowLoss: []lossRule{
-			{pattern: `\.\. <T as D>::e\(a\)`, kind: lossEither},
+			{pattern: `[^()|&]+\.\. <T as D>::e\(a\)`, kind: lossEither},
 			{pattern: `\.\. &mut \S+`, kind: lossEither},
 		},
 	},
@@ -481,10 +481,13 @@ func TestGroupingLossClassifier(t *testing.T) {
 	if got := classifyPairLoss("await g[T](d) ** a", opaqueAt(0, 16), "(await g[T](d)) ** a", okLoss, pyRules); got != lossAllowedShortOnly {
 		t.Fatalf("py await g[T](d) ** short loss = %v, want lossAllowedShortOnly", got)
 	}
-	// Loss outside the matched await ** operand (on `+ c`) must not be excused.
+	// Loss outside the matched await ** operand (on `+ c`), or spanning the whole expression, must not be excused.
 	outsideLoss := lossSummary{opaqueSpans: []Span{{Start: 0, End: 12}, {Start: 15, End: 16}}}
 	if got := classifyPairLoss("await a ** b + c", outsideLoss, "(await a) ** b + c", okLoss, pyRules); got != lossUnexpectedShortOnly {
 		t.Fatalf("loss outside await ** region must not be excused = %v, want lossUnexpectedShortOnly", got)
+	}
+	if got := classifyPairLoss("await a ** b + c", opaqueAt(0, 16), "(await a) ** b + c", okLoss, pyRules); got != lossUnexpectedShortOnly {
+		t.Fatalf("loss spanning whole await ** + c must not be excused = %v, want lossUnexpectedShortOnly", got)
 	}
 	if got := classifyPairLoss("await a + a ** a", opaqueAt(0, 14), "(await a) + (a ** a)", okLoss, pyRules); got != lossUnexpectedShortOnly {
 		t.Fatalf("broad py await + ** must not be excused = %v, want lossUnexpectedShortOnly", got)

@@ -210,8 +210,8 @@ func (r *reader) parse() *Node {
 
 func (r *reader) yamlNode(n *yaml.Node, depth int) *Node {
 	s := r.at(n.Line, n.Column, depth)
-	if n.Anchor != "" || n.Tag == "!" || n.Kind == yaml.AliasNode || n.Style&yaml.TaggedStyle != 0 {
-		s.fail("anchors, aliases and tags are forbidden")
+	if n.Anchor != "" || n.Tag == "!" || n.Style&yaml.TaggedStyle != 0 {
+		s.fail("anchors and tags are forbidden")
 	}
 	switch n.Kind {
 	case yaml.MappingNode:

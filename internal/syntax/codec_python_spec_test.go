@@ -109,11 +109,12 @@ func TestPythonFormatSpecEscapes(t *testing.T) {
 			if tc.complete && !slices.Equal(got, tc.want) {
 				t.Fatalf("spec literals = %q, want %q", got, tc.want)
 			}
+			var wantHoles [][2]int
 			if tc.requireHole != "" {
-				wantHoles := [][2]int{{wantHoleStart, wantHoleEnd}}
-				if !slices.Equal(gotHoles, wantHoles) {
-					t.Errorf("spec holes = %+v, want exact %+v", gotHoles, wantHoles)
-				}
+				wantHoles = [][2]int{{wantHoleStart, wantHoleEnd}}
+			}
+			if !slices.Equal(gotHoles, wantHoles) {
+				t.Errorf("spec holes = %+v, want exact %+v", gotHoles, wantHoles)
 			}
 			if tc.checkSpan {
 				wantEnd := strings.LastIndex(tc.src, "}")
