@@ -1,6 +1,0 @@
-# https://docs.python.org/3/library/warnings.html
-framework: python
-surfaces: [py]
-bind: [{import: warnings}]
-names:
-  catch_warnings: {effect: scoped_state, process_state: true, operands: [{arguments: {rest: 0}}, {arguments: labeled}]}

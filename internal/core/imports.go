@@ -1,0 +1,245 @@
+package core
+
+import (
+	"strings"
+
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
+)
+
+// pyEnv holds file-local Python import bindings, direct aliases, and known
+// unittest/django TestCase subclasses declared in the same file.
+type pyEnv struct {
+	// moduleAliases maps a local name to a full module path (e.g. "pt" -> "pytest").
+	moduleAliases map[string]string
+	// symbolAliases maps a local name to a qualified symbol (e.g. "r" -> "pytest.raises").
+	symbolAliases map[string]string
+	// testCaseClasses maps a class name declared in this file to its recognized library
+	// ("unittest" or "django.test").
+	testCaseClasses map[string]string
+}
+
+func newPyEnv() *pyEnv {
+	return &pyEnv{
+		moduleAliases:   map[string]string{},
+		symbolAliases:   map[string]string{},
+		testCaseClasses: map[string]string{},
+	}
+}
+
+func collectPyEnv(root syntax.Node) *pyEnv {
+	env := newPyEnv()
+	// Pass 1: imports at module scope (and also tolerate guarded top-level imports inside if/try).
+	collectPyImports(root, env)
+	// Pass 2: direct module-level aliases like `r = pytest.raises`.
+	for _, item := range root.All(syntax.PartItems) {
+		if item.Kind() != syntax.Binding {
+			continue
+		}
+		target := item.One(syntax.PartTargets)
+		value := item.One(syntax.PartValues)
+		if !target.Valid() || target.Kind() != syntax.Name || !value.Valid() {
+			continue
+		}
+		if q := env.resolveRef(value); q != "" {
+			env.symbolAliases[target.Name()] = q
+		}
+	}
+	// Pass 3: fixed-point class inheritance within this file only.
+	var classes []syntax.Node
+	for _, item := range root.All(syntax.PartItems) {
+		if item.Kind() == syntax.Class {
+			classes = append(classes, item)
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, cls := range classes {
+			name := cls.Name()
+			if name == "" {
+				continue
+			}
+			if _, ok := env.testCaseClasses[name]; ok {
+				continue
+			}
+			if lib := env.baseTestCaseLib(cls); lib != "" {
+				env.testCaseClasses[name] = lib
+				changed = true
+			}
+		}
+	}
+	return env
+}
+
+func collectPyImports(n syntax.Node, env *pyEnv) {
+	if !n.Valid() {
+		return
+	}
+	switch n.Kind() {
+	case syntax.Function, syntax.Class, syntax.Lambda:
+		// Do not hoist function- or class-local imports to module scope.
+		return
+	case syntax.Import:
+		modPath := ""
+		if p := n.One(syntax.PartPath); p.Valid() {
+			if p.Kind() == syntax.Literal {
+				modPath = p.Literal().Value
+			} else if p.Kind() == syntax.Name {
+				modPath = p.Name()
+			}
+		}
+		form := n.Attr(syntax.AttrForm)
+		if form == "whole" {
+			// `import pytest` or `import pytest as pt` or `import django.test as dt`
+			if modPath == "" {
+				return
+			}
+			alias := ""
+			if names := n.All(syntax.PartNames); len(names) > 0 {
+				if v := names[0].One(syntax.PartValue); v.Valid() && v.Kind() == syntax.Name {
+					alias = v.Name()
+				}
+			}
+			if alias != "" {
+				env.moduleAliases[alias] = modPath
+			} else {
+				// `import django.test` binds `django`; `import pytest` binds `pytest`.
+				top := modPath
+				if i := strings.IndexByte(modPath, '.'); i >= 0 {
+					top = modPath[:i]
+				}
+				env.moduleAliases[top] = top
+			}
+		} else if form == "named" && modPath != "" {
+			for _, entry := range n.All(syntax.PartNames) {
+				if entry.Kind() != syntax.Entry {
+					continue
+				}
+				orig := entry.One(syntax.PartKey)
+				local := entry.One(syntax.PartValue)
+				if !local.Valid() || local.Kind() != syntax.Name {
+					continue
+				}
+				if orig.Valid() && orig.Kind() == syntax.Name {
+					env.symbolAliases[local.Name()] = modPath + "." + orig.Name()
+				} else {
+					env.symbolAliases[local.Name()] = modPath + "." + local.Name()
+				}
+			}
+		}
+		return
+	}
+	for _, ch := range n.Children() {
+		collectPyImports(ch, env)
+	}
+}
+
+// resolveRef turns a Name or Member chain into a canonical dotted name using
+// file-local imports and aliases. Returns "" if the root is not recognized.
+func (e *pyEnv) resolveRef(n syntax.Node) string {
+	var parts []string
+	cur := n
+	for cur.Valid() && cur.Kind() == syntax.Member {
+		nameNode := cur.One(syntax.PartName)
+		if !nameNode.Valid() {
+			return ""
+		}
+		parts = append(parts, nameNode.Name())
+		cur = cur.One(syntax.PartObject)
+	}
+	if !cur.Valid() || cur.Kind() != syntax.Name {
+		return ""
+	}
+	root := cur.Name()
+	// Reverse parts to be left-to-right.
+	for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
+		parts[i], parts[j] = parts[j], parts[i]
+	}
+	var base string
+	if sym, ok := e.symbolAliases[root]; ok {
+		base = sym
+	} else if mod, ok := e.moduleAliases[root]; ok {
+		base = mod
+	} else {
+		return ""
+	}
+	if len(parts) == 0 {
+		return base
+	}
+	return base + "." + strings.Join(parts, ".")
+}
+
+func (e *pyEnv) baseTestCaseLib(cls syntax.Node) string {
+	for _, base := range cls.All(syntax.PartBases) {
+		if base.Kind() != syntax.Type {
+			continue
+		}
+		nameNode := base.One(syntax.PartName)
+		if !nameNode.Valid() {
+			continue
+		}
+		if nameNode.Kind() == syntax.Name {
+			if lib, ok := e.testCaseClasses[nameNode.Name()]; ok {
+				return lib
+			}
+		}
+		q := e.resolveRef(nameNode)
+		switch q {
+		case "unittest.TestCase", "unittest.case.TestCase", "unittest.IsolatedAsyncioTestCase", "unittest.async_case.IsolatedAsyncioTestCase":
+			return "unittest"
+		case "django.test.TestCase", "django.test.SimpleTestCase", "django.test.TransactionTestCase", "django.test.LiveServerTestCase",
+			"django.test.testcases.TestCase", "django.test.testcases.SimpleTestCase", "django.test.testcases.TransactionTestCase":
+			return "django.test"
+		}
+	}
+	return ""
+}
+
+// isPytestRaises reports whether callee resolves to pytest.raises (or alias).
+func (e *pyEnv) isPytestRaises(callee syntax.Node) bool {
+	return e.resolveRef(callee) == "pytest.raises"
+}
+
+// expectedErrorBlockLib returns the library name if call is a recognized
+// expected-error context manager call inside the current class (or module).
+func (e *pyEnv) expectedErrorBlockLib(call syntax.Node, classLib string) string {
+	if !call.Valid() || call.Kind() != syntax.Call {
+		return ""
+	}
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return ""
+	}
+	if e.isPytestRaises(callee) {
+		return "pytest"
+	}
+	if classLib != "" && callee.Kind() == syntax.Member {
+		obj := callee.One(syntax.PartObject)
+		name := callee.One(syntax.PartName)
+		if obj.Valid() && obj.Kind() == syntax.Name && obj.Name() == "self" && name.Valid() {
+			switch name.Name() {
+			case "assertRaises", "assertRaisesRegex":
+				return classLib
+			case "assertRaisesMessage":
+				if classLib == "django.test" {
+					return classLib
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// isUnittestAssertCall reports whether call is self.assert* inside a known TestCase.
+func isUnittestAssertCall(call syntax.Node, classLib string) bool {
+	if classLib == "" || !call.Valid() || call.Kind() != syntax.Call {
+		return false
+	}
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() || callee.Kind() != syntax.Member {
+		return false
+	}
+	obj := callee.One(syntax.PartObject)
+	name := callee.One(syntax.PartName)
+	return obj.Valid() && obj.Kind() == syntax.Name && obj.Name() == "self" &&
+		name.Valid() && strings.HasPrefix(name.Name(), "assert")
+}

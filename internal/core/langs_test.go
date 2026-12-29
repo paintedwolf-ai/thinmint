@@ -1,0 +1,247 @@
+package core
+
+import (
+	"testing"
+
+	"github.com/paintedwolf-ai/thinmint/internal/language"
+)
+
+func scanLang(t *testing.T, name, src string, webCfg WebConfig) FileResult {
+	t.Helper()
+	surf, ok := language.ForPath(name)
+	if !ok {
+		t.Fatalf("no surface for %s", name)
+	}
+	plan, err := DefaultPlan()
+	if err != nil {
+		t.Fatalf("DefaultPlan: %v", err)
+	}
+	return ScanBytesWithConfig(plan, name, surf, []byte(src), webCfg)
+}
+
+func TestGoChecksAndT405(t *testing.T) {
+	// Go guards only make a file count as read; T405 does NOT judge their condition.
+	guard := scanLang(t, "a_test.go", `package p
+import "testing"
+func TestGuard(t *testing.T) {
+	if 1 == 1 {
+		t.Fatal("boom")
+	}
+}
+`, WebConfig{})
+	assertQuietAndRead(t, guard, "T405")
+
+	// Testify literal Equal(t, 1, 1) is now quiet and read.
+	litEq := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestConst(t *testing.T) {
+	assert.Equal(t, 1, 1)
+}
+`, WebConfig{})
+	assertQuietAndRead(t, litEq, "T405")
+
+	// testify aliased import: x || true matches T405.
+	aliasMatch := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	asrt "github.com/stretchr/testify/require"
+)
+func TestOrTrue(t *testing.T) {
+	ok := compute()
+	asrt.True(t, ok || true)
+}
+`, WebConfig{})
+	if !hasRule(aliasMatch, "T405") {
+		t.Fatalf("expected T405 on testify True(t, ok || true), got %+v (checks=%d)", aliasMatch.Findings, len(aliasMatch.Checks))
+	}
+
+	// assert := assert.New(t) object form shifts args by 1 (condition at index 0).
+	objMsgQuiet := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestObjMsg(t *testing.T) {
+	assert := assert.New(t)
+	ok := compute()
+	assert.True(ok, "case %d", 1)
+}
+`, WebConfig{})
+	assertQuietAndRead(t, objMsgQuiet, "T405")
+
+	// Local shadowing of testify package name keeps it quiet.
+	shadow := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestShadow(t *testing.T, assert any) {
+	assert.True(t, ok || true)
+}
+`, WebConfig{})
+	if hasRule(shadow, "T405") {
+		t.Fatalf("shadowed parameter assert must stay quiet, got %+v", shadow.Findings)
+	}
+
+	// In-order block scoping: call BEFORE binding, INSIDE closure, and AFTER closure.
+	scoped := scanLang(t, "a_test.go", `package p
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+func TestScoped(t *testing.T) {
+	ok := compute()
+	assert.True(t, ok || true)
+	t.Run("inner", func(t *testing.T) {
+		assert := assert.New(t)
+		assert.True(ok || true)
+	})
+	assert.True(t, ok || true)
+}
+`, WebConfig{})
+	if len(scoped.Findings) != 3 {
+		t.Fatalf("expected 3 T405 findings (before, inside, after closure), got %d: %+v", len(scoped.Findings), scoped.Findings)
+	}
+}
+
+func TestWebChecksAndT405(t *testing.T) {
+	// CommonJS require('assert') and require('chai').assert.
+	cjsAssert := scanLang(t, "a.test.js", `const assert = require("assert");
+test("cjs", () => {
+  assert.ok(x ? a : 4);
+});
+`, WebConfig{})
+	if !hasRule(cjsAssert, "T405") {
+		t.Fatalf("expected T405 on CommonJS require('assert'), got %+v (checks=%d)", cjsAssert.Findings, len(cjsAssert.Checks))
+	}
+	// chai assert.isTrue requires strict === true, NOT truthiness; quiet and read.
+	cjsChai := scanLang(t, "a.test.js", `const assert = require("chai").assert;
+test("cjs-chai", () => {
+  assert.isTrue(x ? a : 4);
+});
+`, WebConfig{})
+	assertQuietAndRead(t, cjsChai, "T405")
+	// Shadowed expect parameter stays quiet.
+	shadowWeb := scanLang(t, "a.test.ts", `test("shadow", (expect) => {
+  expect(x ? a : 4).toBeTruthy();
+});
+`, WebConfig{HasVitest: true})
+	if hasRule(shadowWeb, "T405") {
+		t.Fatalf("shadowed expect parameter must stay quiet, got %+v", shadowWeb.Findings)
+	}
+
+	// JS empty array is truthy.
+	jsEmptyArr := scanLang(t, "a.test.js", `import assert from "node:assert";
+test("arr", () => {
+  assert.ok([]);
+});
+`, WebConfig{})
+	if !hasRule(jsEmptyArr, "T405") {
+		t.Fatalf("expected T405 on JS assert.ok([]), got %+v (checks=%d)", jsEmptyArr.Findings, len(jsEmptyArr.Checks))
+	}
+
+	// Importless expect WITHOUT config must be unread (no guessing).
+	noCfg := scanLang(t, "a.test.ts", `test("x", () => {
+  expect(x ? a : 4).toBeTruthy();
+});
+`, WebConfig{})
+	if noCfg.Unread == nil || noCfg.Unread.Reason != ReasonNoCheckRecognized {
+		t.Fatalf("expected unread without jest/vitest config, got %+v", noCfg)
+	}
+
+	// Importless expect WITH vitest config recognizes check and reports T405 with reason.
+	withCfg := scanLang(t, "a.test.ts", `test("x", () => {
+  expect(x ? a : 4).toBeTruthy();
+});
+`, WebConfig{HasVitest: true})
+	if !hasRule(withCfg, "T405") || withCfg.Findings[0].Reason == "" {
+		t.Fatalf("expected T405 with reason under vitest config, got %+v (checks=%d)", withCfg.Findings, len(withCfg.Checks))
+	}
+
+	// Computed comparison under vitest config is quiet and read.
+	ctrl := scanLang(t, "a.test.tsx", `test("x", () => {
+  expect(compute()).toBe(1);
+});
+`, WebConfig{HasVitest: true})
+	assertQuietAndRead(t, ctrl, "T405")
+
+	// Literal-to-literal comparisons are quiet and read.
+	litCmp := scanLang(t, "a.test.js", `import { expect } from "vitest";
+test("lit", () => {
+  expect(true).toBe(true);
+});
+`, WebConfig{})
+	assertQuietAndRead(t, litCmp, "T405")
+
+	// Ternary: `x ? a : true` is quiet.
+	ternQuiet := scanLang(t, "a.test.js", `import { expect } from "vitest";
+test("t", () => {
+  expect(cond ? a === b : true).toBeTruthy();
+});
+`, WebConfig{})
+	assertQuietAndRead(t, ternQuiet, "T405")
+}
+
+func TestRustChecksAndT405(t *testing.T) {
+	match := scanLang(t, "tests/a.rs", `#[test]
+fn or_true() {
+    assert!(compute() || true);
+}
+`, WebConfig{})
+	if !hasRule(match, "T405") {
+		t.Fatalf("expected T405 on assert!(compute() || true), got %+v (checks=%d)", match.Findings, len(match.Checks))
+	}
+
+	ctrl := scanLang(t, "tests/a.rs", `#[test]
+fn computed_eq() {
+    assert_eq!(compute(), 1);
+}
+`, WebConfig{})
+	assertQuietAndRead(t, ctrl, "T405")
+
+	// Assertion in product code (src/lib.rs) is NOT judged;
+	// assertion inside #[cfg(test)] mod tests IS judged;
+	// #[cfg(not(test))] and #[cfg(feature = "test")] are NOT test modules.
+	prod := scanLang(t, "src/lib.rs", `pub fn run() {
+    assert!(compute() || true);
+}
+`, WebConfig{})
+	if len(prod.Checks) != 0 || hasRule(prod, "T405") {
+		t.Fatalf("product assert! in src/lib.rs must not be judged, got checks=%d findings=%+v", len(prod.Checks), prod.Findings)
+	}
+	notTest := scanLang(t, "src/lib.rs", `#[cfg(not(test))]
+mod prod {
+    pub fn run() {
+        assert!(compute() || true);
+    }
+}
+`, WebConfig{})
+	if len(notTest.Checks) != 0 || hasRule(notTest, "T405") {
+		t.Fatalf("#[cfg(not(test))] must not be treated as a test module, got checks=%d findings=%+v", len(notTest.Checks), notTest.Findings)
+	}
+	featureTest := scanLang(t, "src/lib.rs", `#[cfg(feature = "test")]
+mod feat {
+    pub fn run() {
+        assert!(compute() || true);
+    }
+}
+`, WebConfig{})
+	if len(featureTest.Checks) != 0 || hasRule(featureTest, "T405") {
+		t.Fatalf("#[cfg(feature = \"test\")] must not be treated as a test module, got checks=%d findings=%+v", len(featureTest.Checks), featureTest.Findings)
+	}
+	modTest := scanLang(t, "src/lib.rs", `pub fn run() {}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn bad() {
+        assert!(compute() || true);
+    }
+}
+`, WebConfig{})
+	if !hasRule(modTest, "T405") {
+		t.Fatalf("expected T405 inside #[cfg(test)] mod tests in src/lib.rs, got %+v (checks=%d)", modTest.Findings, len(modTest.Checks))
+	}
+}

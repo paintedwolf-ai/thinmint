@@ -7,9 +7,7 @@ import (
 	"sync"
 
 	"github.com/paintedwolf-ai/snib"
-	"github.com/paintedwolf-ai/thinmint/internal/cli"
-	"github.com/paintedwolf-ai/thinmint/internal/engine"
-	"github.com/paintedwolf-ai/thinmint/internal/frameworks"
+	"github.com/paintedwolf-ai/thinmint/internal/core"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
@@ -85,22 +83,11 @@ func Shared() (*Corpus, error) {
 // Registry returns thinmint's fact registry, memoized on c.
 func Registry(c *Corpus) query.Registry {
 	return Part(c, "fact registry", func() (query.Registry, error) {
-		reg := engine.Registry()
+		reg := core.Registry()
 		if len(reg.Facts) == 0 {
 			return reg, fmt.Errorf("fact registry has no facts")
 		}
 		return reg, nil
-	})
-}
-
-// Frameworks returns the built-in framework convention set, memoized on c.
-func Frameworks(c *Corpus) *frameworks.Set {
-	return Part(c, "framework tables", func() (*frameworks.Set, error) {
-		set := frameworks.Builtin()
-		if set == nil || len(set.Tables()) == 0 {
-			return nil, fmt.Errorf("framework convention set is empty")
-		}
-		return set, nil
 	})
 }
 
@@ -118,29 +105,16 @@ func Surfaces(c *Corpus) []string {
 	})
 }
 
-// Commands returns the typed CLI command table, memoized on c.
-func Commands(c *Corpus) []cli.CommandSpec {
-	return Part(c, "command table", func() ([]cli.CommandSpec, error) {
-		if len(cli.Commands) == 0 {
-			return nil, fmt.Errorf("CLI command table is empty")
-		}
-		return cli.Commands, nil
-	})
-}
-
-// Catalog loads and compiles the bundled predicates and rules from c.Root(),
+// Catalog loads and compiles the bundled rules from c.Root(),
 // preserving source locations. Memoized on c.
 func Catalog(c *Corpus) *query.Plan {
 	return Part(c, "bundled catalog", func() (*query.Plan, error) {
 		var sources []query.Source
-		for _, dir := range []string{"predicates", "rules"} {
-			files := c.Tree(dir, ".yaml", ".yml", ".json")
-			for _, f := range files {
-				sources = append(sources, query.Source{
-					Name: dir + "/" + f.Rel,
-					Data: f.Bytes(),
-				})
-			}
+		for _, f := range c.Tree("rules", ".yaml", ".yml", ".json") {
+			sources = append(sources, query.Source{
+				Name: "rules/" + f.Rel,
+				Data: f.Bytes(),
+			})
 		}
 		plan, err := query.Compile(sources, Registry(c))
 		if err != nil {

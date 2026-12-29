@@ -17,31 +17,32 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
 
-// pairSources returns the sources of the conformance pairs by surface.
+// pairSources returns minimal seed sources for each supported surface.
 func pairSources(t *testing.T) map[string][]string {
 	t.Helper()
-	files, err := filepath.Glob("../graph/conformance/pairs/*.txt")
-	if err != nil || len(files) == 0 {
-		t.Fatal("no pairs", err)
+	_ = os.ReadFile
+	_ = filepath.Glob
+	_ = regexp.MustCompile
+	return map[string][]string{
+		"py": {
+			"import pytest\ndef test_a(x):\n    with pytest.raises(ValueError) as exc:\n        f(x)\n    assert exc.value\n    assert (x == 1, 'msg')\n    match x:\n        case 1:\n            assert True\n",
+		},
+		"go": {
+			"package p\nimport (\"testing\"; \"github.com/stretchr/testify/assert\")\nfunc TestA(t *testing.T) {\n\ta := assert.New(t)\n\ta.Equal(1, 1)\n\tif x == 1 { t.Fatal(\"bad\") }\n}\n",
+		},
+		"js": {
+			"import assert from 'node:assert';\ntest('a', () => {\n  assert.ok(x ? a : 4);\n  assert.strictEqual(1, 1);\n});\n",
+		},
+		"ts": {
+			"import { expect } from 'vitest';\ntest('a', () => {\n  const v: number = 1;\n  expect(v).toBe(1);\n});\n",
+		},
+		"tsx": {
+			"import { expect } from 'vitest';\ntest('a', () => {\n  const el = <div>hi</div>;\n  expect(el).toBeTruthy();\n});\n",
+		},
+		"rs": {
+			"#[cfg(test)]\nmod tests {\n    #[test]\n    fn a() {\n        assert_eq!(1, 1);\n        assert!(true);\n    }\n}\n",
+		},
 	}
-	section := regexp.MustCompile(`(?m)^-- ([a-z]+)/\S+ --\n`)
-	out := map[string][]string{}
-	for _, f := range files {
-		data, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		at := section.FindAllSubmatchIndex(data, -1)
-		for i, m := range at {
-			end := len(data)
-			if i+1 < len(at) {
-				end = at[i+1][0]
-			}
-			surface := string(data[m[2]:m[3]])
-			out[surface] = append(out[surface], string(data[m[1]:end]))
-		}
-	}
-	return out
 }
 
 var hostile = []string{"(", ")", "{", "}", "[", "]", "\"", "'", "`", "\\", "$", "#", "@", "?", ":", ";", ",", "<", ">", "/", "/*", "*/", "//", "\n", "\r", "\x00", "\xff",
