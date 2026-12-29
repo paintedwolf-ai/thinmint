@@ -173,10 +173,11 @@ type file struct {
 	late     []func() // names whose owner is known only once the whole file is read
 	excluded bool     // no build has the file
 
-	tables     map[syntax.Node]bool // modules and classes that may get names which no source states
-	exportList func() (names []string, constant bool)
-	calls      func() callList
-	owned      func() map[owner][]*decl
+	tables         map[syntax.Node]bool // modules and classes that may get names which no source states
+	exportList     func() (names []string, constant bool)
+	calls          func() callList
+	owned          func() map[owner][]*decl
+	externalImport func(syntax.Node) bool
 }
 
 // place is where a node stands.

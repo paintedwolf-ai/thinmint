@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -148,7 +149,7 @@ func TestCLIExitCodesAndFormats(t *testing.T) {
 		t.Fatalf("empty object exit = %d, want 2\nstderr: %s", code, errBuf.String())
 	}
 
-	// Claim-only change -> exit 1 and text output prints the claim change.
+	// Claim-only change -> exit 1 and text output prints the claim change (not equal pairs).
 	claimRep := validReport("v2", "id-1")
 	claimRep.Groups[0].Findings[0].Rule.Claim = "admits"
 	claimDiff := writeReportFile(t, dir, "claim.json", claimRep)
@@ -160,4 +161,42 @@ func TestCLIExitCodesAndFormats(t *testing.T) {
 	if !strings.Contains(out.String(), `claim "cannot_fail"->"admits"`) {
 		t.Fatalf("expected claim change in text output:\n%s", out.String())
 	}
+	if strings.Contains(out.String(), "severity medium->medium") {
+		t.Fatalf("expected unchanged fields not to be printed as equal pairs:\n%s", out.String())
+	}
+
+	// Gate-only and GroupIncomplete-only changes -> exit 1 and print exact differing field.
+	gateRep := validReport("v2", "id-1")
+	gateRep.Groups[0].Findings[0].Rule.Gate = true
+	gateDiff := writeReportFile(t, dir, "gate.json", gateRep)
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{base, gateDiff}, &out, &errBuf); code != 1 {
+		t.Fatalf("gate diff exit = %d, want 1\nstdout: %s\nstderr: %s", code, out.String(), errBuf.String())
+	}
+	if !strings.Contains(out.String(), "gate false->true") {
+		t.Fatalf("expected gate change in text output:\n%s", out.String())
+	}
+
+	incRep := validReport("v2", "id-1")
+	incRep.Groups[0].Incomplete = true
+	incDiff := writeReportFile(t, dir, "inc.json", incRep)
+	out.Reset()
+	errBuf.Reset()
+	if code := run([]string{base, incDiff}, &out, &errBuf); code != 1 {
+		t.Fatalf("group_incomplete diff exit = %d, want 1\nstdout: %s\nstderr: %s", code, out.String(), errBuf.String())
+	}
+	if !strings.Contains(out.String(), "group_incomplete false->true") {
+		t.Fatalf("expected group_incomplete change in text output:\n%s", out.String())
+	}
+
+	// Failed stdout write in text mode -> exit 2 with error on stderr.
+	errBuf.Reset()
+	if code := run([]string{base, same}, failingWriter{}, &errBuf); code != 2 || errBuf.Len() == 0 {
+		t.Fatalf("failing writer exit = %d, stderr=%q, want 2 with error", code, errBuf.String())
+	}
 }
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
