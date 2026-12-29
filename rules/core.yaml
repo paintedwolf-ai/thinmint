@@ -8,7 +8,7 @@ rules:
     where:
       fact: [constant_true, item]
   detail: constant_reason
-  risk: The check always passes, even when the behavior under test is wrong.
+  risk: The check passes without checking the behavior under test (for a conditional expression, always on the branch where the constant stands).
   advice: Replace the constant condition with a check on the computed result.
 - id: T409
   title: Check after expected error

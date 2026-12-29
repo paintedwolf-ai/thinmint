@@ -140,6 +140,7 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 	var files []FileEntry
 	var preUnread []Unread
 	hasUnreadable := false
+	hasWebFile := false
 
 	for _, t := range targets {
 		absT := t
@@ -165,6 +166,9 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 			if !ok {
 				continue
 			}
+			if isWebLang(surf.Name) {
+				hasWebFile = true
+			}
 			files = append(files, FileEntry{RelPath: relSlash, AbsPath: absT, Surface: surf})
 			continue
 		}
@@ -187,7 +191,13 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 				return nil
 			}
 			surf, ok := language.ForPath(relSlash)
-			if !ok || !repoSettings.isCollectedByRunner(relSlash, surf) {
+			if !ok {
+				return nil
+			}
+			if isWebLang(surf.Name) {
+				hasWebFile = true
+			}
+			if !repoSettings.isCollectedByRunner(relSlash, surf) {
 				return nil
 			}
 			files = append(files, FileEntry{RelPath: relSlash, AbsPath: p, Surface: surf})
@@ -203,7 +213,7 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 	})
 	webCfgCache := newWebConfigCache(absRoot)
 	rep := scanFilesParallel(plan, absRoot, files, webCfgCache, repoSettings, workers)
-	if repoSettings.NoWebRunnerNotice != nil {
+	if repoSettings.NoWebRunnerNotice != nil && hasWebFile {
 		rep.Unread = append([]Unread{*repoSettings.NoWebRunnerNotice}, rep.Unread...)
 	}
 	if len(repoSettings.Notices) > 0 {
@@ -266,7 +276,7 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 				continue
 			}
 			var cfg WebConfig
-			if f.Surface.Name == "js" || f.Surface.Name == "ts" || f.Surface.Name == "tsx" {
+			if isWebLang(f.Surface.Name) {
 				cfg = webCfg.forFile(f.RelPath)
 			}
 			results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
@@ -290,7 +300,7 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 						continue
 					}
 					var cfg WebConfig
-					if f.Surface.Name == "js" || f.Surface.Name == "ts" || f.Surface.Name == "tsx" {
+					if isWebLang(f.Surface.Name) {
 						cfg = webCfg.forFile(f.RelPath)
 					}
 					results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
@@ -376,7 +386,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	unread := slices.Clone(repoSettings.Notices)
 	if repoSettings.NoWebRunnerNotice != nil {
 		for _, rel := range candidates {
-			if surf, ok := language.ForPath(rel); ok && (surf.Name == "js" || surf.Name == "ts" || surf.Name == "tsx") {
+			if surf, ok := language.ForPath(rel); ok && (isWebLang(surf.Name)) {
 				unread = append(unread, *repoSettings.NoWebRunnerNotice)
 				break
 			}
@@ -455,7 +465,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	for i, it := range items {
 		filesScanned++
 		var cfg WebConfig
-		if it.surf.Name == "js" || it.surf.Name == "ts" || it.surf.Name == "tsx" {
+		if isWebLang(it.surf.Name) {
 			cfg = webCfgCache.forFile(it.rel)
 		}
 		if it.hasBase {

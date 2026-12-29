@@ -107,7 +107,6 @@ const (
 type Attr string
 
 const (
-	AttrAccess   Attr = "access"
 	AttrName     Attr = "name"
 	AttrText     Attr = "text"
 	AttrLabel    Attr = "label"
@@ -116,11 +115,7 @@ const (
 	AttrOps      Attr = "ops"
 	AttrBy       Attr = "by"
 	AttrTarget   Attr = "target"
-	AttrScope    Attr = "scope"
-	AttrGives    Attr = "gives"
-	AttrOrder    Attr = "order"
 	AttrDecided  Attr = "decided"
-	AttrTests    Attr = "tests"
 	AttrBinds    Attr = "binds"
 	AttrValue    Attr = "value"
 	AttrSpace    Attr = "space"
@@ -128,8 +123,6 @@ const (
 	AttrType     Attr = "type"
 	AttrVariadic Attr = "variadic"
 	AttrSpread   Attr = "spread"
-	AttrOthers   Attr = "others"
-	AttrView     Attr = "view"
 	AttrReason   Attr = "reason"
 )
 
@@ -137,33 +130,15 @@ const (
 type Flag string
 
 const (
-	IsAsync      Flag = "async"
-	IsGenerator  Flag = "generator"
-	IsStatic     Flag = "static"
-	IsAbstract   Flag = "abstract"
-	IsPrivate    Flag = "private"
-	IsPublic     Flag = "public"
 	IsConst      Flag = "const"
-	IsConstant   Flag = "constant"
 	IsSharedVar  Flag = "shared_mutable"
-	IsTypedOrder Flag = "typed_order"
 	DiscardsTail Flag = "discards_tail"
 	IsDeclares   Flag = "declares"
-	IsBreakable  Flag = "breakable"
-	IsFalls      Flag = "falls"
-	IsOptional   Flag = "optional"
-	IsClosed     Flag = "closed"
 	IsComputed   Flag = "computed"
 	IsErased     Flag = "erased"
-	IsInclusive  Flag = "inclusive"
 	IsParamsOnly Flag = "parameters_only"
-	IsOwnSelf    Flag = "own_self"
 	IsReexport   Flag = "reexport"
 	IsRemoves    Flag = "removes"
-	IsBindsAfter Flag = "binds_after"
-	IsMember     Flag = "member"
-	IsNullable   Flag = "nullable"
-	IsExternal   Flag = "external"
 	IsComplete   Flag = "complete"
 	IsJumps      Flag = "jumps"
 )

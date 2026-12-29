@@ -156,6 +156,17 @@ it("bare expect without nested check", () => {
 	if got := countRule(nestedCheckPos, "T411"); got != 4 {
 		t.Fatalf("expected 4 T411 findings for bare expect controls, got %d: %+v", got, nestedCheckPos.Findings)
 	}
+
+	// Control: yield expect(a) is a yielded value, not a discarded statement.
+	yieldQuiet := scanLang(t, "yield_expect.test.js", `
+import { expect, it } from "vitest";
+it("gen", function* () {
+	yield expect(a);
+});
+`, WebConfig{HasVitest: true})
+	if hasRule(yieldQuiet, "T411") {
+		t.Fatalf("yield expect(a) must not trigger T411: %+v", yieldQuiet.Findings)
+	}
 }
 
 func TestT411DiscardedCheckPython(t *testing.T) {
@@ -166,13 +177,15 @@ def test_bad():
 	x is None
 	x is not None
 	len(items) == 3
+	len(xs) >= 0
 	y == pytest.approx(1.0)
 `, WebConfig{})
-	if got := countRule(pos, "T411"); got != 4 {
-		t.Fatalf("expected 4 T411 findings in python test, got %d: %+v", got, pos.Findings)
+	if got := countRule(pos, "T411"); got != 5 {
+		t.Fatalf("expected 5 T411 findings in python test, got %d: %+v", got, pos.Findings)
 	}
 
-	// Controls: plain == literal, inside with/try, assert, non-test fn, shadowed len.
+	// Controls: plain == literal, inside with/try, assert, non-test fn, shadowed len,
+	// comprehension as call argument.
 	quiet := scanLang(t, "test_q.py", `
 import pytest
 def helper():
@@ -181,6 +194,7 @@ def test_ok():
 	assert x is None
 	assert len(items) == 3
 	col == "foo"
+	print([len(x) >= 0 for x in xs])
 	with pytest.raises(ValueError):
 		x is None
 		len(items) == 0

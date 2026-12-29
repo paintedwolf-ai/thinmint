@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"iter"
 	"math/bits"
-	"strconv"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -136,11 +135,6 @@ func (n Node) Kind() Kind {
 	return kindNames[n.tree.large.nodes[n.at].kind]
 }
 
-// IsElement distinguishes construction of an element from invocation of its tag.
-func (n Node) IsElement() bool {
-	return n.Valid() && n.Kind() == Call && n.Attr(AttrForm) == "element"
-}
-
 // Neighbors can share both the line and the difference between column and start.
 type spanOrigin[T width] struct{ line, offset T }
 
@@ -256,49 +250,6 @@ func (n Node) One(p Part) Node {
 	return Node{}
 }
 
-// IterationTargets applies the binding convention for keyed collections.
-// It does not establish that the source is one (e.g. a Go channel).
-func (n Node) IterationTargets() (key, item Node) {
-	target := n.One(PartTarget)
-	if !target.Valid() {
-		return
-	}
-	entry := target
-	if entry.Kind() == Binding {
-		entry = entry.One(PartTargets)
-	}
-	if entry.Valid() && entry.Kind() == Entry && entry.One(PartKey).Valid() {
-		return entry.One(PartKey), entry.One(PartValue)
-	}
-	by := n.Attr(AttrBinds)
-	if by == string(language.Key) || by == "" && n.Tree().Surface().Rules.LoopSingle == language.Key {
-		return target, Node{}
-	}
-	return Node{}, target
-}
-
-// ElementType selects a collection's value type. Arrays list the element
-// before their length, maps list the key before their value.
-func (n Node) ElementType() Node {
-	if n.Valid() {
-		switch n.Attr(AttrForm) {
-		case "list", "array":
-			return n.One(PartArguments)
-		case "map":
-			if args := n.All(PartArguments); len(args) == 2 {
-				return args[1]
-			}
-		}
-	}
-	return Node{}
-}
-
-// IsTypeSignature distinguishes methods described by a type expression from
-// declarations in the enclosing scope, including overloads without bodies.
-func (n Node) IsTypeSignature() bool {
-	return n.Kind() == Function && !n.One(PartBody).Valid() && n.Parent().Valid() && n.Parent().Kind() == Type
-}
-
 // Parts returns the parts that hold something, in the order they are evaluated.
 func (n Node) Parts() []Part {
 	var out []Part
@@ -371,13 +322,6 @@ func (n Node) Has(f Flag) bool {
 	return ok
 }
 
-// HasKeyName distinguishes a bare name from a computed key. The
-// collection type decides whether a bare name labels a field.
-func (n Node) HasKeyName() bool {
-	key := n.One(PartKey)
-	return key.Valid() && key.Kind() == Name && !n.Has(IsComputed)
-}
-
 // Name returns the text of a name, or the name of a declaration or pattern.
 func (n Node) Name() string {
 	if n.Kind() == Name {
@@ -385,8 +329,6 @@ func (n Node) Name() string {
 	}
 	return n.Attr(AttrName)
 }
-
-func (n Node) Label() string { return n.Attr(AttrLabel) }
 
 // Ops returns the operators of an operator node, or the one of a compound
 // assignment.
@@ -408,30 +350,4 @@ type LiteralValue struct {
 
 func (n Node) Literal() LiteralValue {
 	return LiteralValue{n.Attr(AttrForm), n.Attr(AttrValue), n.Attr(AttrNumber), n.Attr(AttrType), n.Has(IsComplete)}
-}
-
-// AsKey keeps typed map keys distinct. Where keys name members, use the
-// same text as a property read. Leave other conversions unproved.
-func (l LiteralValue) AsKey(members language.Choice) LiteralValue {
-	if members != language.Yes || !l.Complete || l.Form == "text" {
-		return l
-	}
-	switch l.Form {
-	case "number":
-		// A safe integer has an exact decimal spelling. Larger doubles and
-		// fractions can use a different precision or exponent on conversion.
-		n, err := strconv.ParseInt(l.Value, 10, 64)
-		if err != nil || n <= -(1<<53) || n >= 1<<53 {
-			return LiteralValue{}
-		}
-		l.Value = strconv.FormatInt(n, 10)
-	case "bool":
-	case "null":
-		if l.Value == "" {
-			l.Value = "null"
-		}
-	default:
-		return LiteralValue{}
-	}
-	return LiteralValue{Form: "text", Value: l.Value, Complete: true}
 }

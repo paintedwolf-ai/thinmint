@@ -223,10 +223,10 @@ func TestAttributeOrder(t *testing.T) {
 	}{
 		{"unknown", "unknown", nil, Opaque},
 		{"key", "unknown", map[Attr]string{"binds": "key"}, Opaque},
-		{"key", "each", map[Attr]string{"binds": "key", "form": "each", "tests": "before"}, Loop},
+		{"key", "each", map[Attr]string{"binds": "key", "form": "each", "label": "l"}, Loop},
 	} {
 		r := &rule{Is: Loop, Set: map[string]*with{
-			"tests": {constant: "before"},
+			"label": {constant: "l"},
 			"form":  {constant: tc.form},
 			"binds": {constant: tc.binds},
 		}}

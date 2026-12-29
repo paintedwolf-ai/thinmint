@@ -1,6 +1,8 @@
 package core
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -21,25 +23,92 @@ type pyEnv struct {
 func newPyEnv() *pyEnv {
 	return &pyEnv{
 		moduleAliases:   map[string]string{},
-		symbolAliases:   map[string]string{},
+		symbolAliases:   map[string]string{"len": "builtins.len"},
 		testCaseClasses: map[string]string{},
 	}
 }
 
+func (e *pyEnv) clone() *pyEnv {
+	return &pyEnv{
+		moduleAliases:   maps.Clone(e.moduleAliases),
+		symbolAliases:   maps.Clone(e.symbolAliases),
+		testCaseClasses: e.testCaseClasses,
+	}
+}
+
+func (e *pyEnv) hasBuiltinLen() bool {
+	return e != nil && e.symbolAliases["len"] == "builtins.len"
+}
+
+// dropNamesIfPresent returns e unchanged when no name is currently bound in e;
+// otherwise it clones e and deletes those names.
+func (e *pyEnv) dropNamesIfPresent(names []string) *pyEnv {
+	var out *pyEnv
+	for _, name := range names {
+		_, inMod := e.moduleAliases[name]
+		_, inSym := e.symbolAliases[name]
+		if !inMod && !inSym {
+			continue
+		}
+		if out == nil {
+			out = e.clone()
+		}
+		delete(out.moduleAliases, name)
+		delete(out.symbolAliases, name)
+	}
+	if out != nil {
+		return out
+	}
+	return e
+}
+
+// applyImport returns a cloned pyEnv with the import's bindings applied (or e
+// unchanged if the import binds nothing relevant).
+func (e *pyEnv) applyImport(n syntax.Node) *pyEnv {
+	bindings := pyImportBindings(n)
+	if len(bindings) == 0 {
+		return e
+	}
+	out := e.clone()
+	for _, b := range bindings {
+		delete(out.moduleAliases, b.local)
+		delete(out.symbolAliases, b.local)
+		if b.module {
+			out.moduleAliases[b.local] = b.target
+		} else {
+			out.symbolAliases[b.local] = b.target
+		}
+	}
+	return out
+}
+
 func collectPyEnv(root syntax.Node) *pyEnv {
 	env := newPyEnv()
-	// Pass 1: imports at module scope (and also tolerate guarded top-level imports inside if/try).
+	// Pass 1: imports and rebindings at module scope (tolerate guarded top-level imports inside if/try).
 	collectPyImports(root, env)
-	// Pass 2: direct module-level aliases like `r = pytest.raises`.
+	// Pass 2: direct module-level aliases like `r = pytest.raises`, and drop
+	// module-level rebindings of names already in env.
 	for _, item := range root.All(syntax.PartItems) {
 		if item.Kind() != syntax.Binding {
+			if item.Kind() == syntax.Function || item.Kind() == syntax.Class || item.Kind() == syntax.Loop || item.Kind() == syntax.Handler || item.Kind() == syntax.Resource {
+				for _, name := range pyBoundNames(item) {
+					delete(env.moduleAliases, name)
+					delete(env.symbolAliases, name)
+				}
+			}
 			continue
 		}
 		target := item.One(syntax.PartTargets)
 		value := item.One(syntax.PartValues)
 		if !target.Valid() || target.Kind() != syntax.Name || !value.Valid() {
+			for _, name := range pyBoundNames(item) {
+				delete(env.moduleAliases, name)
+				delete(env.symbolAliases, name)
+			}
 			continue
 		}
+		delete(env.moduleAliases, target.Name())
+		delete(env.symbolAliases, target.Name())
 		if q := env.resolveRef(value); q != "" {
 			env.symbolAliases[target.Name()] = q
 		}
@@ -70,6 +139,136 @@ func collectPyEnv(root syntax.Node) *pyEnv {
 	return env
 }
 
+type pyImportBinding struct {
+	local  string
+	target string
+	module bool
+}
+
+// pyImportBindings extracts the local names bound by a Python import statement
+// (single owner used by both collectPyImports and pyNodeAssignsName).
+func pyImportBindings(n syntax.Node) []pyImportBinding {
+	if !n.Valid() || n.Kind() != syntax.Import {
+		return nil
+	}
+	modPath := ""
+	if p := n.One(syntax.PartPath); p.Valid() {
+		if p.Kind() == syntax.Literal {
+			modPath = p.Literal().Value
+		} else if p.Kind() == syntax.Name {
+			modPath = p.Name()
+		}
+	}
+	form := n.Attr(syntax.AttrForm)
+	if form == "whole" {
+		if modPath == "" {
+			return nil
+		}
+		alias := ""
+		if names := n.All(syntax.PartNames); len(names) > 0 {
+			if v := names[0].One(syntax.PartValue); v.Valid() && v.Kind() == syntax.Name {
+				alias = v.Name()
+			}
+		}
+		if alias != "" {
+			return []pyImportBinding{{local: alias, target: modPath, module: true}}
+		}
+		// `import django.test` binds `django`; `import pytest` binds `pytest`.
+		top := modPath
+		if i := strings.IndexByte(modPath, '.'); i >= 0 {
+			top = modPath[:i]
+		}
+		return []pyImportBinding{{local: top, target: top, module: true}}
+	}
+	if form == "named" && modPath != "" {
+		var out []pyImportBinding
+		for _, entry := range n.All(syntax.PartNames) {
+			if entry.Kind() != syntax.Entry {
+				continue
+			}
+			orig := entry.One(syntax.PartKey)
+			local := entry.One(syntax.PartValue)
+			if !local.Valid() || local.Kind() != syntax.Name {
+				continue
+			}
+			if orig.Valid() && orig.Kind() == syntax.Name {
+				out = append(out, pyImportBinding{local: local.Name(), target: modPath + "." + orig.Name()})
+			} else {
+				out = append(out, pyImportBinding{local: local.Name(), target: modPath + "." + local.Name()})
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// pyBoundNames returns every local name directly bound by node n across all
+// Python binding forms: assignments, for targets, except as, with as, imports,
+// def, class, parameters, and match bind patterns.
+func pyBoundNames(n syntax.Node) []string {
+	if !n.Valid() {
+		return nil
+	}
+	var names []string
+	var collectTarget func(syntax.Node)
+	collectTarget = func(t syntax.Node) {
+		if !t.Valid() {
+			return
+		}
+		if t.Kind() == syntax.Member || t.Kind() == syntax.Index {
+			return
+		}
+		if t.Kind() == syntax.Name {
+			if t.Name() != "" && t.Name() != "_" {
+				names = append(names, t.Name())
+			}
+			return
+		}
+		if t.Kind() == syntax.Pattern && t.Attr(syntax.AttrForm) == "bind" {
+			if t.Name() != "" && t.Name() != "_" {
+				names = append(names, t.Name())
+			}
+			return
+		}
+		for _, ch := range t.Children() {
+			collectTarget(ch)
+		}
+	}
+	switch n.Kind() {
+	case syntax.Binding:
+		for _, t := range n.All(syntax.PartTargets) {
+			collectTarget(t)
+		}
+	case syntax.Loop, syntax.Handler, syntax.Parameter:
+		collectTarget(n.One(syntax.PartTarget))
+	case syntax.Resource:
+		for _, item := range n.All(syntax.PartItems) {
+			if item.Kind() == syntax.Binding {
+				for _, t := range item.All(syntax.PartTargets) {
+					collectTarget(t)
+				}
+			}
+		}
+	case syntax.Function, syntax.Class:
+		if name := n.Name(); name != "" {
+			names = append(names, name)
+		}
+	case syntax.Import:
+		for _, b := range pyImportBindings(n) {
+			names = append(names, b.local)
+		}
+	case syntax.Pattern:
+		if n.Attr(syntax.AttrForm) == "bind" && n.Name() != "" && n.Name() != "_" {
+			names = append(names, n.Name())
+		}
+	}
+	return names
+}
+
+func pyNodeBindsName(n syntax.Node, name string) bool {
+	return slices.Contains(pyBoundNames(n), name)
+}
+
 func collectPyImports(n syntax.Node, env *pyEnv) {
 	if !n.Valid() {
 		return
@@ -79,51 +278,17 @@ func collectPyImports(n syntax.Node, env *pyEnv) {
 		// Do not hoist function- or class-local imports to module scope.
 		return
 	case syntax.Import:
-		modPath := ""
-		if p := n.One(syntax.PartPath); p.Valid() {
-			if p.Kind() == syntax.Literal {
-				modPath = p.Literal().Value
-			} else if p.Kind() == syntax.Name {
-				modPath = p.Name()
-			}
+		if n.Attr(syntax.AttrForm) == "wildcard" {
+			delete(env.symbolAliases, "len")
+			return
 		}
-		form := n.Attr(syntax.AttrForm)
-		if form == "whole" {
-			// `import pytest` or `import pytest as pt` or `import django.test as dt`
-			if modPath == "" {
-				return
-			}
-			alias := ""
-			if names := n.All(syntax.PartNames); len(names) > 0 {
-				if v := names[0].One(syntax.PartValue); v.Valid() && v.Kind() == syntax.Name {
-					alias = v.Name()
-				}
-			}
-			if alias != "" {
-				env.moduleAliases[alias] = modPath
+		for _, b := range pyImportBindings(n) {
+			delete(env.moduleAliases, b.local)
+			delete(env.symbolAliases, b.local)
+			if b.module {
+				env.moduleAliases[b.local] = b.target
 			} else {
-				// `import django.test` binds `django`; `import pytest` binds `pytest`.
-				top := modPath
-				if i := strings.IndexByte(modPath, '.'); i >= 0 {
-					top = modPath[:i]
-				}
-				env.moduleAliases[top] = top
-			}
-		} else if form == "named" && modPath != "" {
-			for _, entry := range n.All(syntax.PartNames) {
-				if entry.Kind() != syntax.Entry {
-					continue
-				}
-				orig := entry.One(syntax.PartKey)
-				local := entry.One(syntax.PartValue)
-				if !local.Valid() || local.Kind() != syntax.Name {
-					continue
-				}
-				if orig.Valid() && orig.Kind() == syntax.Name {
-					env.symbolAliases[local.Name()] = modPath + "." + orig.Name()
-				} else {
-					env.symbolAliases[local.Name()] = modPath + "." + local.Name()
-				}
+				env.symbolAliases[b.local] = b.target
 			}
 		}
 		return
@@ -192,11 +357,6 @@ func (e *pyEnv) baseTestCaseLib(cls syntax.Node) string {
 		}
 	}
 	return ""
-}
-
-// isPytestRaises reports whether callee resolves to pytest.raises (or alias).
-func (e *pyEnv) isPytestRaises(callee syntax.Node) bool {
-	return e.resolveRef(callee) == "pytest.raises"
 }
 
 // expectedErrorBlockLib returns the library name if call is a recognized

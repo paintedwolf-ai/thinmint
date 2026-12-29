@@ -31,9 +31,30 @@ def test_shadow_in_raises(len):
 	with pytest.raises(ValueError) as e:
 		load()
 		assert len(xs) >= 0
+def test_rebind_in_raises():
+	with pytest.raises(ValueError) as e:
+		len = custom_len
+		assert len(xs) >= 0
+def test_for_len(fs):
+	for len in fs:
+		assert len(xs) >= 0
+def test_nested_def_len():
+	def len(x):
+		return -1
+	assert len(xs) >= 0
 `, WebConfig{})
 	if hasRule(pyQuiet, "T405") {
 		t.Fatalf("python length controls must stay quiet: %+v", pyQuiet.Findings)
+	}
+
+	// Python control: star import drops builtin len.
+	pyStar := scanLang(t, "test_len_star.py", `
+from custom import *
+def test_star():
+	assert len(xs) >= 0
+`, WebConfig{})
+	if hasRule(pyStar, "T405") {
+		t.Fatalf("python star import must keep T405 len quiet: %+v", pyStar.Findings)
 	}
 
 	// Go positive: assert.True, require.True, assert.GreaterOrEqual, assert.LessOrEqual.

@@ -291,6 +291,121 @@ async def test_bad(fn):
 `,
 			wantMatch: true, wantRead: true,
 		},
+		{
+			name: "rebound_by_for_quiet",
+			src: `import pytest
+def test_ok(fn, items):
+    with pytest.raises(ValueError) as e:
+        for e in items:
+            fn(e)
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_async_for_quiet",
+			src: `import pytest
+async def test_ok(fn, items):
+    with pytest.raises(ValueError) as e:
+        async for e in items:
+            await fn(e)
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_import_as_quiet",
+			src: `import pytest
+def test_ok(fn):
+    with pytest.raises(ValueError) as e:
+        import os as e
+        fn()
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_plain_import_quiet",
+			src: `import pytest
+def test_ok(fn):
+    with pytest.raises(ValueError) as os:
+        import os
+        fn()
+        assert os
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_dotted_import_quiet",
+			src: `import pytest
+def test_ok(fn):
+    with pytest.raises(ValueError) as os:
+        import os.path
+        fn()
+        assert os
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_def_quiet",
+			src: `import pytest
+def test_ok(fn):
+    with pytest.raises(ValueError) as e:
+        def e():
+            return 1
+        fn()
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_class_quiet",
+			src: `import pytest
+def test_ok(fn):
+    with pytest.raises(ValueError) as e:
+        class e:
+            pass
+        fn()
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_except_as_quiet",
+			src: `import pytest
+def test_ok(fn):
+    with pytest.raises(ValueError) as e:
+        try:
+            fn()
+        except KeyError as e:
+            pass
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "rebound_by_case_quiet",
+			src: `import pytest
+def test_ok(fn, x):
+    with pytest.raises(ValueError) as e:
+        match x:
+            case e:
+                fn(e)
+        assert e
+`,
+			wantMatch: false, wantRead: true,
+		},
+		{
+			name: "comprehension_target_stays_match",
+			src: `import pytest
+def test_bad(fn, items):
+    with pytest.raises(ValueError) as e:
+        vals = [e for e in items]
+        fn(vals)
+        assert "boom" in str(e.value)
+`,
+			wantMatch: true, wantRead: true,
+		},
 	}
 
 	for _, tc := range cases {
@@ -361,5 +476,112 @@ def test_both(fn):
 	}
 	if reasons["T405"] == "" || reasons["T409"] == "" || reasons["T405"] == reasons["T409"] {
 		t.Fatalf("expected distinct non-empty reasons for T405 and T409, got %+v", reasons)
+	}
+
+	// Control: `for e in items:` inside `pytest.raises(...) as e` rebinds `e` (T409 quiet).
+	forRebind := scanPy(t, `import pytest
+def test_for_rebind(fn, items):
+    with pytest.raises(ValueError) as e:
+        fn()
+        for e in items:
+            assert e > 0
+`)
+	if hasRule(forRebind, "T409") {
+		t.Fatalf("for loop rebinding caught name must keep T409 quiet: %+v", forRebind.Findings)
+	}
+
+	// Control: parameter named `pytest` shadows the imported `pytest` module.
+	shadowPytest := scanPy(t, `import pytest
+def test_shadowed(pytest):
+    with pytest.raises(ValueError) as e:
+        pytest.do_work()
+        assert e.value
+`)
+	if hasRule(shadowPytest, "T409") {
+		t.Fatalf("shadowed pytest param must not trigger T409: %+v", shadowPytest.Findings)
+	}
+	for _, c := range shadowPytest.Checks {
+		if c.Library == "pytest" {
+			t.Fatalf("shadowed pytest param must not record a pytest check: %+v", c)
+		}
+	}
+
+	// Control: import alias shadowed as parameter drops it.
+	shadowAlias := scanPy(t, `import pytest as pt
+def test_alias(pt):
+    with pt.raises(ValueError) as e:
+        pt.do_work()
+        assert e.value
+`)
+	if hasRule(shadowAlias, "T409") {
+		t.Fatalf("shadowed pytest alias param must not trigger T409: %+v", shadowAlias.Findings)
+	}
+
+	// Control: imported raises shadowed as parameter drops it.
+	shadowRaises := scanPy(t, `from pytest import raises
+def test_raises(raises):
+    with raises(ValueError) as e:
+        raises.do_work()
+        assert e.value
+`)
+	if hasRule(shadowRaises, "T409") {
+		t.Fatalf("shadowed raises param must not trigger T409: %+v", shadowRaises.Findings)
+	}
+
+	// Control: module-level rebinding `pytest = Fake()` drops pytest for the file.
+	rebindMod := scanPy(t, `import pytest
+pytest = Fake()
+def test_rebound(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`)
+	if hasRule(rebindMod, "T409") {
+		t.Fatalf("module-level pytest rebinding must not trigger T409: %+v", rebindMod.Findings)
+	}
+
+	// Positive: `import pytest` inside a function makes pytest known in that scope.
+	localImport := scanPy(t, `def test_local(fn):
+    import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`)
+	if !hasRule(localImport, "T409") {
+		t.Fatalf("local import pytest inside function must still trigger T409: %+v", localImport.Findings)
+	}
+
+	// Positive: `import pytest` inside an `if` makes pytest known in that block.
+	ifImport := scanPy(t, `def test_if_import(cond, fn):
+    if cond:
+        import pytest
+        with pytest.raises(ValueError) as e:
+            fn()
+            assert e.value
+`)
+	if !hasRule(ifImport, "T409") {
+		t.Fatalf("import pytest inside if block must still trigger T409: %+v", ifImport.Findings)
+	}
+
+	// Control: `from custom import *` at module level drops builtin len.
+	starLen := scanPy(t, `from custom import *
+def test_star_len(xs):
+    len(xs) == 0
+`)
+	if hasRule(starLen, "T411") {
+		t.Fatalf("star import must drop builtin len for T411: %+v", starLen.Findings)
+	}
+
+	// Control: attribute/index assignment (`holder.e = 1`, `e[0] = 1`) does not rebind `e`.
+	attrAssign := scanPy(t, `import pytest
+def test_attr_assign(fn, holder):
+    with pytest.raises(ValueError) as e:
+        fn()
+        holder.e = 1
+        e[0] = 2
+        assert e.value
+`)
+	if !hasRule(attrAssign, "T409") {
+		t.Fatalf("attribute/index assignment must not rebind caught name: %+v", attrAssign.Findings)
 	}
 }

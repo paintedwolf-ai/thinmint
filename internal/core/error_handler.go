@@ -32,7 +32,6 @@ type testScope struct {
 	panicScope   bool // true inside expect(...), #[should_panic], or #[bench] where discards are expected
 	inTest       bool // Python: inside a test_* function
 	inSuppressed bool // Python: inside a with/try block
-	lenShadowed  bool // Python: builtin len is shadowed
 	inPropTest   bool // Rust: inside proptest! macro or #[quickcheck]
 }
 
