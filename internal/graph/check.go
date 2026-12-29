@@ -25,9 +25,10 @@ const (
 	PendingDomain
 )
 
-// CheckRelation preserves the full relation stated by a check's row,
-// including negation, view, and comparison flags, even when lowering cannot
-// evaluate the check and sets Check.Kind to "condition".
+// CheckRelation preserves the original relation stated by a check's row,
+// including negation, whether an enclosing check reversed it, view, and
+// comparison flags, even when lowering cannot evaluate the check and sets
+// Check.Kind to "condition".
 //
 // Present distinguishes an explicit step relation (including an empty Kind,
 // such as expected-failure rows) from a synthetic check with no step relation.
@@ -36,6 +37,7 @@ type CheckRelation struct {
 	Present  bool
 	Kind     string
 	Negated  bool
+	Opposite bool // enclosing check/assertion reversed the step's meaning
 	View     string
 	Compares []string
 	Open     bool // step had unread arguments (Gaps) or unresolved row fields (Unknown)

@@ -315,6 +315,107 @@ func TestCase(t *testing.T) { x := read(); y := other(); %s }`
 			t.Fatalf("T504 = %v, want true for removed exact check beside unchanged EqualValues", got)
 		}
 	})
+
+	// Evaluated twin: strict bound loosened on a known JS number alongside a
+	// removed exact check. Because added is non-empty, T504 stays non-true
+	// even when both bound checks are understood.
+	t.Run("evaluated_bound_loosened_with_removed_exact", func(t *testing.T) {
+		const jsTpl = `import { test, expect } from 'vitest';
+function read(n) { return n + 1; }
+test('case', () => { const x = read(1); const y = other(); %s });`
+		a, c, before, after := traceOpaquePair(t, "sample.test.js", jsTpl,
+			"expect(x).toBeGreaterThan(0); expect(y).toBe(2);",
+			"expect(x).toBeGreaterThanOrEqual(0);",
+		)
+		if before.Checks[0].Kind != "condition" || before.Checks[0].Variant != "gt" || after.Checks[0].Variant != "ge" {
+			t.Fatalf("expected evaluated bound variants gt/ge, got %+v and %+v", before.Checks[0], after.Checks[0])
+		}
+		if len(c.removed) != 2 || len(c.added) != 1 {
+			t.Fatalf("expected removed=2 added=1, got removed=%d added=%d", len(c.removed), len(c.added))
+		}
+		if got := ruleTruth(t, plan, "T504", a, c); got == query.True {
+			t.Fatalf("T504 matched evaluated loosened bound with non-empty added")
+		}
+	})
+}
+
+func TestEvaluatedEquivalentFormsStillCancel(t *testing.T) {
+	plan := loadRevisionPlan(t)
+
+	t.Run("go_if_not_equal_to_assert_equal", func(t *testing.T) {
+		const tpl = `package sample
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestCase(t *testing.T) { got := read(); %s }`
+		_, c, before, after := traceOpaquePair(t, "sample_test.go", tpl,
+			"if got != 2 { t.Fatal() }",
+			"assert.Equal(t, 2, got)",
+		)
+		if before.Checks[0].Kind != "equal" || after.Checks[0].Kind != "equal" {
+			t.Fatalf("expected evaluated equal checks, got %q and %q", before.Checks[0].Kind, after.Checks[0].Kind)
+		}
+		if before.Checks[0].Relation.Present || !after.Checks[0].Relation.Present {
+			t.Fatalf("expected absent vs present Relation, got %+v and %+v", before.Checks[0].Relation, after.Checks[0].Relation)
+		}
+		if len(c.removed) != 0 || len(c.added) != 0 {
+			t.Fatalf("evaluated Go equivalents failed to cancel: removed=%d added=%d", len(c.removed), len(c.added))
+		}
+	})
+
+	t.Run("go_if_not_equal_to_assert_equal_with_removed_exact", func(t *testing.T) {
+		const tpl = `package sample
+import ("testing"; "github.com/stretchr/testify/assert")
+func TestCase(t *testing.T) { got := read(); y := other(); %s }`
+		a, c, _, _ := traceOpaquePair(t, "sample_test.go", tpl,
+			"if got != 2 { t.Fatal() }; assert.Equal(t, 3, y)",
+			"assert.Equal(t, 2, got)",
+		)
+		if len(c.removed) != 1 || len(c.added) != 0 {
+			t.Fatalf("expected removed=1 added=0, got removed=%d added=%d", len(c.removed), len(c.added))
+		}
+		if got := ruleTruth(t, plan, "T504", a, c); got != query.True {
+			t.Fatalf("T504 = %v, want true for removed exact check beside rewritten equal", got)
+		}
+	})
+
+	t.Run("py_assert_eq_to_unittest_assert_equal", func(t *testing.T) {
+		const tpl = `from unittest import TestCase
+class TestSample(TestCase):
+    def test_case(self):
+        got = read()
+        %s
+`
+		_, c, before, after := traceOpaquePair(t, "test_sample.py", tpl,
+			"assert got == 2",
+			"self.assertEqual(got, 2)",
+		)
+		if before.Checks[0].Kind != "equal" || after.Checks[0].Kind != "equal" {
+			t.Fatalf("expected evaluated equal checks, got %q and %q", before.Checks[0].Kind, after.Checks[0].Kind)
+		}
+		if before.Checks[0].Relation.Present || !after.Checks[0].Relation.Present {
+			t.Fatalf("expected absent vs present Relation, got %+v and %+v", before.Checks[0].Relation, after.Checks[0].Relation)
+		}
+		if len(c.removed) != 0 || len(c.added) != 0 {
+			t.Fatalf("evaluated Python equivalents failed to cancel: removed=%d added=%d", len(c.removed), len(c.added))
+		}
+	})
+
+	t.Run("js_chai_strict_equal_to_deep_equal", func(t *testing.T) {
+		const tpl = `import {assert} from 'chai';
+test('case', () => { const got = read(); %s });`
+		_, c, before, after := traceOpaquePair(t, "sample.test.js", tpl,
+			"assert.strictEqual(got, 2);",
+			"assert.deepEqual(got, 2);",
+		)
+		if before.Checks[0].Kind != "equal" || after.Checks[0].Kind != "equal" {
+			t.Fatalf("expected evaluated equal checks, got %q and %q", before.Checks[0].Kind, after.Checks[0].Kind)
+		}
+		if slices.Equal(before.Checks[0].Relation.Compares, after.Checks[0].Relation.Compares) {
+			t.Fatalf("expected distinct Compares, got %+v and %+v", before.Checks[0].Relation, after.Checks[0].Relation)
+		}
+		if len(c.removed) != 0 || len(c.added) != 0 {
+			t.Fatalf("evaluated Chai equivalents failed to cancel: removed=%d added=%d", len(c.removed), len(c.added))
+		}
+	})
 }
 
 func TestOpaqueRelationNotUsedForReplayOrConstantProof(t *testing.T) {

@@ -188,6 +188,7 @@ func (r *reading) opened(s checks.Step, subject *graph.Value, operands []*graph.
 		c := r.newCheck(s.At, string(s.Kind))
 		c.Fatal = failing(s.Row)
 		r.states(c, s, subject, operands, false)
+		recordRelation(c, s, false)
 		r.record(c)
 	}
 	v := r.effect(s, subject, operands)
