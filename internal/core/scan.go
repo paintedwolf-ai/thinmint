@@ -40,7 +40,7 @@ func scanBytesInternal(plan *query.Plan, path string, surface *language.Surface,
 	var checks []Check
 	switch surface.Name {
 	case "py":
-		checks = extractPythonChecks(tree, suppressLoss)
+		checks = extractPythonChecks(tree)
 	case "go":
 		checks = extractGoChecks(tree)
 	case "js", "ts", "tsx":
@@ -55,6 +55,9 @@ func scanBytesInternal(plan *query.Plan, path string, surface *language.Surface,
 			Path:   path,
 			Unread: &Unread{Path: path, Reason: ReasonNoCheckRecognized},
 		}
+	}
+	if suppressLoss && tree.HasLoss() {
+		suppressLossInChecks(tree, checks)
 	}
 	if len(checks) == 0 {
 		// Report parse loss if present; only report "no check
@@ -127,6 +130,55 @@ func ScanPathsWithConfig(plan *query.Plan, files []FileEntry, webCfg WebConfig) 
 		}
 	}
 	return rep
+}
+
+// suppressLossInChecks clears finding flags for checks whose enclosing
+// function (or module, when ModuleLoss is set) contains a syntax.Loss node.
+// Checks stay in the slice so the file remains counted as read.
+func suppressLossInChecks(tree *syntax.Tree, checks []Check) {
+	if len(checks) == 0 {
+		return
+	}
+	if tree.ModuleLoss().Valid() {
+		for i := range checks {
+			clearCheckFindings(&checks[i])
+		}
+		return
+	}
+	var scopes []syntax.Span
+	var collect func(syntax.Node)
+	collect = func(n syntax.Node) {
+		if !n.Valid() {
+			return
+		}
+		if (n.Kind() == syntax.Function || n.Kind() == syntax.Lambda) && nodeHasLoss(n) {
+			scopes = append(scopes, n.Span())
+			return
+		}
+		for _, ch := range n.Children() {
+			collect(ch)
+		}
+	}
+	collect(tree.Root())
+	for i := range checks {
+		sp := checks[i].Span
+		for _, s := range scopes {
+			if sp.Start >= s.Start && sp.End <= s.End {
+				clearCheckFindings(&checks[i])
+				break
+			}
+		}
+	}
+}
+
+func clearCheckFindings(c *Check) {
+	c.ConstantTrue = false
+	c.ConstantReason = ""
+	c.InExpectedErrorBlock = false
+	c.TrailingCheck = false
+	c.HasPriorStmtInBlock = false
+	c.ReadsCaughtError = false
+	c.CaughtErrorReassigned = false
 }
 
 // FileEntry identifies one file to scan with its repo-relative path and surface.

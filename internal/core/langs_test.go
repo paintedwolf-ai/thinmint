@@ -260,3 +260,119 @@ mod tests {
 		t.Fatalf("expected T405 inside #[cfg(test)] mod tests in src/lib.rs, got %+v (checks=%d)", modTest.Findings, len(modTest.Checks))
 	}
 }
+
+func TestLossSuppressedAcrossLanguages(t *testing.T) {
+	// JS: syntax loss inside a test callback suppresses T405; clean callback still matches.
+	jsBroken := scanLang(t, "a.test.js", `import assert from "node:assert";
+test("broken", () => {
+  const x = (;
+  assert.ok(compute() || true);
+});
+`, WebConfig{})
+	if hasRule(jsBroken, "T405") {
+		t.Fatalf("expected JS function with parse loss to suppress T405, got %+v", jsBroken.Findings)
+	}
+	jsClean := scanLang(t, "a.test.js", `import assert from "node:assert";
+test("clean", () => {
+  assert.ok(compute() || true);
+});
+`, WebConfig{})
+	if !hasRule(jsClean, "T405") {
+		t.Fatalf("expected clean JS test to match T405, got %+v", jsClean.Findings)
+	}
+
+	// Go: syntax loss inside a test function suppresses T405; clean function still matches.
+	goBroken := scanLang(t, "a_test.go", `package p
+import (
+  "testing"
+  "github.com/stretchr/testify/assert"
+)
+func TestBroken(t *testing.T) {
+  x := (
+  assert.True(t, compute() || true)
+}
+`, WebConfig{})
+	if hasRule(goBroken, "T405") {
+		t.Fatalf("expected Go function with parse loss to suppress T405, got %+v", goBroken.Findings)
+	}
+	goClean := scanLang(t, "a_test.go", `package p
+import (
+  "testing"
+  "github.com/stretchr/testify/assert"
+)
+func TestClean(t *testing.T) {
+  assert.True(t, compute() || true)
+}
+`, WebConfig{})
+	if !hasRule(goClean, "T405") {
+		t.Fatalf("expected clean Go test to match T405, got %+v", goClean.Findings)
+	}
+
+	// Rust: syntax loss inside a test function suppresses T405; clean function still matches.
+	rsBroken := scanLang(t, "tests/a.rs", `#[test]
+fn broken() {
+  let x = (;
+  assert!(compute() || true);
+}
+`, WebConfig{})
+	if hasRule(rsBroken, "T405") {
+		t.Fatalf("expected Rust function with parse loss to suppress T405, got %+v", rsBroken.Findings)
+	}
+	rsClean := scanLang(t, "tests/a.rs", `#[test]
+fn clean() {
+  assert!(compute() || true);
+}
+`, WebConfig{})
+	if !hasRule(rsClean, "T405") {
+		t.Fatalf("expected clean Rust test to match T405, got %+v", rsClean.Findings)
+	}
+}
+
+func TestWebPatternShadowingAndVitestException(t *testing.T) {
+	// `const { assert } = helpers()` shadows imported `assert` -> quiet.
+	destructured := scanLang(t, "a.test.js", `import assert from "node:assert";
+test("shadow", () => {
+  const { assert } = helpers();
+  assert.ok(compute() || true);
+});
+`, WebConfig{})
+	if hasRule(destructured, "T405") {
+		t.Fatalf("destructured const { assert } must shadow imported assert, got %+v", destructured.Findings)
+	}
+
+	// Non-test callback parameter `({ expect }) => ...` shadows expect -> quiet.
+	helperCb := scanLang(t, "a.test.js", `const fn = ({ expect }) => {
+  expect(compute() || true).toBeTruthy();
+};
+`, WebConfig{HasVitest: true})
+	if hasRule(helperCb, "T405") {
+		t.Fatalf("non-test callback ({ expect }) must shadow expect, got %+v", helperCb.Findings)
+	}
+
+	// Vitest `test("x", ({ expect }) => ...)` keeps the real Vitest expect -> found.
+	vitestExpect := scanLang(t, "a.test.js", `test("x", ({ expect }) => {
+  expect(compute() || true).toBeTruthy();
+});
+`, WebConfig{HasVitest: true})
+	if !hasRule(vitestExpect, "T405") {
+		t.Fatalf("vitest test callback ({ expect }) must keep Vitest expect and report T405, got %+v (checks=%d)", vitestExpect.Findings, len(vitestExpect.Checks))
+	}
+
+	// Vitest renamed `test("x", ({ expect: e }) => ...)` keeps Vitest expect -> found.
+	vitestRenamed := scanLang(t, "a.test.js", `test("x", ({ expect: e }) => {
+  e(compute() || true).toBeTruthy();
+});
+`, WebConfig{HasVitest: true})
+	if !hasRule(vitestRenamed, "T405") {
+		t.Fatalf("vitest test callback ({ expect: e }) must keep Vitest expect and report T405, got %+v (checks=%d)", vitestRenamed.Findings, len(vitestRenamed.Checks))
+	}
+
+	// Jest (not Vitest) `test("x", ({ expect }) => ...)` shadows expect -> quiet.
+	jestExpect := scanLang(t, "a.test.js", `test("x", ({ expect }) => {
+  expect(compute() || true).toBeTruthy();
+});
+`, WebConfig{HasJest: true})
+	if hasRule(jestExpect, "T405") {
+		t.Fatalf("jest test callback ({ expect }) must shadow expect, got %+v", jestExpect.Findings)
+	}
+}
