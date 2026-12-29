@@ -405,9 +405,19 @@ func pairUntouchedTests(before, after []*graph.Test) map[*graph.Test]*graph.Test
 // current file, computing the positional-row inventory when needed.
 func pairFileTests(old, current *snapshot, moves fileMoves, from, path string, before, after []*graph.Test) (registrationSites, map[registration]enrollment, map[string]*graph.Test, map[*graph.Test]*graph.Test) {
 	sites := moves.sitesBetween(old, current, from, path)
+	var prePaired map[*graph.Test]*graph.Test
 	if from == path && old.files[path] != "" && old.files[path] == current.files[path] && !old.bad[path] && !current.bad[path] {
-		if paired := pairUntouchedTests(before, after); len(paired) == len(after) {
-			return sites, nil, nil, paired
+		prePaired = pairUntouchedTests(before, after)
+		if len(prePaired) == len(after) {
+			return sites, nil, nil, prePaired
+		}
+		if len(prePaired) > 0 {
+			usedB := make(map[*graph.Test]bool, len(prePaired))
+			for _, b := range prePaired {
+				usedB[b] = true
+			}
+			before = slices.DeleteFunc(slices.Clone(before), func(t *graph.Test) bool { return usedB[t] })
+			after = slices.DeleteFunc(slices.Clone(after), func(t *graph.Test) bool { return prePaired[t] != nil })
 		}
 	}
 	var settled map[registration]enrollment
@@ -415,7 +425,11 @@ func pairFileTests(old, current *snapshot, moves fileMoves, from, path string, b
 	if slices.ContainsFunc(after, positional) {
 		settled, residual = sites.inventory()
 	}
-	return sites, settled, residual, pairTests(before, after, sites, settled)
+	paired := pairTests(before, after, sites, settled)
+	for a, b := range prePaired {
+		paired[a] = b
+	}
+	return sites, settled, residual, paired
 }
 
 // pair resolves shared uncertainty once per file. Identical bytes permit

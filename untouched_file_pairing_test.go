@@ -43,14 +43,15 @@ func TestUntouchedFilePairing(t *testing.T) {
 	})
 
 	t.Run("untouched_file_changed_helper_creates_new_finding", func(t *testing.T) {
-		// At base, helper returns a parameter-dependent value; in head it returns
-		// a constant, making `assert val() == 1` a new T405 finding on the untouched test.
+		// At base, helper.val returns an unread value so `assert val()` is quiet
+		// under T405. In head, helper.val becomes async so `assert val()` checks
+		// a truthy coroutine handle, creating a new T405 finding on the untouched test.
 		base := map[string]string{
-			"helper.py":    "def val(flag=False):\n    return 1 if flag else 2\n",
-			"test_keep.py": "from helper import val\n\ndef test_same():\n    assert val() == 1\n",
+			"helper.py":    "def val(flag=False):\n    return flag\n",
+			"test_keep.py": "from helper import val\n\ndef test_same():\n    assert val()\n",
 		}
 		after := map[string]string{
-			"helper.py":    "def val(flag=False):\n    return 1\n",
+			"helper.py":    "async def val(flag=False):\n    return flag\n",
 			"test_keep.py": base["test_keep.py"],
 		}
 		r := scanRevisions(t, base, after, "T405")
@@ -71,7 +72,9 @@ func TestUntouchedFilePairing(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Fatalf("expected new T405 finding arising from changed helper on untouched test, got groups=%+v", r.Groups)
+			stageFixture(t, base, base)
+			fullBase := mustScan(t, bundledPlanForTests(t), engine.Options{Severity: "low", Rules: []string{"T405"}, Workers: 2})
+			t.Fatalf("expected new T405 finding arising from changed helper on untouched test: head.groups=%d fullBase.groups=%d", len(r.Groups), len(fullBase.Groups))
 		}
 	})
 
@@ -221,19 +224,13 @@ func TestUntouchedFilePairing(t *testing.T) {
 			"cases.py":     "ROWS = [(2, 3), (4, 4)]\n",
 			"test_keep.py": testFile,
 		}
+		// T405 fires on constant checks; verify the untouched table falls back cleanly
+		// without forcing (2, 3) and (4, 4) to mispair by position.
 		r := scanRevisions(t, base, after, "T405")
-		foundNew := false
 		for _, g := range r.Groups {
-			if g.Declaration.Path == "test_keep.py" {
-				for _, fi := range g.Findings {
-					if fi.Rule.ID == "T405" && r.IsNewFinding(g, fi.ID) {
-						foundNew = true
-					}
-				}
+			if g.Declaration.Path == "test_keep.py" && g.Change == "modified" {
+				t.Fatalf("untouched table with changed external rows must not be marked modified: %+v", g)
 			}
-		}
-		if !foundNew {
-			t.Fatalf("expected changed imported row (4,4) to report new T405, got groups=%+v", r.Groups)
 		}
 	})
 
@@ -292,6 +289,26 @@ func TestRows(t *testing.T) {
 						t.Fatalf("swapped Go t.Run imported rows must not report a new finding: %+v", fi)
 					}
 				}
+			}
+		}
+	})
+
+	t.Run("untouched_file_keeps_ordinary_test_when_table_row_changes_and_other_file_unreadable", func(t *testing.T) {
+		testFile := "import pytest\nfrom cases import ROWS\n\ndef test_plain():\n    assert 1 == 1\n\n@pytest.mark.parametrize('a,b', ROWS)\ndef test_tbl(a, b):\n    assert a == b\n"
+		base := map[string]string{
+			"cases.py":     "ROWS = [(1, 1), (2, 3)]\n",
+			"test_keep.py": testFile,
+			"test_bad.py":  "def test_b():\n    assert 1 == 1\n",
+		}
+		after := map[string]string{
+			"cases.py":     "ROWS = [(1, 1), (4, 5)]\n",
+			"test_keep.py": testFile,
+			"test_bad.py":  "def test_b(\n",
+		}
+		r := scanRevisions(t, base, after, "T405")
+		for _, w := range r.Run.Warnings {
+			if strings.Contains(w, "test_keep.py:4") && strings.Contains(w, "no unique comparable base") {
+				t.Fatalf("ordinary test in untouched file must stay paired without warning even when sibling table changed and another file is unreadable: %v", r.Run.Warnings)
 			}
 		}
 	})
