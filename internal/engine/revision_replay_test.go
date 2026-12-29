@@ -427,3 +427,291 @@ func TestSample(t *testing.T) {
 		}
 	}
 }
+
+func TestRevisionGuardedCheckCoverage(t *testing.T) {
+	read := func(files map[string]string, testFile string) *graph.Test {
+		idx := index.New(nil, nil)
+		for name, src := range files {
+			if err := idx.Add(name, []byte(src)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		lowered, readErr := idx.Open().Tests(testFile, graph.FileLimit)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if len(lowered) != 1 {
+			t.Fatalf("%s: expected 1 test, got %d", testFile, len(lowered))
+		}
+		return lowered[0]
+	}
+
+	pyFiles := func(body string) map[string]string {
+		return map[string]string{
+			"score.py":      "import sys\ndef score(n):\n    return n + 1\ndef items():\n    return sys.argv[1:]\ndef others():\n    return sys.argv[2:]\n",
+			"test_score.py": "from sys import flags\nfrom score import score, items, others\ndef test_case():\n    res = score(1)\n" + body,
+		}
+	}
+
+	pyCases := []struct {
+		name          string
+		before        string
+		after         string
+		wantUncertain bool
+	}{
+		{
+			name:          "py_guarded_with_sibling",
+			before:        "    assert res != 0\n    assert res == 2\n",
+			after:         "    assert res != 0\n    if flags.quiet:\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_duplicated_both_branches",
+			before:        "    assert res == 2\n",
+			after:         "    if flags.quiet:\n        assert res == 2\n    else:\n        assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "py_always_true_guard",
+			before:        "    assert res == 2\n",
+			after:         "    if True:\n        assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "py_dead_bypass_guard",
+			before:        "    assert res == 2\n",
+			after:         "    if False:\n        return\n    assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "py_renamed_guard_different_field",
+			before:        "    if flags.quiet:\n        assert res == 2\n",
+			after:         "    if flags.optimize:\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_true_rename_local_alias",
+			before:        "    flag = flags.quiet\n    if flag:\n        assert res == 2\n",
+			after:         "    enabled = flags.quiet\n    if enabled:\n        assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "py_narrowed_guard",
+			before:        "    if flags.quiet:\n        assert res == 2\n",
+			after:         "    if flags.quiet and flags.optimize:\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_rewritten_guard_before_branch",
+			before:        "    flag = flags.quiet\n    if flag:\n        assert res == 2\n",
+			after:         "    flag = flags.quiet\n    flag = flags.optimize\n    if flag:\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_unchanged_guard",
+			before:        "    if flags.quiet:\n        assert res == 2\n",
+			after:         "    if flags.quiet:\n        assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "py_unchanged_early_return",
+			before:        "    if flags.quiet:\n        return\n    assert res == 2\n",
+			after:         "    if flags.quiet:\n        return\n    assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "py_new_early_return_with_sibling_above",
+			before:        "    assert res != 0\n    assert res == 2\n",
+			after:         "    assert res != 0\n    if flags.quiet:\n        return\n    assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_same_check_twice_one_guarded",
+			before:        "    assert res == 2\n    assert res == 2\n",
+			after:         "    assert res == 2\n    if flags.quiet:\n        assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "py_removed_guard",
+			before:        "    if flags.quiet:\n        assert res == 2\n",
+			after:         "    assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "py_loop_empty_input",
+			before:        "    assert res == 2\n",
+			after:         "    for _item in items():\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_loop_empty_input_with_sibling",
+			before:        "    assert res != 0\n    assert res == 2\n",
+			after:         "    assert res != 0\n    for _item in items():\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_nested_guard_changed_inner",
+			before:        "    if flags.quiet:\n        if flags.optimize:\n            pass\n        else:\n            assert res == 2\n",
+			after:         "    if flags.quiet:\n        if flags.debug:\n            pass\n        else:\n            assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_guard_then_loop_changed_iterable",
+			before:        "    if flags.quiet:\n        for _item in items():\n            assert res == 2\n",
+			after:         "    if flags.quiet:\n        for _item in others():\n            assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_negated_guard_else_arm",
+			before:        "    if flags.quiet:\n        assert res == 2\n",
+			after:         "    if not flags.quiet:\n        pass\n    else:\n        assert res == 2\n",
+			wantUncertain: false,
+		},
+		{
+			name:          "py_moved_then_to_else",
+			before:        "    if flags.quiet:\n        assert res == 2\n",
+			after:         "    if flags.quiet:\n        pass\n    else:\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+		{
+			name:          "py_elif_guard_dependency_changed",
+			before:        "    if flags.quiet:\n        pass\n    elif flags.optimize:\n        assert res == 2\n",
+			after:         "    if flags.debug:\n        pass\n    elif flags.optimize:\n        assert res == 2\n",
+			wantUncertain: true,
+		},
+	}
+
+	type surfaceCase struct {
+		name          string
+		testFile      string
+		before        map[string]string
+		after         map[string]string
+		wantUncertain bool
+	}
+
+	cases := make([]surfaceCase, 0, len(pyCases)+10)
+	for _, tc := range pyCases {
+		cases = append(cases, surfaceCase{
+			name:          tc.name,
+			testFile:      "test_score.py",
+			before:        pyFiles(tc.before),
+			after:         pyFiles(tc.after),
+			wantUncertain: tc.wantUncertain,
+		})
+	}
+
+	goFiles := func(body string) map[string]string {
+		return map[string]string{
+			"prod.go":      "package p\nvar quiet bool\nfunc score(n int) int { return n + 1 }\n",
+			"case_test.go": "package p\nimport \"testing\"\nfunc TestCase(t *testing.T) {\n    res := score(1)\n" + body + "}\n",
+		}
+	}
+	jsFiles := func(body string) map[string]string {
+		return map[string]string{
+			"prod.js":      "export function score(n) { return n + 1; }\nexport function quiet() { return process.argv.length > 2; }\n",
+			"case.test.js": "import { score, quiet } from \"./prod.js\";\ntest(\"case\", () => {\n  const res = score(1);\n" + body + "});\n",
+		}
+	}
+	tsFiles := func(ext, body string) map[string]string {
+		return map[string]string{
+			"prod.ts":          "export function score(n: number): number { return n + 1; }\nexport function quiet(): boolean { return process.argv.length > 2; }\n",
+			"case.test." + ext: "import { score, quiet } from \"./prod\";\ntest(\"case\", () => {\n  const res = score(1);\n" + body + "});\n",
+		}
+	}
+	rsFiles := func(body string) map[string]string {
+		return map[string]string{
+			"case.rs": "fn score(n: i32) -> i32 { n + 1 }\nfn quiet() -> bool { std::env::args().len() > 1 }\n#[test]\nfn case_test() {\n    let res = score(1);\n" + body + "}\n",
+		}
+	}
+
+	cases = append(cases,
+		surfaceCase{
+			name:          "go_guarded_with_sibling",
+			testFile:      "case_test.go",
+			before:        goFiles("    if res == 0 { t.Fatal(\"zero\") }\n    if res != 2 { t.Fatal(\"bad\") }\n"),
+			after:         goFiles("    if res == 0 { t.Fatal(\"zero\") }\n    if quiet { if res != 2 { t.Fatal(\"bad\") } }\n"),
+			wantUncertain: true,
+		},
+		surfaceCase{
+			name:          "go_duplicated_both_branches",
+			testFile:      "case_test.go",
+			before:        goFiles("    if res != 2 { t.Fatal(\"bad\") }\n"),
+			after:         goFiles("    if quiet { if res != 2 { t.Fatal(\"bad\") } } else { if res != 2 { t.Fatal(\"bad\") } }\n"),
+			wantUncertain: false,
+		},
+		surfaceCase{
+			name:          "js_guarded_with_sibling",
+			testFile:      "case.test.js",
+			before:        jsFiles("  expect(res).not.toBe(0);\n  expect(res).toBe(2);\n"),
+			after:         jsFiles("  expect(res).not.toBe(0);\n  if (quiet()) { expect(res).toBe(2); }\n"),
+			wantUncertain: true,
+		},
+		surfaceCase{
+			name:          "js_duplicated_both_branches",
+			testFile:      "case.test.js",
+			before:        jsFiles("  expect(res).toBe(2);\n"),
+			after:         jsFiles("  if (quiet()) { expect(res).toBe(2); } else { expect(res).toBe(2); }\n"),
+			wantUncertain: false,
+		},
+		surfaceCase{
+			name:          "ts_guarded_with_sibling",
+			testFile:      "case.test.ts",
+			before:        tsFiles("ts", "  expect(res).not.toBe(0);\n  expect(res).toBe(2);\n"),
+			after:         tsFiles("ts", "  expect(res).not.toBe(0);\n  if (quiet()) { expect(res).toBe(2); }\n"),
+			wantUncertain: true,
+		},
+		surfaceCase{
+			name:          "ts_duplicated_both_branches",
+			testFile:      "case.test.ts",
+			before:        tsFiles("ts", "  expect(res).toBe(2);\n"),
+			after:         tsFiles("ts", "  if (quiet()) { expect(res).toBe(2); } else { expect(res).toBe(2); }\n"),
+			wantUncertain: false,
+		},
+		surfaceCase{
+			name:          "tsx_guarded_with_sibling",
+			testFile:      "case.test.tsx",
+			before:        tsFiles("tsx", "  expect(res).not.toBe(0);\n  expect(res).toBe(2);\n"),
+			after:         tsFiles("tsx", "  expect(res).not.toBe(0);\n  if (quiet()) { expect(res).toBe(2); }\n"),
+			wantUncertain: true,
+		},
+		surfaceCase{
+			name:          "tsx_duplicated_both_branches",
+			testFile:      "case.test.tsx",
+			before:        tsFiles("tsx", "  expect(res).toBe(2);\n"),
+			after:         tsFiles("tsx", "  if (quiet()) { expect(res).toBe(2); } else { expect(res).toBe(2); }\n"),
+			wantUncertain: false,
+		},
+		surfaceCase{
+			name:          "rs_guarded_with_sibling",
+			testFile:      "case.rs",
+			before:        rsFiles("    assert_ne!(res, 0);\n    assert_eq!(res, 2);\n"),
+			after:         rsFiles("    assert_ne!(res, 0);\n    if quiet() { assert_eq!(res, 2); }\n"),
+			wantUncertain: true,
+		},
+		surfaceCase{
+			name:          "rs_duplicated_both_branches",
+			testFile:      "case.rs",
+			before:        rsFiles("    assert_eq!(res, 2);\n"),
+			after:         rsFiles("    if quiet() { assert_eq!(res, 2); } else { assert_eq!(res, 2); }\n"),
+			wantUncertain: false,
+		},
+	)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newArena()
+			before := read(tc.before, tc.testFile)
+			after := read(tc.after, tc.testFile)
+			c, known := a.delta(before, after)
+			if !known || c == nil || c.uncertainChecks {
+				t.Fatalf("expected known closed revision delta, got known=%v change=%+v", known, c)
+			}
+			if len(c.removed) != 0 {
+				t.Fatalf("expected no removed checks, got %d", len(c.removed))
+			}
+			if c.uncertainValues != tc.wantUncertain {
+				t.Fatalf("uncertainValues=%v, want %v", c.uncertainValues, tc.wantUncertain)
+			}
+		})
+	}
+}
