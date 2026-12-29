@@ -207,8 +207,11 @@ type selection struct {
 	names    []string
 	coverage map[string]*coverage
 	// modes holds the index mode of named files and of nonregular entries.
-	modes map[string]string
-	oids  map[string]string // of the named files in the index
+	modes         map[string]string
+	oids          map[string]string // of the named files in the index
+	settingOIDs   map[string]string // of tracked runner settings files in the index
+	settingNonReg map[string]bool   // tracked runner settings files with nonregular mode
+	settings      *runnerSettings
 	// unanalyzed names may hold tests that were not read. Empty names are
 	// known to hold none.
 	unanalyzed []Unanalyzed
@@ -259,6 +262,24 @@ func (s *selection) track(file, mode, oid string) {
 	}
 	if s.coverage[file] != nil || !strings.HasPrefix(mode, "100") {
 		s.modes[file] = mode
+	}
+	set := s.set
+	if set == nil {
+		set = frameworks.Builtin()
+	}
+	if !excluded(file) && set.Configures(file) {
+		if s.settingOIDs == nil {
+			s.settingOIDs = map[string]string{}
+		}
+		if !strings.HasPrefix(mode, "100") {
+			if s.settingNonReg == nil {
+				s.settingNonReg = map[string]bool{}
+			}
+			s.settingNonReg[file] = true
+			s.settingOIDs[file] = ""
+		} else {
+			s.settingOIDs[file] = oid
+		}
 	}
 	s.covering(file, func(c *coverage) { c.tracked++ })
 }
@@ -426,8 +447,121 @@ func scannerFailure(failed map[string]error) error {
 	return fmt.Errorf("%s: scanner error: %w", display.Path(path), failed[path])
 }
 
+// runnerSettings indexes runner settings files by their containing directory.
+// A nil byte slice marks a settings file that exists but could not be read.
+type runnerSettings struct {
+	byDir map[string]map[string][]byte
+}
+
+func (rs *runnerSettings) add(file string, data []byte) {
+	if rs.byDir == nil {
+		rs.byDir = map[string]map[string][]byte{}
+	}
+	dir := path.Dir(file)
+	if rs.byDir[dir] == nil {
+		rs.byDir[dir] = map[string][]byte{}
+	}
+	rs.byDir[dir][file] = data
+}
+
+// forFile returns the settings files in the directory of name and its ancestors.
+func (rs runnerSettings) forFile(name string) map[string][]byte {
+	if len(rs.byDir) == 0 {
+		return nil
+	}
+	var out map[string][]byte
+	for dir := path.Dir(name); ; dir = path.Dir(dir) {
+		if m := rs.byDir[dir]; len(m) > 0 {
+			if out == nil {
+				out = make(map[string][]byte, len(m))
+			}
+			for sp, data := range m {
+				out[sp] = data
+			}
+		}
+		if dir == "." || dir == "/" {
+			break
+		}
+	}
+	return out
+}
+
+func (s *selection) workingSettings(root checkout) runnerSettings {
+	if s.settings != nil {
+		return *s.settings
+	}
+	var rs runnerSettings
+	for _, name := range slices.Sorted(maps.Keys(s.settingOIDs)) {
+		if s.settingNonReg[name] {
+			rs.add(name, nil)
+			continue
+		}
+		data, err := root.workingFile(name)
+		if errors.Is(err, errMissing) && s.settingOIDs[name] != "" {
+			data, err = blob(root.dir, s.settingOIDs[name])
+		}
+		if err != nil {
+			rs.add(name, nil)
+			continue
+		}
+		if data == nil {
+			data = []byte{}
+		}
+		rs.add(name, data)
+	}
+	s.settings = &rs
+	return rs
+}
+
+// classifyBlob parses a single source blob in isolation with the runner
+// settings in its directory and ancestors. Unreadable settings files (nil
+// content) are tracked without content so index.Open passes them as nil to
+// lifecycle, which marks only governed files unsettled. Non-refusal Add errors
+// on the source file yield an unknown classification; resource refusals and
+// scanner failures return an error.
+func classifyBlob(name string, data []byte, set *frameworks.Set, settings runnerSettings, storage *syntax.Storage) (index.Code, error) {
+	if set == nil {
+		set = frameworks.Builtin()
+	}
+	applicable := settings.forFile(name)
+	tracked := make(map[string]bool, len(applicable)+1)
+	tracked[name] = true
+	for sp := range applicable {
+		tracked[sp] = true
+	}
+	x := index.NewWithStorage(tracked, set, storage)
+	for _, sp := range slices.Sorted(maps.Keys(applicable)) {
+		if sp == name {
+			continue
+		}
+		sdata := applicable[sp]
+		if sdata == nil {
+			continue
+		}
+		if err := x.Add(sp, sdata); err != nil {
+			if syntax.Refused(err) {
+				return index.Code{}, err
+			}
+			// Leave unreadable in support so index.Open records settings[sp] = nil.
+			continue
+		}
+	}
+	if err := x.Add(name, data); err != nil {
+		if syntax.Refused(err) {
+			return index.Code{}, err
+		}
+		return index.Code{}, nil
+	}
+	open := x.Open()
+	code := open.Code(name, true)
+	if err := scannerFailure(open.Failed()); err != nil {
+		return index.Code{}, err
+	}
+	return code, nil
+}
+
 // A missing working file can still be read from the index. Ordinary read
-// errors leave tests possible. A resource refusal stops the scan.
+// errors leave tests possible. A resource refusal or scanner failure stops the scan.
 func (s *selection) mayHoldTestsInBlob(root checkout, name, oid string) (bool, error) {
 	if _, source := language.ForPath(name); !source {
 		return false, nil
@@ -439,16 +573,8 @@ func (s *selection) mayHoldTestsInBlob(root checkout, name, oid string) (bool, e
 	if err != nil {
 		return true, nil
 	}
-	x := index.NewWithStorage(map[string]bool{name: true}, s.set, s.storage)
-	if err := x.Add(name, data); err != nil {
-		if syntax.Refused(err) {
-			return false, err
-		}
-		return true, nil
-	}
-	open := x.Open()
-	code := open.Code(name, true)
-	if err := scannerFailure(open.Failed()); err != nil {
+	code, err := classifyBlob(name, data, s.set, s.workingSettings(root), s.storage)
+	if err != nil {
 		return false, err
 	}
 	return code.Tests || !code.Known, nil

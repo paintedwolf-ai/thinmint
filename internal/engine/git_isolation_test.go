@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
@@ -296,7 +298,7 @@ func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
 	// and plain code in the other, in both directions), checked under the
 	// hostile foreign GIT_* environment above and then without foreign GIT_*
 	// variables.
-	checkUntrackedIsolation := func(label string) {
+	checkUntrackedIsolation := func(t *testing.T, label string) {
 		t.Helper()
 		// Root untracked warning must name repoB's untracked file and never repoA's.
 		repRoot, err := Scan(plan, Options{Dir: repoB, Severity: "low"})
@@ -351,12 +353,12 @@ func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
 	}
 
 	// Hostile foreign GIT_* env is active here (pointing to repoA).
-	checkUntrackedIsolation("hostile GIT_* env")
+	checkUntrackedIsolation(t, "hostile GIT_* env")
 
 	// Also verify the same-filename both-directions checks with clean process Git env.
 	t.Run("clean process git env", func(t *testing.T) {
 		testgit.IsolateProcess(t)
-		checkUntrackedIsolation("clean env")
+		checkUntrackedIsolation(t, "clean env")
 	})
 }
 
@@ -411,4 +413,371 @@ func TestUncommittedTestChangesAcrossObjectFormats(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
+	testgit.IsolateProcess(t)
+
+	plan, err := query.Compile([]query.Source{{
+		Name: "const.yaml",
+		Data: []byte("schema: thinmint.rules/v1\nrules:\n- id: C1\n  title: Constant\n  scope: test\n  severity: high\n  claim: cannot_fail\n  select: {from: test.checks, as: c, where: {fact: [check_operator, c, constant]}}\n  witness: source_span\n  risk: Constant.\n  advice: Check value.\n"),
+	}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const (
+		testA = "import unittest\nclass ATests(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(1 + 1, 2)\n"
+		testB = "import unittest\nclass BTests(unittest.TestCase):\n    def test_b(self):\n        self.assertEqual(2 + 2, 4)\n"
+		plain = "def helper():\n    return 42\n"
+	)
+
+	newRepo := func(t *testing.T) string {
+		t.Helper()
+		dir := t.TempDir()
+		testgit.Run(t, dir, "init", "-q")
+		if err := os.MkdirAll(filepath.Join(dir, "keep"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(dir, "other"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "keep", "suite_a.py"), []byte(testA), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "other", "suite_b.py"), []byte(testB), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "keep", "plain.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "base")
+		return dir
+	}
+
+	t.Run("deleting committed test file sets UncommittedTestChanges", func(t *testing.T) {
+		dir := newRepo(t)
+		if err := os.Remove(filepath.Join(dir, "other", "suite_b.py")); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after deleting test file failed: %v", err)
+		}
+		if !rep.Run.UncommittedTestChanges {
+			t.Fatalf("UncommittedTestChanges = false after deleting committed test file, want true")
+		}
+	})
+
+	t.Run("deleting only plain file keeps UncommittedTestChanges false", func(t *testing.T) {
+		dir := newRepo(t)
+		if err := os.Remove(filepath.Join(dir, "keep", "plain.py")); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after deleting plain file failed: %v", err)
+		}
+		if rep.Run.UncommittedTestChanges {
+			t.Fatalf("UncommittedTestChanges = true after deleting only plain file, want false")
+		}
+	})
+
+	t.Run("removing all tests from committed test file sets UncommittedTestChanges", func(t *testing.T) {
+		dir := newRepo(t)
+		if err := os.WriteFile(filepath.Join(dir, "keep", "suite_a.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after emptying test file failed: %v", err)
+		}
+		if !rep.Run.UncommittedTestChanges {
+			t.Fatalf("UncommittedTestChanges = false after removing all tests from committed test file, want true")
+		}
+	})
+
+	t.Run("deleting test file outside Paths keeps UncommittedTestChanges false", func(t *testing.T) {
+		dir := newRepo(t)
+		if err := os.Remove(filepath.Join(dir, "other", "suite_b.py")); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Scan(plan, Options{Dir: dir, Paths: []string{"keep"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan with Paths after deleting outside test file failed: %v", err)
+		}
+		if rep.Run.UncommittedTestChanges {
+			t.Fatalf("UncommittedTestChanges = true when deleted test file is outside Paths, want false")
+		}
+	})
+
+	t.Run("editing production file inheriting from another file classifies only changed file with no warning", func(t *testing.T) {
+		dir := newRepo(t)
+		const (
+			baseMod  = "class BaseWidget:\n    pass\n"
+			childMod = "from base_mod import BaseWidget\nclass ChildWidget(BaseWidget):\n    def value(self):\n        return 1\n"
+		)
+		if err := os.WriteFile(filepath.Join(dir, "keep", "base_mod.py"), []byte(baseMod), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "keep", "child_mod.py"), []byte(childMod), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add production inheritance")
+
+		if err := os.WriteFile(filepath.Join(dir, "keep", "child_mod.py"), []byte(childMod+"\n# edit\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		// Directly verify only the changed file is scheduled for HEAD classification.
+		cur, err := snapshotOf(dir, "", nil, 1, nil, nil, newScanStorage())
+		if err != nil {
+			t.Fatalf("snapshotOf failed: %v", err)
+		}
+		head, err := commitRevision(dir, "HEAD")
+		if err != nil {
+			t.Fatalf("commitRevision failed: %v", err)
+		}
+		headEntries, headBad, err := baseTreeOIDs(dir, head, nil)
+		if err != nil {
+			t.Fatalf("baseTreeOIDs failed: %v", err)
+		}
+		candidates := headCandidatesForUncommittedCheck(cur, headEntries, headBad)
+		if len(candidates) != 1 || candidates[0] != "keep/child_mod.py" {
+			t.Fatalf("headCandidatesForUncommittedCheck = %v, want only [keep/child_mod.py]", candidates)
+		}
+
+		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after editing inherited production file failed: %v", err)
+		}
+		if rep.Run.UncommittedTestChanges {
+			t.Fatalf("UncommittedTestChanges = true after editing production file, want false")
+		}
+		if len(rep.Run.Warnings) != 0 {
+			t.Fatalf("Warnings = %v, want none for existing production file", rep.Run.Warnings)
+		}
+	})
+
+	t.Run("replacing imported-base test class with plain code warns", func(t *testing.T) {
+		dir := newRepo(t)
+		const (
+			baseCase    = "import unittest\nclass SharedCase(unittest.TestCase):\n    pass\n"
+			derivedCase = "from shared_case import SharedCase\nclass DerivedCase(SharedCase):\n    def test_inherited(self):\n        self.assertTrue(True)\n"
+		)
+		if err := os.WriteFile(filepath.Join(dir, "keep", "shared_case.py"), []byte(baseCase), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "keep", "derived_case.py"), []byte(derivedCase), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add inherited test class")
+
+		if err := os.WriteFile(filepath.Join(dir, "keep", "derived_case.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after replacing inherited test class with plain code failed: %v", err)
+		}
+		foundWarning := false
+		for _, w := range rep.Run.Warnings {
+			if strings.Contains(w, "keep/derived_case.py") {
+				foundWarning = true
+				break
+			}
+		}
+		if !foundWarning {
+			t.Fatalf("Warnings = %v, want warning naming keep/derived_case.py when imported-base test class is replaced with plain code", rep.Run.Warnings)
+		}
+	})
+
+	t.Run("runner settings python_files applies to deleted and untracked check_ files", func(t *testing.T) {
+		dir := newRepo(t)
+		const (
+			pytestIni = "[pytest]\npython_files = check_*.py\n"
+			checkAPI  = "def test_api():\n    assert 1 + 1 == 2\n"
+		)
+		if err := os.WriteFile(filepath.Join(dir, "pytest.ini"), []byte(pytestIni), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "keep", "check_api.py"), []byte(checkAPI), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add pytest.ini and check_api.py")
+
+		// 1. Deleting committed check_api.py (classified via pytest.ini python_files) sets UncommittedTestChanges.
+		if err := os.Remove(filepath.Join(dir, "keep", "check_api.py")); err != nil {
+			t.Fatal(err)
+		}
+		repDel, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after deleting check_api.py failed: %v", err)
+		}
+		if !repDel.Run.UncommittedTestChanges {
+			t.Fatalf("UncommittedTestChanges = false after deleting check_api.py matched by pytest.ini, want true")
+		}
+
+		// 2. Restore check_api.py and add an untracked check_extra.py in a directory with no tracked tests
+		// -> must be reported in UnanalyzedPaths as possible tests.
+		testgit.Run(t, dir, "checkout", "--", "keep/check_api.py")
+		if err := os.MkdirAll(filepath.Join(dir, "untracked_dir"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "untracked_dir", "plain.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", "untracked_dir/plain.py")
+		testgit.Run(t, dir, "commit", "-qm", "add untracked_dir plain file")
+		if err := os.WriteFile(filepath.Join(dir, "untracked_dir", "check_extra.py"), []byte(checkAPI), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repUntracked, err := Scan(plan, Options{Dir: dir, Paths: []string{"untracked_dir"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan with untracked check_extra.py failed: %v", err)
+		}
+		foundUntracked := false
+		for _, u := range repUntracked.Run.UnanalyzedPaths {
+			if strings.Contains(u.Reason, "untracked_dir/check_extra.py") {
+				foundUntracked = true
+				break
+			}
+		}
+		if !foundUntracked {
+			t.Fatalf("untracked untracked_dir/check_extra.py matched by pytest.ini was not reported in UnanalyzedPaths: %+v",
+				repUntracked.Run.UnanalyzedPaths)
+		}
+	})
+
+	t.Run("broken pyproject.toml only leaves governed files unknown", func(t *testing.T) {
+		dir := newRepo(t)
+		const (
+			brokenToml = "[tool.pytest.ini_options\npython_files = [unterminated\n"
+			goHelper   = "package helper\n\nfunc Value() int { return 1 }\n"
+		)
+		if err := os.MkdirAll(filepath.Join(dir, "fixtures", "broken"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(dir, "elsewhere"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "fixtures", "broken", "pyproject.toml"), []byte(brokenToml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "fixtures", "broken", "seed.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "elsewhere", "seed.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add broken pyproject.toml fixture")
+
+		// Plain untracked Go and Python files in another folder must NOT be treated as possible tests.
+		if err := os.WriteFile(filepath.Join(dir, "elsewhere", "helper.go"), []byte(goHelper), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "elsewhere", "util.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repElsewhere, err := Scan(plan, Options{Dir: dir, Paths: []string{"elsewhere"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan elsewhere with broken pyproject.toml elsewhere failed: %v", err)
+		}
+		if len(repElsewhere.Run.UnanalyzedPaths) != 0 {
+			t.Fatalf("UnanalyzedPaths for elsewhere = %+v, want none when broken pyproject.toml is in fixtures/broken",
+				repElsewhere.Run.UnanalyzedPaths)
+		}
+
+		// Plain untracked Python file (non-test_* name containing a test_ function whose
+		// selection depends on python_files) below the broken pyproject.toml IS unknown.
+		const candidatePy = "def test_under_broken_config():\n    assert 1 + 1 == 2\n"
+		if err := os.WriteFile(filepath.Join(dir, "fixtures", "broken", "util.py"), []byte(candidatePy), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repBroken, err := Scan(plan, Options{Dir: dir, Paths: []string{"fixtures/broken"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan fixtures/broken failed: %v", err)
+		}
+		foundBelow := false
+		for _, u := range repBroken.Run.UnanalyzedPaths {
+			if strings.Contains(u.Reason, "fixtures/broken/util.py") {
+				foundBelow = true
+				break
+			}
+		}
+		if !foundBelow {
+			t.Fatalf("fixtures/broken/util.py below broken pyproject.toml was not reported as unknown in UnanalyzedPaths: %+v",
+				repBroken.Run.UnanalyzedPaths)
+		}
+	})
+
+	t.Run("deleting file whose test class inherits from another file warns instead of staying silent", func(t *testing.T) {
+		dir := newRepo(t)
+		const (
+			baseCase    = "import unittest\nclass SharedCase(unittest.TestCase):\n    pass\n"
+			derivedCase = "from shared_case import SharedCase\nclass DerivedCase(SharedCase):\n    def test_inherited(self):\n        self.assertTrue(True)\n"
+		)
+		if err := os.WriteFile(filepath.Join(dir, "keep", "shared_case.py"), []byte(baseCase), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "keep", "derived_case.py"), []byte(derivedCase), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add inherited test class")
+
+		if err := os.Remove(filepath.Join(dir, "keep", "derived_case.py")); err != nil {
+			t.Fatal(err)
+		}
+		rep, err := Scan(plan, Options{Dir: dir, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan after deleting inherited test file failed: %v", err)
+		}
+		if !rep.Run.UncommittedTestChanges {
+			foundWarning := false
+			for _, w := range rep.Run.Warnings {
+				if strings.Contains(w, "keep/derived_case.py") {
+					foundWarning = true
+					break
+				}
+			}
+			if !foundWarning {
+				t.Fatalf("UncommittedTestChanges = false and Warnings = %v, want warning naming keep/derived_case.py or flag true", rep.Run.Warnings)
+			}
+		}
+	})
+
+	t.Run("HEAD blob hitting storage limit warns without stopping the scan", func(t *testing.T) {
+		dir := newRepo(t)
+		const pad = 32 << 10
+		big := "import unittest\nclass BigTests(unittest.TestCase):\n    def test_big(self):\n        self.assertEqual(1, 1)" + strings.Repeat(" ", pad) + "\n"
+		if err := os.WriteFile(filepath.Join(dir, "other", "big_suite.py"), []byte(big), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add large test file")
+
+		testgit.Run(t, dir, "rm", "-q", "other/big_suite.py")
+		// Tight storage fits the remaining small files in current, but classifying
+		// HEAD's large deleted blob hits the storage limit.
+		rep, err := scan(plan, Options{Dir: dir, Severity: "low", Workers: 1}, syntax.NewStorage(pad/2, syntax.ArrayLimit), graph.FileLimit)
+		if err != nil {
+			t.Fatalf("scan stopped on HEAD blob limit: %v", err)
+		}
+		foundWarning := false
+		for _, w := range rep.Run.Warnings {
+			if strings.Contains(w, "other/big_suite.py") {
+				foundWarning = true
+				break
+			}
+		}
+		if !foundWarning {
+			t.Fatalf("Warnings = %v, want warning naming other/big_suite.py when HEAD blob hits limit", rep.Run.Warnings)
+		}
+	})
 }
