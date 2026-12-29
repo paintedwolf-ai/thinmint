@@ -58,15 +58,16 @@ func loadRunners() map[string]RunnerTable {
 	return runnersByExt
 }
 
-// RepoSettings holds parsed runner settings (e.g. pytest python_files) and any
-// concise notice about a known runner whose patterns cannot be read (588.2, 588.3).
+// RepoSettings holds parsed runner settings (e.g. pytest python_files, mocha spec)
+// and any concise notice about a known runner whose patterns cannot be read (588.2, 588.3, 591.5).
 type RepoSettings struct {
 	PytestPatterns []string
+	MochaPatterns  []string
 	Notices        []Unread
 }
 
 // loadRepoSettings reads runner configuration files from root using the
-// protected regular-file reader (582.8, 588.2, 588.3).
+// protected regular-file reader (582.8, 588.2, 588.3, 591.5).
 func loadRepoSettings(root string) RepoSettings {
 	var rs RepoSettings
 	// Python: pytest.ini, pyproject.toml, setup.cfg, tox.ini in pytest's documented order.
@@ -81,24 +82,63 @@ func loadRepoSettings(root string) RepoSettings {
 			break
 		}
 	}
-	// Mocha / unreadable runner notice (588.2).
-	if data, err := readRegularFile(root, "package.json"); err == nil {
-		var pkg struct {
-			Dependencies    map[string]string `json:"dependencies"`
-			DevDependencies map[string]string `json:"devDependencies"`
+	// Mocha: read a literal `spec` entry from .mocharc.{json,yaml,yml} if present;
+	// otherwise emit a concise notice (589.C, 591.5).
+	mochaKnown := false
+	for _, name := range []string{".mocharc.json", ".mocharc.yaml", ".mocharc.yml"} {
+		data, err := readRegularFile(root, name)
+		if err != nil {
+			continue
 		}
-		if json.Unmarshal(data, &pkg) == nil {
-			_, hasMochaDep := pkg.Dependencies["mocha"]
-			_, hasMochaDev := pkg.DevDependencies["mocha"]
-			if hasMochaDep || hasMochaDev {
-				rs.Notices = append(rs.Notices, Unread{
-					Path:   "package.json",
-					Reason: "mocha test runner patterns are not modeled; tests without .test./.spec. in their name may be skipped",
-				})
+		if pats := parseMochaSpec(name, data); len(pats) > 0 {
+			rs.MochaPatterns = pats
+			mochaKnown = true
+			break
+		}
+	}
+	if !mochaKnown {
+		if data, err := readRegularFile(root, "package.json"); err == nil {
+			var pkg struct {
+				Dependencies    map[string]string `json:"dependencies"`
+				DevDependencies map[string]string `json:"devDependencies"`
+			}
+			if json.Unmarshal(data, &pkg) == nil {
+				_, hasMochaDep := pkg.Dependencies["mocha"]
+				_, hasMochaDev := pkg.DevDependencies["mocha"]
+				if hasMochaDep || hasMochaDev {
+					rs.Notices = append(rs.Notices, Unread{
+						Path:   "package.json",
+						Reason: "mocha test runner patterns are not modeled; tests without .test./.spec. in their name may be skipped",
+					})
+				}
 			}
 		}
 	}
 	return rs
+}
+
+func parseMochaSpec(name string, data []byte) []string {
+	node, err := docload.Decode(docload.Source{Name: name, Data: data})
+	if err != nil || node == nil || node.Object == nil {
+		return nil
+	}
+	specNode := node.Object["spec"]
+	if specNode == nil {
+		return nil
+	}
+	if s, ok := specNode.Scalar.(string); ok && strings.TrimSpace(s) != "" {
+		return []string{strings.TrimSpace(s)}
+	}
+	if specNode.List != nil {
+		var out []string
+		for _, item := range specNode.List {
+			if s, ok := item.Scalar.(string); ok && strings.TrimSpace(s) != "" {
+				out = append(out, strings.TrimSpace(s))
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 // parsePytestPythonFiles extracts `python_files` from pytest.ini, pyproject.toml,

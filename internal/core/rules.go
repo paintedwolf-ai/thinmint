@@ -76,9 +76,9 @@ func EvaluateChecks(plan *query.Plan, checks []Check) []Finding {
 		if !ok || c == nil {
 			continue
 		}
-		reason := c.ConstantReason
-		if reason == "" {
-			reason = m.Rule.Risk
+		reason := m.Rule.Risk
+		if m.Rule.Detail == "constant_reason" && c.ConstantReason != "" {
+			reason = c.ConstantReason
 		}
 		findings = append(findings, Finding{
 			RuleID:    m.Rule.ID,

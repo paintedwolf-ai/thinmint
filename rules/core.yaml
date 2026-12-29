@@ -11,6 +11,7 @@ rules:
     where:
       fact: [constant_true, item]
   witness: source_span
+  detail: constant_reason
   risk: The check always passes, even when the behavior under test is wrong.
   advice: Replace the constant condition with a check on the computed result.
 - id: T409

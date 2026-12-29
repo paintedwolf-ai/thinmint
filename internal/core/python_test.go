@@ -322,4 +322,22 @@ func TestPythonUnreadAndCompareAndAck(t *testing.T) {
 	if cmpRight.NewCount != 0 || cmpRight.AckCount != 1 {
 		t.Fatalf("ack on exact (rule,path,text) must accept finding: %+v", cmpRight)
 	}
+
+	// 592: check matching both T405 and T409 emits two findings, each with its own reason.
+	both := scanPy(t, `import pytest
+def test_both(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert (e.value, "x")
+`)
+	if len(both.Findings) != 2 {
+		t.Fatalf("expected 2 findings (T405 + T409), got %+v", both.Findings)
+	}
+	reasons := map[string]string{}
+	for _, f := range both.Findings {
+		reasons[f.RuleID] = f.Reason
+	}
+	if reasons["T405"] == "" || reasons["T409"] == "" || reasons["T405"] == reasons["T409"] {
+		t.Fatalf("expected distinct non-empty reasons for T405 and T409, got %+v", reasons)
+	}
 }
