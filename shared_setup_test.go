@@ -11,6 +11,7 @@ import (
 // A sibling can run after package setup and before the selected test. Keep
 // both findings when its only access is a read.
 func TestSharedSetup(t *testing.T) {
+	t.Parallel()
 	const selected = "target_test.go"
 	opts := engine.Options{Paths: []string{selected}, Severity: "low", Workers: 2}
 	check := func(t *testing.T, r *engine.Report, unreachable bool) {
@@ -33,6 +34,7 @@ func (Meter) clear(){ ready = false }`, "ready=true", "if ready {return}", "m:=M
 		{"alias", "var ids []int", "ids=[]int{1}", "if ids[0] == 1 {return}", "other:=ids;_ = other[0]", "other:=ids;other[0]=2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			files := func(body string) map[string]string {
 				out := map[string]string{
 					"go.mod":        "module example.com/setup\n",
@@ -73,9 +75,11 @@ func (Meter) clear(){ ready = false }`, "ready=true", "if ready {return}", "m:=M
 }
 
 func TestSharedFixtureContents(t *testing.T) {
+	t.Parallel()
 	for _, give := range []string{"return", "yield"} {
 		for _, scope := range []string{"module", "function"} {
 			t.Run(scope+"/"+give, func(t *testing.T) {
+				t.Parallel()
 				checkSharedContents(t, fmt.Sprintf(`import pytest
 from calc import double
 
@@ -98,6 +102,7 @@ def test_target(rows):
 }
 
 func TestSharedHookContents(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, setup, condition string
 		idle                   bool
@@ -110,6 +115,7 @@ func TestSharedHookContents(t *testing.T) {
 		{"independent", "pass", "for row in [2]", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			checkSharedContents(t, fmt.Sprintf(`import unittest
 from calc import double
 
@@ -159,6 +165,7 @@ func checkSetupReach(t *testing.T, r *engine.Report, target string, unreachable 
 
 // Independent modules in one scan use the same global name and different setups.
 func TestModuleSetupWrites(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{"calc.py": "def double(n): return n*2\n"}
 	cases := []struct {
 		name, hook, action string
@@ -194,6 +201,7 @@ def test_target_%s():
 }
 
 func TestSharedProviderGlobals(t *testing.T) {
+	t.Parallel()
 	const setup = `import pytest
 import state
 @pytest.fixture(scope="session", autouse=True)
@@ -215,6 +223,7 @@ def prepare():
 		{"outside", "conftest.py", write, read, read, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			files := map[string]string{"calc.py": "def double(n): return n*2\n", "state.py": "ready = False\n", tc.where: setup}
 			files["test_rows.py"] += fmt.Sprintf(`from calc import double
 import state
@@ -258,6 +267,7 @@ def test_target():
 }
 
 func TestProviderHandoffValues(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, guard, second string
 		always              bool
@@ -268,6 +278,7 @@ func TestProviderHandoffValues(t *testing.T) {
 		{"dead last", "True", "False", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			files := map[string]string{
 				"calc.py":  "def double(n): return n*2\n",
 				"state.py": "ready = False\n",
@@ -310,9 +321,11 @@ def test_opposite(ready):
 }
 
 func TestProviderCleanupAfterTest(t *testing.T) {
+	t.Parallel()
 	for _, delivery := range []string{"return", "yield"} {
 		for _, condition := range []string{"state.open", "not state.open"} {
 			t.Run(delivery+"/"+condition, func(t *testing.T) {
+				t.Parallel()
 				files := map[string]string{
 					"calc.py":  "def double(n): return n*2\n",
 					"state.py": "open = False\n",
@@ -343,6 +356,7 @@ def test_query(db):
 }
 
 func TestSharedSetupAlsoRequested(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"_ = state.ready", "state.ready = False"} {
 		for _, target := range []string{"", "prepare"} {
 			files := map[string]string{
@@ -367,6 +381,7 @@ def test_target(%s):
 `, action, target),
 			}
 			t.Run(action+"/"+target, func(t *testing.T) {
+				t.Parallel()
 				checkSetupReach(t, scanAllRules(t, files), "test_target", action == "_ = state.ready")
 			})
 		}
@@ -374,6 +389,7 @@ def test_target(%s):
 }
 
 func TestSharedParameterLifetime(t *testing.T) {
+	t.Parallel()
 	const source = `import pytest
 import state
 from calc import double
@@ -427,6 +443,7 @@ def test_target(%s):
 		{"fresh setup", "function", "False", "pass", "prepare", write, "prepare", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			files := map[string]string{
 				"state.py": "ready = False\n",
 				"calc.py":  "def double(n): return n*2\n",
@@ -444,6 +461,7 @@ def test_target(%s):
 }
 
 func TestProviderLiveContents(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, setup, params, body, read string
 		idle                            bool
@@ -456,6 +474,7 @@ func TestProviderLiveContents(t *testing.T) {
 		{"conditional", "if flag: box[0] = False", "box", "pass", "box", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			const path = "test_rows.py"
 			files := map[string]string{
 				"calc.py": "def double(n): return n * 2\n",
@@ -501,6 +520,7 @@ def test_target(%s):
 }
 
 func TestProviderCleanupSeesSameContents(t *testing.T) {
+	t.Parallel()
 	const path = "test_rows.py"
 	g := lowerForExits(t, path, map[string]string{path: `import pytest
 

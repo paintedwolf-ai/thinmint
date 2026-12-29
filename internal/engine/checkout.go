@@ -15,18 +15,18 @@ import (
 // checkout locates the work tree. Every path in a snapshot, identity or report
 // is slash-separated and relative to root. Only command-line arguments resolve
 // from the working directory.
-type checkout struct{ root, prefix string }
+type checkout struct{ root, prefix, dir string }
 
-func openCheckout() (checkout, error) {
-	root, err := git("rev-parse", "--show-toplevel")
+func openCheckout(dir string) (checkout, error) {
+	root, err := git("rev-parse", dir, "--show-toplevel")
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}
-	prefix, err := git("rev-parse", "--show-prefix")
+	prefix, err := git("rev-parse", dir, "--show-prefix")
 	if err != nil {
 		return checkout{}, fmt.Errorf("a Git work tree is required: %w", err)
 	}
-	c := checkout{root: filepath.FromSlash(strings.TrimSuffix(root, "\n")), prefix: strings.TrimSuffix(strings.TrimSuffix(prefix, "\n"), "/")}
+	c := checkout{root: filepath.FromSlash(strings.TrimSuffix(root, "\n")), prefix: strings.TrimSuffix(strings.TrimSuffix(prefix, "\n"), "/"), dir: dir}
 	if resolved, err := filepath.EvalSymlinks(c.root); err == nil {
 		c.root = resolved
 	}
@@ -61,7 +61,7 @@ func (c checkout) relative(arg string) (string, bool) {
 // ResolvePaths converts path arguments to repository-relative paths. Without
 // arguments the working directory is selected, or everything at the root.
 func ResolvePaths(args []string) ([]string, error) {
-	c, err := openCheckout()
+	c, err := openCheckout("")
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ var ErrBaseModuleLimit = errors.New("base acknowledgement limit exceeded")
 // version. Missing history or an unusable entry is unreadable, with an error,
 // and never a known absence.
 func ReadBaseModules(rev, arg string) ([]query.Source, BaseFileStatus, error) {
-	c, err := openCheckout()
+	c, err := openCheckout("")
 	if err != nil {
 		return nil, BaseFileUnreadable, err
 	}
@@ -124,7 +124,7 @@ func ReadBaseModules(rev, arg string) ([]query.Source, BaseFileStatus, error) {
 	if !ok {
 		return nil, BaseFileExternal, nil
 	}
-	commit, err := commitRevision(rev)
+	commit, err := commitRevision(c.dir, rev)
 	if err != nil {
 		return nil, BaseFileUnreadable, err
 	}
@@ -165,7 +165,7 @@ func ReadBaseModules(rev, arg string) ([]query.Source, BaseFileStatus, error) {
 		sizes[i] = size
 	}
 	out := make([]query.Source, len(entries))
-	err = blobs(len(entries), func(i int) (string, int) {
+	err = blobs(c.dir, len(entries), func(i int) (string, int) {
 		return entries[i].oid, sizes[i]
 	}, func(i int, data []byte) error {
 		out[i] = query.Source{Name: entries[i].path, Data: data}
@@ -200,7 +200,7 @@ func treeEntries(commit, path string) ([]treeEntry, error) {
 	if path != "" {
 		args = append(args, "--", path)
 	}
-	list, err := git("ls-tree", args...)
+	list, err := git("ls-tree", "", args...)
 	if err != nil {
 		return nil, err
 	}

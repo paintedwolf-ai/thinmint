@@ -47,11 +47,17 @@ func mustScan(t *testing.T, plan *query.Plan, opts engine.Options) *engine.Repor
 // report with per-declaration diagnostics. One and six workers must agree.
 func lossScan(t *testing.T, base, working map[string]string) *engine.Report {
 	t.Helper()
-	id := stageFixture(t, base, working)
+	r, _ := lossScanDir(t, base, working)
+	return r
+}
+
+func lossScanDir(t *testing.T, base, working map[string]string) (*engine.Report, string) {
+	t.Helper()
+	dir, id := stageFixtureDir(t, base, working)
 	p := bundledPlanForTests(t)
 	var reports []*engine.Report
 	for _, workers := range []int{1, 6} {
-		o := engine.Options{Diagnostics: true, Severity: "low", Workers: workers}
+		o := engine.Options{Dir: dir, Diagnostics: true, Severity: "low", Workers: workers}
 		if base != nil {
 			o.Base = "HEAD"
 		}
@@ -64,7 +70,7 @@ func lossScan(t *testing.T, base, working map[string]string) *engine.Report {
 	if !reflect.DeepEqual(reports[0].Groups, reports[1].Groups) || !reflect.DeepEqual(reports[0].Diagnostics, reports[1].Diagnostics) || !reflect.DeepEqual(reports[0].Run, reports[1].Run) {
 		t.Fatal("report changed with worker count")
 	}
-	return reports[1]
+	return reports[1], dir
 }
 
 func diagnosticsByTest(r *engine.Report) map[string]engine.Diagnostic {
@@ -99,6 +105,7 @@ func rulesFor(r *engine.Report, test string) []string {
 // Only the declaration that contains the loss changes. Its neighbors keep
 // their stage, causes and findings, and the lost one reports its site.
 func TestParseLossStaysInsideItsDeclaration(t *testing.T) {
+	t.Parallel()
 	const file = `package p
 
 import "testing"
@@ -149,6 +156,7 @@ func TestFifth(t *testing.T) { if value(3) != 4 { t.Fatal("x") } }
 // Loss inside the weak test suppresses its finding. The control is the same
 // test with valid syntax.
 func TestParseLossEmitsNoFinding(t *testing.T) {
+	t.Parallel()
 	const prod = "package p\nimport \"os\"\nfunc fetch(int) []string { return os.Args[1:] }\n"
 	const file = "package p\nimport \"testing\"\nfunc TestRows(t *testing.T) { rows := fetch(%s); for _, row := range rows { if row == nil { t.Fatal() } } }\n"
 	lossy := lossScan(t, nil, map[string]string{"prod.go": prod, "rows_test.go": strings.Replace(file, "%s", "1 +", 1)})
@@ -162,6 +170,7 @@ func TestParseLossEmitsNoFinding(t *testing.T) {
 // touches. No declaration after an unbalanced brace is analyzed: Go recovery
 // leaves them undiscovered rather than guessing at the error node.
 func TestBoundaryLossAffectsEveryDeclarationItTouches(t *testing.T) {
+	t.Parallel()
 	const file = `package p
 
 import "testing"
@@ -196,6 +205,7 @@ func TestUses(t *testing.T) { if helper() != 1 { t.Fatal("x") } }
 // Package-level loss reaches a test in another file of the same package that
 // reads the binding, and only that test.
 func TestGoPackageLossReachesOtherFiles(t *testing.T) {
+	t.Parallel()
 	files := func(value string) map[string]string {
 		return map[string]string{
 			"shared.go": "package p\n\nvar limit = " + value + "\n",
@@ -225,6 +235,7 @@ func TestIgnores(t *testing.T) { if compute(1) != 2 { t.Fatal("x") } }
 
 // Python confines parse loss to the declaration that contains it.
 func TestParseLossOnPython(t *testing.T) {
+	t.Parallel()
 	const file = "from lib import compute\n\ndef test_keep():\n    assert compute(1) == 2\n\ndef test_lost():\n    value = compute(%s)\n    assert value == 2\n"
 	lossy := diagnosticsByTest(lossScan(t, nil, map[string]string{"test_loss.py": strings.Replace(file, "%s", "1 +", 1)}))
 	control := diagnosticsByTest(lossScan(t, nil, map[string]string{"test_loss.py": strings.Replace(file, "%s", "1", 1)}))
@@ -238,6 +249,7 @@ func TestParseLossOnPython(t *testing.T) {
 
 // A declaration with loss on either side of a revision is never paired.
 func TestParseLossIsNeverPaired(t *testing.T) {
+	t.Parallel()
 	const prod = "package p\nimport \"os\"\nfunc fetch(int) []string { return os.Args[1:] }\n"
 	const file = "package p\nimport \"testing\"\nfunc TestRows(t *testing.T) { rows := fetch(%s); for _, row := range rows { if row == nil { t.Fatal() } } }\n"
 	broken, valid := strings.Replace(file, "%s", "1 +", 1), strings.Replace(file, "%s", "1+1", 1)
@@ -266,6 +278,7 @@ func TestParseLossIsNeverPaired(t *testing.T) {
 }
 
 func TestTypeScriptVarianceKeepsSiblingTest(t *testing.T) {
+	t.Parallel()
 	r := lossScan(t, nil, map[string]string{"forms.test.ts": `import { test, expect } from "vitest";
 interface Box<in out T> { v: T }
 test("plain", () => { expect(f(1)).toBe(2); });
@@ -279,6 +292,7 @@ test("plain", () => { expect(f(1)).toBe(2); });
 // reader incomplete with a typed diagnostic cause while leaving unaffected
 // sibling tests' evidence identical to the valid control.
 func TestPythonSharedBindingAndFixtureLossLocality(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, path, file, broken, valid, reader, sibling string
 	}{
@@ -402,6 +416,7 @@ func TestUnpairedWithBaseSyntaxLoss(t *testing.T) {
 }
 
 func TestStaleAcknowledgementsRequireIntactSources(t *testing.T) {
+	t.Parallel()
 	const path = "test_cases.py"
 	const keep = "def test_live():\n    assert True\n\ndef test_block():\n    assert True\n\n"
 	const intact = "def test_lost():\n    assert True\n"
@@ -464,6 +479,7 @@ func TestStaleAcknowledgementsRequireIntactSources(t *testing.T) {
 }
 
 func TestUnreadSourceCoverage(t *testing.T) {
+	t.Parallel()
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		t.Run(ext, func(t *testing.T) {
 			const head = "import {test,expect} from 'vitest';\n"
@@ -519,6 +535,7 @@ func requireUnreadSource(t *testing.T, r *engine.Report, path string) {
 }
 
 func TestUnavailableSourceNeedsPositiveEquality(t *testing.T) {
+	t.Parallel()
 	const path = "suite/test_data.py"
 	const live = "def test_peer():\n    assert True\n"
 	for _, payload := range []string{"\x00", strings.Repeat("x", 4<<20)} {
@@ -590,6 +607,7 @@ func TestCoverageViaSharedSource(t *testing.T) {
 }
 
 func TestCoverageWithoutDiscoveredTests(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ path, broken, intact string }{
 		{"test_total.py", "def test_total(\n", "def helper(): return 1\n"},
 		{"total_test.go", "package p\nfunc TestTotal(\n", "package p\n"},
@@ -618,6 +636,7 @@ func TestCoverageWithoutDiscoveredTests(t *testing.T) {
 }
 
 func TestModuleMemberLoss(t *testing.T) {
+	t.Parallel()
 	for _, surface := range []string{"py", "js", "ts", "tsx", "rs"} {
 		t.Run(surface, func(t *testing.T) {
 			files := map[string]string{}
@@ -720,6 +739,7 @@ test('clean_dynamic_key',()=>{expect(shop[opaqueKey()](2)).toBe(3)})`,
 }
 
 func TestMissingModuleDeclaration(t *testing.T) {
+	t.Parallel()
 	const use = "import shop\ndef test_read(): assert shop.price(2) == 3\n"
 	for i, other := range []string{"def other(x): return x +\n", "def other(x): return x + 1\n"} {
 		r := lossScan(t, nil, map[string]string{"shop.py": "def price(x): return x+1\n" + other, "test_price.py": use})

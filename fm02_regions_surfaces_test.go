@@ -108,13 +108,13 @@ rules:
 
 func scanWithProbe(t *testing.T, probePath string, files map[string]string) (*engine.Report, *engine.Report) {
 	t.Helper()
-	stageFixture(t, nil, files)
+	dir, _ := stageFixtureDir(t, nil, files)
 	bundledPlan := bundledPlanForTests(t)
 	probePlan, err := compile(probePath, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts := engine.Options{Diagnostics: true, Severity: "low", Workers: 1}
+	opts := engine.Options{Dir: dir, Diagnostics: true, Severity: "low", Workers: 1}
 	bundledRep := mustScan(t, bundledPlan, opts)
 	probeRep := mustScan(t, probePlan, opts)
 	return bundledRep, probeRep

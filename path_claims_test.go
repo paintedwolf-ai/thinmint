@@ -20,6 +20,7 @@ func hasRule(r *engine.Report, id string) bool {
 // is satisfied by zero iterations. A loop with both a positive and a negative
 // check still reports T621.
 func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
+	t.Parallel()
 	type surface struct {
 		path, tmpl, positive, absence, mixed string
 	}
@@ -84,6 +85,7 @@ func TestT621AbsenceOnlyLoopsClearedAcrossSurfaces(t *testing.T) {
 // counts withhold instead of inventing a zero-iteration path, and a dynamic
 // count that can be zero reports T621.
 func TestT621ConstantRangeBound(t *testing.T) {
+	t.Parallel()
 	const tmpl = `def test_range():
     power = %s
     for i in range(2 ** power):
@@ -121,6 +123,7 @@ func TestT621ConstantRangeBound(t *testing.T) {
 // separate legitimate failing call still reaches the handler check and
 // succeeds.
 func TestT624SentinelThrowRefutedInCatch(t *testing.T) {
+	t.Parallel()
 	const tmpl = `def parse(x):
     return 1
 
@@ -148,6 +151,7 @@ def test_throws():
 		{"is not None accepts sentinel", `assert e is not None`, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			src := fmt.Sprintf(tmpl, tc.catchBody)
 			gt := lowerSingleTest(t, "test_sentinel.py", src)
 			if tc.wantCheck && len(gt.Checks) != 1 {
@@ -173,6 +177,7 @@ def test_throws():
 	}
 
 	t.Run("legitimate exception path still succeeds while sentinel is refuted", func(t *testing.T) {
+		t.Parallel()
 		const src = `def parse(x):
     if x is None:
         raise ValueError("expected")
@@ -214,6 +219,7 @@ def test_throws(arg):
 // Narrow exception handlers do not swallow test framework assertion failures,
 // so T624 withholds them while still reporting broad handlers.
 func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, path, src string
 		want            bool
@@ -240,6 +246,7 @@ func TestT624NarrowCatchAcrossSurfaces(t *testing.T) {
 }
 
 func TestTF03ConstantChecksAndT410(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		files map[string]string
@@ -402,6 +409,7 @@ func TestTF03ConstantChecksAndT410(t *testing.T) {
 }
 
 func TestTF04InertComparisons(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		files map[string]string
@@ -463,6 +471,7 @@ func TestTF04InertComparisons(t *testing.T) {
 }
 
 func TestTF05IdleChecks(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		files map[string]string
@@ -543,6 +552,7 @@ func TestTF05IdleChecks(t *testing.T) {
 }
 
 func TestPointerSupplierReachability(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		update, skip string
 		idle         bool

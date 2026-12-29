@@ -178,6 +178,7 @@ func TestFindingBehavior(t *testing.T) {
 	t.Parallel()
 	bin := buildThinmintBinary(t)
 	t.Run("renaming-and-formatting-preserve-findings", func(t *testing.T) {
+		t.Parallel()
 		scan := binaryScanner(t, bin)
 		cases := []struct {
 			name    string
@@ -202,6 +203,7 @@ func TestFindingBehavior(t *testing.T) {
 		}
 	})
 	t.Run("locality-of-unrelated-tests", func(t *testing.T) {
+		t.Parallel()
 		scan := binaryScanner(t, bin)
 		cases := []struct {
 			name       string
@@ -225,6 +227,7 @@ func TestFindingBehavior(t *testing.T) {
 		}
 	})
 	t.Run("workers-one-and-six-agree", func(t *testing.T) {
+		t.Parallel()
 		scan := binaryScanner(t, bin)
 		dir := initGitFixture(t, map[string]string{
 			"a_test.go": sampleWeakGoTest,
@@ -248,6 +251,7 @@ func TestFindingBehavior(t *testing.T) {
 		}
 	})
 	t.Run("changed-is-subset-of-full", func(t *testing.T) {
+		t.Parallel()
 		scan := binaryScanner(t, bin)
 
 		// Derive the tautology rule ID from a minimal single-test fixture so
@@ -285,6 +289,7 @@ func TestFindingBehavior(t *testing.T) {
 		}
 	})
 	t.Run("unresolved-declaration-withholds-closed-check-findings", func(t *testing.T) {
+		t.Parallel()
 		scan := binaryScanner(t, bin)
 
 		// Resolved positive control: prove the dependent closed-observation claim
@@ -356,6 +361,7 @@ func TestFindingBehavior(t *testing.T) {
 		}
 	})
 	t.Run("witness-replay-validates-admitting-candidates", func(t *testing.T) {
+		t.Parallel()
 		scan := binaryScanner(t, bin)
 		posDir := initGitFixture(t, map[string]string{
 			"prod.py":   sampleProdPy,
