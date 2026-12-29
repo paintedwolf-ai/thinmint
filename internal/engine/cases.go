@@ -422,19 +422,20 @@ func (proof *arena) replayChange(c *change, value *graph.Value, before bool) que
 	return proof.checkedReplay(c.after, b.subject, x, b.replay(x))
 }
 
-// A narrow gap can hide a change to the checks without hiding a change to
-// the declaration itself, such as an explicit skip.
-func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
+// matchRevisionChecks pairs the checks of two revisions and records whether
+// any lost check coverage remains unproved. done is true when no value replay
+// is needed.
+func matchRevisionChecks(before, after *graph.Test) (c *change, written revisionWrites, done, known bool) {
 	if before.Skipped || before.Lang != after.Lang {
-		return nil, true
+		return nil, written, true, true
 	}
 	if before.Failed() || after.Failed() || before.Widest() > graph.VariableExtent || after.Widest() > graph.VariableExtent {
-		return nil, false
+		return nil, written, true, false
 	}
 	if !before.ChecksClosed() || !after.ChecksClosed() {
-		return &change{before: before, after: after, uncertainChecks: true, uncertainValues: true}, true
+		return &change{before: before, after: after, uncertainChecks: true, uncertainValues: true}, written, true, true
 	}
-	proof.written = writtenInputs(before, after)
+	written = writtenInputs(before, after)
 	c = &change{before: before, after: after, keys: map[*graph.Check]string{}}
 	for _, test := range []*graph.Test{before, after} {
 		for _, check := range test.Checks {
@@ -448,7 +449,7 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 					c.removed, c.added = before.Checks, after.Checks
 				}
 				c.uncertainValues = !after.Skipped && len(before.Checks) > 0
-				return c, true
+				return c, written, true, true
 			}
 			c.keys[check] = key
 		}
@@ -456,11 +457,24 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 	c.removed = c.residual(before.Checks, after.Checks)
 	c.added = c.residual(after.Checks, before.Checks)
 	if after.Skipped {
-		return c, true
+		return c, written, true, true
 	}
 	if len(c.removed) == 0 {
-		c.uncertainValues = lostCheckCoverage(before, after, c.keys, proof.written)
-		return c, true
+		c.uncertainValues = lostCheckCoverage(before, after, c.keys, written)
+		return c, written, true, true
+	}
+	return c, written, false, true
+}
+
+// A narrow gap can hide a change to the checks without hiding a change to
+// the declaration itself, such as an explicit skip.
+func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
+	var written revisionWrites
+	var done bool
+	c, written, done, known = matchRevisionChecks(before, after)
+	proof.written = written
+	if done || !known {
+		return c, known
 	}
 	c.uncertainValues = true
 	a, ok := requirements(before, "", revisionConstraint)
