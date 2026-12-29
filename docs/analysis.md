@@ -44,7 +44,11 @@ performed before a recovered failure.
 Changed scans keep all file graphs for comparison and charge the original
 128 MiB cumulatively. File charges do not bound the combined report across files.
 
-Exceeding any allowance stops the scan with exit 2 before it writes a report.
+Exceeding the per-file 128 MiB syntax array limit leaves that file unanalyzed
+with its reason instead of stopping the scan; if the file may hold tests,
+the scan is marked incomplete. Exceeding the cumulative 512 MiB storage
+limit, any graph allowance, or an interrupted parse still stops the scan with
+exit 2 before it writes a report.
 These allowances cover specific allocation requests. Peak process memory also
 depends on parser memory, temporary structures, interned text,
 parse losses, resolver answers, evaluation and output.

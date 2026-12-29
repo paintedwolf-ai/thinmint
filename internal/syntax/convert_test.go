@@ -58,7 +58,7 @@ func TestShared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tree, err := m.parse("x.go", surface, []byte("package p\n\nfunc F() { go f() }\n"), fileBudget(arrayLimit))
+	tree, err := m.parse("x.go", surface, []byte("package p\n\nfunc F() { go f() }\n"), fileBudget(ArrayLimit))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestShared(t *testing.T) {
 	if m, err = load(map[string]string{"x.yaml": chosen}); err != nil {
 		t.Fatal(err)
 	}
-	if tree, err = m.parse("x.go", surface, []byte("package p\n\nfunc F() { go f(); go a }\n"), fileBudget(arrayLimit)); err != nil {
+	if tree, err = m.parse("x.go", surface, []byte("package p\n\nfunc F() { go f(); go a }\n"), fileBudget(ArrayLimit)); err != nil {
 		t.Fatal(err)
 	}
 	if got := outline(tree.Root().One(PartItems).One(PartBody)); got != "block(call(name f), spawn(name a))" {
@@ -139,7 +139,7 @@ func TestEveryErrorIsALoss(t *testing.T) {
 		}
 		bad := parsed.RootNode().HasError()
 		parsed.Release()
-		tree, err := m.parse("x.go", surface, cut, fileBudget(arrayLimit))
+		tree, err := m.parse("x.go", surface, cut, fileBudget(ArrayLimit))
 		if err != nil {
 			t.Fatalf("without byte %d: %v", i, err)
 		}
@@ -201,7 +201,7 @@ func TestConverter(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tree, err := m.parse("x.go", surface, []byte("package p\n\nfunc F() { "+c.body+" }\n"), fileBudget(arrayLimit))
+			tree, err := m.parse("x.go", surface, []byte("package p\n\nfunc F() { "+c.body+" }\n"), fileBudget(ArrayLimit))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -258,7 +258,7 @@ func TestDecode(t *testing.T) {
 	} {
 		codecs["test"] = codec{form: "text", read: func(literal) ([]piece, bool) { return c.pieces, c.ok }}
 		left := leastWork
-		conv := &converter{mapping: m, source: []byte("x"), budget: &parseBudget{work: left, bytes: arrayLimit}, parser: ts.NewParser(m.grammar.language)}
+		conv := &converter{mapping: m, source: []byte("x"), budget: &parseBudget{work: left, bytes: ArrayLimit}, parser: ts.NewParser(m.grammar.language)}
 		it, err := conv.parse(conv.source)
 		if err != nil {
 			t.Fatal(err)

@@ -545,12 +545,19 @@ func (s *snapshot) mayHoldTests(old *snapshot, seen map[string]bool, moves fileM
 			if s.unread[path] != "" {
 				// A matching digest alone cannot establish registration at a new path.
 				from = path
-				possible, err := s.named.mayHoldTestsInBlob(s.root, path, s.indexOIDs[path])
-				if err != nil {
-					return nil, err
-				}
-				if !possible {
+				if _, isSource := language.ForPath(path); !isSource {
 					continue
+				}
+				// Working files already read and refused during snapshotOf have a hash;
+				// reuse their recorded reason instead of parsing them a second time.
+				if s.files[path] == "" {
+					possible, err := s.named.mayHoldTestsInBlob(s.root, path, s.indexOIDs[path])
+					if err != nil {
+						return nil, err
+					}
+					if !possible {
+						continue
+					}
 				}
 			}
 			why := ""

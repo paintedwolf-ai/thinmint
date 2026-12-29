@@ -47,10 +47,10 @@ func TestScanStorageAcrossRevisions(t *testing.T) {
 		if want.Run.Files != current || want.Run.Support != current || want.Run.Tests != 0 {
 			t.Fatalf("unexpected module coverage for %+v: %+v", o, want.Run)
 		}
-		if r, err := scan(p, o, syntax.NewStorage(uint64(bytes-1)), graph.FileLimit); r != nil || !errors.Is(err, syntax.ErrStorageLimit) {
+		if r, err := scan(p, o, syntax.NewStorage(uint64(bytes-1), syntax.ArrayLimit), graph.FileLimit); r != nil || !errors.Is(err, syntax.ErrStorageLimit) {
 			t.Fatalf("below %d bytes: report=%t error=%v", bytes, r != nil, err)
 		}
-		if r, err := scan(p, o, syntax.NewStorage(uint64(bytes)), graph.FileLimit); err != nil || !reflect.DeepEqual(r.Run, want.Run) {
+		if r, err := scan(p, o, syntax.NewStorage(uint64(bytes), syntax.ArrayLimit), graph.FileLimit); err != nil || !reflect.DeepEqual(r.Run, want.Run) {
 			t.Fatalf("at %d bytes: run changed or failed: %v", bytes, err)
 		}
 	}
@@ -68,7 +68,7 @@ func TestScanStorageAcrossRevisions(t *testing.T) {
 	write("test_untracked.py", "def test_ok(): assert True\n")
 	for _, name := range []string{".", "test_untracked.py"} {
 		o := Options{Paths: []string{name}, Severity: "low", Workers: 1}
-		r, err := scan(&query.Plan{}, o, syntax.NewStorage(uint64(len(edited))), graph.FileLimit)
+		r, err := scan(&query.Plan{}, o, syntax.NewStorage(uint64(len(edited)), syntax.ArrayLimit), graph.FileLimit)
 		if r != nil || !errors.Is(err, syntax.ErrStorageLimit) {
 			t.Errorf("selection %s: report=%t error=%v", name, r != nil, err)
 		}
@@ -129,10 +129,10 @@ func TestSelectionChargesOneProbeForMissingSource(t *testing.T) {
 		{untracked, untracked, 0},
 	} {
 		o := Options{Paths: []string{tc.path}, Severity: "low", Workers: 1}
-		if r, err := scan(&query.Plan{}, o, syntax.NewStorage(pad), graph.FileLimit); r != nil || !errors.Is(err, syntax.ErrStorageLimit) {
+		if r, err := scan(&query.Plan{}, o, syntax.NewStorage(pad, syntax.ArrayLimit), graph.FileLimit); r != nil || !errors.Is(err, syntax.ErrStorageLimit) {
 			t.Errorf("%s: first probe refusal: report=%t error=%v", tc.path, r != nil, err)
 		}
-		r, err := scan(&query.Plan{}, o, syntax.NewStorage(pad+pad/2), graph.FileLimit)
+		r, err := scan(&query.Plan{}, o, syntax.NewStorage(pad+pad/2, syntax.ArrayLimit), graph.FileLimit)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.path, err)
 		}
