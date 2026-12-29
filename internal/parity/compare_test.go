@@ -394,10 +394,10 @@ func TestIncompleteScansAndPartialParityDistinction(t *testing.T) {
 	t.Run("identical_partial_reports_surface_partial_parity_and_limitations", func(t *testing.T) {
 		before := makeReport(10, "id-1")
 		before.Run.Truncated = 1
-		before.Run.Warnings = []string{"flag_groups_test.go:164: T623: tuple budget exhausted"}
+		before.Run.Warnings = []string{"flag_groups_test.go:164: T622: tuple budget exhausted"}
 		after := makeReport(10, "id-1")
 		after.Run.Truncated = 1
-		after.Run.Warnings = []string{"flag_groups_test.go:164: T623: tuple budget exhausted"}
+		after.Run.Warnings = []string{"flag_groups_test.go:164: T622: tuple budget exhausted"}
 
 		diff, err := compareScans(before, after)
 		if err != nil {

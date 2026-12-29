@@ -119,7 +119,6 @@ func factEligibility(surfaces []string, set *frameworks.Set) (map[string][]strin
 		return false
 	}
 	caps := []capability{
-		{keys: []string{"iterated_membership"}, reason: "no modeled membership lookup returning a result for the iterated collection", holds: func(s string) bool { return membership(s, true) }},
 		{keys: []string{"check_operator:contains+collection.subject"}, reason: "no modeled membership check on a collection", holds: func(s string) bool { return membership(s, false) }},
 		{
 			keys:   []string{"region_kind:handler"},

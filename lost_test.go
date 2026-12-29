@@ -416,27 +416,3 @@ func TestSequenceArgumentIdentity(t *testing.T) {
 		t.Errorf("comparable calls in %v", got)
 	}
 }
-
-func TestLoopSequenceUniformity(t *testing.T) {
-	files := sequenceTests(`
-func TestPartial(t *testing.T){items:=[2]string{"a"};for _,x:=range items{y:=pick(x);assert.Contains(t,[]string{"red","blue"},y)}}
-func TestWritten(t *testing.T){for _,x:=range [2]string{"a",""}{y:=pick(x);assert.Contains(t,[]string{"red","blue"},y)}}
-func TestUniform(t *testing.T){for _,x:=range [2]string{"a","a"}{y:=pick(x);assert.Contains(t,[]string{"red","blue"},y)}}
-`)
-	files["prod.go"] += `var colors = map[string]string{"a":"red","":"blue"}
-func pick(name string) string { return colors[name] }`
-	r := scanTempFiles(t, files, "T309")
-	var got []string
-	for _, g := range r.Groups {
-		for _, f := range g.Findings {
-			if f.Witness == nil || f.ReplayScope != "loop" {
-				t.Errorf("%s: missing loop witness", g.Test)
-			}
-			got = append(got, g.Test)
-		}
-	}
-	slices.Sort(got)
-	if !slices.Equal(got, []string{"TestPartial", "TestWritten"}) {
-		t.Errorf("varying inputs in %v", got)
-	}
-}

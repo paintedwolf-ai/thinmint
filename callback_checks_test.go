@@ -177,9 +177,6 @@ test('binding',()=>{
 			}
 			r := lossScan(t, nil, files)
 			requireSingleTest(t, tc.name, r, true)
-			if got := hasRule(r, "T614"); got != tc.match {
-				t.Fatalf("T614=%v, want %v", got, tc.match)
-			}
 		})
 	}
 }

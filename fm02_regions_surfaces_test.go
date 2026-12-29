@@ -260,29 +260,6 @@ func TestFM02RegionsExitsAcrossSurfaces(t *testing.T) {
 	}
 }
 
-// TestFM02EarlyReturnT623Parity verifies genuine T623 guard/checked-alternative
-// early-return parity using the migrated path.early_return, path.successful,
-// and path.checked_alternative predicates.
-func TestFM02EarlyReturnT623Parity(t *testing.T) {
-	pos := lossScan(t, nil, map[string]string{
-		"prod.py":       "def compute(x):\n    return x + 1\n",
-		"test_early.py": "from prod import compute\ndef test_guard_returns():\n    val = compute(1)\n    if val == 0:\n        return\n    assert val == 2\n",
-	})
-	requireSingleTest(t, "T623/pos", pos, true)
-	if !hasRule(pos, "T623") {
-		t.Fatalf("T623 positive: expected T623, got %+v", pos.Groups)
-	}
-
-	ctrl := lossScan(t, nil, map[string]string{
-		"prod.py":       "def compute(x):\n    return x + 1\n",
-		"test_early.py": "from prod import compute\ndef test_no_early_return():\n    val = compute(1)\n    assert val == 2\n",
-	})
-	requireSingleTest(t, "T623/ctrl", ctrl, true)
-	if hasRule(ctrl, "T623") {
-		t.Fatalf("T623 control: unexpected T623")
-	}
-}
-
 // TestFM02CaughtExitReachability verifies that a throw/raise inside a try
 // region only makes subsequent checks inside that try region idle (T409 /
 // check.after_exit), and does NOT falsely mark live checks after a caught

@@ -270,21 +270,6 @@ func (g *Group) collectMatch(a *arena, m query.Match, transfers *calleeTransfers
 		if step.Truth != query.True {
 			continue
 		}
-		if step.Op == "accepts_iteration" && len(step.Args) == 2 {
-			l := a.byID[step.Args[1]].Data.(*graph.Loop)
-			if proof, ok := a.iterations[l]; ok {
-				f.Witness = &Witness{Type: proof.Kind, Value: proof.Raw, Validated: true, ValidatedValue: proof.Raw, CallName: proof.operation, Assumptions: proof.assumption}
-				f.Evidence = clip(proof.operation + " can give the same answer for every item")
-				f.ReplayScope = "loop"
-				f.loopKeys = []string{step.Args[1]}
-				for _, c := range l.Checks {
-					related(c.Span)
-				}
-				for _, span := range proof.sites {
-					related(span)
-				}
-			}
-		}
 		if step.Op == "accepts_empty_collection" && len(step.Args) == 2 {
 			if x, ok := a.answers[step.Op+":"+strings.Join(step.Args, ":")]; ok {
 				f.Witness = &Witness{Type: x.Kind, Value: x.Raw, Assumptions: "Replayed empty collection [] against every modeled check on this result. Iterations and universal quantifiers over it hold vacuously."}
@@ -344,9 +329,6 @@ func (g *Group) collectMatch(a *arena, m query.Match, transfers *calleeTransfers
 					f.Witness = positiveConstantWitness(subjectCheck)
 				}
 			}
-		}
-		if step.Op == "iterated_membership" {
-			a.membershipSites(step.Args, related)
 		}
 		if step.Op == "consistent" && len(step.Args) == 3 && f.Witness == nil {
 			if x, ok := a.answers[step.Op+":"+step.Args[1]+":"+step.Args[2]]; ok {
