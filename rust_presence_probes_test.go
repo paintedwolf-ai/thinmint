@@ -162,6 +162,7 @@ func TestRustHolderGateEvidence(t *testing.T) {
 		src         string
 		gates       int
 		wantAssumed []wantHolder
+		searchFrom  string
 	}{
 		{
 			name: "helper/A",
@@ -188,19 +189,22 @@ func TestRustHolderGateEvidence(t *testing.T) {
 		{
 			name: "local/A",
 			src: "struct A { n: i32 }\n" +
-				"#[test] fn case() { let v = A { n: 1 }; let a: A = v; let _n = a.n; assert_eq!(1, 1); }\n",
+				"static HELD: A = A { n: 1 };\n" +
+				"#[test] fn case() { let a: &A = &HELD; let _n = a.n; assert_eq!(1, 1); }\n",
 			gates: 1,
 		},
 		{
 			name: "local/Box<Arc<A>>",
-			src: "use std::sync::Arc;\n" +
+			src: "use std::sync::{Arc, LazyLock};\n" +
 				"struct A { n: i32 }\n" +
-				"#[test] fn case() { let v = A { n: 1 }; let a: Box<Arc<A>> = Box::new(Arc::new(v)); let _n = a.n; assert_eq!(1, 1); }\n",
+				"static HELD: LazyLock<Box<Arc<A>>> = LazyLock::new(|| Box::new(Arc::new(A { n: 1 })));\n" +
+				"#[test] fn case() { let a: &Box<Arc<A>> = &HELD; let _n = a.n; assert_eq!(1, 1); }\n",
 			gates: 0,
 			wantAssumed: []wantHolder{
 				{name: "std::boxed::Box", text: "Box<Arc<A>>"},
 				{name: "std::sync::Arc", text: "Arc<A>"},
 			},
+			searchFrom: "let a:",
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -228,11 +232,19 @@ func TestRustHolderGateEvidence(t *testing.T) {
 			if len(a) != len(c.wantAssumed) {
 				t.Fatalf("assumed count = %d, want %d: %+v", len(a), len(c.wantAssumed), a)
 			}
-			for i, want := range c.wantAssumed {
-				wantStart := strings.Index(src, want.text)
-				if wantStart < 0 {
-					t.Fatalf("layer %d: %q not found in source", i, want.text)
+			baseOffset := 0
+			if c.searchFrom != "" {
+				baseOffset = strings.Index(src, c.searchFrom)
+				if baseOffset < 0 {
+					t.Fatalf("anchor %q not found in source", c.searchFrom)
 				}
+			}
+			for i, want := range c.wantAssumed {
+				rel := strings.Index(src[baseOffset:], want.text)
+				if rel < 0 {
+					t.Fatalf("layer %d: %q not found in source from %q", i, want.text, c.searchFrom)
+				}
+				wantStart := baseOffset + rel
 				wantEnd := wantStart + len(want.text)
 				got := a[i]
 				if got.Reason != string(resolve.HolderLacks) || got.Name != want.name ||
