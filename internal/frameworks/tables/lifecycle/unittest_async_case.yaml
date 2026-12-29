@@ -4,4 +4,4 @@ bind:
 - base: unittest.IsolatedAsyncioTestCase
 names:
   asyncSetUp: {registers: hook, by: convention, convention: {kind: member}, when: before, each: test, order: written}
-  asyncTearDown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: written}
+  asyncTearDown: {registers: hook, by: convention, convention: {kind: member}, when: after, each: test, order: first}
