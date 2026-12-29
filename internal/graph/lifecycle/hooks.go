@@ -203,17 +203,9 @@ func completionParameter(c callable, row *frameworks.LifecycleRow, supplied []sy
 	if row == nil || row.Completion == nil || !c.valid() {
 		return syntax.Node{}, false
 	}
-	params := c.parameters()
-	length := 0
-	for _, p := range params {
-		if p.One(syntax.PartDefault).Valid() || variadic(p) {
-			break
-		}
-		length++
-	}
 	rem := 0
-	for i, p := range params {
-		if i >= length {
+	for _, p := range c.parameters() {
+		if p.One(syntax.PartDefault).Valid() || variadic(p) {
 			return syntax.Node{}, false
 		}
 		if slices.Contains(supplied, p) {
