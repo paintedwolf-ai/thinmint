@@ -135,6 +135,7 @@ type Cell struct {
 type CellDoubt struct {
 	At     syntax.Node // call or argument that received the value
 	Part   syntax.Node // nested expression received; invalid means the whole cell
+	Via    syntax.Node // unique loop node that every path to At passed through, if any
 	Shared bool        // true when the cell's value is also named by another row or reference
 }
 

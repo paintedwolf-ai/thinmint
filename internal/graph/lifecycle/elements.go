@@ -134,7 +134,7 @@ func (e *reader) collectDoubt(c resolve.Constant, whole bool, shared map[syntax.
 		return
 	}
 	if use := e.usesMayWrite(c); use.Valid() {
-		d := CellDoubt{At: doubtSite(use), Shared: shared[c.At]}
+		d := CellDoubt{At: doubtSite(use), Via: c.SharedVia[use], Shared: shared[c.At]}
 		if !whole {
 			d.Part = c.At
 		}

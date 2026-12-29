@@ -297,29 +297,16 @@ func (w *walker) doubtCell(v *graph.Value, c lifecycle.Cell) *graph.Value {
 		}
 		if d.Part.Valid() && d.Part != c.Value {
 			if target := w.findPartValue(v, d.Part); target != nil {
-				w.loseDoubted(target, by)
+				spread{&w.state}.mutation().given(target, by)
 				continue
 			}
 		}
-		v = w.loseDoubted(v, by)
+		s := w.temporary()
+		w.set(s, v)
+		spread{&w.state}.mutation().given(v, by)
+		v = w.now.env.get(s)
 	}
 	return v
-}
-
-func (w *walker) loseDoubted(v, by *graph.Value) *graph.Value {
-	if w.referenceCollection(v) == no && v.Kind == collectionKind {
-		parts, _ := w.parts(v)
-		for _, p := range parts {
-			if p.value != nil && (w.referenceCollection(p.value) != no || p.value.Kind == "id") {
-				spread{&w.state}.mutation().loseMembers(p.value, by)
-			}
-		}
-		return v
-	}
-	s := w.temporary()
-	w.set(s, v)
-	spread{&w.state}.mutation().loseMembers(v, by)
-	return w.now.env.get(s)
 }
 
 func (w *walker) findPartValue(v *graph.Value, at syntax.Node) *graph.Value {
