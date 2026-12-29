@@ -268,11 +268,17 @@ func (q *importing) lookedUp(f *file, name string, r role) (id Identity, silent 
 		}
 		wilds = append(wilds, own.wilds...)
 	}
-	if len(ds) > 0 {
+	end := f.final(f.root, name, r)
+	if f.ordered() && f.runsBetween(ds) {
 		id := q.naming.pick(ds, asking{file: f, name: name, at: f.root, role: r})
-		return q.overtaken(f, id, f.lastWilds(wilds, ds), name, r, !f.final(f.root, name, r).maybe), false
+		return q.overtaken(f, id, f.lastWilds(wilds, ds), name, r, !end.maybe), false
 	}
-	if id := q.submodule(f, name); id.Reason != absent {
+	if end.spent {
+		wilds = f.lastWilds(wilds, ds)
+	} else if len(end.ds) > 0 {
+		id := q.naming.pick(end.ds, asking{file: f, name: name, at: f.root, role: r})
+		return q.overtaken(f, id, f.lastWilds(wilds, end.ds), name, r, !end.maybe), false
+	} else if id := q.submodule(f, name); id.Reason != absent {
 		return id, false
 	}
 	got := q.supplied(f, wilds, name, r, syntax.Node{})
