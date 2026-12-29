@@ -128,6 +128,34 @@ it("nonthrowing", () => {
 	if got := countRule(nonThrowing, "T411"); got != 5 {
 		t.Fatalf("expected 5 T411 findings for non-throwing/non-TL/deferred calls, got %d: %+v", got, nonThrowing.Findings)
 	}
+
+	// Checks inside expect(...) args (.should, assert*, expect(...).m()) throw on their own.
+	nestedCheckQuiet := scanLang(t, "nested_check.test.ts", `
+import { expect, it } from "vitest";
+it("checks inside expect", async () => {
+	expect(loadedPosts[0].should.be.eql({ id: 1, title: "About cars" }));
+	expect(await loadedPosts[0].should.be.eql({ id: 1 }));
+	expect(assert.ok(x));
+	expect(expect(x).toBe(1));
+});
+`, WebConfig{HasVitest: true})
+	if hasRule(nestedCheckQuiet, "T411") {
+		t.Fatalf("checks inside expect(...) must not trigger T411: %+v", nestedCheckQuiet.Findings)
+	}
+
+	// Controls: plain expressions and deferred callbacks inside expect(...) stay reported.
+	nestedCheckPos := scanLang(t, "nested_check_pos.test.ts", `
+import { expect, it } from "vitest";
+it("bare expect without nested check", () => {
+	expect(idx.type === "btree");
+	expect(userPhotos.length === 1);
+	expect(OrmUtils.mergeDeep({}, a));
+	expect(() => { loadedPosts[0].should.be.eql({ id: 1 }); });
+});
+`, WebConfig{HasVitest: true})
+	if got := countRule(nestedCheckPos, "T411"); got != 4 {
+		t.Fatalf("expected 4 T411 findings for bare expect controls, got %d: %+v", got, nestedCheckPos.Findings)
+	}
 }
 
 func TestT411DiscardedCheckPython(t *testing.T) {

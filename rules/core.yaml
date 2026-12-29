@@ -35,3 +35,13 @@ rules:
   detail: discarded_reason
   risk: The check result is discarded, so its value is never checked.
   advice: Assert the result or complete the matcher chain.
+- id: T410
+  title: Check only runs on error
+  select:
+    from: file.checks
+    as: item
+    where:
+      fact: [error_handler_only, item]
+  detail: error_handler_reason
+  risk: The check runs only inside an error handler; if no error occurs, this test checks nothing.
+  advice: Require the error (for example with pytest.raises or toThrow). If no error is fine too, check the result instead.

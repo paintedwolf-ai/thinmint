@@ -64,11 +64,11 @@ func (w *webWalker) matchDiscardedExpectStmt(n syntax.Node, fnName string, env w
 		if lib, ok := matchWebExpectCall(n, env); ok {
 			// Testing Library getBy*/findBy* throw on missing elements, except in
 			// Playwright where getBy* only builds a lazy Locator and never throws.
-			if lib != "playwright" {
-				for _, arg := range n.All(syntax.PartArguments) {
-					if argCallsThrowingQuery(argValue(arg)) {
-						return Check{}, false
-					}
+			// Also stay quiet if an argument itself executes a check (.should, assert*, expect(...).m()).
+			for _, arg := range n.All(syntax.PartArguments) {
+				val := argValue(arg)
+				if (lib != "playwright" && argCallsThrowingQuery(val)) || argContainsWebCheck(val, env) {
+					return Check{}, false
 				}
 			}
 			return newDiscardedCheck(w.tree, fnName, n.Span(), lib, w.lang,
@@ -312,6 +312,21 @@ var testingLibraryThrowingQueries = map[string]bool{
 	"findByDisplayValue": true, "findByAltText": true, "findByTitle": true, "findByTestId": true,
 	"findAllByRole": true, "findAllByLabelText": true, "findAllByPlaceholderText": true, "findAllByText": true,
 	"findAllByDisplayValue": true, "findAllByAltText": true, "findAllByTitle": true, "findAllByTestId": true,
+}
+
+func argContainsWebCheck(n syntax.Node, env webEnv) bool {
+	if !n.Valid() || n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
+		return false
+	}
+	if n.Kind() == syntax.Call && webCallIsCheckChain(n, env) {
+		return true
+	}
+	for _, ch := range n.Children() {
+		if argContainsWebCheck(ch, env) {
+			return true
+		}
+	}
+	return false
 }
 
 func argCallsThrowingQuery(n syntax.Node) bool {

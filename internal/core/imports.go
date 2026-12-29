@@ -202,6 +202,10 @@ func (e *pyEnv) isPytestRaises(callee syntax.Node) bool {
 // expectedErrorBlockLib returns the library name if call is a recognized
 // expected-error context manager call inside the current class (or module).
 func (e *pyEnv) expectedErrorBlockLib(call syntax.Node, classLib string) string {
+	return e.expectedErrorCallLib(call, classLib, false)
+}
+
+func (e *pyEnv) expectedErrorCallLib(call syntax.Node, classLib string, includeWarnsAndLogs bool) string {
 	if !call.Valid() || call.Kind() != syntax.Call {
 		return ""
 	}
@@ -209,7 +213,8 @@ func (e *pyEnv) expectedErrorBlockLib(call syntax.Node, classLib string) string 
 	if !callee.Valid() {
 		return ""
 	}
-	if e.isPytestRaises(callee) {
+	ref := e.resolveRef(callee)
+	if ref == "pytest.raises" || (includeWarnsAndLogs && ref == "pytest.warns") {
 		return "pytest"
 	}
 	if classLib != "" && callee.Kind() == syntax.Member {
@@ -221,6 +226,10 @@ func (e *pyEnv) expectedErrorBlockLib(call syntax.Node, classLib string) string 
 				return classLib
 			case "assertRaisesMessage":
 				if classLib == "django.test" {
+					return classLib
+				}
+			case "assertWarns", "assertWarnsRegex", "assertLogs":
+				if includeWarnsAndLogs {
 					return classLib
 				}
 			}

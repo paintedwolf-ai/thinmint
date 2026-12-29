@@ -110,7 +110,7 @@ func exprConstantTrueForm(lang string, expr syntax.Node) (bool, string) {
 	if !expr.Valid() {
 		return false, ""
 	}
-	isJS := lang == "js" || lang == "ts" || lang == "tsx"
+	isJS := isWebLang(lang)
 	switch expr.Kind() {
 	case syntax.Collection:
 		form := expr.Attr(syntax.AttrForm)
@@ -233,7 +233,7 @@ func evalLiteral(lang string, n syntax.Node) litVal {
 		if form != "list" && form != "tuple" {
 			return litVal{}
 		}
-		isJS := lang == "js" || lang == "ts" || lang == "tsx"
+		isJS := isWebLang(lang)
 		entries := n.All(syntax.PartEntries)
 		if len(entries) == 0 {
 			if isJS && form == "list" {
