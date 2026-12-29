@@ -361,15 +361,12 @@ func (p *priorEvidence) pair(old, current *snapshot, moves fileMoves, from, path
 	var settled map[registration]enrollment
 	var residual map[string]*graph.Test
 	p.sites, settled, residual, p.paired = pairFileTests(old, current, moves, from, path, p.tests, tests)
-	if len(p.paired) == len(tests) {
+	if len(p.paired) == len(tests) || p.uncertain {
 		return nil
 	}
 	sources, err := others()
 	if err != nil {
 		return err
-	}
-	if p.uncertain {
-		return nil
 	}
 	p.unmatched = make(map[*graph.Test]string)
 	domain := current.fileKey(path).surface.OriginFamily
