@@ -122,6 +122,9 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 	}
 
 	if opts.Changed != "" {
+		if len(opts.Paths) > 0 {
+			return RunResult{}, fmt.Errorf("paths cannot be combined with --changed")
+		}
 		return runChanged(plan, absRoot, opts.Changed, opts.Acknowledged, opts.Gate, workers)
 	}
 
@@ -347,6 +350,18 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 		seenPaths[rel] = true
 		candidates = append(candidates, rel)
 	}
+	// Include untracked, non-ignored files in the working tree.
+	others, err := runGitCmd("ls-files", c.dir, "--others", "--exclude-standard", "--full-name", "-z", "--", ":/")
+	if err != nil {
+		return RunResult{}, err
+	}
+	for rel := range strings.SplitSeq(others, "\x00") {
+		if rel == "" || excluded(rel) || seenPaths[rel] {
+			continue
+		}
+		seenPaths[rel] = true
+		candidates = append(candidates, rel)
+	}
 	for rel := range baseTree {
 		if excluded(rel) || seenPaths[rel] {
 			continue
@@ -359,6 +374,12 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	webCfgCache := newWebConfigCache(c.root)
 	var baseFindings, headFindings []Finding
 	unread := slices.Clone(repoSettings.Notices)
+	if cfgPath := runnerSettingsChanged(c, baseTree, repoSettings); cfgPath != "" {
+		unread = append(unread, Unread{
+			Path:   cfgPath,
+			Reason: "test runner settings changed, run a full scan to read tests that are collected now",
+		})
+	}
 	if repoSettings.NoWebRunnerNotice != nil {
 		for _, rel := range candidates {
 			if surf, ok := language.ForPath(rel); ok && (surf.Name == "js" || surf.Name == "ts" || surf.Name == "tsx") {

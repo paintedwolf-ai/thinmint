@@ -31,7 +31,11 @@ func TestRunChangedGateAndAck(t *testing.T) {
 	if err := os.WriteFile(ackFile, []byte("acknowledged:\n- rule: T405\n  path: test_sample.py\n  text: assert [1, 2]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, dir, "add", "test_sample.py", "acks.yaml")
+	ackFile2 := filepath.Join(dir, "acks2.yaml")
+	if err := os.WriteFile(ackFile2, []byte("acknowledged:\n- rule: T405\n  path: test_sample.py\n  text: assert [1, 2]\n- rule: T405\n  path: test_sample.py\n  text: assert [1, 2]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "add", "test_sample.py", "acks.yaml", "acks2.yaml")
 	runGit(t, dir, "commit", "-m", "base")
 
 	plan, err := DefaultPlan()
@@ -60,13 +64,22 @@ func TestRunChangedGateAndAck(t *testing.T) {
 		t.Fatalf("expected exit 1 on new duplicate finding, got %d (%+v)", res.ExitCode, res.Report)
 	}
 
-	// Acknowledge on exact (rule, path, text) from base revision -> gate passes (exit 0).
+	// One ack entry is consumed by the old finding, so the added copy still fails (exit 1).
 	res, err = Run(plan, Options{Root: dir, Changed: "HEAD", Acknowledged: ackFile, Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
+	if res.ExitCode != 1 {
+		t.Fatalf("expected exit 1 with single ack consumed by old finding, got %d (%+v)", res.ExitCode, res.Report)
+	}
+
+	// Two ack entries on base cover both the old finding and the added copy (exit 0).
+	res, err = Run(plan, Options{Root: dir, Changed: "HEAD", Acknowledged: ackFile2, Gate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if res.ExitCode != 0 {
-		t.Fatalf("expected exit 0 with exact ack, got %d (%+v)", res.ExitCode, res.Report)
+		t.Fatalf("expected exit 0 with two acks, got %d (%+v)", res.ExitCode, res.Report)
 	}
 
 	// Partial syntax loss is reported in Unread but does NOT fail the build with exit 2.
