@@ -35,3 +35,13 @@ rules:
   detail: discarded_reason
   risk: The check result is discarded, so it cannot fail the test.
   advice: Assert the result or complete the matcher chain.
+- id: T410
+  title: Check only runs on error
+  select:
+    from: file.checks
+    as: item
+    where:
+      fact: [error_handler_only, item]
+  detail: error_handler_reason
+  risk: The check runs only inside an error handler; if no error occurs, this test checks nothing.
+  advice: Fail the test when no error occurs (for example, assert an error is raised or add an unconditional fail after the call).

@@ -36,6 +36,10 @@ type Check struct {
 	// T411 facts: a check whose result is discarded as a standalone statement.
 	DiscardedCheck  bool
 	DiscardedReason string
+
+	// T410 facts: a check inside an error handler where no other check guards the passing path.
+	ErrorHandlerOnly   bool
+	ErrorHandlerReason string
 }
 
 // Finding is one emitted T405 or T409 finding.
