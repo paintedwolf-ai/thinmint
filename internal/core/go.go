@@ -134,6 +134,9 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		} else if tc.testID != 0 {
 			sub.inNested = true
 		}
+		// Discarded results only report inside functions with *testing.T, testing.TB, or *testing.F
+		// (not *testing.B), never inside a lambda without its own testing param, and never with recover().
+		sub.checkDrop = ownTP != "" && !goIsBenchmarkParam(n, w.testingAliases) && !goFnCallsRecover(n)
 		if body := n.One(syntax.PartBody); body.Valid() {
 			w.walkNode(body, name, tp, fnBindings, sub)
 		}
@@ -148,9 +151,11 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				w.applyGoBinding(ch, fnName, &tp, blockBindings, tc)
 				continue
 			}
-			if lib, reason, ok := goDiscardedCheckReason(ch, blockBindings); ok {
-				*w.out = append(*w.out, newDiscardedCheck(w.tree, fnName, ch.Span(), lib, "go", reason))
-				continue
+			if tc.checkDrop {
+				if lib, reason, ok := goDiscardedCheckReason(ch, blockBindings); ok {
+					*w.out = append(*w.out, newDiscardedCheck(w.tree, fnName, ch.Span(), lib, "go", reason))
+					continue
+				}
 			}
 			w.walkNode(ch, fnName, tp, blockBindings, tc)
 		}

@@ -90,6 +90,7 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc
 		} else if tc.testID != 0 {
 			sub.inNested = true
 		}
+		sub.panicScope = tc.panicScope || rustHasAttr(n, "should_panic") || rustHasAttr(n, "bench")
 		if body := n.One(syntax.PartBody); body.Valid() {
 			w.walkNode(body, name, fnInTest, sub)
 		}
@@ -104,7 +105,7 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc
 		}
 		return
 	case syntax.Block:
-		if inTestScope && !w.hasCustomMatches {
+		if inTestScope && !tc.panicScope && !w.hasCustomMatches {
 			items := n.All(syntax.PartItems)
 			discardsTail := n.Has(syntax.DiscardsTail)
 			for i, item := range items {
@@ -175,6 +176,10 @@ func rustCfgIsExactTest(branch syntax.Node) bool {
 }
 
 func rustHasTestAttr(fn syntax.Node) bool {
+	return rustHasAttr(fn, "test") || rustHasAttr(fn, "rstest") || rustHasAttr(fn, "bench")
+}
+
+func rustHasAttr(fn syntax.Node, want string) bool {
 	for _, ann := range fn.All(syntax.PartAnnotations) {
 		val := ann.One(syntax.PartValue)
 		if !val.Valid() {
@@ -195,8 +200,7 @@ func rustHasTestAttr(fn syntax.Node) bool {
 				name = n.Name()
 			}
 		}
-		switch name {
-		case "test", "rstest", "bench":
+		if name == want {
 			return true
 		}
 	}

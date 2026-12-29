@@ -178,7 +178,7 @@ func collectWebEnv(root syntax.Node, cfg WebConfig) webEnv {
 		case syntax.Binding:
 			// CommonJS `const assert = require('assert')` and `const assert = require('chai').assert`.
 			collectWebRequireBinding(item, &env)
-		case syntax.Function:
+		case syntax.Function, syntax.Class:
 			if name := item.Name(); name != "" {
 				delete(env.assertAliases, name)
 				delete(env.expectAliases, name)
@@ -438,8 +438,9 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc t410Ct
 		} else if tc.testID != 0 {
 			sub.inNested = true
 		}
+		sub.panicScope = tc.panicScope || isInsideExpectArg(n, env)
 		if body := n.One(syntax.PartBody); body.Valid() {
-			if n.Kind() == syntax.Lambda && body.Kind() != syntax.Block && isTestCb {
+			if !sub.panicScope && n.Kind() == syntax.Lambda && body.Kind() != syntax.Block && isTestCb {
 				if c, ok := w.matchDiscardedExpectStmt(body, name, fnEnv); ok {
 					*w.out = append(*w.out, c)
 					return
@@ -487,13 +488,15 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc t410Ct
 			expectAliases: maps.Clone(env.expectAliases),
 		}
 		for _, ch := range n.Children() {
-			if ch.Kind() == syntax.Function && ch.Name() != "" {
+			if (ch.Kind() == syntax.Function || ch.Kind() == syntax.Class) && ch.Name() != "" {
 				delete(blockEnv.assertAliases, ch.Name())
 				delete(blockEnv.expectAliases, ch.Name())
 			}
-			if c, ok := w.matchDiscardedExpectStmt(ch, fnName, blockEnv); ok {
-				*w.out = append(*w.out, c)
-				continue
+			if !tc.panicScope {
+				if c, ok := w.matchDiscardedExpectStmt(ch, fnName, blockEnv); ok {
+					*w.out = append(*w.out, c)
+					continue
+				}
 			}
 			w.walkNode(ch, fnName, blockEnv, tc)
 		}

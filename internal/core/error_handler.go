@@ -28,6 +28,8 @@ type t410Ctx struct {
 	inNested   bool
 	active     *t410Handler
 	innerErrIf bool
+	checkDrop  bool // true inside Go test functions where discarded results are flagged
+	panicScope bool // true inside expect(...), #[should_panic], or #[bench] where discards are expected
 }
 
 type t410State struct {

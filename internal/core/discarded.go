@@ -62,8 +62,17 @@ func (w *webWalker) matchDiscardedExpectStmt(n syntax.Node, fnName string, env w
 	// Bare `expect(x)` or `expect(await x)` statement without a matcher.
 	if n.Kind() == syntax.Call {
 		if lib, ok := matchWebExpectCall(n, env); ok {
+			// Testing Library getBy*/findBy* throw on missing elements, except in
+			// Playwright where getBy* only builds a lazy Locator and never throws.
+			if lib != "playwright" {
+				for _, arg := range n.All(syntax.PartArguments) {
+					if argCallsThrowingQuery(argValue(arg)) {
+						return Check{}, false
+					}
+				}
+			}
 			return newDiscardedCheck(w.tree, fnName, n.Span(), lib, w.lang,
-				"expect(...) statement has no matcher, so it cannot fail"), true
+				"expect(...) has no matcher, so its value is never checked"), true
 		}
 		return Check{}, false
 	}
@@ -87,7 +96,7 @@ func (w *webWalker) matchDiscardedExpectStmt(n syntax.Node, fnName string, env w
 			return Check{}, false
 		}
 		return newDiscardedCheck(w.tree, fnName, n.Span(), lib, w.lang,
-			"expect(...)."+name.Name()+" is not called, so it cannot fail"), true
+			"expect(...)."+name.Name()+" is not called, so its value is never checked"), true
 	}
 	return Check{}, false
 }
@@ -159,16 +168,16 @@ func goDiscardedCheckReason(n syntax.Node, bindings map[string]goBinding) (strin
 	switch b.kind {
 	case goBindReflect:
 		if name.Name() == "DeepEqual" && len(args) == 2 {
-			return "reflect", "reflect.DeepEqual result is discarded, so it cannot fail the test", true
+			return "reflect", "reflect.DeepEqual result is discarded, so its value is never checked", true
 		}
 	case goBindCmp:
 		// Quiet if options are passed (more than 2 arguments).
 		if (name.Name() == "Equal" || name.Name() == "Diff") && len(args) == 2 {
-			return "cmp", "cmp." + name.Name() + " result is discarded, so it cannot fail the test", true
+			return "cmp", "cmp." + name.Name() + " result is discarded, so its value is never checked", true
 		}
 	case goBindPackage, goBindObject:
 		if name.Name() == "ObjectsAreEqual" || name.Name() == "ObjectsAreEqualValues" {
-			return "testify/" + b.lib, name.Name() + " result is discarded, so it cannot fail the test", true
+			return "testify/" + b.lib, name.Name() + " result is discarded, so its value is never checked", true
 		}
 	}
 	return "", "", false
@@ -274,4 +283,85 @@ func pyParamsContainName(fn syntax.Node, name string) bool {
 		}
 	}
 	return false
+}
+
+func goIsBenchmarkParam(fn syntax.Node, testingAliases map[string]bool) bool {
+	for _, p := range fn.All(syntax.PartParameters) {
+		if p.Kind() != syntax.Parameter {
+			continue
+		}
+		typ := p.One(syntax.PartType)
+		if !typ.Valid() {
+			continue
+		}
+		src := strings.TrimPrefix(strings.TrimSpace(fn.Tree().Source(typ.Span())), "*")
+		pkg, typeName, ok := strings.Cut(src, ".")
+		if ok && testingAliases[pkg] && typeName == "B" {
+			return true
+		}
+	}
+	return false
+}
+
+func argCallsThrowingQuery(n syntax.Node) bool {
+	if !n.Valid() {
+		return false
+	}
+	if n.Kind() == syntax.Call {
+		if callee := n.One(syntax.PartCallee); callee.Valid() {
+			name := callee.Name()
+			if callee.Kind() == syntax.Member {
+				if nm := callee.One(syntax.PartName); nm.Valid() {
+					name = nm.Name()
+				}
+			}
+			if strings.HasPrefix(name, "getBy") || strings.HasPrefix(name, "getAllBy") ||
+				strings.HasPrefix(name, "findBy") || strings.HasPrefix(name, "findAllBy") {
+				return true
+			}
+		}
+	}
+	for _, ch := range n.Children() {
+		if argCallsThrowingQuery(ch) {
+			return true
+		}
+	}
+	return false
+}
+
+func goFnCallsRecover(fn syntax.Node) bool {
+	found := false
+	var visit func(syntax.Node)
+	visit = func(n syntax.Node) {
+		if !n.Valid() || found {
+			return
+		}
+		if n != fn && n.Kind() == syntax.Function {
+			return
+		}
+		if n.Kind() == syntax.Call {
+			if c := n.One(syntax.PartCallee); c.Valid() && c.Kind() == syntax.Name && c.Name() == "recover" {
+				found = true
+				return
+			}
+		}
+		for _, ch := range n.Children() {
+			visit(ch)
+		}
+	}
+	visit(fn)
+	return found
+}
+
+func isInsideExpectArg(fn syntax.Node, env webEnv) bool {
+	arg := fn.Parent()
+	if !arg.Valid() || arg.Kind() != syntax.Argument {
+		return false
+	}
+	call := arg.Parent()
+	if !call.Valid() || call.Kind() != syntax.Call {
+		return false
+	}
+	_, ok := matchWebExpectCall(call, env)
+	return ok
 }

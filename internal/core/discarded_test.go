@@ -33,10 +33,11 @@ test("j", () => {
 import { expect, test } from "@playwright/test";
 test("pw", async () => {
 	expect(page).toHaveLength;
+	expect(page.getByText("Saved"));
 });
 `, WebConfig{})
-	if got := countRule(pw, "T411"); got != 1 {
-		t.Fatalf("expected 1 T411 finding in playwright test, got %d: %+v", got, pw.Findings)
+	if got := countRule(pw, "T411"); got != 2 {
+		t.Fatalf("expected 2 T411 findings in playwright test, got %d: %+v", got, pw.Findings)
 	}
 
 	// Control: normal completed matcher chain.
@@ -65,13 +66,14 @@ it("c", () => {
 		t.Fatalf("chai property assertions must stay quiet: %+v", chai.Findings)
 	}
 
-	// Control: file's own expect function stays quiet.
+	// Control: file's own expect function or class stays quiet.
 	own := scanLang(t, "own.test.js", `
 function expect(x) { return x; }
 it("own", () => {
 	expect(x);
 	expect(x).toBeTruthy;
 });
+class expect {}
 `, WebConfig{HasJest: true})
 	if hasRule(own, "T411") {
 		t.Fatalf("local expect function must stay quiet: %+v", own.Findings)
@@ -96,14 +98,31 @@ const helper = (y: unknown) => expect(y);
 function makeExpect(y: unknown) {
 	return expect(y);
 }
-it("ok", () => {
-	helper(1).toBe(1);
-	makeExpect(2).toBe(2);
-	(cond ? expect(a) : expect(b)).toBe(1);
-});
+	it("ok", () => {
+		helper(1).toBe(1);
+		makeExpect(2).toBe(2);
+		(cond ? expect(a) : expect(b)).toBe(1);
+		expect(() => { expect(x); }).toThrow();
+		expect(screen.getByText("x"));
+		expect(getAllByRole("button"));
+		expect(await screen.findByText("x"));
+		expect(await findAllByTestId("row"));
+	});
 `, WebConfig{HasVitest: true})
 	if hasRule(returned, "T411") {
-		t.Fatalf("returned/conditional expect must stay quiet: %+v", returned.Findings)
+		t.Fatalf("returned/conditional/throwing-query expect must stay quiet: %+v", returned.Findings)
+	}
+
+	// Positive: queryBy and queryAllBy do not throw, so bare expect(...) still reports.
+	nonThrowing := scanLang(t, "query.test.ts", `
+import { expect, it } from "vitest";
+it("nonthrowing", () => {
+	expect(screen.queryByText("x"));
+	expect(screen.queryAllByRole("button"));
+});
+`, WebConfig{HasVitest: true})
+	if got := countRule(nonThrowing, "T411"); got != 2 {
+		t.Fatalf("expected 2 T411 findings for queryBy/queryAllBy, got %d: %+v", got, nonThrowing.Findings)
 	}
 }
 
@@ -186,6 +205,21 @@ func TestOK(t *testing.T) {
 	reflect := custom{}
 	reflect.DeepEqual(a, b)
 }
+func BenchmarkEqual(b *testing.B) {
+	for i := 0; i < b.N; i++ {
+		cmp.Equal(x, y)
+	}
+}
+func helperNoT() {
+	cmp.Equal(a, b)
+}
+func TestPanicsAndRecover(t *testing.T) {
+	assert.Panics(t, func() {
+		cmp.Equal(a, b)
+	})
+	defer func() { _ = recover() }()
+	cmp.Equal(a, b)
+}
 `, WebConfig{})
 	if hasRule(quiet, "T411") {
 		t.Fatalf("go quiet controls must not trigger T411: %+v", quiet.Findings)
@@ -245,6 +279,7 @@ fn ok() {
 	}
 
 	// Control: qualified my_crate::matches! stays quiet; std::matches! and core::matches! report.
+	// Also #[should_panic] and #[bench] stay quiet (619.3).
 	qual := scanLang(t, "qual.rs", `
 #[test]
 fn q() {
@@ -253,6 +288,15 @@ fn q() {
 	my_crate::matches!(got, Ok(_));
 	std::matches!(got, Ok(_));
 	core::matches!(got, Ok(_));
+}
+#[test]
+#[should_panic]
+fn sp() {
+	matches!(got, Ok(_));
+}
+#[bench]
+fn b() {
+	matches!(got, Ok(_));
 }
 `, WebConfig{})
 	if got := countRule(qual, "T411"); got != 2 {
