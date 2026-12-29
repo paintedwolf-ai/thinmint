@@ -83,7 +83,7 @@ func loadRepoSettings(root string) RepoSettings {
 		}
 	}
 	// Mocha: read a literal `spec` entry from .mocharc.{json,yaml,yml} if present;
-	// otherwise emit a concise notice (589.C, 591.5).
+	// keep a notice for any pattern that cannot be matched (589.C, 591.5, 593.1).
 	mochaKnown := false
 	for _, name := range []string{".mocharc.json", ".mocharc.yaml", ".mocharc.yml"} {
 		data, err := readRegularFile(root, name)
@@ -91,8 +91,17 @@ func loadRepoSettings(root string) RepoSettings {
 			continue
 		}
 		if pats := parseMochaSpec(name, data); len(pats) > 0 {
-			rs.MochaPatterns = pats
 			mochaKnown = true
+			for _, p := range pats {
+				if !supportedMochaPattern(p) {
+					rs.Notices = append(rs.Notices, Unread{
+						Path:   name,
+						Reason: "mocha spec pattern " + p + " cannot be matched",
+					})
+					continue
+				}
+				rs.MochaPatterns = append(rs.MochaPatterns, p)
+			}
 			break
 		}
 	}
@@ -240,6 +249,58 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 		if strings.HasPrefix(relSlash, dm+"/") || strings.Contains(relSlash, "/"+dm+"/") {
 			return true
 		}
+	}
+	// Mocha spec patterns from .mocharc.{json,yaml,yml} (593.1).
+	if (surf.Name == "js" || surf.Name == "ts" || surf.Name == "tsx") && len(rs.MochaPatterns) > 0 {
+		for _, pat := range rs.MochaPatterns {
+			if matchMochaPattern(pat, relSlash) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func supportedMochaPattern(pat string) bool {
+	if strings.ContainsAny(pat, "{}") || strings.HasPrefix(pat, "!") {
+		return false
+	}
+	return strings.TrimSpace(pat) != ""
+}
+
+// matchMochaPattern matches literal paths, directory prefixes (e.g. "test/",
+// "test"), and patterns containing "**" (e.g. "tests/lib/**", "tests/**/*.js").
+func matchMochaPattern(pat, relSlash string) bool {
+	p := strings.TrimPrefix(strings.TrimSpace(pat), "./")
+	rel := strings.TrimPrefix(relSlash, "./")
+	if p == "" {
+		return false
+	}
+	if strings.HasSuffix(p, "/") {
+		return strings.HasPrefix(rel, p)
+	}
+	if prefix, ok := strings.CutSuffix(p, "/**"); ok {
+		return rel == prefix || strings.HasPrefix(rel, prefix+"/")
+	}
+	if prefix, rest, ok := strings.Cut(p, "/**/"); ok {
+		if !strings.HasPrefix(rel, prefix+"/") {
+			return false
+		}
+		sub := strings.TrimPrefix(rel, prefix+"/")
+		base := path.Base(sub)
+		if m, err := path.Match(rest, sub); err == nil && m {
+			return true
+		}
+		if m, err := path.Match(rest, base); err == nil && m {
+			return true
+		}
+		return false
+	}
+	if !strings.ContainsAny(p, "*?[") {
+		return rel == p || strings.HasPrefix(rel, p+"/")
+	}
+	if m, err := path.Match(p, rel); err == nil && m {
+		return true
 	}
 	return false
 }

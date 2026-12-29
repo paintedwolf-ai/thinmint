@@ -89,20 +89,13 @@ type Span struct {
 }
 
 type Rule struct {
-	ID             string            `json:"id"`
-	Title          string            `json:"title"`
-	Scope          string            `json:"scope"`
-	About          string            `json:"about,omitempty"`
-	Severity       string            `json:"severity"`
-	Claim          string            `json:"claim"`
-	Gate           bool              `json:"gate,omitempty"`
-	Risk           string            `json:"risk"`
-	Advice         string            `json:"advice"`
-	AdviceVariants map[string]string `json:"advice_variants,omitempty"`
-	Witness        string            `json:"witness"`
-	Detail         string            `json:"detail,omitempty"`
-	Examples       []Example         `json:"examples,omitempty"`
-	Span           Span              `json:"span"`
+	ID       string    `json:"id"`
+	Title    string    `json:"title"`
+	Risk     string    `json:"risk"`
+	Advice   string    `json:"advice"`
+	Detail   string    `json:"detail,omitempty"`
+	Examples []Example `json:"examples,omitempty"`
+	Span     Span      `json:"span"`
 }
 type Predicate struct {
 	Name   string   `json:"name"`

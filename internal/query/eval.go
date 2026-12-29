@@ -91,7 +91,7 @@ const maxSteps = 256
 
 // UsesScope reports whether evaluating this scope can run any rules.
 func (p *Plan) UsesScope(scope string) bool {
-	return slices.ContainsFunc(p.Rules, func(r Rule) bool { return r.Scope == scope })
+	return len(p.Rules) > 0
 }
 
 // Eval runs an immutable plan on a single root. The host must supply stable,
@@ -115,9 +115,6 @@ func (p *Plan) EvalWithin(scope string, roots map[string]any, fact func(string, 
 	var res Result
 	for i := range p.Rules {
 		r := &p.Rules[i]
-		if r.Scope != scope {
-			continue
-		}
 		p.evalRule(&e, r, &res, nil)
 		if remaining != nil && *remaining < 0 {
 			return Result{}, false
@@ -153,9 +150,6 @@ func (p *Plan) EvalRule(id, scope string, roots map[string]any, fact func(string
 	}
 	if target == nil {
 		return Result{}, fmt.Errorf("unknown rule %q", id)
-	}
-	if target.Scope != scope {
-		return Result{}, fmt.Errorf("rule %q has scope %q, not %q", id, target.Scope, scope)
 	}
 	e := evaluation{plan: p, roots: roots, fact: fact}
 	defer e.release()
@@ -225,9 +219,6 @@ func (p *Plan) evalRule(e *evaluation, r *Rule, res *Result, relevant func(*Node
 	}
 	if e.budget < 0 {
 		res.undecided(r, "tuple budget")
-		if r.About == "checks" && e.withheld(sel, &f) {
-			return
-		}
 		res.Cuts = append(res.Cuts, Cut{Rule: r, Limit: TupleBudget})
 	}
 }

@@ -196,11 +196,8 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 	for _, r := range p.Rules {
 		s := c.defs[r.ID]
 		c.attempt(r.ID+".select", func() {
-			b := binder{c: &c, root: reg.Scopes[r.Scope]}
-			sel, typ := b.selectExpr(s.get("select"), "select", 1)
-			if !slices.Contains(reg.Witnesses[r.Witness], typ) {
-				s.fail("invalid witness %s for %s", r.Witness, typ)
-			}
+			b := binder{c: &c, root: reg.Scopes["file"]}
+			sel, _ := b.selectExpr(s.get("select"), "select", 1)
 			p.rules[r.ID] = sel
 		})
 		raw = append(raw, p.raw[r.ID])
@@ -245,7 +242,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope severity claim gate risk advice advice_variants select witness detail examples")
+		s.keys("id title select detail risk advice examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) {
 			s.get("id").fail("invalid rule ID %s", name)
@@ -254,44 +251,14 @@ func (c *compiler) define(s *syntax, kind string) {
 		if len(p.Rules) >= 512 {
 			s.fail("too many rules")
 		}
-		claim := s.get("claim").str()
-		if claim != "cannot_fail" && claim != "admits" {
-			s.get("claim").fail("claim must be cannot_fail or admits in %s", name)
-		}
-		gate := false
-		if gs := s.object["gate"]; gs != nil {
-			gate = gs.flag()
-			if gate && claim != "cannot_fail" {
-				gs.fail("gate: true is only allowed on cannot_fail rules (%s has claim %s)", name, claim)
-			}
-		}
-		witness := s.get("witness").str()
-		if claim == "admits" && witness == "source_span" {
-			s.get("witness").fail("admits rule %s requires a replayed or structured witness, not source_span", name)
-		}
 		adviceNode := s.get("advice")
 		advice := adviceNode.str()
-		validateAdviceTemplate(adviceNode, advice, witness)
-		var variants map[string]string
-		if vs := s.object["advice_variants"]; vs != nil {
-			if vs.object == nil || len(vs.object) == 0 {
-				vs.fail("advice_variants must be a nonempty mapping")
-			}
-			variants = make(map[string]string, len(vs.object))
-			for _, k := range slices.Sorted(maps.Keys(vs.object)) {
-				if strings.TrimSpace(k) == "" {
-					vs.object[k].fail("advice_variants key must be nonempty")
-				}
-				v := vs.object[k].str()
-				validateAdviceTemplate(vs.object[k], v, witness)
-				variants[k] = v
-			}
-		}
+		validateAdviceTemplate(adviceNode, advice, "source_span")
 		var detail string
 		if ds := s.object["detail"]; ds != nil {
 			detail = ds.str()
 		}
-		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Gate: gate, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: advice, AdviceVariants: variants, Witness: witness, Detail: detail}
+		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Risk: s.get("risk").str(), Advice: advice, Detail: detail}
 		if exNode := s.object["examples"]; exNode != nil {
 			if len(exNode.list) == 0 {
 				exNode.fail("examples must be a non-empty list")
@@ -334,9 +301,6 @@ func (c *compiler) define(s *syntax, kind string) {
 				}
 				r.Examples = append(r.Examples, ex)
 			}
-		}
-		if !slices.Contains([]string{"low", "medium", "high"}, r.Severity) || c.reg.Scopes[r.Scope] == nil {
-			s.fail("invalid severity or scope in %s", name)
 		}
 		p.Rules = append(p.Rules, r)
 		raw := s.plain().(map[string]any)

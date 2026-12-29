@@ -13,7 +13,7 @@ var toy = Registry{
 		"Block":   {"visited": "[]Item", "limit": "Count"},
 		"Item":    {},
 	},
-	Scopes:    map[string]map[string]string{"unit": {"program": "Program"}},
+	Scopes:    map[string]map[string]string{"file": {"program": "Program"}},
 	Facts:     map[string][]string{"contains": {"[]T", "T"}, "same": {"T", "T"}, "active": {"Item"}},
 	Witnesses: map[string][]string{"trace": {"Block"}},
 }
@@ -48,12 +48,8 @@ func rule(where string) Source {
 rules:
   - id: Sample
     title: Find an active item
-    scope: unit
-    severity: low
-    claim: cannot_fail
     risk: The block contains an active item.
     advice: Inspect item state.
-    witness: trace
     select:
       from: program.blocks
       as: block
