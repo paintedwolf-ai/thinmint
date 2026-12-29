@@ -115,7 +115,6 @@ type compiler struct {
 	faults     []issue
 	signatures map[string][]string
 	defs       map[string]*syntax
-	hidden     map[universalKey][]universal
 	variables  int // variables numbered so far
 }
 
@@ -143,7 +142,7 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 	}
 	names := make(map[string]bool, len(src))
 	p := &Plan{rules: map[string]*expression{}, predicates: map[string]*expression{}, raw: map[string]any{}}
-	c := compiler{reg: reg, plan: p, signatures: map[string][]string{}, defs: map[string]*syntax{}, hidden: map[universalKey][]universal{}}
+	c := compiler{reg: reg, plan: p, signatures: map[string][]string{}, defs: map[string]*syntax{}}
 	total := 0
 	src = slices.Clone(src)
 	sort.Slice(src, func(i, j int) bool {
@@ -202,10 +201,6 @@ func Compile(src []Source, reg Registry) (*Plan, error) {
 			if !slices.Contains(reg.Witnesses[r.Witness], typ) {
 				s.fail("invalid witness %s for %s", r.Witness, typ)
 			}
-			c.requireCompleteness(b.root, r, sel)
-			if about := s.object["about"]; about != nil {
-				sel.args[1] = &expression{op: "all", span: sel.args[1].span, args: []*expression{sel.args[1], b.aboutGuard(about, r.About, sel, typ)}}
-			}
 			p.rules[r.ID] = sel
 		})
 		raw = append(raw, p.raw[r.ID])
@@ -250,7 +245,7 @@ func (c *compiler) define(s *syntax, kind string) {
 	p := c.plan
 	var name string
 	if kind == "rules" {
-		s.keys("id title scope about severity claim gate risk advice advice_variants select witness examples")
+		s.keys("id title scope severity claim gate risk advice advice_variants select witness detail examples")
 		name = s.get("id").str()
 		if !ruleID.MatchString(name) {
 			s.get("id").fail("invalid rule ID %s", name)
@@ -292,13 +287,11 @@ func (c *compiler) define(s *syntax, kind string) {
 				variants[k] = v
 			}
 		}
-		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Gate: gate, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: advice, AdviceVariants: variants, Witness: witness}
-		if ab := s.object["about"]; ab != nil {
-			r.About = ab.str()
-			if !slices.Contains(aboutScopes, r.About) {
-				ab.fail("invalid about scope %q (want %s)", r.About, strings.Join(aboutScopes, ", "))
-			}
+		var detail string
+		if ds := s.object["detail"]; ds != nil {
+			detail = ds.str()
 		}
+		r := Rule{ID: name, Span: s.Span, Title: s.get("title").str(), Severity: s.get("severity").str(), Claim: claim, Gate: gate, Scope: s.get("scope").str(), Risk: s.get("risk").str(), Advice: advice, AdviceVariants: variants, Witness: witness, Detail: detail}
 		if exNode := s.object["examples"]; exNode != nil {
 			if len(exNode.list) == 0 {
 				exNode.fail("examples must be a non-empty list")
@@ -482,16 +475,7 @@ func (b *binder) expr(s *syntax, depth int) *expression {
 			e.args = append(e.args, a)
 		}
 	case "complete":
-		target, typ := b.ref(v)
-		switch {
-		case typ == "Test":
-			return b.completeness(s, "checks", target)
-		case typ != "Value":
-			v.fail("complete requires Test or Value, got %s", typ)
-		case b.root["test"] != "Test":
-			v.fail("complete with a Value requires a rule with test: Test")
-		}
-		return b.completeness(s, "result", target)
+		v.fail("complete is not supported")
 	case "fact", "call":
 		a := v.items()
 		e.name = a[0].str()

@@ -100,6 +100,7 @@ type Rule struct {
 	Advice         string            `json:"advice"`
 	AdviceVariants map[string]string `json:"advice_variants,omitempty"`
 	Witness        string            `json:"witness"`
+	Detail         string            `json:"detail,omitempty"`
 	Examples       []Example         `json:"examples,omitempty"`
 	Span           Span              `json:"span"`
 }
@@ -178,7 +179,6 @@ type Plan struct {
 	Rules      []Rule
 	Predicates []Predicate
 	Digest     string
-	Pack       *Pack // the explicitly selected pack, if any
 	rules      map[string]*expression
 	predicates map[string]*expression
 	raw        map[string]any

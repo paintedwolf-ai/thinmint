@@ -117,14 +117,13 @@ test("cjs", () => {
 	if !hasRule(cjsAssert, "T405") {
 		t.Fatalf("expected T405 on CommonJS require('assert'), got %+v (checks=%d)", cjsAssert.Findings, len(cjsAssert.Checks))
 	}
+	// 591.1: chai assert.isTrue requires strict === true, NOT truthiness; quiet and read.
 	cjsChai := scanLang(t, "a.test.js", `const assert = require("chai").assert;
 test("cjs-chai", () => {
   assert.isTrue(x ? a : 4);
 });
 `, WebConfig{})
-	if !hasRule(cjsChai, "T405") {
-		t.Fatalf("expected T405 on CommonJS require('chai').assert, got %+v (checks=%d)", cjsChai.Findings, len(cjsChai.Checks))
-	}
+	assertQuietAndRead(t, cjsChai, "T405")
 	// 584.2: shadowed expect parameter stays quiet.
 	shadowWeb := scanLang(t, "a.test.ts", `test("shadow", (expect) => {
   expect(x ? a : 4).toBeTruthy();

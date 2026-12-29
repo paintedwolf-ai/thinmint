@@ -468,8 +468,9 @@ func (w *webWalker) matchAssertCall(call syntax.Node, fnName string, env webEnv)
 		}
 		constTrue := false
 		constReason := ""
-		// 589.B.5: Literal-to-literal equal/strictEqual/notEqual removed.
-		if (name.Name() == "ok" || name.Name() == "isTrue") && len(args) >= 1 {
+		// 591.1: Only truth tests (`assert(x)`, `assert.ok(x)`) are judged for T405.
+		// `chai.assert.isTrue` requires strict `=== true`, not truthiness.
+		if name.Name() == "ok" && len(args) >= 1 {
 			constTrue, constReason = constantTrueForm(w.lang, argValue(args[0]), hasNonLiteralArg(args[1:]))
 		}
 		return Check{
