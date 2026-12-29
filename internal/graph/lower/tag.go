@@ -85,18 +85,11 @@ func typeOperand(s *checks.Step, operands []*graph.Value) *checks.Operand {
 	if len(operands) != 1 {
 		return nil
 	}
-	var expected *checks.Operand
-	for i := range s.Operands {
-		o := &s.Operands[i]
-		if o.Role == frameworks.AsMessage || o.Role == frameworks.AsHandle {
-			continue
-		}
-		if o.Role != frameworks.AsExpected || o.Matcher != nil || expected != nil {
-			return nil
-		}
-		expected = o
+	values := s.ValueOperands()
+	if len(values) != 1 || values[0].Role != frameworks.AsExpected || values[0].Matcher != nil {
+		return nil
 	}
-	return expected
+	return &values[0]
 }
 
 func returnedLiteral(subject *graph.Value, form string) bool {
