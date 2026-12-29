@@ -37,7 +37,7 @@ type Index struct {
 // New returns an index for a revision that has the tracked paths. A nil set
 // means the built-in tables.
 func New(tracked map[string]bool, set *frameworks.Set) *Index {
-	return NewWithStorage(tracked, set, syntax.NewStorage(syntax.StorageLimit))
+	return NewWithStorage(tracked, set, syntax.NewStorage(syntax.StorageLimit, syntax.ArrayLimit))
 }
 
 // NewWithStorage shares the allowance across revisions and selection probes.
@@ -95,6 +95,11 @@ func (x *Index) Add(path string, data []byte) error {
 	}
 	t, err := x.storage.Parse(path, s, data)
 	if err != nil {
+		if resolve.Support(path) || x.set.Configures(path) {
+			x.mu.Lock()
+			delete(x.support, path)
+			x.mu.Unlock()
+		}
 		return err
 	}
 	x.mu.Lock()

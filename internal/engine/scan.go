@@ -68,7 +68,9 @@ func newReport(catalog string) *Report {
 	}
 }
 
-func newScanStorage() *syntax.Storage { return syntax.NewStorage(syntax.StorageLimit) }
+func newScanStorage() *syntax.Storage {
+	return syntax.NewStorage(syntax.StorageLimit, syntax.ArrayLimit)
+}
 
 func Scan(p *query.Plan, o Options) (*Report, error) {
 	return scan(p, o, newScanStorage(), graph.FileLimit)

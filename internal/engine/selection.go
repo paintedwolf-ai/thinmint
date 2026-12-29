@@ -121,6 +121,21 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fil
 	// A loss of discovery affects coverage even for a direct-only scan.
 	// A concurrent source edit can also change the number of tests.
 	if old != nil {
+		for _, path := range slices.Sorted(maps.Keys(s.selected)) {
+			if seen[path] || !s.code[path].Tests {
+				continue
+			}
+			from := moves.at(path).from
+			if !old.bad[from] {
+				continue
+			}
+			reason := old.unread[from]
+			if reason == "" {
+				continue
+			}
+			seen[path] = true
+			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: inBase + reason})
+		}
 		var excluded []string
 		for path := range s.selected {
 			before, after := old.code[moves.at(path).from], s.code[path]

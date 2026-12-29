@@ -16,7 +16,7 @@ func TestSupportStorageAcrossRevisions(t *testing.T) {
 	const text = "module shop\n"
 	b := make([]byte, len(text), 4096)
 	copy(b, text)
-	storage := syntax.NewStorage(uint64(len(b)))
+	storage := syntax.NewStorage(uint64(len(b)), syntax.ArrayLimit)
 	head := NewWithStorage(nil, nil, storage)
 	if err := head.Add("go.mod", b); err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestBorrowedTreeRequiresNoNewStorage(t *testing.T) {
 	if err := head.Add(path, data); err != nil {
 		t.Fatal(err)
 	}
-	base := NewWithStorage(nil, nil, syntax.NewStorage(0))
+	base := NewWithStorage(nil, nil, syntax.NewStorage(0, syntax.ArrayLimit))
 	if !base.Reuse(head, path) || base.trees[path] == nil || base.trees[path] != head.trees[path] {
 		t.Fatal("unchanged source needs the same tree")
 	}
@@ -77,5 +77,27 @@ func TestSourceIntegrityBeforeReuse(t *testing.T) {
 	}
 	if !base.Reuse(head, path) || base.trees[path] == nil || string(base.support[path]) != escaped {
 		t.Fatal("both parsed source and settings must survive reuse")
+	}
+}
+
+func TestDualPurposeArrayLimitDropsSupport(t *testing.T) {
+	t.Parallel()
+	const path = "settings.py"
+	dir := t.TempDir()
+	table := "framework: sample\nsurfaces: [py]\nbind: [{ambient: true}]\nsettings: [{file: settings.py, sections: [sample]}]\nnames:\n  check: {effect: check, kind: equal, operands: [{expected: 0}]}\n"
+	if err := os.WriteFile(filepath.Join(dir, "sample.yaml"), []byte(table), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set, err := frameworks.Extended(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storage := syntax.NewStorage(syntax.StorageLimit, 1)
+	x := NewWithStorage(nil, set, storage)
+	if err := x.Add(path, []byte("x = 1\n")); !errors.Is(err, syntax.ErrArrayLimit) {
+		t.Fatalf("expected ErrArrayLimit, got %v", err)
+	}
+	if _, ok := x.support[path]; ok {
+		t.Fatal("refused dual-purpose file was retained in support")
 	}
 }

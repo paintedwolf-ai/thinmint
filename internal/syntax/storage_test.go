@@ -40,7 +40,7 @@ func checkStorage(t *testing.T, src []byte, narrow bool) {
 	}
 	size := uint64(len(src)) + uint64(len(want.text)) + uint64(retainedArrays(want))
 	for _, limit := range []uint64{2*size - 1, 2 * size} {
-		storage := NewStorage(limit)
+		storage := NewStorage(limit, ArrayLimit)
 		for i := range 2 {
 			tree, err := storage.Parse(path, s, src)
 			if i == 1 && limit < 2*size {
@@ -56,7 +56,7 @@ func checkStorage(t *testing.T, src []byte, narrow bool) {
 
 func TestConcurrentStorage(t *testing.T) {
 	t.Parallel()
-	s := NewStorage(100)
+	s := NewStorage(100, ArrayLimit)
 	var wg sync.WaitGroup
 	results := make(chan error, 12)
 	for range cap(results) {
