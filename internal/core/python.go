@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
@@ -279,9 +280,10 @@ func (w *pyWalker) expectedErrorBinding(res syntax.Node, classLib string, env *p
 //   - Only direct statements of this block (NOT inside try/except/finally/if/nested fn).
 //   - Must be trailing checks with >= 1 non-check statement before them.
 //   - Must read `caughtName`.
-//   - Reassigning `caughtName` anywhere in the block keeps T409 quiet.
+//   - Reassigning `caughtName` or having an Opaque/Loss node anywhere in the
+//     block keeps T409 quiet (other rules in the block are unaffected).
 func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, caughtName string, env *pyEnv) {
-	reassigned := pyNameAssignedInBlock(stmts, caughtName)
+	reassignedOrUnread := pyNameAssignedInBlock(stmts, caughtName) || slices.ContainsFunc(stmts, nodeHasOpaqueOrLoss)
 
 	// Mark which direct statements are recognized checks (for trailing window).
 	// `pytest.fail` / `self.fail` / `pytest.raises` count as checks and as prior
@@ -315,7 +317,7 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 			c.TrailingCheck = i >= trailingStart
 			c.HasPriorStmtInBlock = i > 0 && trailingStart > 0
 			c.ReadsCaughtError = pyReadsName(s, caughtName)
-			c.CaughtErrorReassigned = reassigned
+			c.CaughtErrorReassignedOrUnread = reassignedOrUnread
 			*w.out = append(*w.out, c)
 			continue
 		}

@@ -27,11 +27,11 @@ type Check struct {
 
 	// T409 facts (Python only): direct trailing check inside a recognized
 	// expected-error block that reads the block's `as <name>` binding.
-	InExpectedErrorBlock  bool
-	TrailingCheck         bool
-	HasPriorStmtInBlock   bool
-	ReadsCaughtError      bool
-	CaughtErrorReassigned bool
+	InExpectedErrorBlock          bool
+	TrailingCheck                 bool
+	HasPriorStmtInBlock           bool
+	ReadsCaughtError              bool
+	CaughtErrorReassignedOrUnread bool
 
 	// T411 facts: a check whose result is discarded as a standalone statement.
 	DiscardedCheck  bool
