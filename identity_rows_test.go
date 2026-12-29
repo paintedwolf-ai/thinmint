@@ -232,7 +232,6 @@ func TestLiteralRowAcknowledgements(t *testing.T) {
 		{"computed", strings.Replace(before, `"x"`, `prefix+"x"`, 1), 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
 			repo.replace(files(tc.table))
 			full := repo.scan(engine.Options{Acknowledgements: acks})
 			left := findingIDs(full, "GCONST")
@@ -474,7 +473,6 @@ func TestOpenRowAcknowledgements(t *testing.T) {
 		{"two computed", strings.Replace(literal, `"y"`, `prefix+"y"`, 1) + "," + replacement, 2, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
 			repo.replace(files(tc.rows))
 			plain := repo.scan(engine.Options{})
 			want := findingIDs(plain, "GCONST")

@@ -15,14 +15,14 @@ func TestRC05ReceiverStateConfinement(t *testing.T) {
 			"c.count = c.count + qty": query.True,
 			"external(c, qty)":        query.Unknown,
 		} {
-			r := lossScan(t, nil, map[string]string{
+			r, dir := lossScanDir(t, nil, map[string]string{
 				"cart.go":      "package shop\ntype Cart struct { count int }\nfunc (c *Cart) Add(qty int) { " + add + " }\nfunc (c *Cart) Total() int { return c.count }\n",
 				"cart_test.go": "package shop\nimport \"testing\"\nfunc TestNoCheck(t *testing.T) {\n\tc := &Cart{}\n\tc.Add(2)\n\tc.Total()\n}\n",
 			})
 			if r.Run.Unresolved != 0 {
 				t.Fatalf("%s: expected 0 unresolved tests, got %d (causes=%v)", add, r.Run.Unresolved, r.Run.Unknowns.Causes)
 			}
-			facts, err := engine.InspectFacts(engine.Options{}, "cart_test.go::TestNoCheck", "Test", "calls_resolved")
+			facts, err := engine.InspectFacts(engine.Options{Dir: dir}, "cart_test.go::TestNoCheck", "Test", "calls_resolved")
 			if err != nil {
 				t.Fatal(err)
 			}

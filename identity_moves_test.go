@@ -720,7 +720,6 @@ rules:
 	}
 
 	t.Run("ambiguous swapped callback cannot certify match", func(t *testing.T) {
-		t.Parallel()
 		pol := makePolicy(beforeSrc, afterSwappedRemoved, "match")
 		exRep := runExample(t, pol)
 		if exRep.Passed != 0 || len(exRep.Failures) != 1 || exRep.Failures[0].Got != "unpaired_before" {
@@ -735,7 +734,6 @@ rules:
 	})
 
 	t.Run("same order removed check matches in both example and scan", func(t *testing.T) {
-		t.Parallel()
 		pol := makePolicy(beforeSrc, afterSameOrderRemoved, "match")
 		exRep := runExample(t, pol)
 		if exRep.Total != 1 || exRep.Passed != 1 || len(exRep.Failures) != 0 {
@@ -750,7 +748,6 @@ rules:
 	})
 
 	t.Run("same order unchanged check stays clear in both example and scan", func(t *testing.T) {
-		t.Parallel()
 		pol := makePolicy(beforeSrc, afterSameOrderNoChange, "clear")
 		exRep := runExample(t, pol)
 		if exRep.Total != 1 || exRep.Passed != 1 || len(exRep.Failures) != 0 {
@@ -765,7 +762,6 @@ rules:
 	})
 
 	t.Run("no predecessor with similar test elsewhere cannot certify match", func(t *testing.T) {
-		t.Parallel()
 		pol := strings.Replace(makePolicy(beforeSrc, afterSameOrderRemoved, "match"), "      before:\n        shop.test.js:", "      before:\n        other.test.js:", 1)
 		exRep := runExample(t, pol)
 		if exRep.Passed != 0 || len(exRep.Failures) != 1 || exRep.Failures[0].Got != "unpaired_before" {
@@ -780,7 +776,6 @@ rules:
 	})
 
 	t.Run("unique byte-identical file move pairs in both example and scan", func(t *testing.T) {
-		t.Parallel()
 		pol := strings.Replace(makePolicy(beforeSrc, afterSameOrderNoChange, "clear"), "      before:\n        shop.test.js:", "      before:\n        old.test.js:", 1)
 		exRep := runExample(t, pol)
 		if exRep.Total != 1 || exRep.Passed != 1 || len(exRep.Failures) != 0 {

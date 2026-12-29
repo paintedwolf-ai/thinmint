@@ -157,7 +157,6 @@ func TestMoveRequiresRegistration(t *testing.T) {
 		{"accounted for", ordinary, true, true, "added"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
 			before := map[string]string{"b/old.tsx": body, "b/runner.ts": tc.other + helper, "a/runner.ts": test + helper}
 			after := map[string]string{"a/new.tsx": body, "a/runner.ts": test + helper}
 			if tc.registered {
