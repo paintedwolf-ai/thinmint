@@ -47,9 +47,9 @@ func Compare(base, head []Finding, acks []Ack) CompareResult {
 		baseByPath[ackKey{f.RuleID, f.Path, nt}]++
 	}
 
-	ackSet := map[ackKey]bool{}
+	ackCounts := map[ackKey]int{}
 	for _, a := range acks {
-		ackSet[ackKey{a.Rule, a.Path, NormalizeText(a.Text)}] = true
+		ackCounts[ackKey{a.Rule, a.Path, NormalizeText(a.Text)}]++
 	}
 
 	out := slices.Clone(head)
@@ -124,16 +124,21 @@ func Compare(base, head []Finding, acks []Ack) CompareResult {
 		}
 	}
 
-	// Pass 4: remaining head findings are new unless acknowledged on (rule, path, text).
+	// Pass 4: old findings consume matching ack entries first; remaining head
+	// findings are new unless an unused acknowledgement covers them.
 	var res CompareResult
 	for _, idx := range order {
 		f := &out[idx]
+		ak := ackKey{f.RuleID, f.Path, NormalizeText(f.CheckText)}
 		if assigned[idx] {
+			if ackCounts[ak] > 0 {
+				ackCounts[ak]--
+			}
 			res.OldCount++
 			continue
 		}
-		ak := ackKey{f.RuleID, f.Path, NormalizeText(f.CheckText)}
-		if ackSet[ak] {
+		if ackCounts[ak] > 0 {
+			ackCounts[ak]--
 			f.Status = "acknowledged"
 			res.AckCount++
 		} else {
