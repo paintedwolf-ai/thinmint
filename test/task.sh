@@ -135,7 +135,8 @@ expect 2 test
 export THINMINT_ADMISSION="$PWD/queue tool"
 for refused in fmt:check vet build test test:race; do
     reset_state
-    REFUSE_STEP="$refused" expect 37 verify
+    export REFUSE_STEP="$refused"
+    expect 37 verify
     seen_refused=0
     for step in fmt:check vet build test test:race; do
         marker=$(marker_for "$step")
@@ -150,10 +151,11 @@ for refused in fmt:check vet build test test:race; do
     done
 
     reset_state
-    REFUSE_STEP="$refused" expect 37 "$refused"
+    expect 37 "$refused"
     for result in checked ran-vet-0 ran-build-0 ran-test-0 ran-test-1; do
         test ! -e "$result"
     done
+    unset REFUSE_STEP
 done
 
 reset_state
