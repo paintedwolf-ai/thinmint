@@ -236,3 +236,33 @@ func TestKeysWithoutAMeaning(t *testing.T) {
 		}
 	})
 }
+
+func TestNestedCommentsFromMapping(t *testing.T) {
+	t.Parallel()
+	rsMap, err := mappings["rs.yaml"]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rsMap.nestedComments {
+		t.Fatal("rs.yaml must enable nested_comments in its mapping")
+	}
+	goMap, err := mappings["go.yaml"]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if goMap.nestedComments {
+		t.Fatal("go.yaml must not enable nested_comments")
+	}
+
+	// Grouping must read nestedComments from the mapping, not the grammar name.
+	rsWithoutNested := &mapping{grammar: rsMap.grammar, nestedComments: false}
+	c := &converter{mapping: rsWithoutNested}
+	if c.tight(groups{}).nestedComments {
+		t.Fatal("tight(rs without nestedComments) = true, want false (must read mapping, not grammar name)")
+	}
+	goWithNested := &mapping{grammar: goMap.grammar, nestedComments: true}
+	c2 := &converter{mapping: goWithNested}
+	if !c2.tight(groups{}).nestedComments {
+		t.Fatal("tight(go with nestedComments) = false, want true (must read mapping, not grammar name)")
+	}
+}
