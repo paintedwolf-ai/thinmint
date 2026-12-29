@@ -185,7 +185,12 @@ func TestFileGraphRefusalAcrossRevisions(t *testing.T) {
 				t.Fatalf("%+v base=%v errors=%+v possible=%+v", o, base, r.Run.Errors, r.Run.PossibleTests)
 			}
 			idx := slices.IndexFunc(r.Run.UnanalyzedPaths, func(u Unanalyzed) bool {
-				return u.Path == "test_a.py" && strings.Contains(u.Reason, "test_a.py") && strings.HasPrefix(u.Reason, inBase) == base && strings.Count(u.Reason, inBase) <= 1
+				body := strings.TrimPrefix(u.Reason, inBase)
+				return u.Path == "test_a.py" &&
+					!strings.HasPrefix(body, "test_a.py: ") &&
+					strings.Contains(body, "limit") &&
+					strings.HasPrefix(u.Reason, inBase) == base &&
+					strings.Count(u.Reason, inBase) <= 1
 			})
 			if idx < 0 {
 				t.Fatalf("%+v base=%v missing refusal for test_a.py in %+v", o, base, r.Run.UnanalyzedPaths)

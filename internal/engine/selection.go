@@ -46,6 +46,11 @@ func sortedSet(items []string) []string {
 	return slices.Compact(out)
 }
 
+func stripPathPrefix(path, reason string) string {
+	reason = strings.TrimPrefix(reason, path+": ")
+	return strings.TrimPrefix(reason, display.Path(path)+": ")
+}
+
 const noReadableTests = "syntax errors left no readable tests"
 
 type parseCoverage uint8
@@ -79,7 +84,7 @@ func (s *snapshot) coverIdentical() ([]Unanalyzed, error) {
 				tests, err := s.lower(file)
 				if errors.Is(err, graph.ErrFileLimit) {
 					s.parsing[file] = existingLoss
-					refused = append(refused, Unanalyzed{Path: file, Reason: err.Error()})
+					refused = append(refused, Unanalyzed{Path: file, Reason: stripPathPrefix(file, err.Error())})
 					continue
 				}
 				if err != nil {
@@ -148,7 +153,7 @@ func (s *snapshot) recordSelection(run *Run, o Options, old *snapshot, moves fil
 				continue
 			}
 			seen[path] = true
-			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: inBase + reason})
+			run.UnanalyzedPaths = append(run.UnanalyzedPaths, Unanalyzed{Path: path, Reason: inBase + stripPathPrefix(path, reason)})
 		}
 		var excluded []string
 		for path := range s.selected {
@@ -284,9 +289,9 @@ func (s *selection) read(file string, code index.Code, read bool) {
 		if code.Tests && read {
 			c.read = append(c.read, file)
 		} else if c.failure == "" {
-			c.failure = code.Why
+			c.failure = stripPathPrefix(file, code.Why)
 			if read {
-				c.failure = "may hold tests, " + code.Why
+				c.failure = "may hold tests, " + c.failure
 			}
 		}
 	})

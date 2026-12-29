@@ -16,7 +16,27 @@ import (
 )
 
 func TestPerFileLimitBesideFindingFullAndChanged(t *testing.T) {
-	plan := compileBuiltinPlan(t)
+	const gateRule = `schema: thinmint.rules/v1
+rules:
+  - id: XAlwaysTrue
+    title: Always true assertion
+    scope: test
+    severity: high
+    claim: cannot_fail
+    gate: true
+    select:
+      from: test.checks
+      as: item
+      where:
+        fact: [true_literal, item.subject]
+    witness: source_span
+    risk: Test risk.
+    advice: Test advice.
+`
+	plan, err := query.Compile([]query.Source{{Name: "gate.yaml", Data: []byte(gateRule)}}, Registry())
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	t.Chdir(dir)
 	testgit.IsolateProcess(t)
@@ -61,9 +81,10 @@ func TestPerFileLimitBesideFindingFullAndChanged(t *testing.T) {
 				t.Fatalf("%s workers=%d: errors=%+v possible=%+v", name, workers, r.Run.Errors, r.Run.PossibleTests)
 			}
 			idx := slices.IndexFunc(r.Run.UnanalyzedPaths, func(u Unanalyzed) bool {
+				body := strings.TrimPrefix(u.Reason, inBase)
 				return u.Path == "test_big.py" &&
-					strings.Contains(u.Reason, "test_big.py") &&
-					strings.Contains(u.Reason, "8192") &&
+					!strings.HasPrefix(body, "test_big.py: ") &&
+					strings.Contains(body, "8192") &&
 					strings.HasPrefix(u.Reason, inBase) == wantInBase &&
 					strings.Count(u.Reason, inBase) <= 1
 			})
