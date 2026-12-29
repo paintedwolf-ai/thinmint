@@ -1,0 +1,74 @@
+# Default test-file collection patterns per language, matching each runner's
+# documented conventions (588.4, 588.5). Patterns are case-sensitive where the
+# runner itself is case-sensitive (Go, pytest).
+runners:
+  - surface: py
+    name: pytest
+    doc_url: https://docs.pytest.org/en/stable/reference/customize.html#confval-python_files
+    case_sensitive: true
+    base_patterns:
+      - "test_*.py"
+      - "*_test.py"
+      - "tests.py"
+    exclude_bases:
+      - "__init__.py"
+      - "conftest.py"
+    settings_files:
+      - "pytest.ini"
+      - "pyproject.toml"
+      - "setup.cfg"
+      - "tox.ini"
+  - surface: go
+    name: go-test
+    doc_url: https://pkg.go.dev/cmd/go#hdr-Test_packages
+    case_sensitive: true
+    base_patterns:
+      - "*_test.go"
+  - surface: js
+    name: jest-vitest
+    doc_url: https://jestjs.io/docs/configuration#testmatch-arraystring
+    case_sensitive: true
+    base_patterns:
+      - "*.test.js"
+      - "*.spec.js"
+      - "*.test.jsx"
+      - "*.spec.jsx"
+      - "*.test.mjs"
+      - "*.spec.mjs"
+      - "*.test.cjs"
+      - "*.spec.cjs"
+      - "test.js"
+      - "test.jsx"
+    dir_markers:
+      - "__tests__"
+  - surface: ts
+    name: jest-vitest
+    doc_url: https://vitest.dev/config/#include
+    case_sensitive: true
+    base_patterns:
+      - "*.test.ts"
+      - "*.spec.ts"
+      - "*.test.mts"
+      - "*.spec.mts"
+      - "*.test.cts"
+      - "*.spec.cts"
+      - "test.ts"
+    dir_markers:
+      - "__tests__"
+  - surface: tsx
+    name: jest-vitest
+    doc_url: https://vitest.dev/config/#include
+    case_sensitive: true
+    base_patterns:
+      - "*.test.tsx"
+      - "*.spec.tsx"
+      - "test.tsx"
+    dir_markers:
+      - "__tests__"
+  - surface: rs
+    name: cargo-test
+    doc_url: https://doc.rust-lang.org/cargo/reference/cargo-targets.html#integration-tests
+    case_sensitive: true
+    base_patterns:
+      - "*.rs"
+    scan_all_content: true

@@ -1,9 +1,0 @@
-# https://docs.python.org/3/library/sys.html
-framework: python
-surfaces: [py]
-bind: [{import: sys}]
-names:
-  exit: {effect: failure, failure: throw, runtime_failure: true, throws: builtins.SystemExit, operands: [{message: 0}]}
-  # The first argument is the name of the program, and any number can follow it.
-  argv: {effect: ambient}
-  platform: {effect: ambient}

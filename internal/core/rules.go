@@ -5,46 +5,8 @@ import (
 	"sync"
 
 	"github.com/paintedwolf-ai/thinmint/internal/query"
+	"github.com/paintedwolf-ai/thinmint/rules"
 )
-
-// BundledRulesYAML declares T405 and T409 in the shared YAML rule language.
-// Temporary severity/claim/witness fields are required by the current query
-// compiler and will be removed when the old engine is deleted in Step 3 (581).
-const BundledRulesYAML = `schema: thinmint.rules/v1
-rules:
-- id: T405
-  title: True constant
-  scope: file
-  severity: high
-  claim: cannot_fail
-  select:
-    from: file.checks
-    as: item
-    where:
-      fact: [constant_true, item]
-  witness: source_span
-  risk: The check always passes, even when the behavior under test is wrong.
-  advice: Replace the constant condition with a check on the computed result.
-- id: T409
-  title: Check after expected error
-  scope: file
-  severity: high
-  claim: cannot_fail
-  select:
-    from: file.checks
-    as: item
-    where:
-      all:
-      - fact: [in_expected_error_block, item]
-      - fact: [trailing_check, item]
-      - fact: [has_prior_stmt_in_block, item]
-      - fact: [reads_caught_error, item]
-      - not:
-          fact: [caught_error_reassigned, item]
-  witness: source_span
-  risk: The expected error exits the block before this trailing check runs in a passing test.
-  advice: Move the check outside the expected-error block so it runs after the error is caught.
-`
 
 // Registry returns the minimal query vocabulary for the one-file core.
 func Registry() query.Registry {
@@ -80,7 +42,7 @@ var (
 func DefaultPlan() (*query.Plan, error) {
 	bundledOnce.Do(func() {
 		bundledPlan, bundledErr = query.Compile([]query.Source{
-			{Name: "rules/core.yaml", Data: []byte(BundledRulesYAML), Bundled: true},
+			{Name: "rules/core.yaml", Data: rules.CoreYAML, Bundled: true},
 		}, Registry())
 	})
 	return bundledPlan, bundledErr

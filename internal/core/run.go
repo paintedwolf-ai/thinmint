@@ -133,6 +133,7 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 	if len(targets) == 0 {
 		targets = []string{absRoot}
 	}
+	repoSettings := loadRepoSettings(absRoot)
 	var files []FileEntry
 	var preUnread []Unread
 	hasUnreadable := false
@@ -183,7 +184,7 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 				return nil
 			}
 			surf, ok := language.ForPath(relSlash)
-			if !ok || !isCandidateTestFile(relSlash, surf) {
+			if !ok || !repoSettings.isCollectedByRunner(relSlash, surf) {
 				return nil
 			}
 			files = append(files, FileEntry{RelPath: relSlash, AbsPath: p, Surface: surf})
@@ -198,7 +199,10 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 		return strings.Compare(a.RelPath, b.RelPath)
 	})
 	webCfgCache := newWebConfigCache(absRoot)
-	rep := scanFilesParallel(plan, absRoot, files, webCfgCache, workers)
+	rep := scanFilesParallel(plan, absRoot, files, webCfgCache, repoSettings, workers)
+	if len(repoSettings.Notices) > 0 {
+		rep.Unread = append(repoSettings.Notices, rep.Unread...)
+	}
 	if len(preUnread) > 0 {
 		rep.Unread = append(preUnread, rep.Unread...)
 	}
@@ -245,7 +249,7 @@ func (c *webConfigCache) forFile(relPath string) WebConfig {
 	return cfg
 }
 
-func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg *webConfigCache, workers int) Report {
+func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg *webConfigCache, rs RepoSettings, workers int) Report {
 	results := make([]FileResult, len(files))
 	readErrs := make([]error, len(files))
 	if workers <= 1 || len(files) <= 1 {
@@ -259,7 +263,7 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 			if f.Surface.Name == "js" || f.Surface.Name == "ts" || f.Surface.Name == "tsx" {
 				cfg = webCfg.forFile(f.RelPath)
 			}
-			results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(f.RelPath, f.Surface))
+			results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
 		}
 	} else {
 		jobs := make(chan int, len(files))
@@ -283,7 +287,7 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 					if f.Surface.Name == "js" || f.Surface.Name == "ts" || f.Surface.Name == "tsx" {
 						cfg = webCfg.forFile(f.RelPath)
 					}
-					results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(f.RelPath, f.Surface))
+					results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
 				}
 			}()
 		}
@@ -348,9 +352,10 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 	}
 	slices.Sort(candidates)
 
+	repoSettings := loadRepoSettings(c.root)
 	webCfgCache := newWebConfigCache(c.root)
 	var baseFindings, headFindings []Finding
-	var unread []Unread
+	unread := slices.Clone(repoSettings.Notices)
 	filesScanned := 0
 	checksRecognized := 0
 	hasUnreadable := false
@@ -369,7 +374,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 
 	for _, rel := range candidates {
 		surf, ok := language.ForPath(rel)
-		if !ok || !isCandidateTestFile(rel, surf) {
+		if !ok || !repoSettings.isCollectedByRunner(rel, surf) {
 			continue
 		}
 		baseEnt, hasBase := baseTree[rel]
@@ -444,7 +449,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 			unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error: %v", it.headErr)})
 			continue
 		}
-		hRes := scanBytesInternal(plan, it.rel, it.surf, it.headData, cfg, true, isRunnerCollectedTestFile(it.rel, it.surf))
+		hRes := scanBytesInternal(plan, it.rel, it.surf, it.headData, cfg, true, isRunnerCollectedTestFile(repoSettings, it.rel, it.surf))
 		checksRecognized += len(hRes.Checks)
 		headFindings = append(headFindings, hRes.Findings...)
 		if hRes.Unread != nil {
@@ -477,35 +482,16 @@ func hasNewOrUnclassified(findings []Finding) bool {
 	return false
 }
 
-// isCandidateTestFile selects ONLY files the test runner itself collects by its
-// documented rules (single owner for read, judge, and unread reporting, 587).
-func isCandidateTestFile(relSlash string, surf *language.Surface) bool {
-	return isRunnerCollectedTestFile(relSlash, surf)
-}
-
-// isRunnerCollectedTestFile selects files that a test runner itself collects by
-// default conventions (excluding __init__.py, conftest.py, fixtures, and samples).
-func isRunnerCollectedTestFile(relSlash string, surf *language.Surface) bool {
-	rel := strings.ToLower(relSlash)
-	base := rel
-	if i := strings.LastIndexByte(rel, '/'); i >= 0 {
-		base = rel[i+1:]
-	}
-	switch surf.Name {
-	case "py":
-		if base == "__init__.py" || base == "conftest.py" {
-			return false
-		}
-		return strings.HasPrefix(base, "test_") || strings.HasSuffix(base, "_test.py") || base == "tests.py"
-	case "go":
-		return strings.HasSuffix(base, "_test.go")
-	case "js", "ts", "tsx":
-		return strings.Contains(base, ".test.") || strings.Contains(base, ".spec.") ||
-			base == "test.js" || base == "test.jsx" || base == "test.ts" || base == "test.tsx" ||
-			strings.HasPrefix(rel, "__tests__/") || strings.Contains(rel, "/__tests__/")
-	case "rs":
-		return strings.HasSuffix(base, ".rs") && (strings.HasPrefix(rel, "tests/") || strings.Contains(rel, "/tests/"))
-	default:
+// isRunnerCollectedTestFile reports whether relSlash is explicitly named as a
+// runner-collected test file (for "no check recognized" reporting, 585.2, 587, 588.1).
+// For Rust, only files under tests/ emit "no check recognized" when empty, since
+// src/*.rs files are scanned for #[cfg(test)] / #[test] modules.
+func isRunnerCollectedTestFile(rs RepoSettings, relSlash string, surf *language.Surface) bool {
+	if surf == nil {
 		return false
 	}
+	if surf.Name == "rs" {
+		return strings.HasSuffix(relSlash, ".rs") && (strings.HasPrefix(relSlash, "tests/") || strings.Contains(relSlash, "/tests/"))
+	}
+	return rs.isCollectedByRunner(relSlash, surf)
 }
