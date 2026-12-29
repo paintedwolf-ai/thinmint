@@ -41,7 +41,6 @@ func sarifResult(g *engine.Group, f engine.Finding, gated map[string]bool, suppr
 	}
 	props := properties{
 		"id":           f.ID,
-		"replayScope":  f.ReplayScope,
 		"change":       g.Change,
 		"binding":      f.Binding,
 		"group":        g.ID,
