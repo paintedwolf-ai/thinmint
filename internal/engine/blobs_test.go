@@ -23,7 +23,7 @@ func TestBlobDeliveryStopsOnRefusal(t *testing.T) {
 	refused := errors.New("refused")
 	for _, stop := range []int{0, 1, 2} {
 		requested, delivered := 0, 0
-		err := blobs(2, func(i int) (string, int) {
+		err := blobs("", 2, func(i int) (string, int) {
 			requested++
 			return oid, 4
 		}, func(i int, data []byte) error {

@@ -6,6 +6,7 @@ import (
 )
 
 func TestLocalObservationAfterSetup(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, body string
 		hit        bool
@@ -20,6 +21,7 @@ func TestLocalObservationAfterSetup(t *testing.T) {
 		{"guard", "prepare()\nvalue=render('red')\nif ready():\n    CHECK", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			body := strings.ReplaceAll(tc.body, "CHECK", "assert 'red' in value")
 			files := map[string]string{
 				"shop.py":        "def render(text, suffix='!'):\n    return text + suffix\n",

@@ -205,11 +205,11 @@ func TestRows(t *testing.T) {
 }
 `,
 		}
-		r := lossScan(t, nil, files)
+		r, dir := lossScanDir(t, nil, files)
 		if _, ok := diagnosticsByTest(r)["TestRows"]; !ok {
 			t.Fatalf("expected TestRows to be discovered, diagnostics=%+v", r.Diagnostics)
 		}
-		facts, err := engine.InspectFacts(engine.Options{Workers: 1}, "rows_test.go::TestRows", "Loop", "")
+		facts, err := engine.InspectFacts(engine.Options{Dir: dir, Workers: 1}, "rows_test.go::TestRows", "Loop", "")
 		if err != nil {
 			t.Fatalf("inspect TestRows: %v", err)
 		}

@@ -3,8 +3,10 @@ package main
 import "testing"
 
 func TestScalarIdentity(t *testing.T) {
+	t.Parallel()
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		t.Run(ext, func(t *testing.T) {
+			t.Parallel()
 			r := lossScan(t, nil, map[string]string{
 				"scalar.test." + ext: `
 import {expect, test} from 'vitest'
@@ -43,6 +45,7 @@ test('realSibling', () => { expect(true).toBe(true); expect(read()).toBe(2) })
 }
 
 func TestScalarIdentityOutsideValueMatchers(t *testing.T) {
+	t.Parallel()
 	r := lossScan(t, nil, map[string]string{
 		"scalar_test.go": `package p
 import ("testing"; "github.com/stretchr/testify/assert")

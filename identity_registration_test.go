@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 )
 
 func TestMoveUsesTheDeclaredSurface(t *testing.T) {
+	t.Parallel()
 	const body = "import { it, expect } from 'vitest';\nit('reads', () => { expect(true).toStrictEqual(true); });\n"
 	const edited = body + "// trailing comment\n"
 	jest := strings.Replace(body, "vitest", "@jest/globals", 1)
@@ -52,6 +54,7 @@ func TestMoveUsesTheDeclaredSurface(t *testing.T) {
 		{"different bytes", files("ts"), map[string]string{"source.tsx": strings.Replace(body, "reads", "writes", 1)}, "tsx", "added"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, tc.before)
 			repo.replace(tc.after)
 			repo.checkOrigin("source."+tc.to, tc.change)
@@ -61,6 +64,7 @@ func TestMoveUsesTheDeclaredSurface(t *testing.T) {
 
 // Unsettled discovery on intact input has no registered declaration to pair.
 func TestDeletedPossibleTestDoesNotMaskAddition(t *testing.T) {
+	t.Parallel()
 	repo := newIdentityRepo(t, map[string]string{
 		"test_old.py": "from outside import Base\nclass Service(Base):\n    def test_ping(self): pass\n",
 	})
@@ -77,6 +81,7 @@ func TestDeletedPossibleTestDoesNotMaskAddition(t *testing.T) {
 }
 
 func TestNonregularMoveOrigins(t *testing.T) {
+	t.Parallel()
 	const keep = "def test_keep(): pass\n"
 	const weak = "def test_weak(): assert True\n"
 	for _, tc := range []struct {
@@ -90,15 +95,16 @@ func TestNonregularMoveOrigins(t *testing.T) {
 		{"regular moved", false, false, "moved"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, map[string]string{"test_keep.py": keep, "test_old.py": weak})
 			link := func() {
-				if err := os.Symlink("test_keep.py", "test_old.py"); err != nil {
+				if err := os.Symlink("test_keep.py", filepath.Join(repo.dir, "test_old.py")); err != nil {
 					t.Fatal(err)
 				}
 				runGit(t, repo.dir, "add", "test_old.py")
 			}
 			if tc.wasLink {
-				if err := os.Remove("test_old.py"); err != nil {
+				if err := os.Remove(filepath.Join(repo.dir, "test_old.py")); err != nil {
 					t.Fatal(err)
 				}
 				link()
@@ -114,6 +120,7 @@ func TestNonregularMoveOrigins(t *testing.T) {
 }
 
 func TestMoveRequiresRegistration(t *testing.T) {
+	t.Parallel()
 	const body = "import { run, other } from './runner';\nimport { expect } from 'vitest';\nrun('reads', () => { expect(true).toStrictEqual(true); });\nother('reads', () => { expect(false).toStrictEqual(false); });\n"
 	const test = "export { it as run } from 'vitest';\n"
 	const ordinary = "export function run(name: string, fn: () => void) {}\n"
@@ -192,6 +199,7 @@ func TestMoveRequiresRegistration(t *testing.T) {
 // Only the bridge changes enrollment. Both sites have the same name, body
 // and policy violation, so a name or count cannot distinguish the swap.
 func TestEnrollmentThroughRunnerBinding(t *testing.T) {
+	t.Parallel()
 	const body = `import {test, other} from "vite-plus/test";
 import {expect} from "vitest";
 test("reads", () => { expect(true).toStrictEqual(true); });
@@ -221,6 +229,7 @@ other("reads", () => { expect(true).toStrictEqual(true); });
 			{"dormant", plain + second, strings.Replace(body, "{ expect", "{ const unused=1; expect", 1), 1},
 		} {
 			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
 				path := "example.test." + ext
 				before, after := files(first+noop), files(tc.bridge)
 				after[path] = tc.code
@@ -254,6 +263,7 @@ other("reads", () => { expect(true).toStrictEqual(true); });
 			{"uncertain", opaque + noop, first + noop, "ambiguous", 0, 3},
 		} {
 			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
 				repo := newIdentityRepo(t, files(tc.before))
 				check := func(line int, open bool) {
 					t.Helper()
@@ -296,6 +306,7 @@ test.each(cases)("reads", (value) => { expect(true).toStrictEqual(true) });
 `
 
 func TestImportedRowEnrollment(t *testing.T) {
+	t.Parallel()
 	const rows = "[[1],[2]]"
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		files := func(table string) map[string]string {
@@ -315,6 +326,7 @@ func TestImportedRowEnrollment(t *testing.T) {
 			{"open", "load()", rows, 0, true},
 		} {
 			t.Run(ext+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
 				repo := newIdentityRepo(t, files(tc.before))
 				ids := findingIDs(repo.scan(engine.Options{}), "GCONST")
 				repo.replace(files(tc.after))
@@ -341,6 +353,7 @@ func TestImportedRowEnrollment(t *testing.T) {
 }
 
 func TestSuiteChangePreservesRegistration(t *testing.T) {
+	t.Parallel()
 	const call = "check('w',()=>{expect(true).toStrictEqual(true)});"
 	const helper = "export function suite(name,fn){fn()} export {test as check} from 'vitest';"
 	const suite = "export { describe as suite, test as check } from 'vitest';"
@@ -348,6 +361,7 @@ func TestSuiteChangePreservesRegistration(t *testing.T) {
 	const body = "suite('A',()=>{" + call + "});"
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		t.Run(ext, func(t *testing.T) {
+			t.Parallel()
 			path := "w.test." + ext
 			files := func(module, source string) map[string]string {
 				return map[string]string{"runner." + ext: module, path: header + source}
@@ -368,6 +382,7 @@ func TestSuiteChangePreservesRegistration(t *testing.T) {
 }
 
 func TestMovingOutOfSkippedSuite(t *testing.T) {
+	t.Parallel()
 	const pre = "import {describe,test,expect} from 'vitest';\n"
 	const call = "test('w',()=>{expect(true).toStrictEqual(true)});"
 	const path = "w.test.ts"
@@ -380,6 +395,7 @@ func TestMovingOutOfSkippedSuite(t *testing.T) {
 		{"weakened", "describe", strings.Replace(call, "expect(true)", "expect(read())", 1), "added", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, map[string]string{path: pre + tc.outer + "('A',()=>{" + tc.call + "});"})
 			repo.replace(map[string]string{path: pre + call})
 			for _, direct := range []bool{false, true} {
@@ -397,6 +413,7 @@ func TestMovingOutOfSkippedSuite(t *testing.T) {
 }
 
 func TestSubtestOwner(t *testing.T) {
+	t.Parallel()
 	const caller, helper = "shop_test.go", "helper_test.go"
 	const header = "package shop\nimport \"testing\"\n"
 	files := func(prefix, condition string) map[string]string {
@@ -437,7 +454,7 @@ func TestSubtestOwner(t *testing.T) {
 		if g.Declaration.Path != helper {
 			t.Errorf("%s: wrong declaration %v", g.Test, g.Declaration)
 		}
-		w, err := engine.ExplainRule(repo.plan, engine.Options{}, "GCONST", caller+"::"+g.Test)
+		w, err := engine.ExplainRule(repo.plan, engine.Options{Dir: repo.dir}, "GCONST", caller+"::"+g.Test)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -504,6 +521,7 @@ func TestSubtestOwner(t *testing.T) {
 }
 
 func TestDirectSelectionAcrossFiles(t *testing.T) {
+	t.Parallel()
 	const header = "package shop\nimport \"testing\"\n"
 	const callers = `func TestShop(t *testing.T){ t.Run("unit", checkUnit) }
 func TestOther(t *testing.T){ checkUnit(t) }`
@@ -547,6 +565,7 @@ def test_rate():
 }
 
 func TestSubtestInRecoveredCaller(t *testing.T) {
+	t.Parallel()
 	const header = "package shop\nimport \"testing\"\n"
 	const helper = "helper_test.go"
 	const check = header + `func check(t *testing.T){t.Run("unit",func(t *testing.T){if t.Name()=="" {t.Fatal()}})}`
@@ -573,6 +592,7 @@ func TestSubtestInRecoveredCaller(t *testing.T) {
 }
 
 func TestNestedHelperEnrollment(t *testing.T) {
+	t.Parallel()
 	const header = "package shop\nimport \"testing\"\n"
 	file := func(caller, other, helper, rows string) map[string]string {
 		return map[string]string{
@@ -597,6 +617,7 @@ func TestNestedHelperEnrollment(t *testing.T) {
 		{"caller", caller, "_=3;" + caller, other, table, "dependency"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			repo := newIdentityRepo(t, file(tc.prior, other, tc.helper, "1,2"))
 			rows := "1,2"
 			if tc.helper == table {
@@ -628,6 +649,7 @@ func TestNestedHelperEnrollment(t *testing.T) {
 		{"added row", caller, caller, "1,2", "1,2,3", table, "dependency"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			before, after := file(tc.prior, other, tc.helper, tc.before), file(tc.now, other, tc.helper, tc.after)
 			if tc.name == "opaque parent" {
 				after["rows.go"] = "package shop\nfunc load() []int { return []int{1} }; var rows = load()"
@@ -666,6 +688,7 @@ func TestNestedHelperEnrollment(t *testing.T) {
 }
 
 func TestEnrollmentLocation(t *testing.T) {
+	t.Parallel()
 	const path = "case.test.ts"
 	const expect = "import {expect} from 'vitest';\n"
 	const missing = "import {it} from './missing'; it('third',()=>{});\n"
@@ -694,6 +717,7 @@ other(%q,()=>{expect(true).toStrictEqual(true)});`, title)
 }
 
 func TestMovingRegisteredRows(t *testing.T) {
+	t.Parallel()
 	const path = "rows.test.ts"
 	const imports = "import {describe,test,expect} from 'vitest';\n"
 	suite := func(name, rows string) string {
@@ -726,6 +750,7 @@ func TestMovingRegisteredRows(t *testing.T) {
 }
 
 func TestImportedRowStorageChange(t *testing.T) {
+	t.Parallel()
 	files := func(use string) map[string]string {
 		return map[string]string{
 			"example.test.ts": "import './edit';\n" + importedRowTest,
@@ -755,6 +780,7 @@ func TestImportedRowStorageChange(t *testing.T) {
 // The same helper can be called at live and excluded sites in one parent.
 // Its checks must belong to the registered child only.
 func TestSubtestEmptyIteration(t *testing.T) {
+	t.Parallel()
 	const header = "package shop\nimport \"testing\"\n"
 	const child = `t.Run("child",func(t *testing.T){if false {t.Fatal()}})`
 	const peer = `t.Run("peer",func(t *testing.T){if false {t.Fatal()}})`
@@ -777,6 +803,7 @@ func TestSubtestEmptyIteration(t *testing.T) {
 		{"outer closure live", "var rows=[]int{1}", local("rows"), "TestShop/live/child[0]", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			r := newIdentityRepo(t, map[string]string{
 				"go.mod":         "module shop\n\ngo 1.24\n",
 				"shop_test.go":   header + "func TestShop(t *testing.T){" + tc.body + ";" + peer + "}\n",
@@ -801,6 +828,7 @@ func TestSubtestEmptyIteration(t *testing.T) {
 }
 
 func TestSubtestRegistrationAcrossHelpers(t *testing.T) {
+	t.Parallel()
 	const header = "package shop\nimport \"testing\"\n"
 	const child = `t.Run("rate",func(t *testing.T){if false {t.Fatal()}})`
 	const first = `t.Run("one",func(t *testing.T){call(t)})`
@@ -813,6 +841,7 @@ func TestSubtestRegistrationAcrossHelpers(t *testing.T) {
 	} {
 		for _, table := range []string{"[]int{}", "[]int{1}"} {
 			t.Run(tc.name+table, func(t *testing.T) {
+				t.Parallel()
 				r := newIdentityRepo(t, map[string]string{
 					"go.mod":         "module shop\n\ngo 1.24\n",
 					"shop_test.go":   header + "func TestShop(t *testing.T){check(t)}\n",

@@ -8,6 +8,7 @@ import (
 )
 
 func TestCaughtWitnessRequiresTheSelectedCheck(t *testing.T) {
+	t.Parallel()
 	const policy = `schema: thinmint.rules/v1
 predicates:
 - name: probe.swallows
@@ -89,6 +90,7 @@ rules:
 }
 
 func TestCaughtWitnessUsesTheRouteProvingTheExit(t *testing.T) {
+	t.Parallel()
 	const policy = `schema: thinmint.rules/v1
 rules:
 - id: RETURN
@@ -160,6 +162,7 @@ rules:
 		{"unrelated return", branch + first, 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			src := "def test_choice(tmp_path):\n" + tc.body + "    for item in [1]:\n        assert item\n"
 			repo := newIdentityRepo(t, map[string]string{"test_choice.py": src})
 			repo.plan = plan

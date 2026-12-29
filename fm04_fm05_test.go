@@ -12,9 +12,9 @@ import (
 
 func scanTempFiles(t *testing.T, files map[string]string, rules ...string) *engine.Report {
 	t.Helper()
-	initFactTestRepo(t, files)
+	dir := initIdentityRepo(t, files)
 	plan := bundledPlanForTests(t)
-	return mustScan(t, plan, engine.Options{Rules: rules, Severity: "low", Diagnostics: true})
+	return mustScan(t, plan, engine.Options{Dir: dir, Rules: rules, Severity: "low", Diagnostics: true})
 }
 
 func TestFM04FM05FactsInspection(t *testing.T) {
@@ -132,7 +132,7 @@ def test_literal_self_comparison():
     assert x == y
 `,
 	}
-	_, rep := scanIdentity(t, files)
+	_, rep, _ := scanIdentity(t, files)
 	if rep.Run.Tests != 3 {
 		t.Fatalf("expected 3 discovered tests, got %d", rep.Run.Tests)
 	}
