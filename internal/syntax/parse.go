@@ -17,10 +17,14 @@ func Parse(path string, s *language.Surface, src []byte) (*Tree, error) {
 }
 
 func (storage *Storage) Parse(path string, s *language.Surface, src []byte) (*Tree, error) {
-	budget := &parseBudget{bytes: storage.arrayLimit, storage: storage}
+	perFile := uintptr(ArrayLimit)
+	if storage != nil {
+		perFile = storage.arrayLimit
+	}
+	budget := &parseBudget{bytes: perFile, storage: storage}
 	t, err := guarded(path, func() (*Tree, error) { return parse(path, s, src, budget) })
 	if budget.stopped == ErrArrayLimit {
-		return nil, fmt.Errorf("%s: %w (%d MiB)", path, ErrArrayLimit, storage.arrayLimit>>20)
+		return nil, fmt.Errorf("%s: %w (%d MiB)", path, ErrArrayLimit, perFile>>20)
 	}
 	if budget.stopped != nil {
 		return nil, fmt.Errorf("%s: %w", path, budget.stopped)
