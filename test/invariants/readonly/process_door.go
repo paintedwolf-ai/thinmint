@@ -486,7 +486,7 @@ func checkProcessesGoThroughGitDoor(r *invariants.Run) {
 					}
 					afterSeparator := false
 					argStart := 1
-					if sig, ok := pkg.Info.TypeOf(id).(*types.Signature); ok && sig.Params().Len() == 3 && sig.Variadic() {
+					if sig, ok := pkg.Info.TypeOf(call.Fun).(*types.Signature); ok && sig.Params().Len() == 3 && sig.Variadic() {
 						argStart = 2
 					}
 					directArgs := call.Args[min(argStart, len(call.Args)):]
