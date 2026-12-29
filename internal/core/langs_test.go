@@ -375,6 +375,22 @@ test("shadow", () => {
 	if hasRule(jestExpect, "T405") {
 		t.Fatalf("jest test callback ({ expect }) must shadow expect, got %+v", jestExpect.Findings)
 	}
+
+	// Spread argument is not a positional condition -> quiet.
+	spreadArg := scanLang(t, "a.test.js", `import assert from "node:assert";
+test("spread", () => {
+  assert.ok(...[0, "x"]);
+});
+`, WebConfig{})
+	assertQuietAndRead(t, spreadArg, "T405")
+
+	// Spread-only array literal is not proven non-empty -> quiet.
+	spreadArr := scanLang(t, "a.test.js", `import assert from "node:assert";
+test("spread_arr", (xs) => {
+  assert.ok([...xs]);
+});
+`, WebConfig{})
+	assertQuietAndRead(t, spreadArr, "T405")
 }
 
 func TestGoCheckRecognitionControls(t *testing.T) {
