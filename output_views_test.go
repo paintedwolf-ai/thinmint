@@ -294,7 +294,7 @@ func TestGroupedFindingIDsExplainIndividualProofs(t *testing.T) {
 	bin := buildThinmintBinary(t)
 	dir := initGitFixture(t, map[string]string{
 		"prod.py":      "COLORS = {'a': 'red', 'b': 'blue'}\ndef pick(x):\n    return COLORS[x]\n",
-		"test_args.py": "import sys\nfrom prod import pick\n\ndef test_palette():\n    for x in sys.argv[1:]:\n        color = pick(x)\n        assert color in ['red','blue']\n",
+		"test_args.py": "import sys\nfrom prod import pick\n\ndef test_palette():\n    for x in sys.argv[1:]:\n        color = pick(x)\n        assert color in ['red','blue']\n        assert True\n",
 	})
 	code, text, err := runBinary(t, bin, dir, "scan")
 	if code != 0 {
