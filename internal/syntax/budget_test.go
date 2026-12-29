@@ -11,7 +11,7 @@ import (
 )
 
 func fileBudget(bytes uintptr) *parseBudget {
-	return &parseBudget{bytes: bytes, storage: NewStorage(StorageLimit)}
+	return &parseBudget{bytes: bytes, storage: NewStorage(StorageLimit, ArrayLimit)}
 }
 
 func TestArrayReservations(t *testing.T) {
@@ -61,8 +61,8 @@ func TestNestedParseSharesAllowance(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			initial := arrayLimit - c.budget.bytes
-			c.budget.storage = NewStorage(StorageLimit)
+			initial := ArrayLimit - c.budget.bytes
+			c.budget.storage = NewStorage(StorageLimit, ArrayLimit)
 			c.parser.SetParseWorkLimits(ts.ParseWorkLimits{IterationLimit: 1})
 			tree, err := c.finish(s, root)
 			var stop *ts.ParseStoppedEarlyError
@@ -73,7 +73,7 @@ func TestNestedParseSharesAllowance(t *testing.T) {
 				t.Fatal("lost first refusal", err)
 			}
 
-			full := fileBudget(arrayLimit)
+			full := fileBudget(ArrayLimit)
 			want, err := parse(path, s, []byte(source), full)
 			if err != nil {
 				t.Fatal(err)
@@ -81,7 +81,7 @@ func TestNestedParseSharesAllowance(t *testing.T) {
 			if full.work >= leastWork+workPerByte*len(source)-parseWork-len(source) {
 				t.Fatal("no nested read")
 			}
-			exact := arrayLimit - full.bytes
+			exact := ArrayLimit - full.bytes
 			for _, limit := range []uintptr{initial - 1, initial, exact - 1, exact, exact + 1} {
 				b := fileBudget(limit)
 				tree, err := parse(path, s, []byte(source), b)
@@ -110,7 +110,7 @@ func TestFinalArraysFitReservation(t *testing.T) {
 			for _, expr := range []string{"f(a, g(2), true)", "missing(", "1"} {
 				src := []byte(wrap[0] + expr + wrap[1])
 				path := "x" + s.Extensions[0]
-				b := fileBudget(arrayLimit)
+				b := fileBudget(ArrayLimit)
 				tree, err := parse(path, s, src, b)
 				if err != nil {
 					t.Fatal(err)
@@ -118,13 +118,13 @@ func TestFinalArraysFitReservation(t *testing.T) {
 				if tree.count() != cap(tree.small.nodes)+cap(tree.large.nodes) || rootEnd(tree) != tree.count() {
 					t.Fatalf("%s: inconsistent root extent or node reservation", expr)
 				}
-				total := arrayLimit - b.bytes
+				total := ArrayLimit - b.bytes
 				n := retainedArrays(tree)
 				first, _, err := opened(s, string(src))
 				if err != nil {
 					t.Fatal(err)
 				}
-				if total < arrayLimit-first.budget.bytes+n {
+				if total < ArrayLimit-first.budget.bytes+n {
 					t.Fatalf("%s: tree outgrew its reservation", expr)
 				}
 				limited := fileBudget(total - 1)
@@ -150,7 +150,7 @@ func TestParserStopAndRecoveredSyntax(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.budget.storage = NewStorage(StorageLimit)
+	c.budget.storage = NewStorage(StorageLimit, ArrayLimit)
 	c.parser.SetParseWorkLimits(ts.ParseWorkLimits{IterationLimit: 1})
 	if tree, err := c.finish(s, root); err != nil || tree.HasLoss() {
 		t.Fatal("an ordinary call needs no retry", err)

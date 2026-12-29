@@ -16,7 +16,7 @@ func TestSupportStorageAcrossRevisions(t *testing.T) {
 	const text = "module shop\n"
 	b := make([]byte, len(text), 4096)
 	copy(b, text)
-	storage := syntax.NewStorage(uint64(len(b)))
+	storage := syntax.NewStorage(uint64(len(b)), syntax.ArrayLimit)
 	head := NewWithStorage(nil, nil, storage)
 	if err := head.Add("go.mod", b); err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestBorrowedTreeRequiresNoNewStorage(t *testing.T) {
 	if err := head.Add(path, data); err != nil {
 		t.Fatal(err)
 	}
-	base := NewWithStorage(nil, nil, syntax.NewStorage(0))
+	base := NewWithStorage(nil, nil, syntax.NewStorage(0, syntax.ArrayLimit))
 	if !base.Reuse(head, path) || base.trees[path] == nil || base.trees[path] != head.trees[path] {
 		t.Fatal("unchanged source needs the same tree")
 	}
@@ -92,8 +92,7 @@ func TestDualPurposeArrayLimitDropsSupport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	storage := syntax.NewStorage(syntax.StorageLimit)
-	storage.SetArrayLimit(1)
+	storage := syntax.NewStorage(syntax.StorageLimit, 1)
 	x := NewWithStorage(nil, set, storage)
 	if err := x.Add(path, []byte("x = 1\n")); !errors.Is(err, syntax.ErrArrayLimit) {
 		t.Fatalf("expected ErrArrayLimit, got %v", err)
