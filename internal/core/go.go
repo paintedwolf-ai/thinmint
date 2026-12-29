@@ -322,10 +322,34 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 			}
 			posErr := tc.active != nil && goTestifyReadsErrContent(method, args, argOffset, tc.active.errName)
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
+			switch method {
+			case "Fail", "Failf", "FailNow", "FailNowf":
+				w.tracker.recordFailCall(tc.active, n.Span())
+			case "True":
+				if len(args) > argOffset && isLitBool("go", argValue(args[argOffset]), false) {
+					w.tracker.recordFailCall(tc.active, n.Span())
+				}
+			case "False":
+				if len(args) > argOffset && isLitBool("go", argValue(args[argOffset]), true) {
+					w.tracker.recordFailCall(tc.active, n.Span())
+				}
+			case "NoError", "Nil":
+				if tc.active != nil && len(args) > argOffset {
+					v := argValue(args[argOffset])
+					if v.Valid() && v.Kind() == syntax.Name && v.Name() == tc.active.errName {
+						w.tracker.recordFailCall(tc.active, n.Span())
+					}
+				}
+			}
 			return
 		}
 		if tc.active != nil && !tc.active.goErrProven && goCallProvesError(n, tc.active.errName, bindings) {
 			tc.active.goErrProven = true
+		}
+		if tc.testID != 0 {
+			if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Name && callee.Name() == "panic" && bindings["panic"].kind != goBindShadow {
+				w.tracker.recordFailCall(tc.active, n.Span())
+			}
 		}
 		if tc.testID != 0 && tParam != "" {
 			if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Member {
@@ -335,6 +359,7 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 					switch name.Name() {
 					case "Fatal", "Fatalf", "Error", "Errorf", "Fail", "FailNow":
 						w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
+						w.tracker.recordFailCall(tc.active, n.Span())
 					}
 				}
 			}

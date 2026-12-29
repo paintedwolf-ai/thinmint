@@ -532,16 +532,25 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc testSc
 			*w.out = append(*w.out, c)
 			posErr := tc.active != nil && webExpectReadsErrPositively(n, tc.active.errName)
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
+			if webExpectAlwaysFails(n, w.lang) {
+				w.tracker.recordFailCall(tc.active, n.Span())
+			}
 			return
 		}
 		if c, ok := w.matchAssertCall(n, fnName, env); ok {
 			*w.out = append(*w.out, c)
 			posErr := tc.active != nil && webAssertReadsErrPositively(n, tc.active.errName)
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
+			if webCallFailsTest(n, env) || webAssertAlwaysFailsInHandler(n, w.lang, env, tc.active) {
+				w.tracker.recordFailCall(tc.active, n.Span())
+			}
 			return
 		}
 		if tc.testID != 0 && isWebTrackerOnlyCheck(n, env, tc.active == nil) {
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
+			if webCallFailsTest(n, env) {
+				w.tracker.recordFailCall(tc.active, n.Span())
+			}
 		}
 	}
 	for _, ch := range n.Children() {
@@ -582,6 +591,88 @@ func webCallIsCheckChain(call syntax.Node, env webEnv) bool {
 				return true
 			}
 			if _, ok := env.expectAliases[ec.Name()]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func webExpectAlwaysFails(call syntax.Node, lang string) bool {
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() || callee.Kind() != syntax.Member {
+		return false
+	}
+	matcher := callee.One(syntax.PartName)
+	obj := callee.One(syntax.PartObject)
+	if !matcher.Valid() || matcher.Name() != "toBe" || !obj.Valid() || obj.Kind() != syntax.Call {
+		return false
+	}
+	expectArgs := obj.All(syntax.PartArguments)
+	matcherArgs := call.All(syntax.PartArguments)
+	if len(expectArgs) == 0 || len(matcherArgs) == 0 {
+		return false
+	}
+	a, b := argValue(expectArgs[0]), argValue(matcherArgs[0])
+	return (isLitBool(lang, a, true) && isLitBool(lang, b, false)) ||
+		(isLitBool(lang, a, false) && isLitBool(lang, b, true))
+}
+
+func webAssertAlwaysFailsInHandler(call syntax.Node, lang string, env webEnv, active *errorHandler) bool {
+	if active == nil {
+		return false
+	}
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return false
+	}
+	args := call.All(syntax.PartArguments)
+	if len(args) == 0 {
+		return false
+	}
+	if callee.Kind() == syntax.Name {
+		if _, ok := env.assertAliases[callee.Name()]; ok {
+			return isLitBool(lang, argValue(args[0]), false)
+		}
+		return false
+	}
+	if callee.Kind() == syntax.Member {
+		obj := callee.One(syntax.PartObject)
+		name := callee.One(syntax.PartName)
+		if !obj.Valid() || obj.Kind() != syntax.Name || !name.Valid() {
+			return false
+		}
+		lib, ok := env.assertAliases[obj.Name()]
+		if !ok {
+			return false
+		}
+		switch name.Name() {
+		case "ok":
+			return isLitBool(lang, argValue(args[0]), false)
+		case "ifError":
+			v := argValue(args[0])
+			return lib == "node:assert" && v.Valid() && v.Kind() == syntax.Name && v.Name() == active.errName
+		}
+	}
+	return false
+}
+
+func webCallFailsTest(call syntax.Node, env webEnv) bool {
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return false
+	}
+	if callee.Kind() == syntax.Name && callee.Name() == "fail" {
+		return env.expectAliases["expect"] == "jest"
+	}
+	if callee.Kind() == syntax.Member {
+		obj := callee.One(syntax.PartObject)
+		name := callee.One(syntax.PartName)
+		if obj.Valid() && obj.Kind() == syntax.Name && name.Valid() {
+			if _, ok := env.assertAliases[obj.Name()]; ok && name.Name() == "fail" {
+				return true
+			}
+			if _, ok := env.expectAliases[obj.Name()]; ok && (name.Name() == "fail" || name.Name() == "unreachable") {
 				return true
 			}
 		}
