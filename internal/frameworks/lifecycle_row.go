@@ -178,6 +178,7 @@ func (r *LifecycleRow) validate(n *docload.Node) error {
 		{r.FixedMethod && (r.By != "call" || !(r.Registers == "test" || r.Registers == "hook" && r.When == "after" && r.Each != "scope") || !slices.ContainsFunc(r.Body, func(s Source) bool { return s.From == "argument" })), "fixed_method needs a test or cleanup registered by call with a body argument"},
 		{r.Registers == "hook" && r.When == "" || r.When != "" && r.Registers != "hook" && !unasked, "a hook needs when, and only a provider that runs unasked has when: before"},
 		{r.Completion != nil && (r.Registers != "hook" && r.Registers != "test" || r.Result != "settles"), "completion_parameter needs a nonnegative position on a hook or test with result: settles"},
+		{r.Provides == "DoneCallback" && r.Result == "settles" && r.Completion == nil, "a settling row that provides DoneCallback needs completion_parameter"},
 		{r.Order != "" && r.Registers != "hook", "only a hook has an order"},
 		{r.RunsAt != "" && r.When != "around" && r.Registers != "provider", "runs_at belongs to a hook with when: around, or to a provider"},
 		{r.RowArgumentsOnly && (r.Registers != "rows" || r.By != "call"), "row_arguments_only belongs to a row registration by call"},

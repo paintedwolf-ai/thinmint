@@ -100,6 +100,8 @@ func TestLoad(t *testing.T) {
 		{"completion on ignored hook", "", head + "  H: {registers: hook, by: call, when: before, completion_parameter: 0}", "completion_parameter"},
 		{"completion on test without settles", "", head + "  T: {registers: test, by: call, completion_parameter: 0}", "completion_parameter"},
 		{"completion on settling test", "", head + "  T: {registers: test, by: call, result: settles, completion_parameter: 0}", ""},
+		{"done callback settling without completion", "", head + "  T: {registers: test, by: call, result: settles, through: parameter, provides: DoneCallback}", "completion_parameter"},
+		{"done callback without settles", "", head + "  H: {registers: hook, by: call, when: after, through: parameter, provides: DoneCallback}", ""},
 		{"negative completion position", "", head + "  H: {registers: hook, by: call, when: before, result: settles, completion_parameter: -1}", "unsigned"},
 		{"completion after context", "", head + "  H: {registers: hook, by: call, when: before, result: settles, completion_parameter: 1}", ""},
 		{"hook without a time", "", head + "  Setup: {registers: hook, by: call}", "a hook needs when"},
