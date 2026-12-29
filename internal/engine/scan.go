@@ -15,6 +15,7 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	graphlower "github.com/paintedwolf-ai/thinmint/internal/graph/lower"
 	"github.com/paintedwolf-ai/thinmint/internal/index"
+	"github.com/paintedwolf-ai/thinmint/internal/language"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -136,18 +137,19 @@ func scan(p *query.Plan, o Options, storage *syntax.Storage, fileLimit uint64) (
 	if old != nil && !current.sameInputs(old) {
 		moves = matchFiles(old, current)
 	}
-	if base == "" {
-		uncommitted, err := hasUncommittedTestChanges(o, current, storage, fileLimit)
-		if err != nil {
-			return nil, err
-		}
-		r.Run.UncommittedTestChanges = uncommitted
-	}
 	if err := r.analyzeFiles(p, o, current, old, moves); err != nil {
 		return nil, err
 	}
 	if e = current.recordSelection(&r.Run, o, old, moves); e != nil {
 		return nil, e
+	}
+	if base == "" {
+		uncommitted, warnings, err := checkUncommittedTestChanges(o, current, storage)
+		if err != nil {
+			return nil, err
+		}
+		r.Run.UncommittedTestChanges = uncommitted
+		r.Run.Warnings = append(r.Run.Warnings, warnings...)
 	}
 	r.Run.recordErrors(current, old)
 	r.Run.finishCuts()
@@ -204,47 +206,80 @@ func (s *snapshot) sameInputs(old *snapshot) bool {
 	return old != nil && s.digest != "" && s.digest == old.digest && len(s.bad)+len(old.bad) == 0
 }
 
-func hasUncommittedTestChanges(o Options, current *snapshot, storage *syntax.Storage, fileLimit uint64) (bool, error) {
+// uncommittedTestChangesHook, when set by tests, records each file whose HEAD
+// blob is classified in isolation by checkUncommittedTestChanges.
+var uncommittedTestChangesHook func(path string)
+
+func checkUncommittedTestChanges(o Options, current *snapshot, storage *syntax.Storage) (bool, []string, error) {
 	head, err := commitRevision(o.Dir, "HEAD")
 	if err != nil || head == "" {
-		return false, nil
+		return false, nil, nil
 	}
 	headOIDs, headBad, err := baseTreeOIDs(o.Dir, head, o.Frameworks)
 	if errors.Is(err, ErrIncompleteListing) {
-		return false, err
+		return false, nil, err
 	}
 	if err != nil {
-		return false, nil
+		return false, nil, nil
 	}
 	for p := range current.files {
 		if current.selected[p] && current.code[p].Tests && (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) {
-			return true, nil
+			return true, nil, nil
 		}
 	}
 	var headChanged []string
-	for p, oid := range headOIDs {
-		if (oid != current.oids[p] || headBad[p] != current.bad[p]) && current.named.covering(p, func(*coverage) {}) {
+	for p := range headOIDs {
+		if (headOIDs[p] != current.oids[p] || headBad[p] != current.bad[p]) && current.named.covering(p, func(*coverage) {}) {
+			headChanged = append(headChanged, p)
+		}
+	}
+	for p := range headBad {
+		if _, seen := headOIDs[p]; !seen && headBad[p] != current.bad[p] && current.named.covering(p, func(*coverage) {}) {
 			headChanged = append(headChanged, p)
 		}
 	}
 	if len(headChanged) == 0 {
-		return false, nil
+		return false, nil, nil
 	}
-	headSnap, err := snapshotOf(o.Dir, head, nil, o.Workers, o.Frameworks, current, storage)
-	if err != nil {
-		if errors.Is(err, ErrIncompleteListing) {
-			return false, err
-		}
-		return false, nil
+	slices.Sort(headChanged)
+	set := o.Frameworks
+	if set == nil {
+		set = frameworks.Builtin()
 	}
-	headRev := headSnap.index.Open()
-	headSnap.discover(headRev, fileLimit, true)
+	var warnings []string
+	warn := func(p string) {
+		warnings = append(warnings, fmt.Sprintf("%s: could not determine whether it held tests at HEAD", display.Path(p)))
+	}
 	for _, p := range headChanged {
-		if headSnap.code[p].Tests {
-			return true, nil
+		if _, source := language.ForPath(p); !source {
+			continue
+		}
+		_, existsNow := current.files[p]
+		if headBad[p] || headOIDs[p] == "" {
+			warn(p)
+			continue
+		}
+		data, err := blob(current.root.dir, headOIDs[p])
+		if err != nil {
+			warn(p)
+			continue
+		}
+		if uncommittedTestChangesHook != nil {
+			uncommittedTestChangesHook(p)
+		}
+		code, err := classifyBlob(p, data, set, storage)
+		if err != nil {
+			warn(p)
+			continue
+		}
+		if code.Tests {
+			return true, warnings, nil
+		}
+		if !code.Known && !existsNow {
+			warn(p)
 		}
 	}
-	return false, nil
+	return false, warnings, nil
 }
 
 func fileRefusalError(path, prefix string, err error) []Unanalyzed {
