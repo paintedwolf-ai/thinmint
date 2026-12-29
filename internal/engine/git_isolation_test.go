@@ -653,6 +653,67 @@ func TestUncommittedTestChangesDetectsDeletedAndEmptiedTests(t *testing.T) {
 		}
 	})
 
+	t.Run("broken pyproject.toml only leaves governed files unknown", func(t *testing.T) {
+		dir := newRepo(t)
+		const (
+			brokenToml = "[tool.pytest.ini_options\npython_files = [unterminated\n"
+			goHelper   = "package helper\n\nfunc Value() int { return 1 }\n"
+		)
+		if err := os.MkdirAll(filepath.Join(dir, "fixtures", "broken"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(dir, "elsewhere"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "fixtures", "broken", "pyproject.toml"), []byte(brokenToml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "fixtures", "broken", "seed.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "elsewhere", "seed.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", ".")
+		testgit.Run(t, dir, "commit", "-qm", "add broken pyproject.toml fixture")
+
+		// Plain untracked Go and Python files in another folder must NOT be treated as possible tests.
+		if err := os.WriteFile(filepath.Join(dir, "elsewhere", "helper.go"), []byte(goHelper), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "elsewhere", "util.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repElsewhere, err := Scan(plan, Options{Dir: dir, Paths: []string{"elsewhere"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan elsewhere with broken pyproject.toml elsewhere failed: %v", err)
+		}
+		if len(repElsewhere.Run.UnanalyzedPaths) != 0 {
+			t.Fatalf("UnanalyzedPaths for elsewhere = %+v, want none when broken pyproject.toml is in fixtures/broken",
+				repElsewhere.Run.UnanalyzedPaths)
+		}
+
+		// Plain untracked Python file below the broken pyproject.toml IS unknown (possible test).
+		if err := os.WriteFile(filepath.Join(dir, "fixtures", "broken", "util.py"), []byte(plain), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		repBroken, err := Scan(plan, Options{Dir: dir, Paths: []string{"fixtures/broken"}, Severity: "low"})
+		if err != nil {
+			t.Fatalf("Scan fixtures/broken failed: %v", err)
+		}
+		foundBelow := false
+		for _, u := range repBroken.Run.UnanalyzedPaths {
+			if strings.Contains(u.Reason, "fixtures/broken/util.py") {
+				foundBelow = true
+				break
+			}
+		}
+		if !foundBelow {
+			t.Fatalf("fixtures/broken/util.py below broken pyproject.toml was not reported as unknown in UnanalyzedPaths: %+v",
+				repBroken.Run.UnanalyzedPaths)
+		}
+	})
+
 	t.Run("deleting file whose test class inherits from another file warns instead of staying silent", func(t *testing.T) {
 		dir := newRepo(t)
 		const (

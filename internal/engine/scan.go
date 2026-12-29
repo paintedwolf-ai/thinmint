@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"runtime"
 	"slices"
 	"strings"
@@ -282,16 +283,28 @@ func checkUncommittedTestChanges(o Options, current *snapshot, storage *syntax.S
 	if set == nil {
 		set = frameworks.Builtin()
 	}
+	neededDirs := map[string]bool{}
+	for _, p := range headChanged {
+		for dir := path.Dir(p); ; dir = path.Dir(dir) {
+			if neededDirs[dir] {
+				break
+			}
+			neededDirs[dir] = true
+			if dir == "." || dir == "/" {
+				break
+			}
+		}
+	}
 	var headSettingPaths []string
-	headSettings := runnerSettings{files: map[string][]byte{}}
+	var headSettings runnerSettings
 	for p := range headEntries {
-		if set.Configures(p) {
+		if set.Configures(p) && neededDirs[path.Dir(p)] {
 			headSettingPaths = append(headSettingPaths, p)
 		}
 	}
 	for p := range headBad {
-		if set.Configures(p) {
-			headSettings.bad = true
+		if set.Configures(p) && neededDirs[path.Dir(p)] {
+			headSettings.add(p, nil)
 		}
 	}
 	slices.Sort(headSettingPaths)
@@ -306,9 +319,12 @@ func checkUncommittedTestChanges(o Options, current *snapshot, storage *syntax.S
 	blobData, batchErr := readHeadBlobsBatch(current.root.dir, headEntries, batchPaths)
 	for _, sp := range headSettingPaths {
 		if data, ok := blobData[sp]; ok {
-			headSettings.files[sp] = data
+			if data == nil {
+				data = []byte{}
+			}
+			headSettings.add(sp, data)
 		} else {
-			headSettings.bad = true
+			headSettings.add(sp, nil)
 		}
 	}
 
