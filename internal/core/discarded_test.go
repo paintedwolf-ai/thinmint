@@ -104,6 +104,7 @@ function makeExpect(y: unknown) {
 		(cond ? expect(a) : expect(b)).toBe(1);
 		expect(() => { expect(x); }).toThrow();
 		expect(screen.getByText("x"));
+		expect(getByTestId("x"));
 		expect(getAllByRole("button"));
 		expect(await screen.findByText("x"));
 		expect(await findAllByTestId("row"));
@@ -113,16 +114,19 @@ function makeExpect(y: unknown) {
 		t.Fatalf("returned/conditional/throwing-query expect must stay quiet: %+v", returned.Findings)
 	}
 
-	// Positive: queryBy and queryAllBy do not throw, so bare expect(...) still reports.
+	// Positive: queryBy, queryAllBy, non-Testing-Library names, and queries inside arrow functions still report.
 	nonThrowing := scanLang(t, "query.test.ts", `
 import { expect, it } from "vitest";
 it("nonthrowing", () => {
 	expect(screen.queryByText("x"));
 	expect(screen.queryAllByRole("button"));
+	expect(userRepo.findById(42));
+	expect(cache.getByKey("k"));
+	expect(() => { screen.getByText("x"); });
 });
 `, WebConfig{HasVitest: true})
-	if got := countRule(nonThrowing, "T411"); got != 2 {
-		t.Fatalf("expected 2 T411 findings for queryBy/queryAllBy, got %d: %+v", got, nonThrowing.Findings)
+	if got := countRule(nonThrowing, "T411"); got != 5 {
+		t.Fatalf("expected 5 T411 findings for non-throwing/non-TL/deferred calls, got %d: %+v", got, nonThrowing.Findings)
 	}
 }
 
