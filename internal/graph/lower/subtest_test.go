@@ -266,8 +266,14 @@ func TestDeclarationBlocks(t *testing.T) {
 				// The first row started its children before the declaration ran out of work.
 				l.declBudget = tests[0].Cost.Work
 				mixed, err := l.blocks(found, tree.Path(), graph.FileLimit, nil)
-				if err != nil || len(mixed) != 5 || !mixed[1].Cost.Unread || mixed[2].Incomplete() || mixed[3].Incomplete() {
+				if err != nil || len(mixed) != 5 || !mixed[1].Cost.Unread {
 					t.Fatalf("mixed parent rows lost their completed children: %d tests, %v", len(mixed), err)
+				}
+				for _, pair := range [][2]*graph.Test{{mixed[2], tests[2]}, {mixed[3], tests[4]}} {
+					got, want := pair[0], pair[1]
+					if got.Name != want.Name || got.Incomplete() || len(got.Paths) == 0 || !sameTestPaths(got.Paths, want.Paths) {
+						t.Fatalf("mixed child %q (want %q): incomplete %t, got %d paths vs unrestricted %d", got.Name, want.Name, got.Incomplete(), len(got.Paths), len(want.Paths))
+					}
 				}
 			}
 			for i, test := range tests {
@@ -277,6 +283,38 @@ func TestDeclarationBlocks(t *testing.T) {
 			}
 		})
 	}
+}
+
+func sameTestPaths(a, b []*graph.Path) bool {
+	return slices.EqualFunc(a, b, func(p, q *graph.Path) bool {
+		if p.IsSuccessful() != q.IsSuccessful() ||
+			p.Unknown != q.Unknown ||
+			p.Merged != q.Merged ||
+			p.MayCatch != q.MayCatch ||
+			p.SettlementOpen != q.SettlementOpen ||
+			p.GuardIncomplete != q.GuardIncomplete ||
+			p.TookThen != q.TookThen ||
+			!slices.Equal(p.Steps, q.Steps) ||
+			len(p.Visits) != len(q.Visits) ||
+			len(p.Regions) != len(q.Regions) ||
+			len(p.Assumptions) != len(q.Assumptions) ||
+			len(p.Doubted) != len(q.Doubted) {
+			return false
+		}
+		if !slices.EqualFunc(p.Checks, q.Checks, func(c1, c2 *graph.Check) bool {
+			return c1.Span == c2.Span && c1.Kind == c2.Kind && c1.Expr == c2.Expr
+		}) {
+			return false
+		}
+		if !slices.EqualFunc(p.Operations, q.Operations, func(o1, o2 *graph.Operation) bool {
+			return o1.Span == o2.Span && o1.Name == o2.Name && o1.Target == o2.Target
+		}) {
+			return false
+		}
+		return slices.EqualFunc(p.Exits, q.Exits, func(e1, e2 *graph.Exit) bool {
+			return e1.Span == e2.Span && e1.Kind == e2.Kind && e1.Caught == e2.Caught
+		})
+	})
 }
 
 func TestSubtestDeclarationLoss(t *testing.T) {
