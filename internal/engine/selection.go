@@ -212,6 +212,7 @@ type selection struct {
 	settingOIDs   map[string]string // of tracked runner settings files in the index
 	settingNonReg map[string]bool   // tracked runner settings files with nonregular mode
 	settings      *runnerSettings
+	idxSettings   *runnerSettings
 	// unanalyzed names may hold tests that were not read. Empty names are
 	// known to hold none.
 	unanalyzed []Unanalyzed
@@ -486,6 +487,10 @@ func (rs runnerSettings) forFile(name string) map[string][]byte {
 	return out
 }
 
+// workingSettings reads tracked runner settings from the working tree only.
+// A missing or unreadable working-tree settings file is recorded as nil so
+// lifecycle marks governed files unknown rather than judging working files with
+// stale index settings.
 func (s *selection) workingSettings(root checkout) runnerSettings {
 	if s.settings != nil {
 		return *s.settings
@@ -497,9 +502,6 @@ func (s *selection) workingSettings(root checkout) runnerSettings {
 			continue
 		}
 		data, err := root.workingFile(name)
-		if errors.Is(err, errMissing) && s.settingOIDs[name] != "" {
-			data, err = blob(root.dir, s.settingOIDs[name])
-		}
 		if err != nil {
 			rs.add(name, nil)
 			continue
@@ -510,6 +512,33 @@ func (s *selection) workingSettings(root checkout) runnerSettings {
 		rs.add(name, data)
 	}
 	s.settings = &rs
+	return rs
+}
+
+// indexSettings reads tracked runner settings from the Git index. It is only
+// used when classifying content that was itself read from the index.
+func (s *selection) indexSettings(root checkout) runnerSettings {
+	if s.idxSettings != nil {
+		return *s.idxSettings
+	}
+	var rs runnerSettings
+	for _, name := range slices.Sorted(maps.Keys(s.settingOIDs)) {
+		oid := s.settingOIDs[name]
+		if s.settingNonReg[name] || oid == "" {
+			rs.add(name, nil)
+			continue
+		}
+		data, err := blob(root.dir, oid)
+		if err != nil {
+			rs.add(name, nil)
+			continue
+		}
+		if data == nil {
+			data = []byte{}
+		}
+		rs.add(name, data)
+	}
+	s.idxSettings = &rs
 	return rs
 }
 
@@ -567,13 +596,19 @@ func (s *selection) mayHoldTestsInBlob(root checkout, name, oid string) (bool, e
 		return false, nil
 	}
 	data, err := root.workingFile(name)
+	fromIndex := false
 	if errors.Is(err, errMissing) && oid != "" {
 		data, err = blob(root.dir, oid)
+		fromIndex = true
 	}
 	if err != nil {
 		return true, nil
 	}
-	code, err := classifyBlob(name, data, s.set, s.workingSettings(root), s.storage)
+	settings := s.workingSettings(root)
+	if fromIndex {
+		settings = s.indexSettings(root)
+	}
+	code, err := classifyBlob(name, data, s.set, settings, s.storage)
 	if err != nil {
 		return false, err
 	}
