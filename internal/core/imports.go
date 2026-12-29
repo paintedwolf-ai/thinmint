@@ -282,11 +282,6 @@ func (e *pyEnv) baseTestCaseLib(cls syntax.Node) string {
 	return ""
 }
 
-// isPytestRaises reports whether callee resolves to pytest.raises (or alias).
-func (e *pyEnv) isPytestRaises(callee syntax.Node) bool {
-	return e.resolveRef(callee) == "pytest.raises"
-}
-
 // expectedErrorBlockLib returns the library name if call is a recognized
 // expected-error context manager call inside the current class (or module).
 func (e *pyEnv) expectedErrorBlockLib(call syntax.Node, classLib string) string {

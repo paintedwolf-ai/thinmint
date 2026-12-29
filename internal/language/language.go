@@ -5,7 +5,6 @@ package language
 import (
 	"embed"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
@@ -199,11 +198,6 @@ type ImportPath struct {
 	Stated     string              `doc:"stated"`     // the annotation that names the file of a module
 	MacroUse   string              `doc:"macro_use"`  // the annotation extending textual macro scope
 	Library    Library             `doc:"library"`
-}
-
-// TestOnly reports whether the build includes a file only with its directory's tests.
-func (p *ImportPath) TestOnly(file string) bool {
-	return slices.ContainsFunc(p.Tests, func(end string) bool { return strings.HasSuffix(file, end) })
 }
 
 // Library lists the modules that come with the language, so that another file

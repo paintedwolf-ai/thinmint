@@ -67,8 +67,8 @@ kinds:
   pass_statement: {transparent: none}
   break_statement: {is: exit, set: {form: break}}
   continue_statement: {is: exit, set: {form: continue}}
-  global_statement: {is: binding, set: {scope: module}, parts: {targets: {child: [identifier]}}}
-  nonlocal_statement: {is: binding, set: {scope: enclosing}, parts: {targets: {child: [identifier]}}}
+  global_statement: {is: binding, parts: {targets: {child: [identifier]}}}
+  nonlocal_statement: {is: binding, parts: {targets: {child: [identifier]}}}
   type_alias_statement:
     is: class
     set: {form: alias, name: {from: {any: [{in: [{field: left}, {child: [generic_type]}, {child: [identifier]}]}, {field: left}]}}}
@@ -94,9 +94,9 @@ kinds:
     - {when: [{parent: [if_statement]}], is: arm, parts: {body: {field: body}}}
     - {field: body}
   conditional_expression: {is: branch, parts: {arms: {all: [{is: arm, parts: {test: {child: [_expression], at: 2}, body: {child: [_expression], at: 1}}}, {is: arm, parts: {body: {child: [_expression], at: 3}}}]}}}
-  while_statement: {is: loop, set: {form: while, tests: before}, parts: {test: {field: condition}, body: {field: body}, otherwise: {field: alternative}}}
-  for_statement: {is: loop, set: {form: each, async: {has: {child: ["'async'"]}}}, parts: {target: {field: left}, over: {field: right}, body: {field: body}, otherwise: {field: alternative}}}
-  with_statement: {is: resource, set: {async: {has: {child: ["'async'"]}}}, parts: {items: {child: [with_clause]}, body: {field: body}}}
+  while_statement: {is: loop, set: {form: while}, parts: {test: {field: condition}, body: {field: body}, otherwise: {field: alternative}}}
+  for_statement: {is: loop, set: {form: each}, parts: {target: {field: left}, over: {field: right}, body: {field: body}, otherwise: {field: alternative}}}
+  with_statement: {is: resource, parts: {items: {child: [with_clause]}, body: {field: body}}}
   with_clause:
     ignores: {"'('": brackets change nothing here, "')'": brackets change nothing here}
     transparent: true
@@ -165,7 +165,7 @@ kinds:
   decorator: {is: annotation, parts: {value: {child: [_expression]}}}
   function_definition:
     is: function
-    set: {name: {from: {field: name}}, async: {has: {child: ["'async'"]}}}
+    set: {name: {from: {field: name}}}
     parts:
       annotations: {leading: [decorator]}
       type_parameters: {use: type_parameters}
@@ -217,7 +217,7 @@ kinds:
   # `scope.assignment` says that an assignment creates the name.
   assignment:
     cases:
-    - {when: [{nearest: {of: [class_definition, function_definition, lambda], is: [class_definition]}}, {parent: [expression_statement]}, {of: {field: left}, kind: [identifier]}, {lacks: {field: right, where: [{kind: [assignment, augmented_assignment]}]}}], is: field, set: {name: {from: {field: left}}, static: true}, parts: {type: {field: type}, value: {field: right}}}
+    - {when: [{nearest: {of: [class_definition, function_definition, lambda], is: [class_definition]}}, {parent: [expression_statement]}, {of: {field: left}, kind: [identifier]}, {lacks: {field: right, where: [{kind: [assignment, augmented_assignment]}]}}], is: field, set: {name: {from: {field: left}}}, parts: {type: {field: type}, value: {field: right}}}
     - {is: binding, parts: {targets: {field: left}, type: {field: type}, values: {field: right}}}
   augmented_assignment: {is: binding, set: {op: {from: {field: operator}, values: {"+=": add, "-=": sub, "*=": mul, "/=": div, "//=": floor_div, "%=": mod, "**=": pow, "@=": matmul, "&=": bit_and, "|=": bit_or, "^=": bit_xor, "<<=": shl, ">>=": shr}}}, parts: {targets: {field: left}, values: {field: right}}}
   named_expression: {is: binding, parts: {targets: {field: name}, values: {field: value}}}
@@ -266,8 +266,8 @@ kinds:
     - {is: await, parts: {value: {child: [_primary]}}}
   yield:
     cases:
-    - {when: [{has: {child: ["'from'"]}}], is: block, parts: {items: {child: [_expression]}}}
-    - {is: block, parts: {items: {child: [_expression, expression_list]}}}
+    - {when: [{has: {child: ["'from'"]}}], is: yield, set: {form: each}, parts: {value: {child: [_expression]}}}
+    - {is: yield, set: {form: one}, parts: {value: {child: [_expression, expression_list]}}}
   boolean_operator: {is: operator, set: {ops: {from: {field: operator}, values: {and: and, or: or}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
   not_operator: {is: operator, set: {ops: not}, parts: {operands: {field: argument}}}
   comparison_operator: {is: operator, set: {ops: {from: {field: operators}, values: {"==": eq, "!=": ne, "<>": ne, "<": lt, "<=": le, ">": gt, ">=": ge, is: identity, "is not": not_identity, in: in, "not in": not_in}}}, parts: {operands: {child: [_primary]}}}
@@ -294,11 +294,11 @@ kinds:
     - {is: collection, set: {form: tuple}, parts: {entries: {use: elements}}}
   dictionary: {is: collection, set: {form: map}, parts: {entries: {child: [pair, dictionary_splat]}}}
   pair: {is: entry, parts: {key: {field: key}, value: {field: value}}}
-  list_comprehension: {is: block, parts: {items: {all: [{field: body}, {child: [for_in_clause, if_clause]}]}}}
-  set_comprehension: {is: block, parts: {items: {all: [{field: body}, {child: [for_in_clause, if_clause]}]}}}
-  dictionary_comprehension: {is: block, parts: {items: {all: [{field: body}, {child: [for_in_clause, if_clause]}]}}}
-  generator_expression: {is: block, parts: {items: {all: [{field: body}, {child: [for_in_clause, if_clause]}]}}}
-  for_in_clause: {is: loop, set: {form: each, async: {has: {child: ["'async'"]}}}, parts: {target: {field: left}, over: {field: right}}}
+  list_comprehension: {is: comprehension, set: {form: list}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
+  set_comprehension: {is: comprehension, set: {form: set}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
+  dictionary_comprehension: {is: comprehension, set: {form: map}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
+  generator_expression: {is: comprehension, set: {form: lazy}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
+  for_in_clause: {is: loop, set: {form: each}, parts: {target: {field: left}, over: {field: right}}}
 
   # Literals
   "true": {is: literal, set: {form: bool, value: "true"}}
@@ -338,7 +338,7 @@ kinds:
     # `X | None`
     - when: [{of: {in: [{child: [binary_operator]}, {field: right}]}, kind: [none]}, {of: {in: [{child: [binary_operator]}, {field: left}]}, kind: [identifier, attribute, subscript, string]}]
       is: type
-      set: {nullable: {has: {in: [{child: [binary_operator]}, {field: right}]}}}
+      
       parts: {name: {any: [{in: [{child: [binary_operator]}, {field: left, where: [{kind: [subscript]}]}, {field: value}]}, {in: [{child: [binary_operator]}, {field: left}]}]}, arguments: {every: {in: [{child: [binary_operator]}, {field: left, where: [{kind: [subscript]}]}, {field: subscript}]}, is: type, parts: {name: {item: true}}}}
     - {when: [{of: {in: [{child: [binary_operator]}, {field: operator}]}, kind: ["'|'"]}], is: type, set: {form: union}, parts: {arguments: {every: {in: [{child: [binary_operator]}, {all: [{field: left}, {field: right}]}]}, is: type, parts: {name: {item: true}}}}}
     - {when: [{of: {child: [_expression]}, kind: [subscript]}], is: type, parts: {name: {in: [{child: [subscript]}, {field: value}]}, arguments: {every: {in: [{child: [subscript]}, {field: subscript}]}, is: type, parts: {name: {item: true}}}}}

@@ -100,21 +100,21 @@ func TestMappingErrors(t *testing.T) {
 	if err := load(map[string]string{"x.yaml": whole}); err != nil {
 		t.Fatal(err) // the edits below prove nothing
 	}
-	const deferred = "  defer_statement: {is: block, parts: {items: {child: [_expression]}}}\n"
+	const deferred = "  defer_statement: {is: defer, parts: {body: {child: [_expression]}}}\n"
 	for name, c := range map[string]struct{ old, new string }{
 		"unknown grammar":         {"grammar: go\n", "grammar: gone\n"},
 		"no entry":                {deferred, ""},
 		"no such kind":            {deferred, strings.Replace(deferred, "defer_statement", "defer_expression", 1)},
 		"unknown key":             {deferred, strings.Replace(deferred, "is:", "makes:", 1)},
-		"unknown node":            {deferred, strings.Replace(deferred, "is: block", "is: later", 1)},
-		"unknown part":            {deferred, strings.Replace(deferred, "items:", "arms:", 1)},
-		"required part":           {"  index_expression: {is: index, parts: {object: {field: operand}, keys: {field: index}}}", "  index_expression: {is: index, parts: {keys: {field: index}}}"},
+		"unknown node":            {deferred, strings.Replace(deferred, "is: defer", "is: later", 1)},
+		"unknown part":            {deferred, strings.Replace(deferred, "body:", "arms:", 1)},
+		"required part":           {deferred, strings.Replace(deferred, ", parts: {body: {child: [_expression]}}", "", 1)},
 		"unknown value":           {"is: exit, set: {form: break,", "is: exit, set: {form: stop,"},
 		"unknown field":           {deferred, strings.Replace(deferred, "child: [_expression]", "field: bodies", 1)},
 		"unknown child":           {deferred, strings.Replace(deferred, "_expression", "_expressions", 1)},
 		"two selectors":           {deferred, strings.Replace(deferred, "{child:", "{self: true, child:", 1)},
 		"item without every":      {deferred, strings.Replace(deferred, "{child: [_expression]}", "{item: true}", 1)},
-		"reason left out":         {deferred, "  defer_statement: {is: block, parts: {items: {child: [_expression]}}, ignores: {\"'defer'\": \"\"}}\n"},
+		"reason left out":         {deferred, "  defer_statement: {is: defer, parts: {body: {child: [_expression]}}, ignores: {\"'defer'\": \"\"}}\n"},
 		"condition on last case":  {deferred, "  defer_statement: {cases: [{when: [{has: {child: [_expression]}}], transparent: true}]}\n"},
 		"group beside is":         {deferred, strings.Replace(deferred, "is:", "group: {kinds: [block]}, is:", 1)},
 		"unknown grouping kind":   {"        escape: go_build_line\n", "        group: {kinds: [blocks]}\n"},
@@ -123,7 +123,7 @@ func TestMappingErrors(t *testing.T) {
 		"kind twice in a group":   {"    - binary_expression\n", "    - binary_expression\n    - binary_expression\n"},
 		"group in itself":         {"  _type: [_simple_type,", "  _type: [_simple_type, _type,"},
 		"unknown shared selector": {deferred, "  defer_statement: {use: missing}\n"},
-		"unknown shared in case":  {deferred, "  defer_statement: {cases: [{when: [{has: {child: [_expression]}}], use: missing}, {is: block, parts: {items: {child: [_expression]}}}]}\n"},
+		"unknown shared in case":  {deferred, "  defer_statement: {cases: [{when: [{has: {child: [_expression]}}], use: missing}, {is: defer, parts: {body: {child: [_expression]}}}]}\n"},
 	} {
 		if strings.Count(whole, c.old) != 1 {
 			t.Fatalf("%s: the text to replace occurs %d times", name, strings.Count(whole, c.old))
@@ -161,10 +161,10 @@ func TestKeysWithoutAMeaning(t *testing.T) {
 	}
 	const (
 		when = "when: [{has: {child: [_expression]}}]"
-		rest = "is: block, parts: {items: {child: [_expression]}}"
+		rest = "is: defer, parts: {body: {child: [_expression]}}"
 		last = ", {" + rest + "}]}"
 	)
-	body := func(s string) string { return "{is: block, parts: {items: " + s + "}}" }
+	body := func(s string) string { return "{is: defer, parts: {body: " + s + "}}" }
 	file := func(c string) string { return "{cases: [{" + when + ", " + c + "}" + last }
 	for name, c := range map[string]struct{ bad, good string }{
 		"when on an entry":              {"{" + when + ", " + rest + "}", file(rest)},

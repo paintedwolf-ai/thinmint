@@ -260,7 +260,7 @@ kinds:
       - {is: entry, set: {space: {from: {child: ["'type'", "'typeof'"]}, values: {type: type, typeof: type}}}, parts: {value: {field: name}}}
   import_alias:
     is: binding
-    set: {declares: true, scope: block, constant: true}
+    set: {declares: true}
     parts:
       values: {any: [{child: [nested_identifier]}, {child: [identifier], at: 2}]}
       targets: {child: [identifier], at: first}
@@ -293,7 +293,7 @@ kinds:
           targets: {is: member, parts: {object: {is: name, set: {text: module}}, name: {is: name, set: {text: exports}}}}
       - {when: [{has: {child: ["'namespace'"]}}], opaque: a global name for scripts that load this file}
       - is: binding
-        set: {declares: true, scope: module, constant: true}
+        set: {declares: true}
         parts: {values: {field: value}, targets: {is: name, set: {text: default}}}
   export_clause: {transparent: true}
   namespace_export: {transparent: true}
@@ -307,7 +307,7 @@ kinds:
   lexical_declaration:
     every: {child: [variable_declarator]}
     is: binding
-    set: {declares: true, scope: block, constant: {has: {field: kind, where: [{kind: ["'const'"]}]}}}
+    set: {declares: true}
     parts:
       type: {in: [{item: true}, {field: type}]}
       values:
@@ -318,7 +318,7 @@ kinds:
   variable_declaration:
     every: {child: [variable_declarator]}
     is: binding
-    set: {declares: true, scope: function}
+    set: {declares: true}
     parts:
       type: {in: [{item: true}, {field: type}]}
       values:
@@ -329,15 +329,15 @@ kinds:
   variable_declarator: {transparent: true, ignores: {"'!'": the compiler alone checks it}}
   function_declaration:
     is: function
-    set: {own_self: true, name: {from: {field: name}}, async: {has: {child: ["'async'"]}}}
+    set: {name: {from: {field: name}}}
     parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
   generator_function_declaration:
     is: function
-    set: {own_self: true, name: {from: {field: name}}, async: {has: {child: ["'async'"]}}, generator: true}
+    set: {name: {from: {field: name}}}
     parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
   function_signature:
     is: function
-    set: {name: {from: {field: name}}, async: {has: {child: ["'async'"]}}}
+    set: {name: {from: {field: name}}}
     parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}
   formal_parameters: {transparent: true}
   required_parameter:
@@ -351,7 +351,7 @@ kinds:
         set: {variadic: list}
         parts: {annotations: {field: decorator}, target: {in: [{field: pattern}, {child: [pattern]}]}, type: {field: type}}
       - is: parameter
-        set: {member: {has: {child: [accessibility_modifier, override_modifier, "'readonly'"]}}}
+        
         parts: {annotations: {field: decorator}, target: {field: pattern}, type: {field: type}, default: {field: value}}
   optional_parameter:
     cases:
@@ -361,7 +361,7 @@ kinds:
         parts: {arguments: {all: [{field: type}, {is: literal, set: {form: "null", value: undefined}}]}}
         ignores: {name: a label with no meaning}
       - is: parameter
-        set: {member: {has: {child: [accessibility_modifier, override_modifier, "'readonly'"]}}}
+        
         parts: {annotations: {field: decorator}, target: {field: pattern}, type: {field: type}, default: {field: value}}
   accessibility_modifier: {transparent: none, ignores: {any: the compiler alone checks it}}
   override_modifier: {transparent: none}
@@ -371,11 +371,11 @@ kinds:
     parts: {annotations: {use: decorators}, type_parameters: {field: type_parameters}, bases: {use: bases}, members: {field: body}}
   abstract_class_declaration:
     is: class
-    set: {form: class, space: value, name: {from: {field: name}}, abstract: {has: {child: ["'abstract'"]}}}
+    set: {form: class, space: value, name: {from: {field: name}}}
     parts: {annotations: {use: decorators}, type_parameters: {field: type_parameters}, bases: {use: bases}, members: {field: body}}
   class:
     is: class
-    set: {form: class, scope: self, space: value, name: {from: {field: name}}}
+    set: {form: class, space: value, name: {from: {field: name}}}
     parts: {annotations: {field: decorator}, type_parameters: {field: type_parameters}, bases: {use: bases}, members: {field: body}}
   class_heritage: {transparent: true}
   extends_clause: {transparent: true}
@@ -390,9 +390,6 @@ kinds:
       - is: field
         set:
           name: {from: {field: name}, decode: js_name}
-          static: {has: {child: ["'static'"]}}
-          abstract: {has: {child: ["'abstract'"]}}
-          private: {has: {use: hidden}}
         parts: {annotations: {field: decorator}, type: {field: type}, value: {field: value}}
   method_definition:
     ignores: {"'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it}
@@ -416,24 +413,20 @@ kinds:
           key: {use: key}
           value:
             is: function
-            set: {own_self: true, async: {has: {child: ["'async'"]}}, generator: {has: {child: ["'*'"]}}}
+            
             parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
       - when: [{has: {child: ["'get'"]}}]
         is: field
-        set: {name: {from: {field: name}, decode: js_name}, static: {has: {child: ["'static'"]}}, private: {has: {use: hidden}}}
+        set: {name: {from: {field: name}, decode: js_name}}
         parts: {annotations: {leading: [decorator]}, getter: {is: function, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}}}
       - when: [{has: {child: ["'set'"]}}]
         is: field
-        set: {name: {from: {field: name}, decode: js_name}, static: {has: {child: ["'static'"]}}, private: {has: {use: hidden}}}
+        set: {name: {from: {field: name}, decode: js_name}}
         parts: {annotations: {leading: [decorator]}, setter: {is: function, parts: {parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}}}
       - is: function
         set:
           name: {from: {field: name}, decode: js_name}
-          async: {has: {child: ["'async'"]}}
-          generator: {has: {child: ["'*'"]}}
-          static: {has: {child: ["'static'"]}}
-          private: {has: {use: hidden}}
         parts: {annotations: {leading: [decorator]}, type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
   # In a class it is an overload, and the method with the body follows.
   method_signature:
@@ -445,19 +438,15 @@ kinds:
       - is: function
         set:
           name: {from: {field: name}, decode: js_name}
-          async: {has: {child: ["'async'"]}}
-          generator: {has: {child: ["'*'"]}}
-          static: {has: {child: ["'static'"]}}
-          private: {has: {use: hidden}}
         parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}
   abstract_method_signature:
     ignores: {"'?'": the compiler alone checks it}
     cases:
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
-      - {when: [{has: {child: ["'get'"]}}], is: field, set: {name: {from: {field: name}, decode: js_name}, abstract: true}, parts: {type: {field: return_type}}, ignores: {parameters: a getter has none}}
-      - {when: [{has: {child: ["'set'"]}}], is: field, set: {name: {from: {field: name}, decode: js_name}, abstract: true}, parts: {setter: {is: function, parts: {parameters: {field: parameters}, result: {field: return_type}}}}}
+      - {when: [{has: {child: ["'get'"]}}], is: field, set: {name: {from: {field: name}, decode: js_name}}, parts: {type: {field: return_type}}, ignores: {parameters: a getter has none}}
+      - {when: [{has: {child: ["'set'"]}}], is: field, set: {name: {from: {field: name}, decode: js_name}}, parts: {setter: {is: function, parts: {parameters: {field: parameters}, result: {field: return_type}}}}}
       - is: function
-        set: {name: {from: {field: name}, decode: js_name}, generator: {has: {child: ["'*'"]}}, abstract: true}
+        set: {name: {from: {field: name}, decode: js_name}}
         parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}
   interface_declaration:
     is: class
@@ -469,9 +458,9 @@ kinds:
     ignores: {"'?'": the compiler alone checks it, "'readonly'": the compiler alone checks it}
     cases:
       - {when: [{of: {field: name}, kind: [computed_property_name]}], opaque: a member whose name is computed}
-      - {is: field, set: {name: {from: {field: name}, decode: js_name}, static: {has: {child: ["'static'"]}}, private: {has: {use: hidden}}}, parts: {type: {field: type}}}
-  call_signature: {is: function, set: {abstract: true}, parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}}
-  construct_signature: {is: function, set: {name: <init>, abstract: true}, parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: type}}, ignores: {"'abstract'": the compiler alone checks it}}
+      - {is: field, set: {name: {from: {field: name}, decode: js_name}}, parts: {type: {field: type}}}
+  call_signature: {is: function, parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: return_type}}}
+  construct_signature: {is: function, set: {name: <init>}, parts: {type_parameters: {field: type_parameters}, parameters: {field: parameters}, result: {field: type}}, ignores: {"'abstract'": the compiler alone checks it}}
   index_signature: {opaque: any name can be a member}
   mapped_type_clause: {transparent: true}
   type_alias_declaration:
@@ -485,7 +474,7 @@ kinds:
   enum_body:
     every: {split: "','"}
     is: field
-    set: {static: true, name: {from: {any: [{field: name}, {in: [{child: [enum_assignment]}, {field: name}]}]}, decode: js_name}}
+    set: {name: {from: {any: [{field: name}, {in: [{child: [enum_assignment]}, {field: name}]}]}, decode: js_name}}
     parts: {value: {in: [{child: [enum_assignment]}, {field: value}]}}
   enum_assignment: {transparent: true}
   internal_module:
@@ -511,13 +500,13 @@ kinds:
       - when: [{has: {in: [{child: [assignment_expression]}, {child: ["'using'"]}]}}]
         is: resource
         parts:
-          items: {every: {child: [assignment_expression]}, is: binding, set: {declares: true, scope: block, constant: true}, parts: {values: {in: [{item: true}, {field: right}]}, targets: {in: [{item: true}, {field: left}]}}}
+          items: {every: {child: [assignment_expression]}, is: binding, set: {declares: true}, parts: {values: {in: [{item: true}, {field: right}]}, targets: {in: [{item: true}, {field: left}]}}}
           body: {any: [{following: [any], as: block}, {is: block}]}
       - when: [{has: {in: [{child: [await_expression]}, {child: [assignment_expression]}, {child: ["'using'"]}]}}]
         is: resource
-        set: {async: true}
+        
         parts:
-          items: {every: {in: [{child: [await_expression]}, {child: [assignment_expression]}]}, is: binding, set: {declares: true, scope: block, constant: true}, parts: {values: {in: [{item: true}, {field: right}]}, targets: {in: [{item: true}, {field: left}]}}}
+          items: {every: {in: [{child: [await_expression]}, {child: [assignment_expression]}]}, is: binding, set: {declares: true}, parts: {values: {in: [{item: true}, {field: right}]}, targets: {in: [{item: true}, {field: left}]}}}
           body: {any: [{following: [any], as: block}, {is: block}]}
       - {transparent: true}
   empty_statement: {is: block}
@@ -530,18 +519,18 @@ kinds:
           - {is: arm, parts: {test: {field: condition}, body: {field: consequence, as: block}}}
           - {every: {field: alternative}, is: arm, parts: {body: {in: [{item: true}, {child: [statement]}], as: block}}}
   else_clause: {transparent: true}
-  switch_statement: {is: branch, set: {breakable: true}, parts: {subject: {field: value}, arms: {field: body}}}
+  switch_statement: {is: branch, parts: {subject: {field: value}, arms: {field: body}}}
   switch_body: {transparent: true}
   switch_case:
     is: arm
-    set: {falls: true}
+    
     parts:
       patterns: {is: pattern, set: {form: value, op: same}, parts: {value: {field: value}}}
       body: {any: [{field: body, as: block}, {is: block}]}
-  switch_default: {is: arm, set: {falls: true}, parts: {body: {any: [{field: body, as: block}, {is: block}]}}}
+  switch_default: {is: arm, parts: {body: {any: [{field: body, as: block}, {is: block}]}}}
   for_statement:
     is: loop
-    set: {form: while, tests: before}
+    set: {form: while}
     parts:
       init: {field: initializer, where: [{kind: [expression, lexical_declaration, sequence_expression, variable_declaration]}]}
       test: {field: condition, where: [{kind: [expression, sequence_expression]}]}
@@ -552,19 +541,19 @@ kinds:
     cases:
       - when: [{has: {field: kind, where: [{kind: ["'var'"]}]}}]
         is: loop
-        set: {form: each, binds: {from: {field: operator}, values: {in: key, of: default}}, async: {has: {child: ["'await'"]}}}
-        parts: {over: {field: right}, target: {is: binding, set: {declares: true, scope: function}, parts: {targets: {field: left}}}, body: {field: body, as: block}}
+        set: {form: each, binds: {from: {field: operator}, values: {in: key, of: default}}}
+        parts: {over: {field: right}, target: {is: binding, set: {declares: true}, parts: {targets: {field: left}}}, body: {field: body, as: block}}
         ignores: {kind: the case is chosen by it, value: an old form that gives the name a value before the loop}
       - when: [{has: {field: kind}}]
         is: loop
-        set: {form: each, binds: {from: {field: operator}, values: {in: key, of: default}}, async: {has: {child: ["'await'"]}}}
+        set: {form: each, binds: {from: {field: operator}, values: {in: key, of: default}}}
         parts: {over: {field: right}, target: {field: left}, body: {field: body, as: block}}
         ignores: {kind: the case is chosen by it, value: an old form that gives the name a value before the loop}
       - is: loop
-        set: {form: each, binds: {from: {field: operator}, values: {in: key, of: default}}, async: {has: {child: ["'await'"]}}}
+        set: {form: each, binds: {from: {field: operator}, values: {in: key, of: default}}}
         parts: {over: {field: right}, target: {is: binding, parts: {targets: {field: left}}}, body: {field: body, as: block}}
-  while_statement: {is: loop, set: {form: while, tests: before}, parts: {test: {field: condition}, body: {field: body, as: block}}}
-  do_statement: {is: loop, set: {form: while, tests: after}, parts: {test: {field: condition}, body: {field: body, as: block}}}
+  while_statement: {is: loop, set: {form: while}, parts: {test: {field: condition}, body: {field: body, as: block}}}
+  do_statement: {is: loop, set: {form: while}, parts: {test: {field: condition}, body: {field: body, as: block}}}
   labeled_statement: {is: block, set: {label: {from: {field: label}}}, parts: {items: {field: body}}}
   statement_identifier: {transparent: none}
   break_statement: {is: exit, set: {form: break, label: {from: {field: label}}}}
@@ -607,10 +596,10 @@ kinds:
         parts: {tag: {field: function}, parts: {in: [{field: arguments}, {child: [escape_sequence, string_fragment, template_substitution]}]}}
       - when: [{nearest: {of: [_chain_end], is: [parenthesized_expression]}}, {nearest: {of: [do_statement, if_statement, switch_statement, while_statement, call_expression, member_expression, subscript_expression], is: [call_expression, member_expression, subscript_expression]}}]
         is: call
-        set: {closed: true, form: plain, optional: {has: {any: [{child: ["'?.'"]}, {field: optional_chain}]}}}
+        set: {form: plain}
         parts: {callee: {field: function}, type_arguments: {field: type_arguments}, arguments: {field: arguments, as: argument}}
       - is: call
-        set: {form: plain, optional: {has: {any: [{child: ["'?.'"]}, {field: optional_chain}]}}}
+        set: {form: plain}
         parts: {callee: {field: function}, type_arguments: {field: type_arguments}, arguments: {field: arguments, as: argument}}
   new_expression:
     cases:
@@ -630,10 +619,10 @@ kinds:
       - {when: [{has: {self: true}}], use: grouping}
       - when: [{nearest: {of: [_chain_end], is: [parenthesized_expression]}}, {nearest: {of: [do_statement, if_statement, switch_statement, while_statement, call_expression, member_expression, subscript_expression], is: [call_expression, member_expression, subscript_expression]}}]
         is: member
-        set: {closed: true, optional: {has: {field: optional_chain}}}
+        
         parts: {object: {field: object}, name: {field: property}}
       - is: member
-        set: {optional: {has: {field: optional_chain}}}
+        
         parts: {object: {field: object}, name: {field: property}}
   nested_identifier: {is: member, parts: {object: {field: object}, name: {field: property}}}
   subscript_expression:
@@ -641,24 +630,24 @@ kinds:
       - {when: [{has: {self: true}}], use: grouping}
       - when: [{nearest: {of: [_chain_end], is: [parenthesized_expression]}}, {nearest: {of: [do_statement, if_statement, switch_statement, while_statement, call_expression, member_expression, subscript_expression], is: [call_expression, member_expression, subscript_expression]}}]
         is: index
-        set: {closed: true, optional: {has: {field: optional_chain}}}
+        
         parts: {object: {field: object}, keys: {field: index}}
       - is: index
-        set: {optional: {has: {field: optional_chain}}}
+        
         parts: {object: {field: object}, keys: {field: index}}
   optional_chain: {transparent: none}
   arrow_function:
     cases:
       - when: [{of: {field: body}, kind: [statement_block]}]
         is: lambda
-        set: {parameters_only: true, value: explicit, async: {has: {child: ["'async'"]}}}
+        set: {value: explicit}
         parts:
           parameters: {any: [{every: {field: parameter}, is: parameter, parts: {target: {item: true}}}, {field: parameters}]}
           result: {field: return_type}
           body: {field: body}
         ignores: {type_parameters: they only name types}
       - is: lambda
-        set: {parameters_only: true, value: last, async: {has: {child: ["'async'"]}}}
+        set: {value: last}
         parts:
           parameters: {any: [{every: {field: parameter}, is: parameter, parts: {target: {item: true}}}, {field: parameters}]}
           result: {field: return_type}
@@ -666,12 +655,12 @@ kinds:
         ignores: {type_parameters: they only name types}
   function_expression:
     is: lambda
-    set: {value: explicit, own_self: true, async: {has: {child: ["'async'"]}}}
+    set: {value: explicit}
     parts: {name: {field: name}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
     ignores: {type_parameters: they only name types}
   generator_function:
     is: lambda
-    set: {value: explicit, own_self: true, async: {has: {child: ["'async'"]}}, generator: true}
+    set: {value: explicit}
     parts: {name: {field: name}, parameters: {field: parameters}, result: {field: return_type}, body: {field: body}}
     ignores: {type_parameters: they only name types}
   assignment_expression: {is: binding, parts: {values: {field: right}, targets: {field: left}}}
@@ -684,10 +673,10 @@ kinds:
       - {when: [{has: {self: true}}], use: grouping}
       - when: [{has: {any: [{field: argument, after: "'++'"}, {field: argument, after: "'--'"}]}}]
         is: binding
-        set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}, gives: after}
+        set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}}
         parts: {values: {use: one}, targets: {field: argument}}
       - is: binding
-        set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}, gives: before}
+        set: {op: {from: {field: operator}, values: {"++": add, "--": sub}}}
         parts: {values: {use: one}, targets: {field: argument}}
   unary_expression:
     cases:
@@ -717,8 +706,8 @@ kinds:
       - {is: await, parts: {value: {child: [expression]}}}
   yield_expression:
     cases:
-      - {when: [{has: {child: ["'*'"]}}], is: block, parts: {items: {child: [expression]}}}
-      - {is: block, parts: {items: {child: [expression]}}}
+      - {when: [{has: {child: ["'*'"]}}], is: yield, set: {form: each}, parts: {value: {child: [expression]}}}
+      - {is: yield, set: {form: one}, parts: {value: {child: [expression]}}}
   as_expression:
     cases:
       - {when: [{has: {child: ["'const'"]}}], child: [expression]}

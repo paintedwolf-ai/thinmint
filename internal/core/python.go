@@ -430,15 +430,11 @@ func pyNodeAssignsName(n syntax.Node, targetName string) bool {
 	if !n.Valid() {
 		return false
 	}
-	// A Loop without a body is a comprehension for_in_clause, which has its own scope.
-	if n.Kind() == syntax.Loop && !n.One(syntax.PartBody).Valid() {
-		return false
-	}
 	if pyNodeBindsName(n, targetName) {
 		return true
 	}
 	switch n.Kind() {
-	case syntax.Function, syntax.Class, syntax.Lambda:
+	case syntax.Function, syntax.Class, syntax.Lambda, syntax.Comprehension:
 		return false
 	}
 	for _, ch := range n.Children() {
