@@ -266,8 +266,8 @@ kinds:
     - {is: await, parts: {value: {child: [_primary]}}}
   yield:
     cases:
-    - {when: [{has: {child: ["'from'"]}}], is: yield, set: {form: each}, parts: {value: {child: [_expression]}}}
-    - {is: yield, set: {form: one}, parts: {value: {child: [_expression, expression_list]}}}
+    - {when: [{has: {child: ["'from'"]}}], is: block, parts: {items: {child: [_expression]}}}
+    - {is: block, parts: {items: {child: [_expression, expression_list]}}}
   boolean_operator: {is: operator, set: {ops: {from: {field: operator}, values: {and: and, or: or}}}, parts: {operands: {all: [{field: left}, {field: right}]}}}
   not_operator: {is: operator, set: {ops: not}, parts: {operands: {field: argument}}}
   comparison_operator: {is: operator, set: {ops: {from: {field: operators}, values: {"==": eq, "!=": ne, "<>": ne, "<": lt, "<=": le, ">": gt, ">=": ge, is: identity, "is not": not_identity, in: in, "not in": not_in}}}, parts: {operands: {child: [_primary]}}}
@@ -294,10 +294,10 @@ kinds:
     - {is: collection, set: {form: tuple}, parts: {entries: {use: elements}}}
   dictionary: {is: collection, set: {form: map}, parts: {entries: {child: [pair, dictionary_splat]}}}
   pair: {is: entry, parts: {key: {field: key}, value: {field: value}}}
-  list_comprehension: {is: comprehension, set: {form: list}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
-  set_comprehension: {is: comprehension, set: {form: set}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
-  dictionary_comprehension: {is: comprehension, set: {form: map}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
-  generator_expression: {is: comprehension, set: {form: lazy}, parts: {entry: {field: body, as: entry}, clauses: {child: [for_in_clause, if_clause]}}}
+  list_comprehension: {is: block, parts: {items: {all: [{field: body}, {child: [for_in_clause, if_clause]}]}}}
+  set_comprehension: {is: block, parts: {items: {all: [{field: body}, {child: [for_in_clause, if_clause]}]}}}
+  dictionary_comprehension: {is: block, parts: {items: {all: [{field: body}, {child: [for_in_clause, if_clause]}]}}}
+  generator_expression: {is: block, parts: {items: {all: [{field: body}, {child: [for_in_clause, if_clause]}]}}}
   for_in_clause: {is: loop, set: {form: each, async: {has: {child: ["'async'"]}}}, parts: {target: {field: left}, over: {field: right}}}
 
   # Literals

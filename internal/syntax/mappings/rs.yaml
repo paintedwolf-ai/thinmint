@@ -328,7 +328,7 @@ kinds:
   return_expression: {is: exit, set: {form: return}, parts: {value: {child: [expression]}}}
   break_expression: {is: exit, set: {form: break, label: {from: {use: label}}}, parts: {value: {child: [expression]}}}
   continue_expression: {is: exit, set: {form: continue, label: {from: {use: label}}}}
-  yield_expression: {is: yield, set: {form: one}, parts: {value: {child: [expression]}}}
+  yield_expression: {is: block, parts: {items: {child: [expression]}}}
 
   # Expressions
   call_expression:
@@ -401,7 +401,7 @@ kinds:
   # [x; n] evaluates x once and repeats the value n times.
   array_expression:
     cases:
-      - {when: [{has: {field: length}}], is: comprehension, set: {form: list}, parts: {clauses: {is: range, parts: {from: {is: literal, set: {form: number, number: integer, value: "0"}}, to: {field: length}}}, entry: {child: [expression], as: entry}}, ignores: {attribute_item: a lint mark}}
+      - {when: [{has: {field: length}}], is: block, parts: {items: {all: [{is: range, parts: {from: {is: literal, set: {form: number, number: integer, value: "0"}}, to: {field: length}}}, {child: [expression]}]}}, ignores: {attribute_item: a lint mark}}
       - {is: collection, set: {form: list}, parts: {entries: {child: [expression, attribute_item], as: entry}}}
   tuple_expression: {is: collection, set: {form: tuple}, parts: {entries: {child: [expression, attribute_item], as: entry}}}
   unit_expression: {is: collection, set: {form: tuple}}

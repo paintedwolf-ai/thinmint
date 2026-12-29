@@ -717,8 +717,8 @@ kinds:
       - {is: await, parts: {value: {child: [expression]}}}
   yield_expression:
     cases:
-      - {when: [{has: {child: ["'*'"]}}], is: yield, set: {form: each}, parts: {value: {child: [expression]}}}
-      - {is: yield, set: {form: one}, parts: {value: {child: [expression]}}}
+      - {when: [{has: {child: ["'*'"]}}], is: block, parts: {items: {child: [expression]}}}
+      - {is: block, parts: {items: {child: [expression]}}}
   as_expression:
     cases:
       - {when: [{has: {child: ["'const'"]}}], child: [expression]}

@@ -47,8 +47,6 @@ var shapes = parseShapes(map[Kind][2]string{
 	Try:      {"body! handlers*:handler otherwise finally", ""},
 	Handler:  {"types* target body!", ""},
 	Resource: {"items* body!", "async"},
-	Defer:    {"body!", ""},
-	Yield:    {"value", "form=one|each"},
 
 	Call:          {"callee type_arguments* arguments*:argument", "form=plain|construct|element|macro optional closed"},
 	Argument:      {"value! pattern:pattern test", "label=text spread=list|map"},
@@ -62,10 +60,8 @@ var shapes = parseShapes(map[Kind][2]string{
 	Entry:         {"key value!", "spread=list|map space=type computed"},
 	OperatorNode:  {"operands*!", "ops=operator view=array"},
 	Conversion:    {"value! type pattern:pattern spec", "form=cast|checked|present|test|format erased"},
-	Range:         {"from to step", "inclusive"},
-	Comprehension: {"clauses* entry:entry", "form=list|map|set|lazy"},
-	Await:         {"value!", ""},
-	Spawn:         {"body!", ""},
+	Range:        {"from to step", "inclusive"},
+	Await:        {"value!", ""},
 
 	Pattern: {"parts* type value", "form=any|bind|value|list|record|type|alternatives op=eq|same name=text"},
 	Type:    {"name arguments*", "nullable space=value form=named|list|array|map|tuple|record|function|pointer|channel|union|intersection"},

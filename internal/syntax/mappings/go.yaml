@@ -631,8 +631,8 @@ kinds:
         parts: {values: {field: right}, targets: {in: [{field: left}, {child: [_expression]}]}}
       - transparent: true
   send_statement: {is: operator, set: {ops: send}, parts: {operands: {all: [{field: channel}, {field: value}]}}}
-  go_statement: {is: spawn, parts: {body: {child: [_expression]}}}
-  defer_statement: {is: defer, parts: {body: {child: [_expression]}}}
+  go_statement: {is: block, parts: {items: {child: [_expression]}}}
+  defer_statement: {is: block, parts: {items: {child: [_expression]}}}
 
   # Expressions
   identifier:

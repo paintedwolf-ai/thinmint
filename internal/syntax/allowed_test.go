@@ -171,7 +171,7 @@ func TestMappingsReadWhatGrammarsAllow(t *testing.T) {
 			short.groups = map[string][]string{"_expression": m.groups["_expression"][1:]}
 			short.kinds = map[string]*rule{
 				"index_expression": {Is: Index, Parts: map[Part]*rule{PartObject: {Field: "operand"}}},
-				"go_statement":     {Is: Spawn},
+				"go_statement":     {Is: Block},
 				"nil":              m.kinds["nil"], "call_expression": m.kinds["call_expression"],
 			}
 			if got, want := neverRead(&short, types), []string{"the group _expression", "go_statement: the child call_expression", "go_statement: the child index_expression", "go_statement: the child nil", "index_expression: the field index"}; !slices.Equal(got, want) {
