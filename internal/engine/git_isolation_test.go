@@ -153,18 +153,37 @@ func TestProductionGitPreservesIntentionalAlternateIndex(t *testing.T) {
 // scans the specified repository even when the process working directory is a
 // different Git repository.
 func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
-	initRepo := func(file, body string) string {
+	initRepo := func(file, body, helperBody string) string {
 		dir := t.TempDir()
 		testgit.Run(t, dir, "init", "-q")
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		testgit.Run(t, dir, "add", file)
+		if err := os.MkdirAll(filepath.Join(dir, "mixed"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "mixed", "helper.py"), []byte(helperBody), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testgit.Run(t, dir, "add", file, "mixed/helper.py")
 		testgit.Run(t, dir, "commit", "-qm", "base")
 		return dir
 	}
-	repoA := initRepo("test_cwd.py", "def test_from_cwd():\n    assert True\n")
-	repoB := initRepo("test_target.py", "def test_from_dir():\n    assert True\n")
+	repoA := initRepo("test_cwd.py", "def test_from_cwd():\n    assert True\n", "def helper():\n    return 1\n")
+	repoB := initRepo("test_target.py", "def test_from_dir():\n    assert True\n", "def helper():\n    return 2\n")
+	repoBHead := strings.TrimSpace(testgit.Run(t, repoB, "rev-parse", "HEAD"))
+
+	// Make repoA dirty with an uncommitted test change and untracked test files
+	// so any fallback to the process working directory leaks into repoB's scan.
+	if err := os.WriteFile(filepath.Join(repoA, "test_cwd.py"), []byte("def test_from_cwd():\n    assert 1 == 1\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repoA, "test_untracked_a.py"), []byte("def test_untracked_a():\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repoA, "mixed", "test_mixed_a.py"), []byte("def test_mixed_a():\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	t.Chdir(repoA)
 	testgit.IsolateProcess(t)
@@ -177,19 +196,85 @@ func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rep, err := Scan(plan, Options{Dir: repoB, Severity: "low"})
+	// Clean repoB without Base: only repoB's test, no uncommitted test changes,
+	// and no untracked warnings from repoA.
+	repClean, err := Scan(plan, Options{Dir: repoB, Severity: "low"})
 	if err != nil {
 		t.Fatalf("Scan(Options{Dir: repoB}) failed: %v", err)
 	}
-	if len(rep.Groups) != 1 || rep.Groups[0].Declaration.Path != "test_target.py" || rep.Groups[0].Test != "test_from_dir" {
-		t.Fatalf("Scan(Options{Dir: repoB}) = %+v, want only test_target.py::test_from_dir (not cwd repoA)", rep.Groups)
+	if len(repClean.Groups) != 1 || repClean.Groups[0].Declaration.Path != "test_target.py" || repClean.Groups[0].Test != "test_from_dir" {
+		t.Fatalf("Scan(Options{Dir: repoB}) = %+v, want only test_target.py::test_from_dir (not cwd repoA)", repClean.Groups)
+	}
+	if repClean.Run.UncommittedTestChanges {
+		t.Fatalf("Scan(Options{Dir: repoB}) on clean B reported UncommittedTestChanges=true")
+	}
+	if len(repClean.Run.Warnings) != 0 {
+		t.Fatalf("Scan(Options{Dir: repoB}) on B without untracked files reported warnings=%v, want none", repClean.Run.Warnings)
+	}
+
+	// Unchanged repoB with Base=HEAD: Run.Base matches repoB's HEAD and no group is reported.
+	repUnchanged, err := Scan(plan, Options{Dir: repoB, Base: "HEAD", Severity: "low"})
+	if err != nil {
+		t.Fatalf("Scan(Options{Dir: repoB, Base: HEAD}) on unchanged B failed: %v", err)
+	}
+	if repUnchanged.Run.Base != repoBHead {
+		t.Fatalf("Scan(Options{Dir: repoB, Base: HEAD}) Run.Base = %q, want repoB HEAD %q", repUnchanged.Run.Base, repoBHead)
+	}
+	if len(repUnchanged.Groups) != 0 {
+		t.Fatalf("Scan(Options{Dir: repoB, Base: HEAD}) on unchanged B = %+v, want no groups", repUnchanged.Groups)
+	}
+
+	// Named folder with mixed content when repoB has no untracked test in it:
+	// Run.UnanalyzedPaths must be empty (must not report repoA's mixed/test_mixed_a.py).
+	repMixedClean, err := Scan(plan, Options{Dir: repoB, Paths: []string{"mixed"}, Severity: "low"})
+	if err != nil {
+		t.Fatalf("Scan(Options{Dir: repoB, Paths: [mixed]}) on clean B failed: %v", err)
+	}
+	if len(repMixedClean.Run.UnanalyzedPaths) != 0 {
+		t.Fatalf("Scan(Options{Dir: repoB, Paths: [mixed]}) without untracked test in B reported UnanalyzedPaths=%+v, want none", repMixedClean.Run.UnanalyzedPaths)
+	}
+
+	// Put a different untracked test file in repoB's root and in repoB/mixed:
+	// warnings and Run.UnanalyzedPaths must name ONLY repoB's files.
+	if err := os.WriteFile(filepath.Join(repoB, "test_untracked_b.py"), []byte("def test_untracked_b():\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	repUntracked, err := Scan(plan, Options{Dir: repoB, Severity: "low"})
+	if err != nil {
+		t.Fatalf("Scan(Options{Dir: repoB}) with untracked file in B failed: %v", err)
+	}
+	if len(repUntracked.Run.Warnings) != 1 || !strings.Contains(repUntracked.Run.Warnings[0], "test_untracked_b.py") || strings.Contains(repUntracked.Run.Warnings[0], "test_untracked_a.py") {
+		t.Fatalf("Scan(Options{Dir: repoB}) warnings = %v, want only test_untracked_b.py", repUntracked.Run.Warnings)
+	}
+
+	if err := os.WriteFile(filepath.Join(repoB, "mixed", "test_mixed_b.py"), []byte("def test_mixed_b():\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	repMixedUntracked, err := Scan(plan, Options{Dir: repoB, Paths: []string{"mixed"}, Severity: "low"})
+	if err != nil {
+		t.Fatalf("Scan(Options{Dir: repoB, Paths: [mixed]}) with untracked test in B failed: %v", err)
+	}
+	if len(repMixedUntracked.Run.UnanalyzedPaths) != 1 ||
+		repMixedUntracked.Run.UnanalyzedPaths[0].Path != "mixed" ||
+		!strings.Contains(repMixedUntracked.Run.UnanalyzedPaths[0].Reason, "mixed/test_mixed_b.py") ||
+		strings.Contains(repMixedUntracked.Run.UnanalyzedPaths[0].Reason, "mixed/test_mixed_a.py") {
+		t.Fatalf("Scan(Options{Dir: repoB, Paths: [mixed]}) UnanalyzedPaths = %+v, want only mixed/test_mixed_b.py", repMixedUntracked.Run.UnanalyzedPaths)
+	}
+
+	// Modify repoB's tracked test file: without Base, UncommittedTestChanges must be true.
+	if err := os.WriteFile(filepath.Join(repoB, "test_target.py"), []byte("def test_from_dir():\n    assert 1 == 1\n    assert True\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	repDirty, err := Scan(plan, Options{Dir: repoB, Severity: "low"})
+	if err != nil {
+		t.Fatalf("Scan(Options{Dir: repoB}) on changed B failed: %v", err)
+	}
+	if !repDirty.Run.UncommittedTestChanges {
+		t.Fatalf("Scan(Options{Dir: repoB}) on changed B reported UncommittedTestChanges=false, want true")
 	}
 
 	// Hostile inherited Git local env vars (including GIT_COMMON_DIR) pointing to repoA
 	// must not redirect Options.Dir away from repoB (including base-commit lookup).
-	if err := os.WriteFile(filepath.Join(repoB, "test_target.py"), []byte("def test_from_dir():\n    assert 1 == 1\n    assert True\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	testgit.Run(t, repoB, "add", "test_target.py")
 	t.Setenv("GIT_COMMON_DIR", filepath.Join(repoA, ".git"))
 	t.Setenv("GIT_DIR", filepath.Join(repoA, ".git"))
@@ -200,7 +285,10 @@ func TestScanOptionsDirIgnoresProcessWorkingDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Scan(Options{Dir: repoB, Base: HEAD}) under hostile GIT_COMMON_DIR failed: %v", err)
 	}
-	if len(repEnv.Groups) != 1 || repEnv.Groups[0].Declaration.Path != "test_target.py" || repEnv.Groups[0].Test != "test_from_dir" {
-		t.Fatalf("Scan(Options{Dir: repoB, Base: HEAD}) under hostile GIT_COMMON_DIR = %+v, want only test_target.py::test_from_dir", repEnv.Groups)
+	if repEnv.Run.Base != repoBHead {
+		t.Fatalf("Scan(Options{Dir: repoB, Base: HEAD}) Run.Base = %q, want repoB HEAD %q", repEnv.Run.Base, repoBHead)
+	}
+	if len(repEnv.Groups) != 1 || repEnv.Groups[0].Declaration.Path != "test_target.py" || repEnv.Groups[0].Test != "test_from_dir" || repEnv.Groups[0].Change != "modified" {
+		t.Fatalf("Scan(Options{Dir: repoB, Base: HEAD}) under hostile GIT_COMMON_DIR = %+v, want modified test_target.py::test_from_dir", repEnv.Groups)
 	}
 }
