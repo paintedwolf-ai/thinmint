@@ -378,7 +378,21 @@ func isVitestTestCallback(fn syntax.Node) bool {
 		return false
 	}
 	callee := call.One(syntax.PartCallee)
-	return callee.Valid() && callee.Kind() == syntax.Name && (callee.Name() == "test" || callee.Name() == "it")
+	if !callee.Valid() {
+		return false
+	}
+	if callee.Kind() == syntax.Name && (callee.Name() == "test" || callee.Name() == "it") {
+		return true
+	}
+	if callee.Kind() == syntax.Call {
+		if mc := callee.One(syntax.PartCallee); mc.Valid() && mc.Kind() == syntax.Member {
+			obj := mc.One(syntax.PartObject)
+			name := mc.One(syntax.PartName)
+			return obj.Valid() && obj.Kind() == syntax.Name && (obj.Name() == "test" || obj.Name() == "it") &&
+				name.Valid() && name.Name() == "each"
+		}
+	}
+	return false
 }
 
 func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc testScope) {
@@ -535,24 +549,58 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc testSc
 	}
 }
 
-func isWebTrackerOnlyCheck(call syntax.Node, env webEnv, outsideHandler bool) bool {
+func webCallIsCheckChain(call syntax.Node, env webEnv) bool {
+	if !call.Valid() || call.Kind() != syntax.Call {
+		return false
+	}
 	callee := call.One(syntax.PartCallee)
 	if !callee.Valid() {
 		return false
 	}
 	if callee.Kind() == syntax.Name {
-		if callee.Name() == "fail" || callee.Name() == "assert" {
+		return strings.HasPrefix(callee.Name(), "assert")
+	}
+	if callee.Kind() != syntax.Member {
+		return false
+	}
+	cur := callee
+	for cur.Valid() && cur.Kind() == syntax.Member {
+		if m := cur.One(syntax.PartName); m.Valid() && (strings.HasPrefix(m.Name(), "assert") || m.Name() == "should") {
 			return true
 		}
-		return outsideHandler && strings.HasPrefix(callee.Name(), "assert")
+		cur = cur.One(syntax.PartObject)
+	}
+	if !cur.Valid() {
+		return false
+	}
+	if cur.Kind() == syntax.Name && strings.HasPrefix(cur.Name(), "assert") {
+		return true
+	}
+	if cur.Kind() == syntax.Call {
+		if ec := cur.One(syntax.PartCallee); ec.Valid() && ec.Kind() == syntax.Name {
+			if ec.Name() == "expect" {
+				return true
+			}
+			if _, ok := env.expectAliases[ec.Name()]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isWebTrackerOnlyCheck(call syntax.Node, env webEnv, outsideHandler bool) bool {
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return false
+	}
+	if callee.Kind() == syntax.Name && (callee.Name() == "fail" || callee.Name() == "assert") {
+		return true
 	}
 	if callee.Kind() == syntax.Member {
 		obj := callee.One(syntax.PartObject)
 		name := callee.One(syntax.PartName)
-		if !obj.Valid() || !name.Valid() {
-			return false
-		}
-		if obj.Kind() == syntax.Name {
+		if obj.Valid() && obj.Kind() == syntax.Name && name.Valid() {
 			if obj.Name() == "assert" {
 				return true
 			}
@@ -569,34 +617,8 @@ func isWebTrackerOnlyCheck(call syntax.Node, env webEnv, outsideHandler bool) bo
 				return true
 			}
 		}
-		// Outside handlers, any member chain containing `assert*` or `should`,
-		// or starting with an `expect(...)` call (e.g. Chai), suppresses the finding.
-		cur := callee
-		for cur.Valid() && cur.Kind() == syntax.Member {
-			if outsideHandler {
-				if m := cur.One(syntax.PartName); m.Valid() && (strings.HasPrefix(m.Name(), "assert") || m.Name() == "should") {
-					return true
-				}
-			}
-			cur = cur.One(syntax.PartObject)
-		}
-		if outsideHandler && cur.Valid() {
-			if cur.Kind() == syntax.Name && strings.HasPrefix(cur.Name(), "assert") {
-				return true
-			}
-			if cur.Kind() == syntax.Call {
-				if ec := cur.One(syntax.PartCallee); ec.Valid() && ec.Kind() == syntax.Name {
-					if ec.Name() == "expect" {
-						return true
-					}
-					if _, ok := env.expectAliases[ec.Name()]; ok {
-						return true
-					}
-				}
-			}
-		}
 	}
-	return false
+	return outsideHandler && webCallIsCheckChain(call, env)
 }
 
 func (w *webWalker) matchExpectMatcher(call syntax.Node, fnName string, env webEnv) (Check, bool) {

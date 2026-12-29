@@ -278,6 +278,37 @@ test("bad", () => {
 		t.Fatalf("expected 1 T410 finding in ts test, got %d: %+v", got, pos.Findings)
 	}
 
+	// Positive: test.each parameter read as a value (not called) still reports.
+	eachPos := scanLang(t, "each.test.ts", `
+import { expect, test } from "vitest";
+test.each([["a", "bad"]])("x", (input, msg) => {
+	try {
+		load(input);
+	} catch (e) {
+		expect(e.message).toBe(msg);
+	}
+});
+`, WebConfig{HasVitest: true})
+	if got := countRule(eachPos, "T410"); got != 1 {
+		t.Fatalf("expected 1 T410 finding for test.each value param, got %d: %+v", got, eachPos.Findings)
+	}
+
+	// Control: .tsx callback parameter called in handler stays quiet.
+	tsxQuiet := scanLang(t, "cb.test.tsx", `
+import { expect, test } from "vitest";
+test("cb tsx", (finish) => {
+	try {
+		load("x");
+	} catch (e) {
+		expect(e.message).toBe("bad");
+		finish();
+	}
+});
+`, WebConfig{HasVitest: true})
+	if hasRule(tsxQuiet, "T410") {
+		t.Fatalf("tsx callback-in-handler control must not trigger T410: %+v", tsxQuiet.Findings)
+	}
+
 	// Positive: node/chai assert with content check on caught error.
 	posAssert := scanLang(t, "b.test.ts", `
 import assert from "node:assert";

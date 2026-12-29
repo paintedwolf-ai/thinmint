@@ -91,7 +91,7 @@ func (s *handlerTracker) evaluate(tree *syntax.Tree) []Check {
 		if insideUnconditionalLoop(h.stmt, h.testRoot) {
 			continue
 		}
-		if (h.lang == "js" || h.lang == "ts") && handlerUsesTestParam(h.testRoot, h.body) {
+		if isWebLang(h.lang) && handlerCallsTestParam(h.testRoot, h.body) {
 			continue
 		}
 		if hasCheckOutside(s.checks, h.testID, spansByTest[h.testID]) {
@@ -338,22 +338,53 @@ func extractHandlerErrName(h syntax.Node) string {
 	return ""
 }
 
-func handlerUsesTestParam(testRoot, body syntax.Node) bool {
+func isWebLang(lang string) bool {
+	return lang == "js" || lang == "ts" || lang == "tsx"
+}
+
+func handlerCallsTestParam(testRoot, body syntax.Node) bool {
 	if !testRoot.Valid() || !body.Valid() {
 		return false
 	}
+	params := map[string]bool{}
 	for _, p := range testRoot.All(syntax.PartParameters) {
 		if p.Kind() != syntax.Parameter {
 			continue
 		}
 		target := p.One(syntax.PartTarget)
 		if target.Valid() && target.Kind() == syntax.Name && target.Name() != "" {
-			if astReadsName(body, target.Name()) {
-				return true
-			}
+			params[target.Name()] = true
 		}
 	}
-	return false
+	if len(params) == 0 {
+		return false
+	}
+	found := false
+	var visit func(syntax.Node)
+	visit = func(n syntax.Node) {
+		if !n.Valid() || found {
+			return
+		}
+		if n.Kind() == syntax.Call {
+			callee := n.One(syntax.PartCallee)
+			if callee.Valid() && callee.Kind() == syntax.Name && params[callee.Name()] {
+				found = true
+				return
+			}
+			if callee.Valid() && callee.Kind() == syntax.Member {
+				obj := callee.One(syntax.PartObject)
+				if obj.Valid() && obj.Kind() == syntax.Name && params[obj.Name()] {
+					found = true
+					return
+				}
+			}
+		}
+		for _, ch := range n.Children() {
+			visit(ch)
+		}
+	}
+	visit(body)
+	return found
 }
 
 func insideUnconditionalLoop(stmt, testRoot syntax.Node) bool {
