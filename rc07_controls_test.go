@@ -3,6 +3,7 @@ package main
 import "testing"
 
 func TestShortCircuitComparison(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, tail string
 		match      bool
@@ -14,6 +15,7 @@ func TestShortCircuitComparison(t *testing.T) {
 		{"controls unresolved call", " or other('wrong')", false, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			r := lossScan(t, nil, map[string]string{
 				"calc.py":      "def total(x):\n    return x * 2\n\ndef log(text):\n    print(text)\n",
 				"test_calc.py": "import pytest\nfrom calc import log, total\n\ndef test_total():\n    total(60) == 120" + tc.tail + "\n",

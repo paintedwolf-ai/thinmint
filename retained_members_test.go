@@ -8,6 +8,7 @@ import (
 // Either argument is mutable. Only a write through the one the object
 // retained can make the final check reachable.
 func TestCheckAfterWriteThroughConstructorArgument(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, prodPath, testPath, prod, test, independent string
 	}{
@@ -45,6 +46,7 @@ def test_stock():
 	} {
 		for _, given := range []string{"data", tc.independent} {
 			t.Run(tc.name+"/"+given, func(t *testing.T) {
+				t.Parallel()
 				r := lossScan(t, nil, map[string]string{tc.prodPath: tc.prod, tc.testPath: strings.ReplaceAll(tc.test, "GIVEN", given)})
 				if r.Run.Tests != 1 || r.Run.Checks != 1 || r.Run.Unresolved != 0 {
 					t.Fatalf("unexpected scan: %+v", r.Run)
@@ -68,6 +70,7 @@ def test_stock():
 // A member read from a production call is also a projection of its result.
 // Projecting a collection must preserve writes through either reference.
 func TestProjectedCollectionAfterCallerWrite(t *testing.T) {
+	t.Parallel()
 	const prod = `package stock
 type Shelf struct{ items []int }
 func New(rows []int) *Shelf { return &Shelf{items:rows} }
@@ -94,6 +97,7 @@ func TestStock(t *testing.T) {
 		{"rebound", "view := shelf.items; data = []int{0}; data[0] = 1", "view", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			body := strings.NewReplacer("WRITE", tc.write, "READ", tc.read).Replace(test)
 			r := lossScan(t, nil, map[string]string{"stock.go": prod, "stock_test.go": body})
 			if r.Run.Checks != 1 || r.Run.Unresolved != 0 || hasRule(r, "T409") != tc.exits {
@@ -106,6 +110,7 @@ func TestStock(t *testing.T) {
 // A compound operator may mutate a retained list. Rebinding the name of
 // either the instance or the list does not redirect an existing alias.
 func TestCompoundReceiverRetainsList(t *testing.T) {
+	t.Parallel()
 	const prod = `class Box:
     def __init__(self, rows):
         self.rows = rows
@@ -132,6 +137,7 @@ def count(n):
 		{"builtin list", "nested = [data]; nested += [[2]]", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			test := `from stock import Box, count
 
 def test_rows():
@@ -153,6 +159,7 @@ def test_rows():
 }
 
 func TestCheckAfterWriteThroughGlobalMember(t *testing.T) {
+	t.Parallel()
 	for _, lang := range []struct {
 		name, prodPath, testPath, prod, test string
 	}{
@@ -205,6 +212,7 @@ def test_stock():
 			{"delegated other", "relay", "other.n = 2; other.part.n = 2", true},
 		} {
 			t.Run(lang.name+"/"+tc.name, func(t *testing.T) {
+				t.Parallel()
 				body := strings.NewReplacer("WRITE", tc.write, "CALL", tc.call).Replace(lang.test)
 				r := lossScan(t, nil, map[string]string{lang.prodPath: lang.prod, lang.testPath: body})
 				if r.Run.Tests != 1 || r.Run.Checks != 1 || r.Run.Unresolved != 0 {

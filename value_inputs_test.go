@@ -30,6 +30,7 @@ rules:
 }
 
 func TestValueFindingInputs(t *testing.T) {
+	t.Parallel()
 	custom := productionValuePlan(t)
 	for _, lang := range []struct{ file, lib, production, body, method, assign string }{
 		{"test_render.py", "label.py", `def render(text): return str(text + "!")
@@ -45,6 +46,7 @@ func (l Label) Render() string { return string(l) }
 	} {
 		for _, kind := range []string{"direct", "alias", "receiver"} {
 			t.Run(lang.file+"/"+kind, func(t *testing.T) {
+				t.Parallel()
 				files := func(raw string) map[string]string {
 					var src string
 					switch kind {
@@ -107,6 +109,7 @@ func (l Label) Render() string { return string(l) }
 }
 
 func TestReplayedValueIdentity(t *testing.T) {
+	t.Parallel()
 	files := func(call, checks string) map[string]string {
 		return map[string]string{
 			"prod.py":        "def bump(n): return n + 1\n",
@@ -120,6 +123,7 @@ func TestReplayedValueIdentity(t *testing.T) {
 		{"equality", "x != 7\n    assert x == 5", "x == 5\n    assert x != 7", "x > 3", "x > 2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			r := newIdentityRepo(t, files(call, tc.before))
 			r.plan = bundledPlanForTests(t)
 			r.replace(files(call, tc.after))
@@ -147,6 +151,7 @@ func TestReplayedValueIdentity(t *testing.T) {
 }
 
 func TestDeclaredResultAcknowledgements(t *testing.T) {
+	t.Parallel()
 	files := func(names, argument, checked string) map[string]string {
 		return map[string]string{
 			"word.go": "package p\nfunc size(n int)(int,int){return n,n+1}\n",
@@ -163,6 +168,7 @@ func TestWord(t *testing.T) {
 	plan := productionValuePlan(t)
 	for _, tc := range []struct{ slot, renamed string }{{"a", "x"}, {"b", "b"}} {
 		t.Run(tc.slot, func(t *testing.T) {
+			t.Parallel()
 			r := newIdentityRepo(t, files("a,b", "4", tc.slot))
 			r.plan = plan
 			ids := findingIDs(r.scan(engine.Options{}), "RESULT")
@@ -194,6 +200,7 @@ func TestWord(t *testing.T) {
 }
 
 func TestSlotBaseComparison(t *testing.T) {
+	t.Parallel()
 	const policy = `schema: thinmint.rules/v1
 rules:
 - id: KNOWN
@@ -229,6 +236,7 @@ func TestLabel(t *testing.T){
 
 	for _, name := range []string{"load", "tag"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := newIdentityRepo(t, files(""))
 			r.plan = plan
 			r.replace(files(`_, label := ` + name + `("ab")

@@ -283,6 +283,7 @@ func TestIndexUnresolved(t *testing.T) {
 }
 
 func TestWitnessSurvivesEveryOperationOnTheResult(t *testing.T) {
+	t.Parallel()
 	files, cases := replayFixtures()
 	report := lossScan(t, nil, files)
 	shown := map[string][]string{}
@@ -345,6 +346,7 @@ func TestWitnessSurvivesEveryOperationOnTheResult(t *testing.T) {
 	requireAnalyzedSurfaces(t, report.Run.Languages, "js", "ts", "tsx")
 	for _, tc := range cases {
 		t.Run(tc.path+"/"+tc.test, func(t *testing.T) {
+			t.Parallel()
 			key := tc.path + "\x00" + tc.test
 			d, ok := tests[key]
 			if !ok {
@@ -366,6 +368,7 @@ func TestWitnessSurvivesEveryOperationOnTheResult(t *testing.T) {
 }
 
 func TestDistinctShapeEvidence(t *testing.T) {
+	t.Parallel()
 	report := lossScan(t, nil, map[string]string{
 		"prod.py": `def label():
     return "aa"
@@ -434,6 +437,7 @@ def test_checked():
 }
 
 func TestObservationLengthRequiresVariableResult(t *testing.T) {
+	t.Parallel()
 	report := lossScan(t, nil, map[string]string{
 		"prod.go": `package p
 type Fixed [2]int
@@ -473,12 +477,14 @@ func TestFirst(t *testing.T) { v, _ := both(); if len(v) <= 0 { t.Fatal() } }
 }
 
 func TestSharedSubtestReplayRespectsCombinedConstraints(t *testing.T) {
+	t.Parallel()
 	const prodGo = `package sample
 func produce() string { return "foo" }
 func produceUnknown(x bool) string { if x { return "foo" }; return "bar" }
 func sideEffect(s string) { println(s) }
 `
 	t.Run("unconditional child length constrains known parent and child alternatives to length 3", func(t *testing.T) {
+		t.Parallel()
 		rep := lossScan(t, nil, map[string]string{
 			"prod.go": prodGo,
 			"sample_test.go": `package sample
@@ -514,6 +520,7 @@ func TestParent(t *testing.T) {
 	})
 
 	t.Run("unconditional child length constrains both members of unknown observation pair to length 3", func(t *testing.T) {
+		t.Parallel()
 		rep := lossScan(t, nil, map[string]string{
 			"prod.go": prodGo,
 			"sample_test.go": `package sample
@@ -550,6 +557,7 @@ func TestParent(t *testing.T) {
 	})
 
 	t.Run("unconditional child exact value check leaves no contradicting T703 on parent or child", func(t *testing.T) {
+		t.Parallel()
 		rep := lossScan(t, nil, map[string]string{
 			"prod.go": prodGo,
 			"sample_test.go": `package sample
@@ -573,6 +581,7 @@ func TestParent(t *testing.T) {
 	})
 
 	t.Run("impure use in unconditional child withholds replay on shared value", func(t *testing.T) {
+		t.Parallel()
 		rep := lossScan(t, nil, map[string]string{
 			"prod.go": prodGo,
 			"sample_test.go": `package sample
@@ -596,6 +605,7 @@ func TestParent(t *testing.T) {
 	})
 
 	t.Run("conditional uninvoked and distinct-value controls remain isolated", func(t *testing.T) {
+		t.Parallel()
 		condRep := lossScan(t, nil, map[string]string{
 			"prod.go": prodGo,
 			"sample_test.go": `package sample

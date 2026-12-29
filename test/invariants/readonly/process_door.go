@@ -267,7 +267,7 @@ func isExecCmdType(t types.Type, allowPointer bool) bool {
 // forwardsParameters requires the checked verb and argument slice to be
 // forwarded in order. A same-named local is a different object.
 func forwardsParameters(info *types.Info, file *ast.File, call *ast.CallExpr) bool {
-	if len(call.Args) != 2 || !call.Ellipsis.IsValid() {
+	if (len(call.Args) != 2 && len(call.Args) != 3) || !call.Ellipsis.IsValid() {
 		return false
 	}
 	for _, decl := range file.Decls {
@@ -485,7 +485,11 @@ func checkProcessesGoThroughGitDoor(r *invariants.Run) {
 						reportOnce(f, pos, invariants.ID{Call: "git_door", Finding: "forbidden_flag", Key: site + ":" + flag}, "%s passes forbidden Git flag %q", id.Name, flag)
 					}
 					afterSeparator := false
-					directArgs := call.Args[1:]
+					argStart := 1
+					if sig, ok := pkg.Info.TypeOf(call.Fun).(*types.Signature); ok && sig.Params().Len() == 3 && sig.Variadic() {
+						argStart = 2
+					}
+					directArgs := call.Args[min(argStart, len(call.Args)):]
 					var expandedArg ast.Expr
 					if call.Ellipsis.IsValid() && len(directArgs) > 0 {
 						expandedArg = directArgs[len(directArgs)-1]

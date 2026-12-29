@@ -8,6 +8,7 @@ import (
 )
 
 func TestCatalogClaimClassesAndWitnesses(t *testing.T) {
+	t.Parallel()
 	plan := bundledPlanForTests(t)
 	byID := map[string]string{}
 	witnessByID := map[string]string{}
@@ -35,9 +36,9 @@ func TestCatalogClaimClassesAndWitnesses(t *testing.T) {
 
 func scanAllRules(t *testing.T, files map[string]string) *engine.Report {
 	t.Helper()
-	stageFixture(t, nil, files)
+	dir := initIdentityRepo(t, files)
 	plan := bundledPlanForTests(t)
-	return mustScan(t, plan, engine.Options{Severity: "low", Diagnostics: true})
+	return mustScan(t, plan, engine.Options{Dir: dir, Severity: "low", Diagnostics: true})
 }
 
 func requireDiagnostic(t *testing.T, r *engine.Report, testName string) engine.Diagnostic {
@@ -76,6 +77,7 @@ func hasCannotFail(fs []engine.Finding) []string {
 }
 
 func TestPairedMembershipPolarityOperandRole(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"lib.py": `class ErrorTree:
     def __init__(self, contents):
@@ -154,6 +156,7 @@ def test_empty_member_in_non_text_collection_can_fail():
 }
 
 func TestPairedEqualityPolarityAndMultiReturn(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"test_eq.py": `def test_reflexive_positive_cannot_fail():
     x = len(items)
@@ -214,6 +217,7 @@ func TestMultiReturnNotSameOrigin(t *testing.T) {
 }
 
 func TestNestedExpectNotInertAndPreservesInnerCheck(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"go.mod":  "module example.test/nested\n",
 		"prod.go": "package nested\n\nfunc exists(s string) string { return s }\n",
@@ -294,6 +298,7 @@ func TestShadowedComparisonNameNotInert(t *testing.T) {
 }
 
 func TestPathAndQuantifierClaimsAreAdmits(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"lib.py": `def tag(s):
     return str(s + "!")
@@ -393,6 +398,7 @@ def test_caught_failure_admits():
 }
 
 func TestCounterexamplesForMessageAndFloatNaN(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"test_counterexamples.py": `import unittest
 
@@ -482,6 +488,7 @@ func TestMathNaNReflexiveCanFail(t *testing.T) {
 }
 
 func TestScalarEvidence(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"compare.py": `def positive(n) -> int:
     return n > 0
@@ -583,6 +590,7 @@ func TestBoolean(t *testing.T) {
 	}
 	for i, op := range ops {
 		t.Run(op, func(t *testing.T) {
+			t.Parallel()
 			condition := "{fact: [" + op + ", x.subject]}"
 			if op == "value.proven_reflexive_scalar" {
 				condition = "{call: [value.proven_reflexive_scalar, x.subject]}"
@@ -601,6 +609,7 @@ func TestBoolean(t *testing.T) {
 }
 
 func TestReflexiveAndLiteralEquality(t *testing.T) {
+	t.Parallel()
 	r := scanAllRules(t, map[string]string{
 		"test_labels.py": `def test_direct():
     assert "blue" == "blue"

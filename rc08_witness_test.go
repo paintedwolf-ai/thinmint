@@ -7,7 +7,9 @@ import (
 )
 
 func TestRC08WitnessCausesAndTextOutput(t *testing.T) {
+	t.Parallel()
 	t.Run("truth of a pending call and its consumption", func(t *testing.T) {
+		t.Parallel()
 		r := lossScan(t, nil, map[string]string{
 			"app.py": "async def fetch_total(x):\n    if x < 0: raise ValueError()\n    return x + 1\n",
 			"test_app.py": `from app import fetch_total
@@ -64,6 +66,7 @@ async def test_result():
 	})
 
 	t.Run("T703 length-only check shows concrete alternative", func(t *testing.T) {
+		t.Parallel()
 		r := lossScan(t, nil, map[string]string{
 			"app.py":      "def normalize(xs):\n    return [x for x in xs]\n",
 			"test_app.py": "from app import normalize\n\ndef test_len():\n    assert len(normalize(['B', 'a'])) == 2\n",
@@ -85,6 +88,7 @@ async def test_result():
 	})
 
 	t.Run("default text gives the risk unless the witness has specific assumptions", func(t *testing.T) {
+		t.Parallel()
 		r := lossScan(t, nil, map[string]string{
 			"app.py":      "def compute(x):\n    return x + 1\n",
 			"test_app.py": "from app import compute\n\ndef test_total():\n    total = compute(1)\n    return\n    assert total == 2\n",
@@ -112,8 +116,10 @@ async def test_result():
 }
 
 func TestTruthByConstruction(t *testing.T) {
+	t.Parallel()
 	for _, ext := range []string{"js", "ts", "tsx"} {
 		t.Run(ext, func(t *testing.T) {
+			t.Parallel()
 			r := lossScan(t, nil, map[string]string{
 				"api." + ext: `export default async function load(n = 0) { return n }
 export async function factory() { return load }
@@ -161,6 +167,7 @@ test('broken', () => { expect(new api.Broken()).toBeTruthy() });`,
 }
 
 func TestHandlerTruthProtection(t *testing.T) {
+	t.Parallel()
 	r := lossScan(t, nil, map[string]string{
 		"api.py": "def size(): return 1\nasync def fetch(x): return x\n",
 		"test_api.py": `from api import fetch, size

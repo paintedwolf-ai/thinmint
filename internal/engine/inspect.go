@@ -318,7 +318,7 @@ func inspectedSnapshot(o Options, paths []string, storage *syntax.Storage) (*sna
 	if conventions == nil {
 		conventions = frameworks.Builtin()
 	}
-	snap, err := snapshotOf("", paths, o.Workers, conventions, nil, storage)
+	snap, err := snapshotOf(o.Dir, "", paths, o.Workers, conventions, nil, storage)
 	if err != nil {
 		return nil, err
 	}
