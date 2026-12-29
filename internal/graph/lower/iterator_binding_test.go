@@ -80,6 +80,7 @@ func TestBorrowedArrayIteration(t *testing.T) {
 		{"empty", "&[i32]", "", "visit(&[])", 0},
 		{"single", "&[i32]", "", "visit(&[1])", 1},
 		{"several", "&[i32; 2]", "", "visit(&[1, 2])", 2},
+		{"shared literal", "&[i32]", "", "let data = &[1, 2]; visit(data)", 2},
 		{"nested reference", "&[&str]", "", `visit(&["a", "b"])`, 2},
 		{"rebound", "&[i32]", "items = unknown();", "visit(&[1])", -1},
 		{"opaque", "&[i32]", "", "visit(unknown())", -1},
@@ -87,8 +88,8 @@ func TestBorrowedArrayIteration(t *testing.T) {
 		{"conditional", "&[i32]", "", "visit(&[#[cfg(unix)] 1])", -1},
 		{"optional attribute", "&[i32]", "", "visit(&[#[cfg_attr(unix, cfg(any()))] 1])", -1},
 		{"mutable", "&[i32]", "", "visit(&mut [1, 2])", -1},
-		{"raw", "&[i32]", "", "let data = [1, 2]; let p = &raw const data; unsafe { visit(&*p) }", -1},
-		{"changed backing", "&[i32]", "", "let mut data = [1, 2]; data[0] = 3; visit(&data)", -1},
+		{"raw", "&[i32]", "", "let p = &raw const [1, 2]; unsafe { visit(&*p) }", -1},
+		{"changed backing", "&[i32]", "", "let data = &mut [1, 2]; data[0] = 3; visit(data)", -1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := "use external::{unknown, accepts}; fn visit(mut items: " + tc.signature + ") { " + tc.setup +
@@ -102,6 +103,25 @@ func TestBorrowedArrayIteration(t *testing.T) {
 			if tc.count < 0 {
 				if known {
 					t.Fatalf("unsupported reference decided empty possibility as %t", possible)
+				}
+				if len(loop.Checks) != 1 || len(g.Checks) != 1 {
+					t.Fatalf("expected loop body check to survive, got loop.Checks=%d g.Checks=%d", len(loop.Checks), len(g.Checks))
+				}
+				var entered, bypassed bool
+				for _, p := range g.Paths {
+					if len(p.Visits) != 1 {
+						continue
+					}
+					if p.Visits[0].Iterations > 0 && len(p.Checks) == 1 {
+						entered = true
+					}
+					if p.Visits[0].Iterations == 0 && len(p.Checks) == 0 {
+						bypassed = true
+					}
+				}
+				if !entered || !bypassed {
+					t.Fatalf("unknown extent must retain both body check (entered=%v) and uncertain bypass (bypassed=%v): paths=%+v",
+						entered, bypassed, g.Paths)
 				}
 				return
 			}
