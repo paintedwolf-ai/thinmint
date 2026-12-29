@@ -95,6 +95,11 @@ func (x *Index) Add(path string, data []byte) error {
 	}
 	t, err := x.storage.Parse(path, s, data)
 	if err != nil {
+		if resolve.Support(path) || x.set.Configures(path) {
+			x.mu.Lock()
+			delete(x.support, path)
+			x.mu.Unlock()
+		}
 		return err
 	}
 	x.mu.Lock()
