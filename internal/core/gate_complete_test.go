@@ -20,10 +20,6 @@ func repeatedPyFindings(n int) string {
 }
 
 func TestGateReturnsAllMatchesAndComparesAbove32(t *testing.T) {
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
 	surf, ok := language.ForPath("test_many.py")
 	if !ok {
 		t.Fatal("missing py surface")
@@ -31,7 +27,7 @@ func TestGateReturnsAllMatchesAndComparesAbove32(t *testing.T) {
 
 	// 33 equal findings in one file are all returned without any witness limit cut.
 	src33 := repeatedPyFindings(33)
-	res33 := ScanBytes(plan, "test_many.py", surf, []byte(src33))
+	res33 := ScanBytes("test_many.py", surf, []byte(src33))
 	if res33.Unread != nil {
 		t.Fatalf("unexpected unread for 33 findings: %+v", res33.Unread)
 	}
@@ -41,7 +37,7 @@ func TestGateReturnsAllMatchesAndComparesAbove32(t *testing.T) {
 
 	// 5000 equal findings in one file are all returned without hitting the per-candidate visit budget.
 	src5000 := repeatedPyFindings(5000)
-	res5000 := ScanBytes(plan, "test_many.py", surf, []byte(src5000))
+	res5000 := ScanBytes("test_many.py", surf, []byte(src5000))
 	if res5000.Unread != nil {
 		t.Fatalf("unexpected unread for 5000 findings: %+v", res5000.Unread)
 	}
@@ -61,7 +57,7 @@ func TestGateReturnsAllMatchesAndComparesAbove32(t *testing.T) {
 	if err := os.WriteFile(testFile, []byte(src33), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	chgRes, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	chgRes, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +74,7 @@ func TestGateReturnsAllMatchesAndComparesAbove32(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "acks.yaml"), []byte(ackBuf.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ackRes, err := Run(plan, Options{Root: dir, Acknowledged: "acks.yaml", Gate: true})
+	ackRes, err := Run(Options{Root: dir, Acknowledged: "acks.yaml", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,17 +84,13 @@ func TestGateReturnsAllMatchesAndComparesAbove32(t *testing.T) {
 }
 
 func TestNotJudgedExitCodes(t *testing.T) {
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
 	// A Python file with deeply nested parentheses exceeds syntax.Parse limits (no tree).
 	noTreeSrc := []byte(strings.Repeat("(", 6000) + "x" + strings.Repeat(")", 6000) + "\n")
 	surf, ok := language.ForPath("test_huge.py")
 	if !ok {
 		t.Fatal("missing py surface")
 	}
-	if r := ScanBytes(plan, "test_huge.py", surf, noTreeSrc); r.Unread == nil || !r.Unread.NotJudged {
+	if r := ScanBytes("test_huge.py", surf, noTreeSrc); r.Unread == nil || !r.Unread.NotJudged {
 		t.Skipf("parser handled 6000-deep parens without failing (unread=%+v)", r.Unread)
 	}
 
@@ -115,14 +107,14 @@ func TestNotJudgedExitCodes(t *testing.T) {
 	if err := os.WriteFile(p, noTreeSrc, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err := Run(plan, Options{Root: dir, Gate: true})
+	res, err := Run(Options{Root: dir, Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.ExitCode != 2 {
 		t.Fatalf("full scan with no-tree file: got exit=%d, want 2 (unread=%+v)", res.ExitCode, res.Report.Unread)
 	}
-	chg, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	chg, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +128,7 @@ func TestNotJudgedExitCodes(t *testing.T) {
 	if err := os.WriteFile(p, append(noTreeSrc, '#'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	both, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	both, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,16 +141,12 @@ func TestNotJudgedExitCodes(t *testing.T) {
 }
 
 func TestDuplicateCLIPathsJudgedOnce(t *testing.T) {
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
 	dir := t.TempDir()
 	p := filepath.Join(dir, "sample.py")
 	if err := os.WriteFile(p, []byte("def test_bad():\n    assert [1, 2]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err := Run(plan, Options{Root: dir, Paths: []string{"sample.py", "./sample.py", p}})
+	res, err := Run(Options{Root: dir, Paths: []string{"sample.py", "./sample.py", p}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,10 +207,6 @@ func TestPytestPythonFilesMultilineAndSlashPatterns(t *testing.T) {
 }
 
 func TestAcknowledgedPathRelativeToRoot(t *testing.T) {
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
 	dir := t.TempDir()
 	runGit(t, dir, "init", "-b", "main")
 	if err := os.WriteFile(filepath.Join(dir, "test_ack.py"), []byte("def test_ok(x):\n    assert x == 1\n"), 0o644); err != nil {
@@ -249,7 +233,7 @@ func TestAcknowledgedPathRelativeToRoot(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chdir(prev) })
 
-	full, err := Run(plan, Options{Root: dir, Acknowledged: "acks.yaml", Gate: true})
+	full, err := Run(Options{Root: dir, Acknowledged: "acks.yaml", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +241,7 @@ func TestAcknowledgedPathRelativeToRoot(t *testing.T) {
 		t.Fatalf("full scan relative --acknowledged: got exit=%d, want 0 (findings=%+v)", full.ExitCode, full.Report.Findings)
 	}
 
-	chg, err := Run(plan, Options{Root: dir, Changed: "HEAD", Acknowledged: "acks.yaml", Gate: true})
+	chg, err := Run(Options{Root: dir, Changed: "HEAD", Acknowledged: "acks.yaml", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,10 +354,6 @@ func TestTestifyErrorIs(t *testing.T) {
 }
 
 func TestNoWebRunnerNoticeOnlyWhenWebFileChanged(t *testing.T) {
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
 	dir := t.TempDir()
 	runGit(t, dir, "init", "-b", "main")
 	if err := os.MkdirAll(filepath.Join(dir, "test"), 0o755); err != nil {
@@ -404,7 +384,7 @@ func TestNoWebRunnerNoticeOnlyWhenWebFileChanged(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "test_a.py"), []byte("def test_ok(x):\n    assert x == 2\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	pyOnly, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	pyOnly, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +396,7 @@ func TestNoWebRunnerNoticeOnlyWhenWebFileChanged(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "test", "hooks.js"), []byte("export const a = 2;\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	withJS, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	withJS, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,7 +408,7 @@ func TestNoWebRunnerNoticeOnlyWhenWebFileChanged(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"x","devDependencies":{"mocha":"^10.0.0"}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	mochaRes, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	mochaRes, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}

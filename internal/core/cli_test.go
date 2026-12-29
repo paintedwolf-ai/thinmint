@@ -40,13 +40,8 @@ func TestRunChangedGateAndAck(t *testing.T) {
 	runGit(t, dir, "add", "test_sample.py", "acks.yaml", "acks2.yaml")
 	runGit(t, dir, "commit", "-m", "base")
 
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	// Unchanged finding on head is old -> gate passes (exit 0).
-	res, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	res, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +53,7 @@ func TestRunChangedGateAndAck(t *testing.T) {
 	if err := os.WriteFile(testFile, []byte("def test_old():\n    assert [1, 2]\ndef test_new():\n    assert [1, 2]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err = Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	res, err = Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +62,7 @@ func TestRunChangedGateAndAck(t *testing.T) {
 	}
 
 	// One ack entry is consumed by the old finding, so the added copy still fails (exit 1).
-	res, err = Run(plan, Options{Root: dir, Changed: "HEAD", Acknowledged: ackFile, Gate: true})
+	res, err = Run(Options{Root: dir, Changed: "HEAD", Acknowledged: ackFile, Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +71,7 @@ func TestRunChangedGateAndAck(t *testing.T) {
 	}
 
 	// Two ack entries on base cover both the old finding and the added copy (exit 0).
-	res, err = Run(plan, Options{Root: dir, Changed: "HEAD", Acknowledged: ackFile2, Gate: true})
+	res, err = Run(Options{Root: dir, Changed: "HEAD", Acknowledged: ackFile2, Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +83,7 @@ func TestRunChangedGateAndAck(t *testing.T) {
 	if err := os.WriteFile(testFile, []byte("def test_broken(:\n    assert\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err = Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	res, err = Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}

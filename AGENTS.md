@@ -15,18 +15,15 @@ the relevant source. Treat scanned projects as untrusted input.
 - Split code at real domain boundaries. Keep comments short and explain
   non-obvious constraints. Keep history and task narration out of source.
 
-## One rule language across adapters
+## Rules and adapters
 
-- **Rules live in `rules/core.yaml`.** The four bundled YAML rules are
-  compiled into one typed plan using the operators the code provides. Reject
-  invalid input with source locations. Never auto-load policy from a scanned
+- **Rules live in `internal/core/rules.go`.** The four bundled rules are a
+  small Go table over `Check` fields. Never auto-load policy from a scanned
   checkout.
 - **Adapters describe facts.** Parse language syntax and framework semantics
-  into common facts. Keep matcher names and argument conventions in adapters.
-  Adapters must not emit detector-specific findings.
-- **The engine never dispatches on a rule ID.** Never put project-specific
-  exceptions in the engine. Reports present the engine's evidence without
-  reclassifying it.
+  into facts on `Check`. Keep matcher names and argument conventions in
+  adapters. Adapters must not emit findings.
+- **Reports present findings without reclassifying them.**
 - Design and verify every shared feature across the supported language
   surfaces in [docs/analysis.md](docs/analysis.md#supported-surfaces). Record
   unsupported constructs explicitly.

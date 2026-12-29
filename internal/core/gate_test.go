@@ -71,13 +71,8 @@ func TestChangedIncludesUntrackedAndRejectsPaths(t *testing.T) {
 	runGit(t, dir, "add", ".")
 	runGit(t, dir, "commit", "-m", "base")
 
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	// Passing paths together with --changed is a usage error.
-	if _, err := Run(plan, Options{Root: dir, Changed: "HEAD", Paths: []string{"tests/test_base.py"}}); err == nil {
+	if _, err := Run(Options{Root: dir, Changed: "HEAD", Paths: []string{"tests/test_base.py"}}); err == nil {
 		t.Fatalf("expected error when paths are combined with --changed")
 	}
 
@@ -85,7 +80,7 @@ func TestChangedIncludesUntrackedAndRejectsPaths(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "tests", "test_ignored.py"), []byte("def test_bad():\n    assert [1, 2]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ignoredRes, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	ignoredRes, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +92,7 @@ func TestChangedIncludesUntrackedAndRejectsPaths(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "tests", "test_new.py"), []byte("def test_bad():\n    assert [1, 2]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	untrackedRes, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	untrackedRes, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,10 +102,6 @@ func TestChangedIncludesUntrackedAndRejectsPaths(t *testing.T) {
 }
 
 func TestChangedGateUntouchedLinksAndLargeFiles(t *testing.T) {
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
 	// 1. Symlink untouched -> exit 0.
 	dir := t.TempDir()
 	runGit(t, dir, "init")
@@ -122,7 +113,7 @@ func TestChangedGateUntouchedLinksAndLargeFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("hi\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	res, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +128,7 @@ func TestChangedGateUntouchedLinksAndLargeFiles(t *testing.T) {
 	if err := os.Symlink("other_test.py", filepath.Join(dir, "link_test.py")); err != nil {
 		t.Fatal(err)
 	}
-	res, err = Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	res, err = Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +140,7 @@ func TestChangedGateUntouchedLinksAndLargeFiles(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "link_test.py")); err != nil {
 		t.Fatal(err)
 	}
-	res, err = Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+	res, err = Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +162,7 @@ func TestChangedGateUntouchedLinksAndLargeFiles(t *testing.T) {
 	if err := os.Symlink("target_test.py", filepath.Join(dir2, "a_test.py")); err != nil {
 		t.Fatal(err)
 	}
-	res, err = Run(plan, Options{Root: dir2, Changed: "HEAD", Gate: true})
+	res, err = Run(Options{Root: dir2, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +179,7 @@ func TestChangedGateUntouchedLinksAndLargeFiles(t *testing.T) {
 	}
 	runGit(t, dir3, "add", "big_test.py")
 	runGit(t, dir3, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-m", "base")
-	res, err = Run(plan, Options{Root: dir3, Changed: "HEAD", Gate: true})
+	res, err = Run(Options{Root: dir3, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +190,7 @@ func TestChangedGateUntouchedLinksAndLargeFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir3, "big_test.py"), big2, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err = Run(plan, Options{Root: dir3, Changed: "HEAD", Gate: true})
+	res, err = Run(Options{Root: dir3, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}

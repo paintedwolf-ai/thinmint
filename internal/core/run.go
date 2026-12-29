@@ -14,7 +14,6 @@ import (
 
 	"github.com/paintedwolf-ai/thinmint/internal/docload"
 	"github.com/paintedwolf-ai/thinmint/internal/language"
-	"github.com/paintedwolf-ai/thinmint/internal/query"
 )
 
 // Options configures a one-file core scan.
@@ -107,7 +106,7 @@ func effectiveWorkers(n int) (int, error) {
 }
 
 // Run executes a full or changed-file scan using the one-file core.
-func Run(plan *query.Plan, opts Options) (RunResult, error) {
+func Run(opts Options) (RunResult, error) {
 	workers, err := effectiveWorkers(opts.Workers)
 	if err != nil {
 		return RunResult{}, err
@@ -129,7 +128,7 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 		if len(opts.Paths) > 0 {
 			return RunResult{}, fmt.Errorf("paths cannot be combined with --changed")
 		}
-		return runChanged(plan, absRoot, opts.Changed, ackPath, opts.Gate, workers)
+		return runChanged(absRoot, opts.Changed, ackPath, opts.Gate, workers)
 	}
 
 	acks, err := LoadAcks(ackPath)
@@ -223,7 +222,7 @@ func Run(plan *query.Plan, opts Options) (RunResult, error) {
 		return strings.Compare(a.RelPath, b.RelPath)
 	})
 	webCfgCache := newWebConfigCache(absRoot)
-	rep := scanFilesParallel(plan, absRoot, files, webCfgCache, repoSettings, workers)
+	rep := scanFilesParallel(absRoot, files, webCfgCache, repoSettings, workers)
 	if repoSettings.NoWebRunnerNotice != nil && hasWebFile {
 		rep.Unread = append([]Unread{*repoSettings.NoWebRunnerNotice}, rep.Unread...)
 	}
@@ -276,7 +275,7 @@ func (c *webConfigCache) forFile(relPath string) WebConfig {
 	return cfg
 }
 
-func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg *webConfigCache, rs RepoSettings, workers int) Report {
+func scanFilesParallel(root string, files []FileEntry, webCfg *webConfigCache, rs RepoSettings, workers int) Report {
 	results := make([]FileResult, len(files))
 	readErrs := make([]error, len(files))
 	if workers <= 1 || len(files) <= 1 {
@@ -290,7 +289,7 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 			if isWebLang(f.Surface.Name) {
 				cfg = webCfg.forFile(f.RelPath)
 			}
-			results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
+			results[i] = scanBytesInternal(f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
 		}
 	} else {
 		jobs := make(chan int, len(files))
@@ -314,7 +313,7 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 					if isWebLang(f.Surface.Name) {
 						cfg = webCfg.forFile(f.RelPath)
 					}
-					results[i] = scanBytesInternal(plan, f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
+					results[i] = scanBytesInternal(f.RelPath, f.Surface, data, cfg, true, isRunnerCollectedTestFile(rs, f.RelPath, f.Surface))
 				}
 			}()
 		}
@@ -338,7 +337,7 @@ func scanFilesParallel(plan *query.Plan, root string, files []FileEntry, webCfg 
 	return rep
 }
 
-func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, workers int) (RunResult, error) {
+func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int) (RunResult, error) {
 	c, err := openCheckout(repoRoot)
 	if err != nil {
 		return RunResult{}, err
@@ -495,7 +494,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 			} else {
 				// On the base side, findings from functions with parse loss DO count
 				// so an old finding does not look new once the syntax becomes readable.
-				bRes := scanBytesInternal(plan, it.rel, it.surf, baseBlobs[i], cfg, false, false)
+				bRes := scanBytesInternal(it.rel, it.surf, baseBlobs[i], cfg, false, false)
 				baseFindings = append(baseFindings, bRes.Findings...)
 				if bRes.Unread != nil && bRes.Unread.NotJudged {
 					baseNotJudged = true
@@ -513,7 +512,7 @@ func runChanged(plan *query.Plan, repoRoot, baseRef, ackPath string, gate bool, 
 			unread = append(unread, Unread{Path: it.rel, Reason: fmt.Sprintf("read error: %v", it.headErr), NotJudged: true})
 			continue
 		}
-		hRes := scanBytesInternal(plan, it.rel, it.surf, it.headData, cfg, true, isRunnerCollectedTestFile(repoSettings, it.rel, it.surf))
+		hRes := scanBytesInternal(it.rel, it.surf, it.headData, cfg, true, isRunnerCollectedTestFile(repoSettings, it.rel, it.surf))
 		checksRecognized += len(hRes.Checks)
 		headFindings = append(headFindings, hRes.Findings...)
 		if hRes.Unread != nil {

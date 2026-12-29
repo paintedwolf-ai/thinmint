@@ -1,6 +1,6 @@
 # Analysis model
 
-thinmint scans each runner-collected test file independently using a pure-Go tree-sitter parser (`internal/syntax`), file-local import and binding analysis (`internal/core`), and bundled YAML rules (`rules/core.yaml`) evaluated by `internal/query`.
+thinmint scans each runner-collected test file independently using a pure-Go tree-sitter parser (`internal/syntax`), file-local import and binding analysis (`internal/core`), and a small table of four bundled Go rules (`internal/core/rules.go`).
 
 ## Supported surfaces
 
@@ -82,7 +82,7 @@ Quiet cases:
 - Helper modules are ignored unless collected by the runner.
 - `T409` is Python-only; Go, JS/TS/TSX, and Rust have no caught-error binding inside the same block.
 - `--changed` compares the base commit against the working tree across runner-collected test files by blob OID (no `git diff`, no textconv/filters, isolated Git config/env), deciding old vs new by multiset counts of `(rule, normalized check text)` across all changed files together (preferring same `(path, function)` first).
-- Files without a syntax tree (parse limit, work limit, or recovered scanner panic) and files with undecided checks or evaluation limits emit a `not judged:` notice and exit `2` with `--gate`. In `--changed` scans, if the base revision also had no tree (or was also not judged), only the notice is emitted and exit remains `0`.
+- Files without a syntax tree (parse limit, work limit, or recovered scanner panic) emit a `not judged:` notice and exit `2` with `--gate`. In `--changed` scans, if the base revision also had no tree (or was also not judged), only the notice is emitted and exit remains `0`.
 - Partial parse losses suppress findings in the affected function on head (while still counting findings on base so old findings do not become new) and are reported without exiting `2`.
 - Default runner file-collection tables live in `internal/core/runners.yaml`. Python `python_files` is read from `pytest.ini`, `pyproject.toml`, `setup.cfg`, and `tox.ini`, including indented continuation lines (empty lines inside an indented list do not end the value). A pattern containing `/` is matched against the whole path, also below any folder, and its `*` also matches a `/`; a pattern without `/` matches the basename.
 - A file passed directly on the CLI is judged even if the test runner would not collect it. Duplicate paths pointing to the same file are judged once.

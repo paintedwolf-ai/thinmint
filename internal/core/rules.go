@@ -1,155 +1,98 @@
 package core
 
-import (
-	"fmt"
-	"sync"
+type coreRule struct {
+	id     string
+	title  string
+	risk   string
+	advice string
+	match  func(c *Check) (bool, string)
+}
 
-	"github.com/paintedwolf-ai/thinmint/internal/query"
-	"github.com/paintedwolf-ai/thinmint/rules"
-)
+// coreRules is the ordered list of bundled rules. Order matches the
+// historical rule evaluation order so finding order stays identical.
+var coreRules = []coreRule{
+	{
+		id:     "T405",
+		title:  "True constant",
+		risk:   "The check passes without checking the behavior under test (for a conditional expression, always on the branch where the constant stands).",
+		advice: "Replace the constant condition with a check on the computed result.",
+		match: func(c *Check) (bool, string) {
+			if !c.ConstantTrue {
+				return false, ""
+			}
+			return true, c.ConstantReason
+		},
+	},
+	{
+		id:     "T409",
+		title:  "Check after expected error",
+		risk:   "The expected error exits the block before this trailing check runs in a passing test.",
+		advice: "Move the check outside the expected-error block so it runs after the error is caught.",
+		match: func(c *Check) (bool, string) {
+			ok := c.InExpectedErrorBlock && c.TrailingCheck && c.HasPriorStmtInBlock &&
+				c.ReadsCaughtError && !c.CaughtErrorReassigned
+			return ok, ""
+		},
+	},
+	{
+		id:     "T411",
+		title:  "Discarded check",
+		risk:   "The check result is discarded, so its value is never checked.",
+		advice: "Assert the result or complete the matcher chain.",
+		match: func(c *Check) (bool, string) {
+			if !c.DiscardedCheck {
+				return false, ""
+			}
+			return true, c.DiscardedReason
+		},
+	},
+	{
+		id:     "T410",
+		title:  "Check only runs on error",
+		risk:   "The check runs only inside an error handler; if no error occurs, this test checks nothing.",
+		advice: "Require the error (for example with pytest.raises or toThrow). If no error is fine too, check the result instead.",
+		match: func(c *Check) (bool, string) {
+			if !c.ErrorHandlerOnly {
+				return false, ""
+			}
+			return true, c.ErrorHandlerReason
+		},
+	},
+}
 
-// Registry returns the minimal query vocabulary for the one-file core.
-func Registry() query.Registry {
-	return query.Registry{
-		Scopes: map[string]map[string]string{
-			"file": {"file": "File"},
-		},
-		Fields: map[string]map[string]string{
-			"File":  {"checks": "[]Check"},
-			"Check": {},
-		},
-		Facts: map[string][]string{
-			"constant_true":           {"Check"},
-			"in_expected_error_block": {"Check"},
-			"trailing_check":          {"Check"},
-			"has_prior_stmt_in_block": {"Check"},
-			"reads_caught_error":      {"Check"},
-			"caught_error_reassigned": {"Check"},
-			"discarded_check":         {"Check"},
-			"error_handler_only":      {"Check"},
-		},
-		Witnesses: map[string][]string{
-			"source_span": {"Check"},
-		},
+// EvaluateChecks runs the bundled rules against the recognized checks of one file.
+func EvaluateChecks(checks []Check) []Finding {
+	if len(checks) == 0 {
+		return nil
 	}
-}
-
-var (
-	bundledOnce sync.Once
-	bundledPlan *query.Plan
-	bundledErr  error
-)
-
-// DefaultPlan compiles and caches the bundled T405, T409, T410, and T411 YAML rules.
-func DefaultPlan() (*query.Plan, error) {
-	bundledOnce.Do(func() {
-		bundledPlan, bundledErr = query.Compile([]query.Source{
-			{Name: "rules/core.yaml", Data: rules.CoreYAML, Bundled: true},
-		}, Registry())
-	})
-	return bundledPlan, bundledErr
-}
-
-// EvaluateChecks runs plan against the recognized checks of one file.
-func EvaluateChecks(plan *query.Plan, checks []Check) []Finding {
-	findings, _, _ := evaluateChecksFull(plan, checks)
+	var findings []Finding
+	for _, r := range coreRules {
+		for i := range checks {
+			c := &checks[i]
+			if c.Unread {
+				continue
+			}
+			ok, detail := r.match(c)
+			if !ok {
+				continue
+			}
+			reason := r.risk
+			if detail != "" {
+				reason = detail
+			}
+			findings = append(findings, Finding{
+				RuleID:    r.id,
+				Title:     r.title,
+				Risk:      r.risk,
+				Advice:    r.advice,
+				Path:      c.Path,
+				Line:      c.Span.Line,
+				Column:    c.Span.Column,
+				CheckText: c.Text,
+				Reason:    reason,
+				Function:  c.Function,
+			})
+		}
+	}
 	return findings
-}
-
-func evaluateChecksFull(plan *query.Plan, checks []Check) ([]Finding, int, []query.Cut) {
-	if len(checks) == 0 || plan == nil {
-		return nil, 0, nil
-	}
-	checkNodes := make([]*query.Node, 0, len(checks))
-	for i := range checks {
-		if checks[i].Unread {
-			continue
-		}
-		checkNodes = append(checkNodes, &query.Node{
-			ID:   fmt.Sprintf("check:%d", i),
-			Data: &checks[i],
-		})
-	}
-	if len(checkNodes) == 0 {
-		return nil, 0, nil
-	}
-	fileNode := &query.Node{
-		ID: "file:0",
-		Fields: map[string]any{
-			"checks": checkNodes,
-		},
-	}
-	res := plan.Eval("file", map[string]any{"file": fileNode}, evalFact)
-	if len(res.Matches) == 0 {
-		return nil, res.Unknown, res.Cuts
-	}
-	findings := make([]Finding, 0, len(res.Matches))
-	for _, m := range res.Matches {
-		c, ok := m.Subject.Data.(*Check)
-		if !ok || c == nil {
-			continue
-		}
-		reason := m.Rule.Risk
-		if m.Rule.Detail == "constant_reason" && c.ConstantReason != "" {
-			reason = c.ConstantReason
-		} else if m.Rule.Detail == "discarded_reason" && c.DiscardedReason != "" {
-			reason = c.DiscardedReason
-		} else if m.Rule.Detail == "error_handler_reason" && c.ErrorHandlerReason != "" {
-			reason = c.ErrorHandlerReason
-		}
-		findings = append(findings, Finding{
-			RuleID:    m.Rule.ID,
-			Title:     m.Rule.Title,
-			Risk:      m.Rule.Risk,
-			Advice:    m.Rule.Advice,
-			Path:      c.Path,
-			Line:      c.Span.Line,
-			Column:    c.Span.Column,
-			CheckText: c.Text,
-			Reason:    reason,
-			Function:  c.Function,
-		})
-	}
-	return findings, res.Unknown, res.Cuts
-}
-
-func evalFact(name string, args []any) query.Truth {
-	if len(args) != 1 {
-		return query.Unknown
-	}
-	n, ok := args[0].(*query.Node)
-	if !ok || n == nil {
-		return query.Unknown
-	}
-	c, ok := n.Data.(*Check)
-	if !ok || c == nil {
-		return query.Unknown
-	}
-	switch name {
-	case "constant_true":
-		return boolTruth(c.ConstantTrue)
-	case "in_expected_error_block":
-		return boolTruth(c.InExpectedErrorBlock)
-	case "trailing_check":
-		return boolTruth(c.TrailingCheck)
-	case "has_prior_stmt_in_block":
-		return boolTruth(c.HasPriorStmtInBlock)
-	case "reads_caught_error":
-		return boolTruth(c.ReadsCaughtError)
-	case "caught_error_reassigned":
-		return boolTruth(c.CaughtErrorReassigned)
-	case "discarded_check":
-		return boolTruth(c.DiscardedCheck)
-	case "error_handler_only":
-		return boolTruth(c.ErrorHandlerOnly)
-	default:
-		return query.Unknown
-	}
-}
-
-func boolTruth(v bool) query.Truth {
-	if v {
-		return query.True
-	}
-	return query.False
 }

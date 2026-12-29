@@ -7,10 +7,6 @@ import (
 )
 
 func TestFrame582Controls(t *testing.T) {
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	// Renamed file keeps old findings (not new).
 	t.Run("renamed_file_stays_old", func(t *testing.T) {
@@ -23,7 +19,7 @@ func TestFrame582Controls(t *testing.T) {
 		runGit(t, dir, "add", "test_old.py")
 		runGit(t, dir, "commit", "-m", "base")
 		runGit(t, dir, "mv", "test_old.py", "test_new.py")
-		res, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+		res, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -45,7 +41,7 @@ func TestFrame582Controls(t *testing.T) {
 		if err := os.WriteFile(p, []byte("def test_ok():\n    assert [1, 2]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		res, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+		res, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +70,7 @@ func TestFrame582Controls(t *testing.T) {
 		if err := os.WriteFile(ackFile, []byte("acknowledged:\n- rule: T405\n  path: test_a.py\n  text: assert [1, 2]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		res, err := Run(plan, Options{Root: dir, Changed: "HEAD", Acknowledged: ackFile, Gate: true})
+		res, err := Run(Options{Root: dir, Changed: "HEAD", Acknowledged: ackFile, Gate: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,14 +100,14 @@ func TestFrame582Controls(t *testing.T) {
 		if err := os.WriteFile(p, []byte("def test_bad():\n    assert [1, 2]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		fullRes, err := Run(plan, Options{Root: dir, Gate: true})
+		fullRes, err := Run(Options{Root: dir, Gate: true})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if fullRes.ExitCode != 1 || fullRes.Report.FilesScanned != 1 {
 			t.Fatalf("full scan must scan only tests/test_x.py (exit 1), got %d files=%d (%+v)", fullRes.ExitCode, fullRes.Report.FilesScanned, fullRes.Report)
 		}
-		chgRes, err := Run(plan, Options{Root: dir, Changed: "HEAD", Gate: true})
+		chgRes, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,7 +123,7 @@ func TestFrame582Controls(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "test_bad.py"), []byte("def test_broken(:\n    assert\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		res, err := Run(plan, Options{Root: dir, Gate: true})
+		res, err := Run(Options{Root: dir, Gate: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,7 +131,7 @@ func TestFrame582Controls(t *testing.T) {
 			t.Fatalf("full scan parse loss must exit 0 with Unread, got %d (%+v)", res.ExitCode, res.Report)
 		}
 		// Unreadable target path must exit 2.
-		resErr, err := Run(plan, Options{Root: dir, Paths: []string{"missing_test.py"}, Gate: true})
+		resErr, err := Run(Options{Root: dir, Paths: []string{"missing_test.py"}, Gate: true})
 		if err != nil {
 			t.Fatal(err)
 		}

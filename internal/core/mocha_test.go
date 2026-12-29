@@ -27,11 +27,7 @@ func TestMochaSpecMatching(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := Run(plan, Options{Root: dir})
+	res, err := Run(Options{Root: dir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,10 +69,6 @@ func TestMochaSegmentMatcherControls(t *testing.T) {
 }
 
 func TestWebRunnerNoticeControls(t *testing.T) {
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	// ava in devDependencies without jest/vitest/mocha produces the notice when JS/TS files exist.
 	avaDir := t.TempDir()
@@ -84,7 +76,7 @@ func TestWebRunnerNoticeControls(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Without any JS/TS file, the notice is suppressed on full scans.
-	avaNoJSRes, err := Run(plan, Options{Root: avaDir})
+	avaNoJSRes, err := Run(Options{Root: avaDir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +88,7 @@ func TestWebRunnerNoticeControls(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(avaDir, "index.js"), []byte("export const x = 1;\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	avaRes, err := Run(plan, Options{Root: avaDir})
+	avaRes, err := Run(Options{Root: avaDir})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +113,7 @@ func TestWebRunnerNoticeControls(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(vitestDir, "index.js"), []byte("export const x = 1;\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	vitestRes, err := Run(plan, Options{Root: vitestDir})
+	vitestRes, err := Run(Options{Root: vitestDir})
 	if err != nil {
 		t.Fatal(err)
 	}

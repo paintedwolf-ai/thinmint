@@ -146,15 +146,6 @@ var Family = invariants.Family{
 			},
 		},
 		{
-			Name:  "no-detector-ids-in-go",
-			Claim: "Go code cannot dispatch on bundled rule IDs, so detectors remain in the catalog.",
-			Anchors: []invariants.Anchor{
-				invariants.Package("internal/engine"),
-				invariants.Package("internal/graph"),
-			},
-			Check: checkNoDetectorIDsInGo,
-		},
-		{
 			Name:  "adapters-emit-no-findings-or-severity",
 			Claim: "Adapters cannot define findings or severity, so only rules assign outcomes.",
 			Anchors: []invariants.Anchor{
@@ -265,18 +256,6 @@ var Family = invariants.Family{
 				invariants.Decl("internal/graph", "Value"),
 			},
 			Check: checkValueWriters,
-		},
-		{
-			Name:  "single-owner-registry-construction",
-			Claim: "Only the engine registry constructor builds the query registry, so every adapter shares one definition of facts.",
-			Exempt: []invariants.Exemption{
-				{Call: "registry_construction", Finding: "unauthorized_construction", Key: "internal/engine/registry.go:Registry:query.Registry", Reason: "permanent: Registry assembles the engine's shared definitions and facts."},
-			},
-			Anchors: []invariants.Anchor{
-				invariants.Package("internal/query"),
-				invariants.Package("internal/engine"),
-			},
-			Check: checkSingleOwnerRegistryConstruction,
 		},
 	},
 }

@@ -17,11 +17,7 @@ func mustPySurface(t *testing.T) *language.Surface {
 
 func scanPy(t *testing.T, src string) FileResult {
 	t.Helper()
-	plan, err := DefaultPlan()
-	if err != nil {
-		t.Fatalf("DefaultPlan: %v", err)
-	}
-	return ScanBytes(plan, "test_case.py", mustPySurface(t), []byte(src))
+	return ScanBytes("test_case.py", mustPySurface(t), []byte(src))
 }
 
 func hasRule(fr FileResult, rule string) bool {
