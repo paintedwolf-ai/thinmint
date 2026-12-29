@@ -82,4 +82,4 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           go build -o "$RUNNER_TEMP/thinmint" .
-          "$RUNNER_TEMP/thinmint" scan --changed "${{ github.event.pull_request.base.sha }}" --gate --root . .
+          "$RUNNER_TEMP/thinmint" scan --changed "${{ github.event.pull_request.base.sha }}" --gate --root .

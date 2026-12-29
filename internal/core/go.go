@@ -512,7 +512,7 @@ func goBranchHasTFail(branch syntax.Node, tParam string) bool {
 }
 
 func argValue(arg syntax.Node) syntax.Node {
-	if !arg.Valid() || arg.Kind() != syntax.Argument {
+	if !arg.Valid() || arg.Kind() != syntax.Argument || arg.Attr(syntax.AttrSpread) != "" || arg.Attr(syntax.AttrLabel) != "" {
 		return syntax.Node{}
 	}
 	return arg.One(syntax.PartValue)
@@ -520,7 +520,10 @@ func argValue(arg syntax.Node) syntax.Node {
 
 func hasNonLiteralArg(args []syntax.Node) bool {
 	for _, extra := range args {
-		ev := argValue(extra)
+		if !extra.Valid() || extra.Kind() != syntax.Argument || extra.Attr(syntax.AttrSpread) != "" {
+			continue
+		}
+		ev := extra.One(syntax.PartValue)
 		if ev.Valid() && ev.Kind() != syntax.Literal && ev.Kind() != syntax.Opaque && ev.Kind() != syntax.Loss {
 			return true
 		}
