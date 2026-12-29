@@ -274,13 +274,6 @@ func (q *importing) lookedUp(f *file, name string, r role) (id Identity, silent 
 		return q.overtaken(f, id, f.lastWilds(wilds, ds), name, r, !end.maybe), false
 	}
 	if end.spent {
-		if sub := q.submodule(f, name); sub.Reason != absent {
-			candidates := sub.Candidates
-			if sub.Decl.Valid() {
-				candidates = []syntax.Node{sub.Decl}
-			}
-			return unknown(unsure, candidates...), false
-		}
 		wilds = f.lastWilds(wilds, ds)
 	} else if len(end.ds) > 0 {
 		id := q.naming.pick(end.ds, asking{file: f, name: name, at: f.root, role: r})
