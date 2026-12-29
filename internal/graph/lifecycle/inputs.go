@@ -128,25 +128,32 @@ func (in *inputs) callback(f *found, supplied []syntax.Node) []Input {
 	if !in.test.RowsUnknown {
 		if g, ok := completionGap(f.decl, f.body, r.row, supplied, "test"); ok {
 			in.gap(g.At, g.Reason)
-		} else if r.unknownField("completion_parameter") && hasUnsuppliedParam(f.body, supplied) {
+		} else if r.unknownField("completion_parameter") && hasMatchingCompletionParam(f.body, supplied, r.completionPositions) {
 			in.gap(f.decl, "a callback may control test completion")
 		}
 	}
 	return in.of(f.body, r, supplied)
 }
 
-func hasUnsuppliedParam(c callable, supplied []syntax.Node) bool {
+func hasMatchingCompletionParam(c callable, supplied []syntax.Node, positions []int) bool {
 	if !c.valid() {
 		return false
 	}
 	if c.node.One(syntax.PartUnread).Valid() {
 		return true
 	}
+	rem := 0
 	for _, p := range c.parameters() {
 		if p.One(syntax.PartDefault).Valid() || variadic(p) {
-			return false
+			break
 		}
-		if !slices.Contains(supplied, p) {
+		if slices.Contains(supplied, p) {
+			continue
+		}
+		rem++
+	}
+	for _, pos := range positions {
+		if pos >= 0 && pos < rem {
 			return true
 		}
 	}

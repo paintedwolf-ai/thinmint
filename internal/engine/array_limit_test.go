@@ -507,7 +507,7 @@ func TestInspectDiffBuildsIndexOnceWithinStorageLimit(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	srcOne := paddedPython("def test_one():\n    assert 1 == 1\n", 40)
+	srcOne := paddedPython("def test_one():\n    assert 1 == 1\n\ndef test_one_b():\n    assert 3 == 3\n", 40)
 	srcTwo := paddedPython("def test_two():\n    assert 2 == 2\n", 40)
 	if err := os.WriteFile("test_one.py", []byte(srcOne), 0o600); err != nil {
 		t.Fatal(err)
@@ -539,14 +539,19 @@ func TestInspectDiffBuildsIndexOnceWithinStorageLimit(t *testing.T) {
 	}
 	oneIndexBytes := hi
 
-	// A limit enough for one index (but well below two) must pass diff across two different files.
+	// A limit enough for one index (but well below two) must pass diff for both same-file and cross-file pairs.
 	fitLimit := oneIndexBytes + oneIndexBytes/4
-	diff, err := inspectFactsDiffWithStorage(opts, "test_one.py::test_one", "test_two.py::test_two", "", "", syntax.NewStorage(fitLimit, syntax.ArrayLimit))
-	if err != nil {
-		t.Fatalf("inspectFactsDiff failed with one-index storage limit %d (oneIndex=%d): %v", fitLimit, oneIndexBytes, err)
-	}
-	if diff.Left.Target != "test_one.py::test_one" || diff.Right.Target != "test_two.py::test_two" {
-		t.Fatalf("unexpected diff sides: %+v", diff)
+	for _, pair := range [][2]string{
+		{"test_one.py::test_one", "test_one.py::test_one_b"},
+		{"test_one.py::test_one", "test_two.py::test_two"},
+	} {
+		diff, err := inspectFactsDiffWithStorage(opts, pair[0], pair[1], "", "", syntax.NewStorage(fitLimit, syntax.ArrayLimit))
+		if err != nil {
+			t.Fatalf("inspectFactsDiff(%s, %s) failed with one-index storage limit %d (oneIndex=%d): %v", pair[0], pair[1], fitLimit, oneIndexBytes, err)
+		}
+		if diff.Left.Target != pair[0] || diff.Right.Target != pair[1] {
+			t.Fatalf("unexpected diff sides for %v: %+v", pair, diff)
+		}
 	}
 
 	// Control: a limit too small for even one index must stop with syntax.ErrStorageLimit.

@@ -240,7 +240,7 @@ func TestDiscardedComparisonIsInert(t *testing.T) {
 }
 
 func TestAssertedComparisonPreservesInnerCheck(t *testing.T) {
-	if !strings.EqualFold(checkInner(t, "a"), "a") {
+	if !strings.EqualFold(checkInner(t, exists("a")), "a") {
 		t.Fatal("mismatch")
 	}
 }
