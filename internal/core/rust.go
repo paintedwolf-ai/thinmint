@@ -163,8 +163,9 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc
 		if tc.testID != 0 {
 			if n.Attr(syntax.AttrForm) == "macro" {
 				if callee := n.One(syntax.PartCallee); callee.Valid() {
-					if nm := callee.Name(); nm == "panic" || nm == "unreachable" {
+					if nm := callee.Name(); nm == "panic" || nm == "unreachable" || nm == "todo" || nm == "unimplemented" {
 						w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
+						w.tracker.recordFailCall(tc.active, n.Span())
 					}
 				}
 			} else if callee := n.One(syntax.PartCallee); callee.Valid() && callee.Kind() == syntax.Member {

@@ -46,6 +46,7 @@ type errorHandler struct {
 	sameFileFns map[string]bool
 	hasPosCheck bool
 	goErrProven bool
+	failSpans   []syntax.Span
 }
 
 type testScope struct {
@@ -97,6 +98,12 @@ func (s *handlerTracker) recordCheck(testID int, span syntax.Span, active *error
 	}
 }
 
+func (s *handlerTracker) recordFailCall(active *errorHandler, span syntax.Span) {
+	if active != nil {
+		active.failSpans = append(active.failSpans, span)
+	}
+}
+
 // evaluate runs the single language-agnostic decision across all error handlers
 // recorded during the adapter walk. Called BEFORE suppressLossInChecks so Unread
 // suppresses findings alongside every other rule.
@@ -128,7 +135,7 @@ func (s *handlerTracker) evaluate(tree *syntax.Tree) []Check {
 		if nodeHasOpaqueOrLoss(h.testRoot) {
 			continue
 		}
-		if handlerUnconditionallyFails(h.body) {
+		if handlerUnconditionallyFails(h.body, h.failSpans) {
 			continue
 		}
 		if hasLocalCallOutsideHandlers(h.testRoot, h.sameFileFns, spansByTest[h.testID]) {
@@ -206,11 +213,15 @@ func astReadsName(n syntax.Node, name string) bool {
 	return false
 }
 
-// Only raise/throw unconditionally fail a handler; `return` is NOT a failure.
-func handlerUnconditionallyFails(body syntax.Node) bool {
+// handlerUnconditionallyFails reports whether a direct statement of body either
+// raises/throws or is a recognized test-failing call with no prior statement
+// capable of leaving the handler (`return`, `break`, `continue`, `goto`).
+// Calls inside nested branches or nested functions do not count.
+func handlerUnconditionallyFails(body syntax.Node, failSpans []syntax.Span) bool {
 	if !body.Valid() {
 		return false
 	}
+	sawEarlyExit := false
 	for _, item := range body.All(syntax.PartItems) {
 		if item.Kind() == syntax.Exit {
 			form := item.Attr(syntax.AttrForm)
@@ -218,8 +229,39 @@ func handlerUnconditionallyFails(body syntax.Node) bool {
 				return true
 			}
 		}
+		if !sawEarlyExit && spanMatchesAny(item.Span(), failSpans) {
+			return true
+		}
+		if nodeHasEarlyExit(item) {
+			sawEarlyExit = true
+		}
 	}
 	return false
+}
+
+func spanMatchesAny(sp syntax.Span, spans []syntax.Span) bool {
+	for _, o := range spans {
+		if sp.Start == o.Start && sp.End == o.End {
+			return true
+		}
+	}
+	return false
+}
+
+func nodeHasEarlyExit(n syntax.Node) bool {
+	if !n.Valid() {
+		return false
+	}
+	if n.Kind() == syntax.Function || n.Kind() == syntax.Lambda {
+		return false
+	}
+	if n.Kind() == syntax.Exit {
+		switch n.Attr(syntax.AttrForm) {
+		case "return", "break", "continue", "goto":
+			return true
+		}
+	}
+	return slices.ContainsFunc(n.Children(), nodeHasEarlyExit)
 }
 
 // Quiet if any call outside handlers calls a same-file function or a self/this/cls method,

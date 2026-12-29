@@ -792,3 +792,252 @@ fn panic_only() {
 		t.Fatalf("rust quiet controls must not trigger T410: %+v", quiet.Findings)
 	}
 }
+
+func TestT410HandlerAlwaysFailsAllLanguages(t *testing.T) {
+	// Go: TestRegisterMany (quiet), early return before t.Errorf (reported), t.Fatal inside if (reported).
+	goQuiet := scanAllowFile(t, "fail_quiet_test.go", `package p
+
+import (
+	"errors"
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestRegisterMany(t *testing.T) {
+	for i := range 10 {
+		if err := register(i); err != nil {
+			var dup *DuplicateError
+			if !errors.As(err, &dup) {
+				t.Fatal(err)
+			}
+			t.Errorf("unexpected duplicate: %v", dup)
+		}
+	}
+}
+
+func TestTB(t *testing.TB) {
+	if err := run(); err != nil {
+		assert.ErrorIs(t, err, errBoom)
+		t.Fatalf("boom: %v", err)
+	}
+}
+
+func TestTestifyFail(t *testing.T) {
+	if err := run(); err != nil {
+		assert.ErrorContains(t, err, "boom")
+		assert.FailNow(t, "unexpected error")
+	}
+}
+
+func TestPanic(t *testing.T) {
+	if err := run(); err != nil {
+		assert.ErrorContains(t, err, "boom")
+		panic(err)
+	}
+}
+`)
+	if hasRule(goQuiet, "T410") {
+		t.Fatalf("go always-failing handlers must be quiet: %+v", goQuiet.Findings)
+	}
+
+	goReport := scanAllowFile(t, "fail_report_test.go", `package p
+
+import (
+	"errors"
+	"io/fs"
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestEarlyReturn(t *testing.T) {
+	if err := load("missing"); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return
+		}
+		assert.ErrorContains(t, err, "bad")
+		t.Errorf("wrong error: %v", err)
+	}
+}
+
+func TestFailInIf(t *testing.T) {
+	if err := load("missing"); err != nil {
+		if assert.ErrorContains(t, err, "x") {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestBreakBeforeFail(t *testing.T) {
+	for range 3 {
+		if err := load("missing"); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				break
+			}
+			assert.ErrorContains(t, err, "bad")
+			t.Errorf("wrong error: %v", err)
+		}
+	}
+}
+`)
+	gotGo := map[string]int{}
+	for _, f := range goReport.Findings {
+		if f.RuleID == "T410" {
+			gotGo[f.Function]++
+		}
+	}
+	for _, fn := range []string{"TestEarlyReturn", "TestFailInIf", "TestBreakBeforeFail"} {
+		if gotGo[fn] != 1 {
+			t.Errorf("go %s expected 1 T410 finding, got %d (findings=%+v)", fn, gotGo[fn], goReport.Findings)
+		}
+	}
+
+	// Python: pytest.fail / self.fail direct (quiet) vs early return / inside if (reported).
+	pyRes := scanAllowFile(t, "test_py_fail.py", `import pytest
+import unittest
+
+def test_direct_fail():
+    try:
+        ext()
+    except ValueError as e:
+        assert "bad" in str(e)
+        pytest.fail("unexpected")
+
+def test_early_return():
+    try:
+        ext()
+    except ValueError as e:
+        if "ok" in str(e):
+            return
+        assert "bad" in str(e)
+        pytest.fail("unexpected")
+
+def test_fail_in_if():
+    try:
+        ext()
+    except ValueError as e:
+        assert "bad" in str(e)
+        if "bad" in str(e):
+            pytest.fail("unexpected")
+
+class MyTest(unittest.TestCase):
+    def test_self_fail(self):
+        try:
+            ext()
+        except ValueError as e:
+            self.assertIn("bad", str(e))
+            self.fail("unexpected")
+`)
+	gotPy := map[string]int{}
+	for _, f := range pyRes.Findings {
+		if f.RuleID == "T410" {
+			gotPy[f.Function]++
+		}
+	}
+	if gotPy["test_direct_fail"] != 0 || gotPy["test_self_fail"] != 0 {
+		t.Errorf("python direct fail must be quiet: %+v", gotPy)
+	}
+	if gotPy["test_early_return"] != 1 || gotPy["test_fail_in_if"] != 1 {
+		t.Errorf("python early return / fail-in-if must report: %+v", gotPy)
+	}
+
+	// JS/TS: assert.fail / expect.fail / expect.unreachable direct (quiet) vs early return / inside if (reported).
+	jsRes := scanAllowFile(t, "fail.test.js", `import assert from "node:assert";
+import { expect, test } from "vitest";
+
+test("direct_assert_fail", () => {
+  try {
+    ext();
+  } catch (e) {
+    assert.match(e.message, /bad/);
+    assert.fail("unexpected");
+  }
+});
+
+test("direct_expect_unreachable", () => {
+  try {
+    ext();
+  } catch (e) {
+    expect(e.message).toContain("bad");
+    expect.unreachable("unexpected");
+  }
+});
+
+test("early_return", () => {
+  try {
+    ext();
+  } catch (e) {
+    if (e.code === "ENOENT") return;
+    assert.match(e.message, /bad/);
+    assert.fail("unexpected");
+  }
+});
+
+test("fail_in_if", () => {
+  try {
+    ext();
+  } catch (e) {
+    expect(e.message).toContain("bad");
+    if (e.message.includes("bad")) {
+      expect.fail("unexpected");
+    }
+  }
+});
+`)
+	if len(jsRes.Findings) != 2 {
+		t.Errorf("js expected 2 T410 findings (early_return, fail_in_if), got %d: %+v", len(jsRes.Findings), jsRes.Findings)
+	}
+
+	// Rust: panic!/unreachable!/todo!/unimplemented! direct (quiet) vs early return / inside if (reported).
+	rsRes := scanAllowFile(t, "fail.rs", `#[cfg(test)]
+mod tests {
+    #[test]
+    fn direct_panic() {
+        if let Err(e) = ext() {
+            assert_eq!(e, "bad");
+            panic!("unexpected");
+        }
+    }
+
+    #[test]
+    fn direct_unimplemented() {
+        if let Err(e) = ext() {
+            assert_eq!(e, "bad");
+            unimplemented!();
+        }
+    }
+
+    #[test]
+    fn early_return() {
+        if let Err(e) = ext() {
+            if e == "ok" {
+                return;
+            }
+            assert_eq!(e, "bad");
+            panic!("unexpected");
+        }
+    }
+
+    #[test]
+    fn panic_in_if() {
+        if let Err(e) = ext() {
+            assert_eq!(e, "bad");
+            if e == "bad" {
+                panic!("unexpected");
+            }
+        }
+    }
+}
+`)
+	gotRs := map[string]int{}
+	for _, f := range rsRes.Findings {
+		if f.RuleID == "T410" {
+			gotRs[f.Function]++
+		}
+	}
+	if gotRs["direct_panic"] != 0 || gotRs["direct_unimplemented"] != 0 {
+		t.Errorf("rust direct fail must be quiet: %+v", gotRs)
+	}
+	if gotRs["early_return"] != 1 || gotRs["panic_in_if"] != 1 {
+		t.Errorf("rust early return / fail-in-if must report: %+v", gotRs)
+	}
+}

@@ -538,10 +538,16 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc testSc
 			*w.out = append(*w.out, c)
 			posErr := tc.active != nil && webAssertReadsErrPositively(n, tc.active.errName)
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
+			if webCallFailsTest(n, env) {
+				w.tracker.recordFailCall(tc.active, n.Span())
+			}
 			return
 		}
 		if tc.testID != 0 && isWebTrackerOnlyCheck(n, env, tc.active == nil) {
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
+			if webCallFailsTest(n, env) {
+				w.tracker.recordFailCall(tc.active, n.Span())
+			}
 		}
 	}
 	for _, ch := range n.Children() {
@@ -582,6 +588,29 @@ func webCallIsCheckChain(call syntax.Node, env webEnv) bool {
 				return true
 			}
 			if _, ok := env.expectAliases[ec.Name()]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func webCallFailsTest(call syntax.Node, env webEnv) bool {
+	callee := call.One(syntax.PartCallee)
+	if !callee.Valid() {
+		return false
+	}
+	if callee.Kind() == syntax.Name && callee.Name() == "fail" {
+		return env.expectAliases["expect"] == "jest"
+	}
+	if callee.Kind() == syntax.Member {
+		obj := callee.One(syntax.PartObject)
+		name := callee.One(syntax.PartName)
+		if obj.Valid() && obj.Kind() == syntax.Name && name.Valid() {
+			if _, ok := env.assertAliases[obj.Name()]; ok && name.Name() == "fail" {
+				return true
+			}
+			if _, ok := env.expectAliases[obj.Name()]; ok && (name.Name() == "fail" || name.Name() == "unreachable") {
 				return true
 			}
 		}
