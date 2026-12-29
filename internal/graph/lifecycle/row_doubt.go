@@ -71,6 +71,11 @@ func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, whole bool) bo
 			continue
 		}
 		found, ok := findConst(item, c.Value)
+		if !ok && c.Value.Valid() && (c.Value.Kind() == syntax.Name || c.Value.Kind() == syntax.Member) {
+			if resolved, rok := e.Constant(c.Value); rok {
+				found, ok = findConst(item, resolved.At)
+			}
+		}
 		if !ok {
 			if e.anyMayChange(item) {
 				return false
@@ -82,8 +87,9 @@ func (e *reader) attachRowDoubts(row *Row, item resolve.Constant, whole bool) bo
 	return true
 }
 
-// spineMayChange reports whether the root list/map itself may change shape or
-// contains a back-pointer to the root.
+// spineMayChange reports whether the root list/map itself may change shape,
+// a nested row/cell receives a direct method call, or an item contains a
+// back-pointer to the root.
 func (e *reader) spineMayChange(root resolve.Constant) bool {
 	if e.hasMayWrite(root) {
 		return true
@@ -92,7 +98,14 @@ func (e *reader) spineMayChange(root resolve.Constant) bool {
 		return true
 	}
 	return slices.ContainsFunc(root.Keys, func(k resolve.Constant) bool { return hasAt(k, root.At) }) ||
-		slices.ContainsFunc(root.Items, func(item resolve.Constant) bool { return hasAt(item, root.At) })
+		slices.ContainsFunc(root.Items, func(item resolve.Constant) bool { return hasAt(item, root.At) }) ||
+		slices.ContainsFunc(root.Items, hasMethodCall)
+}
+
+func hasMethodCall(c resolve.Constant) bool {
+	return slices.ContainsFunc(c.Shared, func(use syntax.Node) bool { return use.Kind() == syntax.Call }) ||
+		slices.ContainsFunc(c.Keys, hasMethodCall) ||
+		slices.ContainsFunc(c.Items, hasMethodCall)
 }
 
 // anyMayChange reports whether a value or any nested key/item may be written.
