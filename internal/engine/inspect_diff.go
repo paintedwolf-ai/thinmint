@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 
+	"github.com/paintedwolf-ai/thinmint/internal/graph"
 	"github.com/paintedwolf-ai/thinmint/internal/query"
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
@@ -51,10 +52,32 @@ func inspectFactsDiffWithStorage(o Options, leftTarget, rightTarget, entityFilte
 	if err != nil {
 		return nil, err
 	}
+	targets := [2]string{leftTarget, rightTarget}
+	var parsed [2]struct{ filePath, testName string }
+	var paths []string
+	for i, target := range targets {
+		filePath, testName, err := parseInspectTarget(target)
+		if err != nil {
+			return nil, err
+		}
+		parsed[i].filePath, parsed[i].testName = filePath, testName
+		if !slices.Contains(paths, filePath) {
+			paths = append(paths, filePath)
+		}
+	}
+	snap, err := inspectedSnapshot(o, paths, storage)
+	if err != nil {
+		return nil, err
+	}
+	lowered := map[string][]*graph.Test{}
 	d := &FactDiff{Rows: []FactRow{}}
 	indices := map[FactBucket]int{}
-	for i, target := range []string{leftTarget, rightTarget} {
-		report, err := s.inspect(o, target, func(key FactBucket, ref FactRef) {
+	for i, target := range targets {
+		match, _, err := inspectedTestInSnapshot(snap, lowered, parsed[i].filePath, parsed[i].testName)
+		if err != nil {
+			return nil, err
+		}
+		report := s.inspectMatch(parsed[i].filePath, parsed[i].testName, match, func(key FactBucket, ref FactRef) {
 			index, ok := indices[key]
 			if !ok {
 				index = len(d.Rows)
@@ -67,10 +90,7 @@ func inspectFactsDiffWithStorage(o Options, leftTarget, rightTarget, entityFilte
 			} else {
 				row.Right = append(row.Right, ref)
 			}
-		}, storage)
-		if err != nil {
-			return nil, err
-		}
+		})
 		side := FactSide{Target: target, Truncated: report.Truncated, Warnings: report.Warnings}
 		if i == 0 {
 			d.Left = side
