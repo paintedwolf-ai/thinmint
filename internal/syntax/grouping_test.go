@@ -230,7 +230,7 @@ var surfaces = map[string]*expressions{
 			unary(6, 6, "!·", "-·", "+·", "^·", "*·", "&·", "<-·"), unary(7, 7, "·.m", "·.g(h)", "·[i]", "·.(T)", "·.g[int, T](h)"),
 		),
 		means:     `&&\S|\+\+|--`,
-		allowLoss: []lossRule{{pattern: `\*g\[int, T\]\(d\)`, kind: lossOpaqueOnly}}, // go.yaml marks *g[A, B](x) opaque (parsed as conversion)
+		allowLoss: []lossRule{{pattern: `\*+g\[int, T\]\(d\)`, kind: lossOpaqueOnly}}, // go.yaml marks *g[A, B](x) opaque (parsed as conversion)
 	},
 	// ECMAScript, 13.4 to 13.14. ?? does not mix with || and &&, and ** takes no
 	// prefix operator on its left.
@@ -261,8 +261,8 @@ var surfaces = map[string]*expressions{
 			left(11, "*, /, //, %, @"), unary(12, 12, "-·", "+·", "~·"), infixes(13, "**", 14, 12), unary(14, 15, "await ·"), unary(15, 15, "·.m", "·.g(h)", "·[i]"),
 		),
 		allowLoss: []lossRule{
-			{pattern: `await (?:\((?:[^()\n]|\([^()\n]*\))*\)|[^\s()+\-*/%&|^<>=!,]+(?:\([^()\n]*\))?) \*\*`, kind: lossEither}, // tree-sitter-python grammar limit on await ** (including unparenthesized calls)
-			{pattern: `& ~g\[T\]\(d\)`, kind: lossEither}, // tree-sitter-python grammar limit on ~ after &
+			{pattern: `await (?:\((?:[^()\n]|\([^()\n]*\))*\)|[^\s()+\-*/%&|^<>=!,]+(?:\([^()\n]*\))?) \*\* [~\-+]*[^\s()+\-*/%&|^<>=!,]+(?:\([^()\n]*\))?`, kind: lossEither}, // tree-sitter-python grammar limit on await ** (including unparenthesized calls and RHS)
+			{pattern: `^[^\n]*& ~g\[T\]\(d\)$`, kind: lossEither}, // tree-sitter-python grammar limit on ~ after &
 		},
 		absent: map[string]string{"<>": "only Python 2 has it"},
 	},
@@ -277,7 +277,7 @@ var surfaces = map[string]*expressions{
 		),
 		means: `as T <|&&\S`,
 		allowLoss: []lossRule{
-			{pattern: `[^()|&]+\.\. <T as D>::e\(a\)`, kind: lossEither},
+			{pattern: `(?:<T as D>::e\(a\)|g::<T>\(d\)|f\(d\)|[a-z0-9.]+) \.\. <T as D>::e\(a\)`, kind: lossEither},
 			{pattern: `\.\. &mut \S+`, kind: lossEither},
 		},
 	},
