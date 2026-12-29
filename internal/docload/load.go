@@ -1,15 +1,12 @@
-// Package docload reads and decodes neutral YAML and JSON document bundles
-// with source locations and resource limits. Policy and framework validation
-// live in their owning packages.
+// Package docload decodes neutral YAML and JSON sources with source locations
+// and resource limits. Policy and framework validation live in their owning
+// packages.
 package docload
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -33,23 +30,19 @@ type Source struct {
 	Data []byte
 }
 
-// Limits bounds bundle and document size during loading and decoding.
+// Limits bounds document size during decoding.
 type Limits struct {
-	MaxFile    int
-	MaxBundle  int
-	MaxModules int
-	MaxDepth   int
-	MaxNodes   int
+	MaxFile  int
+	MaxDepth int
+	MaxNodes int
 }
 
-// DefaultLimits returns the standard resource bounds for trusted bundles.
+// DefaultLimits returns the standard resource bounds for decoding sources.
 func DefaultLimits() Limits {
 	return Limits{
-		MaxFile:    1 << 20,
-		MaxBundle:  8 << 20,
-		MaxModules: 128,
-		MaxDepth:   32,
-		MaxNodes:   50000,
+		MaxFile:  1 << 20,
+		MaxDepth: 32,
+		MaxNodes: 50000,
 	}
 }
 
@@ -107,95 +100,6 @@ func (n *Node) Bool() (bool, bool) {
 func (n *Node) Count() (int, bool) {
 	v, ok := n.Scalar.(int)
 	return v, ok
-}
-
-// Supported reports whether name has a supported .json, .yaml, or .yml extension.
-func Supported(name string) bool {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".json", ".yaml", ".yml":
-		return true
-	}
-	return false
-}
-
-// Load reads only explicitly selected regular files without descending into subdirectories.
-func Load(path string) ([]Source, error) {
-	return LoadWithLimits(path, DefaultLimits())
-}
-
-// LoadWithLimits reads regular YAML/JSON modules under explicit resource bounds.
-func LoadWithLimits(path string, lim Limits) ([]Source, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	names := []string{path}
-	if info.IsDir() {
-		entries, err := os.ReadDir(path)
-		if err != nil {
-			return nil, err
-		}
-		names = nil
-		for _, e := range entries {
-			if e.Type()&os.ModeSymlink != 0 {
-				return nil, fmt.Errorf("symlink in bundle: %s", e.Name())
-			}
-			if !e.IsDir() && Supported(e.Name()) {
-				names = append(names, filepath.Join(path, e.Name()))
-			}
-		}
-	}
-	if len(names) == 0 || len(names) > lim.MaxModules {
-		return nil, fmt.Errorf("bundle needs 1 to %d modules", lim.MaxModules)
-	}
-	var out []Source
-	for _, name := range names {
-		src, err := LoadFile(name, lim)
-		if err != nil {
-			return nil, err
-		}
-		lim.MaxBundle -= len(src.Data)
-		out = append(out, src)
-	}
-	return out, nil
-}
-
-// LoadFile reads one regular module. MaxBundle is the remaining byte budget.
-func LoadFile(name string, lim Limits) (Source, error) {
-	info, err := os.Lstat(name)
-	if err != nil {
-		return Source{}, err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return Source{}, fmt.Errorf("%s is a symlink", name)
-	}
-	if !info.Mode().IsRegular() {
-		return Source{}, fmt.Errorf("%s is not a regular file", name)
-	}
-	if !Supported(name) {
-		return Source{}, fmt.Errorf("%s: expected .json, .yaml or .yml module", name)
-	}
-	maxBytes := int64(min(lim.MaxFile, lim.MaxBundle))
-	if info.Size() > maxBytes {
-		return Source{}, fmt.Errorf("%s: module or bundle too large", name)
-	}
-	f, err := os.Open(name)
-	if err != nil {
-		return Source{}, err
-	}
-	defer f.Close()
-	after, err := f.Stat()
-	if err != nil || !os.SameFile(info, after) {
-		return Source{}, fmt.Errorf("%s: module changed while loading", name)
-	}
-	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
-	if err != nil {
-		return Source{}, err
-	}
-	if int64(len(data)) > maxBytes {
-		return Source{}, fmt.Errorf("%s: module or bundle too large", name)
-	}
-	return Source{Name: name, Data: data}, nil
 }
 
 // A timestamp with a lowercase timezone is not resolved by every YAML

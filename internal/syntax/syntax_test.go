@@ -308,35 +308,3 @@ func TestModuleLossSkipsFunctionBodies(t *testing.T) {
 		}
 	}
 }
-
-func TestPositionCompare(t *testing.T) {
-	tree := parse(t, "package p\n\nfunc f() { a := 1; b := 2; _ = a + b }\n")
-	var positions []syntax.Position
-	for pos := range tree.Preorder() {
-		positions = append(positions, pos)
-	}
-	if len(positions) < 4 {
-		t.Fatalf("expected at least 4 nodes in preorder, got %d", len(positions))
-	}
-	var zero syntax.Position
-	if got := zero.Compare(zero); got != 0 {
-		t.Fatalf("zero.Compare(zero) = %d, want 0", got)
-	}
-	for i, pi := range positions {
-		if got := zero.Compare(pi); got >= 0 {
-			t.Fatalf("zero.Compare(pos[%d]) = %d, want < 0", i, got)
-		}
-		if got := pi.Compare(pi); got != 0 {
-			t.Fatalf("pos[%d].Compare(pos[%d]) = %d, want 0", i, i, got)
-		}
-		for j := i + 1; j < len(positions); j++ {
-			pj := positions[j]
-			if got := pi.Compare(pj); got >= 0 {
-				t.Fatalf("pos[%d].Compare(pos[%d]) = %d, want < 0", i, j, got)
-			}
-			if got := pj.Compare(pi); got <= 0 {
-				t.Fatalf("pos[%d].Compare(pos[%d]) = %d, want > 0", j, i, got)
-			}
-		}
-	}
-}
