@@ -25,57 +25,168 @@ func (edit *change) residual(left, right []*graph.Check) []*graph.Check {
 	return out
 }
 
-// coversEverySuccess reports whether every successful modeled path of t
-// executes a non-doubted check with the given revision key.
-func coversEverySuccess(t *graph.Test, key string, keys map[*graph.Check]string) query.Truth {
+// coveredOnEverySuccess computes, in one pass over t.Paths, the revision keys
+// that run non-doubted on every successful modeled path of t.
+func coveredOnEverySuccess(t *graph.Test, keys map[*graph.Check]string) (map[string]bool, bool) {
 	if t == nil || len(t.Paths) == 0 {
-		return query.Unknown
+		return nil, false
 	}
-	sawSuccess := false
+	var covered map[string]bool
 	for _, route := range t.Paths {
 		if route == nil || route.Unknown {
-			return query.Unknown
+			return nil, false
 		}
 		if !t.IsPathSuccessful(route) {
 			continue
 		}
-		sawSuccess = true
-		covered, doubted := false, false
+		if covered == nil {
+			covered = make(map[string]bool, len(route.Checks))
+			for _, ck := range route.Checks {
+				if !slices.Contains(route.Doubted, ck) {
+					covered[keys[ck]] = true
+				}
+			}
+			continue
+		}
+		onRoute := make(map[string]bool, len(route.Checks))
 		for _, ck := range route.Checks {
-			if keys[ck] != key {
-				continue
+			if !slices.Contains(route.Doubted, ck) {
+				onRoute[keys[ck]] = true
 			}
-			if slices.Contains(route.Doubted, ck) {
-				doubted = true
-				continue
-			}
-			covered = true
-			break
 		}
-		if !covered {
-			if doubted {
-				return query.Unknown
+		for key := range covered {
+			if !onRoute[key] {
+				delete(covered, key)
 			}
-			return query.False
+		}
+		if len(covered) == 0 {
+			return covered, true
 		}
 	}
-	if !sawSuccess {
-		return query.Unknown
+	if covered == nil {
+		return nil, false
 	}
-	return query.True
+	return covered, true
 }
 
-// lostCheckCoverage reports whether a check that ran on every successful path
-// in before is no longer guaranteed to run on every successful path in after.
-func lostCheckCoverage(before, after *graph.Test, keys map[*graph.Check]string) bool {
-	checked := map[string]bool{}
+func sameControlValue(a, b *graph.Value, written revisionWrites) bool {
+	if written.open || a == nil || b == nil || a.Unknown || b.Unknown || a.Killed || b.Killed || a.Kind != b.Kind {
+		return false
+	}
+	if a.Origin != nil || b.Origin != nil {
+		return sameSubject(a, b, written)
+	}
+	left, ok := operandKey([]*graph.Value{a}, written.on)
+	right, valid := operandKey([]*graph.Value{b}, written.on)
+	return ok && valid && left == right
+}
+
+func sameControls(before, after []*graph.Value, written revisionWrites) bool {
+	if len(before) == 0 || len(before) != len(after) {
+		return false
+	}
+	for i := range before {
+		if !sameControlValue(before[i], after[i], written) {
+			return false
+		}
+	}
+	return true
+}
+
+func bypassPaths(t *graph.Test, key string, keys map[*graph.Check]string) ([]*graph.Path, bool) {
+	if t == nil || len(t.Paths) == 0 {
+		return nil, false
+	}
+	var out []*graph.Path
+	for _, route := range t.Paths {
+		if route == nil || route.Unknown {
+			return nil, false
+		}
+		if !t.IsPathSuccessful(route) {
+			continue
+		}
+		if !slices.ContainsFunc(route.Checks, func(ck *graph.Check) bool {
+			return keys[ck] == key && !slices.Contains(route.Doubted, ck)
+		}) {
+			out = append(out, route)
+		}
+	}
+	return out, true
+}
+
+func sameBypassPath(a, b *graph.Path, written revisionWrites) bool {
+	if a == nil || b == nil || a.GuardIncomplete || b.GuardIncomplete || a.Merged || b.Merged {
+		return false
+	}
+	if len(a.Visits) != 0 || len(b.Visits) != 0 {
+		return false
+	}
+	if a.TookThen != b.TookThen || a.HasExit("return") != b.HasExit("return") {
+		return false
+	}
+	return sameControlValue(a.Guard, b.Guard, written)
+}
+
+func sameCheckConditions(before, after *graph.Test, key string, keys map[*graph.Check]string, written revisionWrites) bool {
+	oldBypasses, ok1 := bypassPaths(before, key, keys)
+	newBypasses, ok2 := bypassPaths(after, key, keys)
+	if !ok1 || !ok2 || len(oldBypasses) == 0 || len(oldBypasses) != len(newBypasses) {
+		return false
+	}
+	bypassesMatch := true
+	hasReturn := false
+	for i := range oldBypasses {
+		if oldBypasses[i].HasExit("return") || newBypasses[i].HasExit("return") {
+			hasReturn = true
+		}
+		if !sameBypassPath(oldBypasses[i], newBypasses[i], written) {
+			bypassesMatch = false
+		}
+	}
+	if bypassesMatch {
+		return true
+	}
+	if hasReturn {
+		return false
+	}
+	var oldChecks, newChecks []*graph.Check
+	for _, ck := range before.Checks {
+		if keys[ck] == key {
+			oldChecks = append(oldChecks, ck)
+		}
+	}
+	for _, ck := range after.Checks {
+		if keys[ck] == key {
+			newChecks = append(newChecks, ck)
+		}
+	}
+	if len(oldChecks) == 0 || len(oldChecks) != len(newChecks) {
+		return false
+	}
+	for i := range oldChecks {
+		if !sameControls(oldChecks[i].Controls, newChecks[i].Controls, written) {
+			return false
+		}
+	}
+	return true
+}
+
+// lostCheckCoverage reports whether any check in before is not guaranteed to
+// run on every successful path in after and cannot be shown to keep the same
+// governing conditions across revisions.
+func lostCheckCoverage(before, after *graph.Test, keys map[*graph.Check]string, written revisionWrites) bool {
+	afterCovered, afterOK := coveredOnEverySuccess(after, keys)
+	checked := make(map[string]bool, len(before.Checks))
 	for _, ck := range before.Checks {
 		key := keys[ck]
 		if checked[key] {
 			continue
 		}
 		checked[key] = true
-		if coversEverySuccess(before, key, keys) == query.True && coversEverySuccess(after, key, keys) != query.True {
+		if afterOK && afterCovered[key] {
+			continue
+		}
+		if !sameCheckConditions(before, after, key, keys, written) {
 			return true
 		}
 	}
@@ -388,7 +499,7 @@ func (proof *arena) delta(before, after *graph.Test) (c *change, known bool) {
 		return c, true
 	}
 	if len(c.removed) == 0 {
-		c.uncertainValues = lostCheckCoverage(before, after, c.keys)
+		c.uncertainValues = lostCheckCoverage(before, after, c.keys, proof.written)
 		return c, true
 	}
 	c.uncertainValues = true
