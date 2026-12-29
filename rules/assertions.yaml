@@ -1032,6 +1032,28 @@ rules:
           verify(compute());
           expect(1).toBe(1);
         });
+  - name: py_equal_constant_match
+    surface: py
+    expect: match
+    span: test_const.py:2
+    witness_type: "source_span"
+    witness_value: "1 == 1"
+    files:
+      test_const.py: |
+        def test_equal_constant():
+            assert 1 == 1
+  - name: py_equal_constant_control
+    surface: py
+    expect: clear
+    files:
+      prod.py: |
+        def compute():
+            return 1
+      test_const.py: |
+        from prod import compute
+        def test_computed_constant():
+            result = compute()
+            assert result == 1
 - id: T408
   title: Comparison result does not trigger test failure
   scope: test
