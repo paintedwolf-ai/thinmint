@@ -46,6 +46,18 @@ func TestDecodeSourceLocationsAndLimits(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "depth or node budget") {
 		t.Fatalf("expected node budget error, got %v", err)
 	}
+
+	// File size bound enforced: exactly MaxFile accepted, one byte more refused.
+	lim = DefaultLimits()
+	lim.MaxFile = 16
+	exact := "a: " + strings.Repeat("x", lim.MaxFile-3)
+	if _, err := DecodeWithLimits(Source{Name: "exact.yaml", Data: []byte(exact)}, lim); err != nil {
+		t.Fatalf("exact MaxFile (%d bytes): unexpected error %v", len(exact), err)
+	}
+	over := exact + "x"
+	if _, err := DecodeWithLimits(Source{Name: "over.yaml", Data: []byte(over)}, lim); err == nil || !strings.Contains(err.Error(), "size") {
+		t.Fatalf("MaxFile+1 (%d bytes): got %v, want size error", len(over), err)
+	}
 }
 
 func TestWordThatIsABooleanElsewhereNeedsQuotes(t *testing.T) {
