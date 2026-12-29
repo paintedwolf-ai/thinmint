@@ -1141,12 +1141,14 @@ def test_a():
 		t.Errorf("enclosing false guard DirectorySearched=%+v, want 1 origin at third_party/flags/__init__.py", origins)
 	}
 
-	// 3. Appending after that empty false-arm effect preserves both the false-arm
-	// reliance and the subsequent append without leaking unreachable RHS marks.
+	// 3. Appending after that empty false-arm effect on an initialized list
+	// preserves both the false-arm reliance and the subsequent append without
+	// leaking unreachable RHS marks.
 	appendAfterFalse := discoverFiles(t, map[string]string{
 		"third_party/flags/__init__.py": "FLAG = False\n",
 		"test_marks.py": `import pytest
 from flags import FLAG
+pytestmark = []
 if FLAG:
     pytestmark = [pytest.mark.skip(reason="flag"), unreachable_unknown_mark]
 pytestmark += [pytest.mark.xfail(True, reason="after")]
@@ -1161,6 +1163,54 @@ def test_a():
 	}
 	if origins := dirAssumptions(appendAfterFalse[0].Assumed); len(origins) != 1 || originPath(t, origins[0]) != "third_party/flags/__init__.py" {
 		t.Errorf("append after false guard DirectorySearched=%+v, want 1 origin at third_party/flags/__init__.py", origins)
+	}
+
+	// 3b. An initialized list with an imported true guard around += and a
+	// literal mark isolates the enclosing guard as the sole origin on the
+	// settled append path.
+	appendUnderTrue := discoverFiles(t, map[string]string{
+		"third_party/flags/__init__.py": "FLAG = True\n",
+		"test_marks.py": `import pytest
+from flags import FLAG
+pytestmark = []
+if FLAG:
+    pytestmark += [pytest.mark.xfail(True, reason="guarded")]
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	if len(appendUnderTrue) != 1 || !appendUnderTrue[0].Runs.Runs ||
+		appendUnderTrue[0].Lenient == nil || !appendUnderTrue[0].Lenient.Runs || len(appendUnderTrue[0].Gaps) != 0 {
+		t.Fatalf("append under true guard: got Runs=%+v Lenient=%+v Gaps=%+v, want Runs=true Lenient.Runs=true Gaps=0",
+			appendUnderTrue[0].Runs, appendUnderTrue[0].Lenient, appendUnderTrue[0].Gaps)
+	}
+	if origins := dirAssumptions(appendUnderTrue[0].Assumed); len(origins) != 1 || originPath(t, origins[0]) != "third_party/flags/__init__.py" {
+		t.Errorf("append under true guard DirectorySearched=%+v, want 1 origin at third_party/flags/__init__.py", origins)
+	}
+
+	// 3c. An initialized list with an imported true guard plus a runtime
+	// condition around += and a literal mark isolates the enclosing guard as
+	// the sole origin on the conditional append path.
+	appendUnderConditional := discoverFiles(t, map[string]string{
+		"third_party/flags/__init__.py": "FLAG = True\n",
+		"test_marks.py": `import os, pytest
+from flags import FLAG
+pytestmark = []
+if FLAG:
+    if os.environ.get("EXTRA"):
+        pytestmark += [pytest.mark.xfail(True, reason="conditional-guarded")]
+def test_a():
+    assert True
+`,
+	}, "test_marks.py")
+	if len(appendUnderConditional) != 1 || !appendUnderConditional[0].Runs.Runs ||
+		appendUnderConditional[0].Lenient == nil || appendUnderConditional[0].Lenient.Runs || appendUnderConditional[0].Lenient.Never ||
+		len(appendUnderConditional[0].Gaps) != 0 {
+		t.Fatalf("append under conditional guard: got Runs=%+v Lenient=%+v Gaps=%+v, want Runs=true Lenient=unsure Gaps=0",
+			appendUnderConditional[0].Runs, appendUnderConditional[0].Lenient, appendUnderConditional[0].Gaps)
+	}
+	if origins := dirAssumptions(appendUnderConditional[0].Assumed); len(origins) != 1 || originPath(t, origins[0]) != "third_party/flags/__init__.py" {
+		t.Errorf("append under conditional guard DirectorySearched=%+v, want 1 origin at third_party/flags/__init__.py", origins)
 	}
 
 	// 4. Nested guards with distinct imported origins retain both origin nodes
