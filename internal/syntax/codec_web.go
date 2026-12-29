@@ -49,7 +49,7 @@ func jsText(l literal) ([]piece, bool) {
 		}
 		out.WriteRune(r)
 	}
-	rest := strings.ReplaceAll(l.text, "\r\n", "\n")
+	rest := strings.ReplaceAll(strings.ReplaceAll(l.text, "\r\n", "\n"), "\r", "\n")
 	for rest != "" {
 		at := jsEscape.FindStringIndex(rest)
 		if at == nil {
