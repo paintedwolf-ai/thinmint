@@ -17,21 +17,21 @@ const maxRoleAliases = 8
 type role struct {
 	origin frameworks.Origin
 
-	frameworks []string                 // more than one can have the name
-	row        *frameworks.LifecycleRow // with its options applied, nil if no lifecycle row matched
-	check      *frameworks.CheckRow
-	at         syntax.Node // the call whose arguments the row reads, or a name without any
-	id         resolve.Identity
-	prints     *Printed
+	frameworks          []string                 // more than one can have the name
+	row                 *frameworks.LifecycleRow // with its options applied, nil if no lifecycle row matched
+	check               *frameworks.CheckRow
+	at                  syntax.Node // the call whose arguments the row reads, or a name without any
+	id                  resolve.Identity
+	prints              *Printed
 	paramsOnly          bool                // all candidate hooks supply inputs only by parameter
 	completionPositions []int               // distinct candidate completion_parameter positions
 	unfit               bool                // the row says only what its alternatives share
-	unproven   bool                // whether the runner takes the declaration is open
-	mayFocus   bool                // a lost held registration chain still ended in a focus modifier
-	unknown    []string            // fields the source does not settle
-	chosen     []frameworks.Source // places whose value the options of the row explain
-	changed    bool                // an option changes the row, or may
-	vague      []string            // fields of the check row that the source does not settle
+	unproven            bool                // whether the runner takes the declaration is open
+	mayFocus            bool                // a lost held registration chain still ended in a focus modifier
+	unknown             []string            // fields the source does not settle
+	chosen              []frameworks.Source // places whose value the options of the row explain
+	changed             bool                // an option changes the row, or may
+	vague               []string            // fields of the check row that the source does not settle
 }
 
 func (r role) unknownField(name string) bool { return slices.Contains(r.unknown, name) }
