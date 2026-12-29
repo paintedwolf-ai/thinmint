@@ -278,7 +278,7 @@ func (r *reading) operands(at syntax.Node, step *checks.Step) []*graph.Value {
 			out = append(out, r.literal(at, syntax.LiteralValue{Form: o.Value.Form, Value: o.Value.Text, Complete: true}))
 			continue
 		}
-		if v := r.valueOf(o.Node); v != nil && o.Role != frameworks.AsMessage && o.Role != frameworks.AsHandle {
+		if v := r.valueOf(o.Node); v != nil && o.CarriesValue() {
 			out = append(out, v)
 		}
 	}

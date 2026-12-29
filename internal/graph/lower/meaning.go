@@ -163,12 +163,12 @@ func (w *knowledge) states(c *graph.Check, s checks.Step, subject *graph.Value, 
 	}
 	// A size and a default numeric literal give a plain bound without assuming
 	// that arbitrary numbers have a total order.
-	if len(s.Operands) == 1 && s.Operands[0].Role == frameworks.AsBound && !w.listBound(subject, operands) {
+	if values := s.ValueOperands(); len(values) == 1 && values[0].Role == frameworks.AsBound && !w.listBound(subject, operands) {
 		c.Kind = "condition"
 		// Retain a positive bound for replay on concrete numbers. The result
 		// itself may be NaN, so it has no ordered complement.
 		if !opposite && !negated && kind.Ordered() && len(s.Unknown)+len(s.Gaps)+len(s.Compares) == 0 &&
-			s.Subject.View == "" && len(operands) == 1 && s.Operands[0].Matcher == nil && subject != nil && subject.Kind == "call" && subject.NumberKind == graph.DefaultNumber {
+			s.Subject.View == "" && len(operands) == 1 && values[0].Matcher == nil && subject != nil && subject.Kind == "call" && subject.NumberKind == graph.DefaultNumber {
 			c.Variant = string(kind)
 		}
 	}
@@ -264,14 +264,11 @@ func (w *knowledge) writtenAs(s checks.Step, subject *graph.Value, operands []*g
 	if subject != nil && s.Subject.Node.Valid() {
 		nodes, values = append(nodes, s.Subject.Node), append(values, subject)
 	}
-	for _, o := range s.Operands {
-		switch {
-		case o.Role == frameworks.AsMessage || o.Role == frameworks.AsHandle:
-		case o.Node.Valid():
-			nodes = append(nodes, o.Node)
-		default:
+	for _, o := range s.ValueOperands() {
+		if !o.Node.Valid() {
 			return nil, graph.BindingUnknown
 		}
+		nodes = append(nodes, o.Node)
 	}
 	if values = append(values, operands...); len(nodes) != len(values) {
 		return nil, graph.BindingUnknown
