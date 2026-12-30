@@ -294,6 +294,7 @@ Each entry accepts **one** matching finding. If the same check appears twice, li
 - thinmint reads one file at a time. It does not follow calls or helpers in other files.
 - Go `if cond { t.Fatal(...) }` guards count as checks, and `T405` checks unshadowed `len` non-negative comparisons in their condition, but other conditions are not checked.
 - Directory and `--changed` scans only check files your test runner collects. A file passed directly on the CLI is always checked, and duplicate paths are checked once.
+- thinmint reads pytest settings in the scanned root folder only. Settings in a subfolder, and `python_files` set through `addopts` or the command line, are not read; files with other names are then skipped without a notice. For a full scan of a subfolder with its own settings, run `thinmint scan --root services/api` (`--changed` always uses the settings at the top of the repository); for `python_files` set through `addopts` or the command line, name the files directly.
 
 ## Unread reporting
 
