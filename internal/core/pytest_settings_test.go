@@ -67,6 +67,20 @@ func TestPytestSettingsFormsThroughRun(t *testing.T) {
 			testFile: "check_a.py",
 		},
 		{
+			name:     "pyproject_both_tables_ini_options_wins",
+			cfgFile:  "pyproject.toml",
+			matchCfg: "[tool.pytest]\npython_files = [\"other_*.py\"]\n[tool.pytest.ini_options]\npython_files = \"check_*.py\"\n",
+			missCfg:  "[tool.pytest]\npython_files = [\"check_*.py\"]\n[tool.pytest.ini_options]\npython_files = \"other_*.py\"\n",
+			testFile: "check_a.py",
+		},
+		{
+			name:     "pyproject_minversion_beside_filled_ini_options",
+			cfgFile:  "pyproject.toml",
+			matchCfg: "[tool.pytest]\nminversion = \"9.0\"\n[tool.pytest.ini_options]\npython_files = \"check_*.py\"\n",
+			missCfg:  "[tool.pytest]\nminversion = \"9.0\"\n[tool.pytest.ini_options]\npython_files = \"other_*.py\"\n",
+			testFile: "check_a.py",
+		},
+		{
 			name:     "pytest_toml_list",
 			cfgFile:  "pytest.toml",
 			matchCfg: "[pytest]\npython_files = [\"check_*.py\"]\n",

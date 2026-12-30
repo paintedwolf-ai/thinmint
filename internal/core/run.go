@@ -166,6 +166,9 @@ func Run(opts Options) (RunResult, error) {
 	if err != nil {
 		return RunResult{}, err
 	}
+	if resolved, err := filepath.EvalSymlinks(absRoot); err == nil {
+		absRoot = resolved
+	}
 
 	ackPath := opts.Acknowledged
 	if ackPath != "" && !filepath.IsAbs(ackPath) {
@@ -207,7 +210,7 @@ func Run(opts Options) (RunResult, error) {
 			continue
 		}
 		if !info.IsDir() {
-			rel, err := filepath.Rel(absRoot, absT)
+			rel, err := filepath.Rel(absRoot, resolveParent(absT))
 			if err != nil || !filepath.IsLocal(rel) {
 				hasUnreadable = true
 				preUnread = append(preUnread, Unread{Path: filepath.ToSlash(t), Reason: "read error: outside root", NotJudged: true})
@@ -229,6 +232,11 @@ func Run(opts Options) (RunResult, error) {
 				files = append(files, FileEntry{RelPath: relSlash, AbsPath: absT, Surface: surf})
 			}
 			continue
+		}
+		if info.IsDir() {
+			if resolved, rerr := filepath.EvalSymlinks(absT); rerr == nil {
+				absT = resolved
+			}
 		}
 		err = filepath.WalkDir(absT, func(p string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
@@ -395,22 +403,37 @@ func scanFilesParallel(root string, files []FileEntry, webCfg *webConfigCache, r
 	return rep
 }
 
-func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, excludes []string, disabled map[string]bool) (RunResult, error) {
-	c, err := openCheckout(repoRoot)
+func runChanged(absRoot, baseRef, ackPath string, gate bool, workers int, excludes []string, disabled map[string]bool) (RunResult, error) {
+	c, err := openCheckout(absRoot)
 	if err != nil {
 		return RunResult{}, err
+	}
+	prefix := ""
+	if c.prefix != "" {
+		if !filepath.IsLocal(filepath.FromSlash(c.prefix)) {
+			return RunResult{}, fmt.Errorf("invalid Git prefix %q for --root", c.prefix)
+		}
+		prefix = c.prefix + "/"
 	}
 	baseCommit, err := commitRevision(c.dir, baseRef)
 	if err != nil {
 		return RunResult{}, err
 	}
-	baseTree, err := lsTree(c.dir, baseCommit)
+	rawBaseTree, err := lsTree(c.dir, baseCommit)
 	if err != nil {
 		return RunResult{}, err
 	}
-	acks, err := loadBaseAcks(c, baseCommit, ackPath, baseTree)
+	acks, err := loadBaseAcks(c, baseCommit, ackPath, rawBaseTree)
 	if err != nil {
 		return RunResult{}, fmt.Errorf("load acknowledgements: %w", err)
+	}
+	sawBelowPrefix := false
+	baseTree := make(map[string]treeEntry, len(rawBaseTree))
+	for repoRel, ent := range rawBaseTree {
+		if rel, ok := toRootRel(prefix, repoRel); ok {
+			sawBelowPrefix = true
+			baseTree[rel] = ent
+		}
 	}
 
 	// List all tracked working-tree files with isolated Git (no diff/textconv/filters).
@@ -421,8 +444,16 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 	seenPaths := map[string]bool{}
 	var candidates []string
 	for entry := range strings.SplitSeq(list, "\x00") {
-		_, rel, ok := strings.Cut(entry, "\t")
-		if !ok || rel == "" || excluded(rel) || seenPaths[rel] {
+		_, repoRel, ok := strings.Cut(entry, "\t")
+		if !ok || repoRel == "" {
+			continue
+		}
+		rel, ok := toRootRel(prefix, repoRel)
+		if !ok || rel == "" {
+			continue
+		}
+		sawBelowPrefix = true
+		if excluded(rel) || seenPaths[rel] {
 			continue
 		}
 		seenPaths[rel] = true
@@ -433,12 +464,23 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 	if err != nil {
 		return RunResult{}, err
 	}
-	for rel := range strings.SplitSeq(others, "\x00") {
-		if rel == "" || excluded(rel) || seenPaths[rel] {
+	for repoRel := range strings.SplitSeq(others, "\x00") {
+		if repoRel == "" {
+			continue
+		}
+		rel, ok := toRootRel(prefix, repoRel)
+		if !ok || rel == "" {
+			continue
+		}
+		sawBelowPrefix = true
+		if excluded(rel) || seenPaths[rel] {
 			continue
 		}
 		seenPaths[rel] = true
 		candidates = append(candidates, rel)
+	}
+	if prefix != "" && !sawBelowPrefix {
+		return RunResult{}, fmt.Errorf("no files known to Git below --root")
 	}
 	for rel := range baseTree {
 		if excluded(rel) || seenPaths[rel] {
@@ -448,8 +490,8 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 	}
 	slices.Sort(candidates)
 
-	repoSettings := loadRepoSettings(c.root)
-	webCfgCache := newWebConfigCache(c.root)
+	repoSettings := loadRepoSettings(absRoot)
+	webCfgCache := newWebConfigCache(absRoot)
 	var baseFindings, headFindings []Finding
 	unread := slices.Clone(repoSettings.Notices)
 	filesScanned := 0
@@ -485,13 +527,14 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 			continue
 		}
 		baseEnt, hasBase := baseTree[rel]
-		headData, headErr := c.workingFile(rel)
+		repoRel := prefix + rel
+		headData, headErr := c.workingFile(repoRel)
 		headOID := ""
 		headMode := "100644"
 		if headErr == nil {
 			headOID = blobOID(c.objectFormat, headData)
 		} else if !errors.Is(headErr, errMissing) {
-			if oid, mode, oidErr := c.workingOID(rel); oidErr == nil {
+			if oid, mode, oidErr := c.workingOID(repoRel); oidErr == nil {
 				headOID, headMode = oid, mode
 			}
 		}
@@ -617,6 +660,40 @@ func hasNewOrUnclassified(findings []Finding) bool {
 		}
 	}
 	return false
+}
+
+// RepoPrefix returns the slash-separated path from the enclosing Git work tree
+// root to root (with a trailing "/"), or "" when root is at the top or outside Git.
+func RepoPrefix(root string) string {
+	if root == "" {
+		root = "."
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return ""
+	}
+	c, err := openCheckout(absRoot)
+	if err != nil || c.prefix == "" {
+		return ""
+	}
+	return c.prefix + "/"
+}
+
+func toRootRel(prefix, repoRel string) (string, bool) {
+	if prefix == "" {
+		return repoRel, true
+	}
+	return strings.CutPrefix(repoRel, prefix)
+}
+
+// resolveParent resolves symlinks in abs's parent directory while keeping its
+// final element intact so a symlinked file remains a symlink.
+func resolveParent(abs string) string {
+	abs = filepath.Clean(abs)
+	if parent, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
+		return filepath.Join(parent, filepath.Base(abs))
+	}
+	return abs
 }
 
 // isRunnerCollectedTestFile reports whether relSlash is explicitly named as a
