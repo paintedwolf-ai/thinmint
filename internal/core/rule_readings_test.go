@@ -212,10 +212,10 @@ func TestT405PythonLenShadowedInBlock(t *testing.T) {
 			want: 0,
 		},
 		{
-			name: "for_binds_len_quiet",
+			name: "for_body_binds_len_quiet",
 			src: `def test_x(xs):
-    for len in xs:
-        pass
+    for item in xs:
+        len = f
     assert len(xs) >= 0
 `,
 			want: 0,
@@ -241,10 +241,21 @@ func TestT405PythonLenShadowedInBlock(t *testing.T) {
 			want: 0,
 		},
 		{
-			name: "with_binds_len_quiet",
-			src: `def test_x(ctx, xs):
-    with ctx as len:
+			name: "except_binds_len_quiet",
+			src: `def test_x(xs):
+    try:
         pass
+    except Exception:
+        len = f
+    assert len(xs) >= 0
+`,
+			want: 0,
+		},
+		{
+			name: "with_body_binds_len_quiet",
+			src: `def test_x(ctx, xs):
+    with ctx:
+        len = f
     assert len(xs) >= 0
 `,
 			want: 0,
@@ -274,6 +285,16 @@ def test_x(xs):
 			src: `def test_x(xs):
     def inner():
         len = f
+    assert len(xs) >= 0
+`,
+			want: 1,
+		},
+		{
+			name: "nested_function_inside_if_binds_len_reports",
+			src: `def test_x(a, xs):
+    if a:
+        def inner():
+            len = f
     assert len(xs) >= 0
 `,
 			want: 1,
@@ -312,5 +333,89 @@ def test_x():
 	}
 	if !hasAllowNotice(res.Notices, "unknown rule ID T999") {
 		t.Fatalf("expected unknown rule ID notice, got %+v", res.Notices)
+	}
+}
+
+func TestT405PythonLenShadowedAtModuleAndExpectedError(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		src  string
+		want int
+	}{
+		{
+			name: "module_if_binds_len_quiet",
+			src: `def f(x):
+    return 1
+if X:
+    len = f
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			want: 0,
+		},
+		{
+			name: "module_other_fn_binds_len_reports",
+			src: `def f(x):
+    len = x
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			want: 1,
+		},
+		{
+			name: "expected_error_inner_if_binds_len_quiet",
+			src: `import pytest
+def test_x(a, xs):
+    with pytest.raises(ValueError) as e:
+        if a:
+            len = f
+        assert len(xs) >= 0
+`,
+			want: 0,
+		},
+		{
+			name: "expected_error_no_len_bind_reports",
+			src: `import pytest
+def test_x(a, xs):
+    with pytest.raises(ValueError) as e:
+        if a:
+            other = f
+        assert len(xs) >= 0
+`,
+			want: 1,
+		},
+		{
+			name: "try_import_pytest_stays_known",
+			src: `try:
+    import pytest
+except ImportError:
+    pytest = None
+
+def test_x():
+    with pytest.raises(ValueError) as e:
+        assert len([1]) >= 0
+`,
+			want: 1,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			res := scanReadingFile(t, "test_mod_len.py", tc.src)
+			got := 0
+			for _, f := range res.Findings {
+				if f.RuleID == "T405" {
+					got++
+				}
+			}
+			if got != tc.want {
+				t.Fatalf("T405 count=%d, want %d (checks=%d findings=%+v)", got, tc.want, len(res.Checks), res.Findings)
+			}
+			if tc.name == "try_import_pytest_stays_known" && len(res.Checks) == 0 {
+				t.Fatalf("expected pytest.raises check to stay recognized")
+			}
+		})
 	}
 }
