@@ -4,32 +4,28 @@ A small, fast, read-only static linter for tests in **Python, Go, JavaScript, Ty
 
 ## Install
 
-1. **Homebrew** (macOS and Linux):
+1. **Download a release binary** from GitHub Releases and verify its checksum:
 
 ```sh
-brew install paintedwolf-ai/tap/thinmint
-```
-
-2. **Download a release binary** from `downloads.paintedwolf.dev` and verify its checksum:
-
-```sh
-VERSION=v0.1.0
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-BASE="https://downloads.paintedwolf.dev/thinmint/releases/${VERSION}"
+BASE="https://github.com/paintedwolf-ai/thinmint/releases/latest/download"
 curl -fsSLO "${BASE}/thinmint-${OS}-${ARCH}" &&
 curl -fsSLO "${BASE}/SHA256SUMS" &&
 grep " thinmint-${OS}-${ARCH}$" SHA256SUMS | shasum -a 256 -c - &&
-chmod +x "thinmint-${OS}-${ARCH}"
+chmod +x "thinmint-${OS}-${ARCH}" &&
+mv "thinmint-${OS}-${ARCH}" thinmint
 ```
 
-3. **Install with Go** (requires **Go 1.26.12** or newer):
+Move `thinmint` into a folder on your `PATH`.
+
+2. **Install with Go** (requires **Go 1.26.12** or newer):
 
 ```sh
-go install github.com/paintedwolf-ai/thinmint@v0.1.0
+go install github.com/paintedwolf-ai/thinmint@latest
 ```
 
-4. **Build from a checkout** (requires **Go 1.26.12** or newer):
+3. **Build from a checkout** (requires **Go 1.26.12** or newer):
 
 ```sh
 git clone https://github.com/paintedwolf-ai/thinmint.git
@@ -37,7 +33,7 @@ cd thinmint
 go build -o thinmint .
 ```
 
-Go is needed only for the last two options. macOS files are not notarized yet; Homebrew or `curl` is the way there.
+Go is needed only for the last two options. macOS files are not notarized yet; use `curl` or `go install`.
 
 ## Rules
 
@@ -254,6 +250,8 @@ Exit codes with `--gate`:
 | `1` | One or more new findings. |
 | `2` | A file could not be read or judged, a folder scan found no test files, or Git returned an error. |
 
+Exit `2` takes precedence over `1`.
+
 A full scan that walks at least one folder and finds no test files exits `2` with `--gate`, even if exclusions removed every test. If another target supplies a file to check, an empty folder gets a warning only. Naming only excluded files or unsupported file types does not trigger the empty scan error.
 
 `--root` must be an existing folder or a link to one. An invalid root exits `2` even without `--gate`. Paths are relative to that root unless absolute. Named folders and files must be inside it. A broken link named directly is a read error.
@@ -277,7 +275,7 @@ Place the comment directly above a test (or its decorators/attributes), at the e
 
 ## GitHub Actions workflow
 
-The example pins a fixed version so a new rule cannot unexpectedly fail an existing build, and downloads the prebuilt binary without requiring Go.
+The example pins a fixed version so a new rule cannot unexpectedly fail an existing build, and downloads the prebuilt binary without requiring Go. Run `thinmint scan --gate` once to confirm that thinmint finds your tests. The pull request check below can pass when no tests changed.
 
 ```yaml
 name: thinmint
@@ -296,7 +294,7 @@ jobs:
           VERSION: v0.1.0
         run: |
           set -euo pipefail
-          base="https://downloads.paintedwolf.dev/thinmint/releases/${VERSION}"
+          base="https://github.com/paintedwolf-ai/thinmint/releases/download/${VERSION}"
           curl -fsSL "${base}/thinmint-linux-amd64" -o "$RUNNER_TEMP/thinmint-linux-amd64"
           curl -fsSL "${base}/SHA256SUMS" -o "$RUNNER_TEMP/SHA256SUMS"
           (cd "$RUNNER_TEMP" && grep ' thinmint-linux-amd64$' SHA256SUMS | sha256sum -c -)
