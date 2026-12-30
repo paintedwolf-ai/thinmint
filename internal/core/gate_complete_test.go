@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
+	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
 func repeatedPyFindings(n int) string {
@@ -84,15 +86,8 @@ func TestGateReturnsAllMatchesAndComparesAbove32(t *testing.T) {
 }
 
 func TestNotJudgedExitCodes(t *testing.T) {
-	// A Python file with deeply nested parentheses exceeds syntax.Parse limits (no tree).
-	noTreeSrc := []byte(strings.Repeat("(", 6000) + "x" + strings.Repeat(")", 6000) + "\n")
-	surf, ok := language.ForPath("test_huge.py")
-	if !ok {
-		t.Fatal("missing py surface")
-	}
-	if r := ScanBytes("test_huge.py", surf, noTreeSrc); r.Unread == nil || !r.Unread.NotJudged {
-		t.Skipf("parser handled 6000-deep parens without failing (unread=%+v)", r.Unread)
-	}
+	// Part 1: exit codes through Run with a file over fileLimit (4 MiB).
+	tooLarge := append([]byte("# "), bytes.Repeat([]byte("a"), fileLimit+1)...)
 
 	dir := t.TempDir()
 	runGit(t, dir, "init", "-b", "main")
@@ -103,8 +98,8 @@ func TestNotJudgedExitCodes(t *testing.T) {
 	runGit(t, dir, "add", ".")
 	runGit(t, dir, "commit", "-m", "base")
 
-	// Head has no tree, base was readable -> exit 2.
-	if err := os.WriteFile(p, noTreeSrc, 0o644); err != nil {
+	// Full scan with oversized file -> exit 2.
+	if err := os.WriteFile(p, tooLarge, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	res, err := Run(Options{Root: dir, Gate: true})
@@ -112,31 +107,59 @@ func TestNotJudgedExitCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if res.ExitCode != 2 {
-		t.Fatalf("full scan with no-tree file: got exit=%d, want 2 (unread=%+v)", res.ExitCode, res.Report.Unread)
+		t.Fatalf("full scan with oversized file: got exit=%d, want 2 (unread=%+v)", res.ExitCode, res.Report.Unread)
 	}
+	// Changed scan: base readable, head oversized -> exit 2.
 	chg, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if chg.ExitCode != 2 {
-		t.Fatalf("changed scan (base readable, head no tree): got exit=%d, want 2 (unread=%+v)", chg.ExitCode, chg.Report.Unread)
+		t.Fatalf("changed scan (base readable, head oversized): got exit=%d, want 2 (unread=%+v)", chg.ExitCode, chg.Report.Unread)
 	}
 
-	// Base also has no tree -> notice only, exit 0.
+	// Base and head both oversized -> exit 2 (read errors always exit 2 on change).
 	runGit(t, dir, "add", ".")
-	runGit(t, dir, "commit", "-m", "both-no-tree")
-	if err := os.WriteFile(p, append(noTreeSrc, '#'), 0o644); err != nil {
+	runGit(t, dir, "commit", "-m", "both-oversized")
+	if err := os.WriteFile(p, append(bytes.Clone(tooLarge), '#'), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	both, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if both.ExitCode != 0 {
-		t.Fatalf("changed scan (base and head both no tree): got exit=%d, want 0 (unread=%+v)", both.ExitCode, both.Report.Unread)
+	if both.ExitCode != 2 {
+		t.Fatalf("changed scan (base and head both oversized): got exit=%d, want 2 (unread=%+v)", both.ExitCode, both.Report.Unread)
 	}
 	if len(both.Report.Unread) == 0 {
-		t.Fatalf("expected notice when both base and head have no tree")
+		t.Fatalf("expected notice when both base and head are oversized")
+	}
+
+	// Base oversized, head readable with a weak check -> exit 2 (base read error).
+	if err := os.WriteFile(p, []byte("def test_weak():\n    assert len([1]) >= 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	baseBig, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if baseBig.ExitCode != 2 {
+		t.Fatalf("changed scan (base oversized, head weak check): got exit=%d, want 2 (unread=%+v findings=%+v)", baseBig.ExitCode, baseBig.Report.Unread, baseBig.Report.Findings)
+	}
+
+	// Part 2: real parse error from syntax.NewStorage becomes NotJudged: true.
+	surf, ok := language.ForPath("test_limit.py")
+	if !ok {
+		t.Fatal("missing py surface")
+	}
+	st := syntax.NewStorage(16, syntax.ArrayLimit)
+	_, parseErr := st.Parse("test_limit.py", surf, []byte("def test_ok(x):\n    assert x == 1\n"))
+	if parseErr == nil {
+		t.Fatal("expected syntax.NewStorage with 16-byte limit to return an error")
+	}
+	nr := notJudgedParseResult("test_limit.py", parseErr)
+	if nr.Unread == nil || !nr.Unread.NotJudged {
+		t.Fatalf("expected notJudgedParseResult to set NotJudged:true, got unread=%+v", nr.Unread)
 	}
 }
 
