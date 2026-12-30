@@ -166,6 +166,13 @@ func Run(opts Options) (RunResult, error) {
 	if err != nil {
 		return RunResult{}, err
 	}
+	if resolved, err := filepath.EvalSymlinks(absRoot); err == nil {
+		absRoot = resolved
+	}
+	rootInfo, err := os.Stat(absRoot)
+	if err != nil || !rootInfo.IsDir() {
+		return RunResult{}, fmt.Errorf("--root must be a folder")
+	}
 
 	ackPath := opts.Acknowledged
 	if ackPath != "" && !filepath.IsAbs(ackPath) {
@@ -190,34 +197,42 @@ func Run(opts Options) (RunResult, error) {
 	var files []FileEntry
 	seenFiles := map[string]bool{}
 	var preUnread []Unread
-	hasUnreadable := false
 	hasWebFile := false
+	hasPyFile := false
+	var emptyDirs []string
 
 	for _, t := range targets {
-		absT := t
+		absT := filepath.Clean(t)
 		if !filepath.IsAbs(absT) {
 			absT = filepath.Join(absRoot, t)
 		}
-		info, err := os.Lstat(absT)
+		info, err := os.Stat(absT)
 		if err != nil {
-			hasUnreadable = true
 			rel, _ := filepath.Rel(absRoot, absT)
 			preUnread = append(preUnread, Unread{Path: filepath.ToSlash(rel), Reason: fmt.Sprintf("read error: %v", err), NotJudged: true})
 			continue
 		}
 		if !info.IsDir() {
-			rel, err := filepath.Rel(absRoot, absT)
-			if err != nil || !filepath.IsLocal(rel) {
-				hasUnreadable = true
-				preUnread = append(preUnread, Unread{Path: filepath.ToSlash(t), Reason: "read error: outside root", NotJudged: true})
-				continue
+			absT = resolveParent(absT)
+		} else if absT != absRoot {
+			absT, err = filepath.EvalSymlinks(absT)
+			if err != nil {
+				return RunResult{}, err
 			}
-			relSlash := filepath.ToSlash(rel)
+		}
+		rel, err := filepath.Rel(absRoot, absT)
+		if err != nil || !filepath.IsLocal(rel) {
+			preUnread = append(preUnread, Unread{Path: filepath.ToSlash(t), Reason: "read error: outside root", NotJudged: true})
+			continue
+		}
+		relSlash := filepath.ToSlash(rel)
+		if !info.IsDir() {
 			if isExcludedByUser(relSlash, opts.Excludes) {
 				continue
 			}
 			surf, ok := language.ForPath(relSlash)
 			if !ok {
+				preUnread = append(preUnread, Unread{Path: relSlash, Reason: "unsupported file type"})
 				continue
 			}
 			if isWebLang(surf.Name) {
@@ -229,6 +244,7 @@ func Run(opts Options) (RunResult, error) {
 			}
 			continue
 		}
+		found := false
 		err = filepath.WalkDir(absT, func(p string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
@@ -254,9 +270,13 @@ func Run(opts Options) (RunResult, error) {
 			if isWebLang(surf.Name) {
 				hasWebFile = true
 			}
+			if surf.Name == "py" {
+				hasPyFile = true
+			}
 			if !repoSettings.isCollectedByRunner(relSlash, surf) {
 				return nil
 			}
+			found = true
 			if !seenFiles[relSlash] {
 				seenFiles[relSlash] = true
 				files = append(files, FileEntry{RelPath: relSlash, AbsPath: p, Surface: surf})
@@ -265,6 +285,9 @@ func Run(opts Options) (RunResult, error) {
 		})
 		if err != nil {
 			return RunResult{}, err
+		}
+		if !found {
+			emptyDirs = append(emptyDirs, relSlash)
 		}
 	}
 
@@ -276,15 +299,24 @@ func Run(opts Options) (RunResult, error) {
 	if repoSettings.NoWebRunnerNotice != nil && hasWebFile {
 		rep.Unread = append([]Unread{*repoSettings.NoWebRunnerNotice}, rep.Unread...)
 	}
+	if repoSettings.PytestNotice != nil && hasPyFile {
+		rep.Unread = append([]Unread{*repoSettings.PytestNotice}, rep.Unread...)
+	}
 	if len(repoSettings.Notices) > 0 {
 		rep.Unread = append(repoSettings.Notices, rep.Unread...)
 	}
 	if len(preUnread) > 0 {
 		rep.Unread = append(preUnread, rep.Unread...)
 	}
-	for _, u := range rep.Unread {
-		if u.NotJudged {
+	hasUnreadable := slices.ContainsFunc(rep.Unread, func(u Unread) bool { return u.NotJudged })
+	if len(files) == 0 {
+		if len(emptyDirs) > 0 && !hasUnreadable {
+			rep.Unread = append(rep.Unread, Unread{Path: ".", Reason: "not judged: no test files found", NotJudged: true})
 			hasUnreadable = true
+		}
+	} else {
+		for _, dir := range emptyDirs {
+			rep.Unread = append(rep.Unread, Unread{Path: dir, Reason: "no test files found"})
 		}
 	}
 	if len(acks) > 0 {
@@ -388,22 +420,37 @@ func scanFilesParallel(root string, files []FileEntry, webCfg *webConfigCache, r
 	return rep
 }
 
-func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, excludes []string, disabled map[string]bool) (RunResult, error) {
-	c, err := openCheckout(repoRoot)
+func runChanged(absRoot, baseRef, ackPath string, gate bool, workers int, excludes []string, disabled map[string]bool) (RunResult, error) {
+	c, err := openCheckout(absRoot)
 	if err != nil {
 		return RunResult{}, err
+	}
+	prefix := ""
+	if c.prefix != "" {
+		if !filepath.IsLocal(filepath.FromSlash(c.prefix)) {
+			return RunResult{}, fmt.Errorf("invalid Git prefix %q for --root", c.prefix)
+		}
+		prefix = c.prefix + "/"
 	}
 	baseCommit, err := commitRevision(c.dir, baseRef)
 	if err != nil {
 		return RunResult{}, err
 	}
-	baseTree, err := lsTree(c.dir, baseCommit)
+	rawBaseTree, err := lsTree(c.dir, baseCommit)
 	if err != nil {
 		return RunResult{}, err
 	}
-	acks, err := loadBaseAcks(c, baseCommit, ackPath, baseTree)
+	acks, err := loadBaseAcks(c, baseCommit, ackPath, rawBaseTree)
 	if err != nil {
 		return RunResult{}, fmt.Errorf("load acknowledgements: %w", err)
+	}
+	sawBelowPrefix := false
+	baseTree := make(map[string]treeEntry, len(rawBaseTree))
+	for repoRel, ent := range rawBaseTree {
+		if rel, ok := toRootRel(prefix, repoRel); ok {
+			sawBelowPrefix = true
+			baseTree[rel] = ent
+		}
 	}
 
 	// List all tracked working-tree files with isolated Git (no diff/textconv/filters).
@@ -414,8 +461,16 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 	seenPaths := map[string]bool{}
 	var candidates []string
 	for entry := range strings.SplitSeq(list, "\x00") {
-		_, rel, ok := strings.Cut(entry, "\t")
-		if !ok || rel == "" || excluded(rel) || seenPaths[rel] {
+		_, repoRel, ok := strings.Cut(entry, "\t")
+		if !ok || repoRel == "" {
+			continue
+		}
+		rel, ok := toRootRel(prefix, repoRel)
+		if !ok || rel == "" {
+			continue
+		}
+		sawBelowPrefix = true
+		if excluded(rel) || seenPaths[rel] {
 			continue
 		}
 		seenPaths[rel] = true
@@ -426,12 +481,23 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 	if err != nil {
 		return RunResult{}, err
 	}
-	for rel := range strings.SplitSeq(others, "\x00") {
-		if rel == "" || excluded(rel) || seenPaths[rel] {
+	for repoRel := range strings.SplitSeq(others, "\x00") {
+		if repoRel == "" {
+			continue
+		}
+		rel, ok := toRootRel(prefix, repoRel)
+		if !ok || rel == "" {
+			continue
+		}
+		sawBelowPrefix = true
+		if excluded(rel) || seenPaths[rel] {
 			continue
 		}
 		seenPaths[rel] = true
 		candidates = append(candidates, rel)
+	}
+	if prefix != "" && !sawBelowPrefix {
+		return RunResult{}, fmt.Errorf("no files known to Git below --root")
 	}
 	for rel := range baseTree {
 		if excluded(rel) || seenPaths[rel] {
@@ -441,8 +507,8 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 	}
 	slices.Sort(candidates)
 
-	repoSettings := loadRepoSettings(c.root)
-	webCfgCache := newWebConfigCache(c.root)
+	repoSettings := loadRepoSettings(absRoot)
+	webCfgCache := newWebConfigCache(absRoot)
 	var baseFindings, headFindings []Finding
 	unread := slices.Clone(repoSettings.Notices)
 	filesScanned := 0
@@ -461,6 +527,7 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 	var items []changedItem
 	var fetchBase []int
 	hasChangedWebFile := false
+	hasChangedPyFile := false
 
 	for _, rel := range candidates {
 		if isExcludedByUser(rel, excludes) {
@@ -472,17 +539,19 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 		}
 		collected := repoSettings.isCollectedByRunner(rel, surf)
 		wantWebNotice := repoSettings.NoWebRunnerNotice != nil && !hasChangedWebFile && isWebLang(surf.Name)
-		if !collected && !wantWebNotice {
+		wantPyNotice := repoSettings.PytestNotice != nil && !hasChangedPyFile && surf.Name == "py"
+		if !collected && !wantWebNotice && !wantPyNotice {
 			continue
 		}
 		baseEnt, hasBase := baseTree[rel]
-		headData, headErr := c.workingFile(rel)
+		repoRel := prefix + rel
+		headData, headErr := c.workingFile(repoRel)
 		headOID := ""
 		headMode := "100644"
 		if headErr == nil {
 			headOID = blobOID(c.objectFormat, headData)
 		} else if !errors.Is(headErr, errMissing) {
-			if oid, mode, oidErr := c.workingOID(rel); oidErr == nil {
+			if oid, mode, oidErr := c.workingOID(repoRel); oidErr == nil {
 				headOID, headMode = oid, mode
 			}
 		}
@@ -496,6 +565,9 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 		}
 		if isWebLang(surf.Name) {
 			hasChangedWebFile = true
+		}
+		if surf.Name == "py" {
+			hasChangedPyFile = true
 		}
 		if !collected {
 			continue
@@ -531,6 +603,10 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 
 	if repoSettings.NoWebRunnerNotice != nil && hasChangedWebFile {
 		unread = append(unread, *repoSettings.NoWebRunnerNotice)
+	}
+	if repoSettings.PytestNotice != nil && hasChangedPyFile {
+		unread = append(unread, *repoSettings.PytestNotice)
+		hasUnreadable = true
 	}
 	_ = workers // single-file parsing for changed items is fast; full scans use parallel pool
 	for i, it := range items {
@@ -601,6 +677,39 @@ func hasNewOrUnclassified(findings []Finding) bool {
 		}
 	}
 	return false
+}
+
+// RepoPrefix returns the slash-separated path from the enclosing Git work tree
+// root to root (with a trailing "/"), or "" when root is at the top or outside Git.
+func RepoPrefix(root string) string {
+	if root == "" {
+		root = "."
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return ""
+	}
+	c, err := openCheckout(absRoot)
+	if err != nil || c.prefix == "" {
+		return ""
+	}
+	return c.prefix + "/"
+}
+
+func toRootRel(prefix, repoRel string) (string, bool) {
+	if prefix == "" {
+		return repoRel, true
+	}
+	return strings.CutPrefix(repoRel, prefix)
+}
+
+// resolveParent resolves symlinks in abs's parent directory while keeping its
+// final element intact so a symlinked file remains a symlink.
+func resolveParent(abs string) string {
+	if parent, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
+		return filepath.Join(parent, filepath.Base(abs))
+	}
+	return abs
 }
 
 // isRunnerCollectedTestFile reports whether relSlash is explicitly named as a

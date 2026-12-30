@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 
@@ -119,6 +120,13 @@ func main() {
 			os.Exit(2)
 		}
 	case "github":
+		prefix := core.RepoPrefix(*root)
+		ghPath := func(p string) string {
+			if prefix != "" && !filepath.IsAbs(p) {
+				return prefix + p
+			}
+			return p
+		}
 		for _, f := range res.Report.Findings {
 			if f.Status == "old" || f.Status == "acknowledged" || f.Status == "allowed" {
 				continue
@@ -128,7 +136,7 @@ func main() {
 				msg += ": " + f.Reason
 			}
 			fmt.Printf("::error file=%s,line=%d,col=%d,title=%s::%s\n",
-				escapeGitHubProp(f.Path), f.Line, f.Column,
+				escapeGitHubProp(ghPath(f.Path)), f.Line, f.Column,
 				escapeGitHubProp(f.RuleID+" "+f.Title),
 				escapeGitHubData(msg))
 		}
@@ -137,7 +145,7 @@ func main() {
 			if u.NotJudged {
 				level = "error"
 			}
-			fmt.Printf("::%s file=%s::%s\n", level, escapeGitHubProp(u.Path), escapeGitHubData(u.Reason))
+			fmt.Printf("::%s file=%s::%s\n", level, escapeGitHubProp(ghPath(u.Path)), escapeGitHubData(u.Reason))
 		}
 		writeTextReport(res.Report)
 	case "text":

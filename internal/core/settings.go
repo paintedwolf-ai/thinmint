@@ -23,7 +23,6 @@ type RunnerTable struct {
 	BasePatterns   []string `doc:"base_patterns"`
 	ExcludeBases   []string `doc:"exclude_bases"`
 	DirMarkers     []string `doc:"dir_markers"`
-	SettingsFiles  []string `doc:"settings_files"`
 	ScanAllContent bool     `doc:"scan_all_content"`
 }
 
@@ -62,6 +61,7 @@ func loadRunners() map[string]RunnerTable {
 // and any concise notice about a known runner whose patterns cannot be read.
 type RepoSettings struct {
 	PytestPatterns    []string
+	PytestNotice      *Unread
 	MochaPatterns     []string
 	Notices           []Unread
 	NoWebRunnerNotice *Unread
@@ -71,18 +71,7 @@ type RepoSettings struct {
 // protected regular-file reader.
 func loadRepoSettings(root string) RepoSettings {
 	var rs RepoSettings
-	// Python: pytest.ini, pyproject.toml, setup.cfg, tox.ini in pytest's documented order.
-	for _, cfgName := range []string{"pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini"} {
-		data, err := readRegularFile(root, cfgName)
-		if err != nil {
-			continue
-		}
-		pats, ok := parsePytestPythonFiles(cfgName, data)
-		if ok {
-			rs.PytestPatterns = pats
-			break
-		}
-	}
+	rs.PytestPatterns, rs.PytestNotice = loadPytestSettings(root)
 	mochaPats, webNotices, noWebRunner := loadWebRunnerNotices(root)
 	rs.MochaPatterns = mochaPats
 	rs.Notices = append(rs.Notices, webNotices...)
@@ -178,97 +167,29 @@ func parseMochaSpec(name string, data []byte) []string {
 	return nil
 }
 
-// parsePytestPythonFiles extracts `python_files` from pytest.ini, pyproject.toml,
-// setup.cfg, or tox.ini. Returns (patterns, true) when the option is explicitly set.
-func parsePytestPythonFiles(filename string, data []byte) ([]string, bool) {
-	lines := strings.Split(string(data), "\n")
-	section := ""
-	targetSection := ""
-	switch strings.ToLower(filename) {
-	case "pytest.ini":
-		targetSection = "pytest"
-	case "setup.cfg":
-		targetSection = "tool:pytest"
-	case "tox.ini":
-		targetSection = "pytest"
-	case "pyproject.toml":
-		targetSection = "tool.pytest.ini_options"
-	default:
-		return nil, false
-	}
-	for i := 0; i < len(lines); i++ {
-		line := strings.TrimSpace(lines[i])
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
-			continue
-		}
-		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			section = strings.ToLower(strings.TrimSpace(line[1 : len(line)-1]))
-			continue
-		}
-		if section != targetSection {
-			continue
-		}
-		key, val, ok := strings.Cut(line, "=")
-		if !ok || strings.TrimSpace(key) != "python_files" {
-			continue
-		}
-		val = strings.TrimSpace(val)
-		if filename == "pyproject.toml" && strings.HasPrefix(val, "[") {
-			// Collect multi-line TOML string array if needed.
-			buf := val
-			for !strings.Contains(buf, "]") && i+1 < len(lines) {
-				i++
-				buf += " " + strings.TrimSpace(lines[i])
-			}
-			inner := strings.TrimSuffix(strings.TrimPrefix(buf, "["), "]")
-			var pats []string
-			for _, item := range strings.Split(inner, ",") {
-				p := strings.Trim(strings.TrimSpace(item), `"'`)
-				if p != "" {
-					pats = append(pats, p)
-				}
-			}
-			return pats, len(pats) > 0
-		}
-		val = strings.Trim(val, `"'`)
-		buf := val
-		for i+1 < len(lines) {
-			next := lines[i+1]
-			if strings.TrimSpace(next) == "" {
-				i++
-				continue
-			}
-			if next[0] != ' ' && next[0] != '\t' {
-				break
-			}
-			trimmed := strings.TrimSpace(next)
-			if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
-				i++
-				continue
-			}
-			buf += " " + strings.Trim(trimmed, `"'`)
-			i++
-		}
-		pats := strings.Fields(buf)
-		return pats, len(pats) > 0
-	}
-	return nil, false
-}
-
-// matchFnmatch matches pat against s with pytest fnmatch_ex semantics:
-// '*' matches any sequence including '/', and '?' matches any single byte.
+// matchFnmatch matches pat against s with Python fnmatch semantics:
+// '*', '?', '[seq]', '[!seq]', unclosed '[' as literal '[', and literal '\'.
+// '*' matches any sequence including '/'; '?' and classes match one rune.
 func matchFnmatch(pat, s string) bool {
+	pr := []rune(pat)
+	sr := []rune(s)
 	pi, si := 0, 0
 	starIdx, matchIdx := -1, 0
-	for si < len(s) {
-		if pi < len(pat) && (pat[pi] == s[si] || pat[pi] == '?') {
-			pi++
-			si++
-		} else if pi < len(pat) && pat[pi] == '*' {
+	for si < len(sr) {
+		if pi < len(pr) && pr[pi] == '*' {
 			starIdx = pi
 			matchIdx = si
 			pi++
-		} else if starIdx != -1 {
+			continue
+		}
+		if pi < len(pr) {
+			if nextPI, ok := matchFnmatchAtom(pr, pi, sr[si]); ok {
+				pi = nextPI
+				si++
+				continue
+			}
+		}
+		if starIdx != -1 {
 			pi = starIdx + 1
 			matchIdx++
 			si = matchIdx
@@ -276,10 +197,58 @@ func matchFnmatch(pat, s string) bool {
 			return false
 		}
 	}
-	for pi < len(pat) && pat[pi] == '*' {
+	for pi < len(pr) && pr[pi] == '*' {
 		pi++
 	}
-	return pi == len(pat)
+	return pi == len(pr)
+}
+
+// matchFnmatchAtom matches one non-'*' atom of pat starting at pi against ch.
+func matchFnmatchAtom(pat []rune, pi int, ch rune) (int, bool) {
+	switch pat[pi] {
+	case '?':
+		return pi + 1, true
+	case '[':
+		j := pi + 1
+		negate := false
+		if j < len(pat) && pat[j] == '!' {
+			negate = true
+			j++
+		}
+		if j < len(pat) && pat[j] == ']' {
+			j++
+		}
+		for j < len(pat) && pat[j] != ']' {
+			j++
+		}
+		if j >= len(pat) {
+			return pi + 1, ch == '['
+		}
+		start := pi + 1
+		if negate {
+			start++
+		}
+		hit := false
+		for k := start; k < j; {
+			if k+2 < j && pat[k+1] == '-' {
+				if ch >= pat[k] && ch <= pat[k+2] {
+					hit = true
+				}
+				k += 3
+			} else {
+				if ch == pat[k] {
+					hit = true
+				}
+				k++
+			}
+		}
+		if negate {
+			hit = !hit
+		}
+		return j + 1, hit
+	default:
+		return pi + 1, pat[pi] == ch
+	}
 }
 
 // isCollectedByRunner reports whether relSlash should be read/judged for surf,
@@ -319,7 +288,17 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 			if !tbl.CaseSensitive {
 				target = strings.ToLower(relSlash)
 			}
-			if matchFnmatch(pat, target) || (!strings.HasPrefix(pat, "/") && matchFnmatch("*/"+pat, target)) {
+			if strings.HasPrefix(pat, "/") {
+				if matchFnmatch(pat, target) {
+					return true
+				}
+			} else if matchFnmatch("*/"+pat, "/\x00/"+target) {
+				return true
+			}
+			continue
+		}
+		if surf.Name == "py" {
+			if matchFnmatch(pat, matchBase) {
 				return true
 			}
 			continue
