@@ -393,7 +393,10 @@ func runChanged(absRoot, baseRef, ackPath string, gate bool, workers int, exclud
 	if err != nil {
 		return RunResult{}, err
 	}
-	prefix := checkoutPrefix(c.root, absRoot)
+	prefix := ""
+	if c.prefix != "" {
+		prefix = c.prefix + "/"
+	}
 	baseCommit, err := commitRevision(c.dir, baseRef)
 	if err != nil {
 		return RunResult{}, err
@@ -406,9 +409,11 @@ func runChanged(absRoot, baseRef, ackPath string, gate bool, workers int, exclud
 	if err != nil {
 		return RunResult{}, fmt.Errorf("load acknowledgements: %w", err)
 	}
+	sawBelowPrefix := false
 	baseTree := make(map[string]treeEntry, len(rawBaseTree))
 	for repoRel, ent := range rawBaseTree {
 		if rel, ok := toRootRel(prefix, repoRel); ok {
+			sawBelowPrefix = true
 			baseTree[rel] = ent
 		}
 	}
@@ -426,7 +431,11 @@ func runChanged(absRoot, baseRef, ackPath string, gate bool, workers int, exclud
 			continue
 		}
 		rel, ok := toRootRel(prefix, repoRel)
-		if !ok || rel == "" || excluded(rel) || seenPaths[rel] {
+		if !ok || rel == "" {
+			continue
+		}
+		sawBelowPrefix = true
+		if excluded(rel) || seenPaths[rel] {
 			continue
 		}
 		seenPaths[rel] = true
@@ -442,11 +451,18 @@ func runChanged(absRoot, baseRef, ackPath string, gate bool, workers int, exclud
 			continue
 		}
 		rel, ok := toRootRel(prefix, repoRel)
-		if !ok || rel == "" || excluded(rel) || seenPaths[rel] {
+		if !ok || rel == "" {
+			continue
+		}
+		sawBelowPrefix = true
+		if excluded(rel) || seenPaths[rel] {
 			continue
 		}
 		seenPaths[rel] = true
 		candidates = append(candidates, rel)
+	}
+	if prefix != "" && !sawBelowPrefix {
+		return RunResult{}, fmt.Errorf("no files known to Git below --root")
 	}
 	for rel := range baseTree {
 		if excluded(rel) || seenPaths[rel] {
@@ -630,24 +646,10 @@ func RepoPrefix(root string) string {
 		return ""
 	}
 	c, err := openCheckout(absRoot)
-	if err != nil {
+	if err != nil || c.prefix == "" {
 		return ""
 	}
-	return checkoutPrefix(c.root, absRoot)
-}
-
-func checkoutPrefix(repoRoot, absRoot string) string {
-	if resolved, err := filepath.EvalSymlinks(repoRoot); err == nil {
-		repoRoot = resolved
-	}
-	if resolved, err := filepath.EvalSymlinks(absRoot); err == nil {
-		absRoot = resolved
-	}
-	rel, err := filepath.Rel(repoRoot, absRoot)
-	if err != nil || rel == "." || !filepath.IsLocal(rel) {
-		return ""
-	}
-	return filepath.ToSlash(rel) + "/"
+	return c.prefix + "/"
 }
 
 func toRootRel(prefix, repoRel string) (string, bool) {

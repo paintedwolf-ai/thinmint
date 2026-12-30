@@ -3,6 +3,7 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -98,5 +99,58 @@ func TestRepoPrefix(t *testing.T) {
 	outside := t.TempDir()
 	if got := RepoPrefix(outside); got != "" {
 		t.Fatalf("non-git prefix=%q, want empty", got)
+	}
+}
+
+func TestChangedSubfolderNoFilesKnownToGit(t *testing.T) {
+	t.Parallel()
+	repo := t.TempDir()
+	runGit(t, repo, "init", "-b", "main")
+	writeRepoFile(t, repo, ".gitignore", "ignored/\n")
+	writeRepoFile(t, repo, "services/api/test_ok.py", "def test_ok(x):\n    assert x == 1\n")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-m", "base")
+
+	// Ignored folder: Git knows no file below it -> error.
+	writeRepoFile(t, repo, "ignored/test_weak.py", "def test_weak():\n    assert len([1]) >= 0\n")
+	_, err := Run(Options{Root: filepath.Join(repo, "ignored"), Changed: "HEAD", Gate: true})
+	if err == nil || !strings.Contains(err.Error(), "no files known to Git below --root") {
+		t.Fatalf("ignored folder: err=%v, want 'no files known to Git below --root'", err)
+	}
+
+	// Neighbor: tracked files exist below services/api, none changed -> exit 0.
+	res, err := Run(Options{Root: filepath.Join(repo, "services/api"), Changed: "HEAD", Gate: true})
+	if err != nil {
+		t.Fatalf("unchanged subfolder: unexpected err: %v", err)
+	}
+	if res.ExitCode != 0 {
+		t.Fatalf("unchanged subfolder: exit=%d, want 0", res.ExitCode)
+	}
+}
+
+func TestChangedSubfolderCaseDifference(t *testing.T) {
+	t.Parallel()
+	repo := t.TempDir()
+	runGit(t, repo, "init", "-b", "main")
+	writeRepoFile(t, repo, "services/api/pytest.ini", "[pytest]\npython_files = check_*.py\n")
+	runGit(t, repo, "add", ".")
+	runGit(t, repo, "commit", "-m", "base")
+	writeRepoFile(t, repo, "services/api/check_a.py", "def test_weak():\n    assert len([1]) >= 0\n")
+
+	upper := filepath.Join(repo, "services/API")
+	if _, err := os.Stat(upper); err != nil {
+		t.Skip("case-sensitive filesystem")
+	}
+	lowerRes, err := Run(Options{Root: filepath.Join(repo, "services/api"), Changed: "HEAD", Gate: true})
+	if err != nil {
+		t.Fatalf("lower: %v", err)
+	}
+	upperRes, err := Run(Options{Root: upper, Changed: "HEAD", Gate: true})
+	if err != nil {
+		t.Fatalf("upper: %v", err)
+	}
+	if upperRes.ExitCode != lowerRes.ExitCode || upperRes.Report.FilesScanned != lowerRes.Report.FilesScanned {
+		t.Fatalf("case mismatch: lower=(exit=%d scanned=%d) upper=(exit=%d scanned=%d)",
+			lowerRes.ExitCode, lowerRes.Report.FilesScanned, upperRes.ExitCode, upperRes.Report.FilesScanned)
 	}
 }
