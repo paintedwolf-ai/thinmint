@@ -62,6 +62,7 @@ func loadRunners() map[string]RunnerTable {
 // and any concise notice about a known runner whose patterns cannot be read.
 type RepoSettings struct {
 	PytestPatterns    []string
+	PytestNotice      *Unread
 	MochaPatterns     []string
 	Notices           []Unread
 	NoWebRunnerNotice *Unread
@@ -71,18 +72,7 @@ type RepoSettings struct {
 // protected regular-file reader.
 func loadRepoSettings(root string) RepoSettings {
 	var rs RepoSettings
-	// Python: pytest.ini, pyproject.toml, setup.cfg, tox.ini in pytest's documented order.
-	for _, cfgName := range []string{"pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini"} {
-		data, err := readRegularFile(root, cfgName)
-		if err != nil {
-			continue
-		}
-		pats, ok := parsePytestPythonFiles(cfgName, data)
-		if ok {
-			rs.PytestPatterns = pats
-			break
-		}
-	}
+	rs.PytestPatterns, rs.PytestNotice = loadPytestSettings(root)
 	mochaPats, webNotices, noWebRunner := loadWebRunnerNotices(root)
 	rs.MochaPatterns = mochaPats
 	rs.Notices = append(rs.Notices, webNotices...)
@@ -176,83 +166,6 @@ func parseMochaSpec(name string, data []byte) []string {
 		return out
 	}
 	return nil
-}
-
-// parsePytestPythonFiles extracts `python_files` from pytest.ini, pyproject.toml,
-// setup.cfg, or tox.ini. Returns (patterns, true) when the option is explicitly set.
-func parsePytestPythonFiles(filename string, data []byte) ([]string, bool) {
-	lines := strings.Split(string(data), "\n")
-	section := ""
-	targetSection := ""
-	switch strings.ToLower(filename) {
-	case "pytest.ini":
-		targetSection = "pytest"
-	case "setup.cfg":
-		targetSection = "tool:pytest"
-	case "tox.ini":
-		targetSection = "pytest"
-	case "pyproject.toml":
-		targetSection = "tool.pytest.ini_options"
-	default:
-		return nil, false
-	}
-	for i := 0; i < len(lines); i++ {
-		line := strings.TrimSpace(lines[i])
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
-			continue
-		}
-		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			section = strings.ToLower(strings.TrimSpace(line[1 : len(line)-1]))
-			continue
-		}
-		if section != targetSection {
-			continue
-		}
-		key, val, ok := strings.Cut(line, "=")
-		if !ok || strings.TrimSpace(key) != "python_files" {
-			continue
-		}
-		val = strings.TrimSpace(val)
-		if filename == "pyproject.toml" && strings.HasPrefix(val, "[") {
-			// Collect multi-line TOML string array if needed.
-			buf := val
-			for !strings.Contains(buf, "]") && i+1 < len(lines) {
-				i++
-				buf += " " + strings.TrimSpace(lines[i])
-			}
-			inner := strings.TrimSuffix(strings.TrimPrefix(buf, "["), "]")
-			var pats []string
-			for _, item := range strings.Split(inner, ",") {
-				p := strings.Trim(strings.TrimSpace(item), `"'`)
-				if p != "" {
-					pats = append(pats, p)
-				}
-			}
-			return pats, len(pats) > 0
-		}
-		val = strings.Trim(val, `"'`)
-		buf := val
-		for i+1 < len(lines) {
-			next := lines[i+1]
-			if strings.TrimSpace(next) == "" {
-				i++
-				continue
-			}
-			if next[0] != ' ' && next[0] != '\t' {
-				break
-			}
-			trimmed := strings.TrimSpace(next)
-			if strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
-				i++
-				continue
-			}
-			buf += " " + strings.Trim(trimmed, `"'`)
-			i++
-		}
-		pats := strings.Fields(buf)
-		return pats, len(pats) > 0
-	}
-	return nil, false
 }
 
 // matchFnmatch matches pat against s with pytest fnmatch_ex semantics:
