@@ -209,7 +209,7 @@ func Run(opts Options) (RunResult, error) {
 			continue
 		}
 		if !info.IsDir() {
-			rel, err := filepath.Rel(absRoot, absT)
+			rel, err := filepath.Rel(absRoot, resolveParent(absT))
 			if err != nil || !filepath.IsLocal(rel) {
 				hasUnreadable = true
 				preUnread = append(preUnread, Unread{Path: filepath.ToSlash(t), Reason: "read error: outside root", NotJudged: true})
@@ -231,6 +231,11 @@ func Run(opts Options) (RunResult, error) {
 				files = append(files, FileEntry{RelPath: relSlash, AbsPath: absT, Surface: surf})
 			}
 			continue
+		}
+		if info.IsDir() {
+			if resolved, rerr := filepath.EvalSymlinks(absT); rerr == nil {
+				absT = resolved
+			}
 		}
 		err = filepath.WalkDir(absT, func(p string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
@@ -663,6 +668,16 @@ func toRootRel(prefix, repoRel string) (string, bool) {
 		return repoRel, true
 	}
 	return strings.CutPrefix(repoRel, prefix)
+}
+
+// resolveParent resolves symlinks in abs's parent directory while keeping its
+// final element intact so a symlinked file remains a symlink.
+func resolveParent(abs string) string {
+	abs = filepath.Clean(abs)
+	if parent, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
+		return filepath.Join(parent, filepath.Base(abs))
+	}
+	return abs
 }
 
 // isRunnerCollectedTestFile reports whether relSlash is explicitly named as a

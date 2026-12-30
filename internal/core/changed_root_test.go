@@ -172,3 +172,84 @@ func TestChangedSubfolderCaseDifference(t *testing.T) {
 			lowerRes.ExitCode, lowerRes.Report.FilesScanned, upperRes.ExitCode, upperRes.Report.FilesScanned)
 	}
 }
+
+func TestLinkedRootNamedPaths(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	realDir := filepath.Join(base, "real")
+	linkDir := filepath.Join(base, "link")
+	outsideDir := filepath.Join(base, "outside")
+	writeRepoFile(t, realDir, "test_a.py", "def test_weak():\n    assert len([1]) >= 0\n")
+	writeRepoFile(t, outsideDir, "test_out.py", "def test_weak():\n    assert len([1]) >= 0\n")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outsideDir, "test_out.py"), filepath.Join(realDir, "test_sym.py")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		path string
+	}{
+		{"abs_link", filepath.Join(linkDir, "test_a.py")},
+		{"abs_real", filepath.Join(realDir, "test_a.py")},
+		{"relative", "test_a.py"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			res, err := Run(Options{Root: linkDir, Paths: []string{tc.path}, Gate: true})
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if res.ExitCode != 1 || res.Report.FilesScanned != 1 || len(res.Report.Findings) != 1 || res.Report.Findings[0].Path != "test_a.py" {
+				t.Fatalf("got exit=%d scanned=%d findings=%+v unread=%+v, want exit=1 test_a.py",
+					res.ExitCode, res.Report.FilesScanned, res.Report.Findings, res.Report.Unread)
+			}
+		})
+	}
+
+	t.Run("truly_outside_stays_outside_root", func(t *testing.T) {
+		t.Parallel()
+		res, err := Run(Options{Root: linkDir, Paths: []string{filepath.Join(outsideDir, "test_out.py")}, Gate: true})
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if res.ExitCode != 2 || len(res.Report.Unread) == 0 || !strings.Contains(res.Report.Unread[0].Reason, "outside root") {
+			t.Fatalf("got exit=%d unread=%+v, want exit=2 outside root", res.ExitCode, res.Report.Unread)
+		}
+	})
+
+	t.Run("symlinked_file_stays_nonregular", func(t *testing.T) {
+		t.Parallel()
+		res, err := Run(Options{Root: linkDir, Paths: []string{filepath.Join(linkDir, "test_sym.py")}, Gate: true})
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		if res.ExitCode != 2 || len(res.Report.Unread) == 0 || !strings.Contains(res.Report.Unread[0].Reason, "nonregular") {
+			t.Fatalf("got exit=%d unread=%+v, want exit=2 nonregular", res.ExitCode, res.Report.Unread)
+		}
+	})
+
+	t.Run("abs_named_folder_through_link_matches_real", func(t *testing.T) {
+		t.Parallel()
+		writeRepoFile(t, realDir, "tests/test_keep.py", "def test_weak():\n    assert len([1]) >= 0\n")
+		writeRepoFile(t, realDir, "tests/skip/test_skip.py", "def test_weak():\n    assert len([1]) >= 0\n")
+		wantRes, err := Run(Options{Root: realDir, Paths: []string{"tests"}, Excludes: []string{"tests/skip/**"}, Gate: true})
+		if err != nil {
+			t.Fatalf("real Run: %v", err)
+		}
+		gotRes, err := Run(Options{Root: linkDir, Paths: []string{filepath.Join(linkDir, "tests")}, Excludes: []string{"tests/skip/**"}, Gate: true})
+		if err != nil {
+			t.Fatalf("link Run: %v", err)
+		}
+		if gotRes.ExitCode != wantRes.ExitCode || gotRes.Report.FilesScanned != wantRes.Report.FilesScanned || len(gotRes.Report.Findings) != len(wantRes.Report.Findings) {
+			t.Fatalf("mismatch: got=(exit=%d scanned=%d findings=%+v) want=(exit=%d scanned=%d findings=%+v)",
+				gotRes.ExitCode, gotRes.Report.FilesScanned, gotRes.Report.Findings,
+				wantRes.ExitCode, wantRes.Report.FilesScanned, wantRes.Report.Findings)
+		}
+		if len(gotRes.Report.Findings) != 1 || gotRes.Report.Findings[0].Path != "tests/test_keep.py" {
+			t.Fatalf("got findings=%+v, want only tests/test_keep.py", gotRes.Report.Findings)
+		}
+	})
+}
