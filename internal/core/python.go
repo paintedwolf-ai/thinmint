@@ -104,6 +104,10 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 				}
 			}
 			w.walkNode(ch, fnName, classLib, blkEnv, blk)
+			switch ch.Kind() {
+			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Resource:
+				blkEnv = pyDropNestedBindings(blkEnv, ch)
+			}
 		}
 		return
 	case syntax.Try:
@@ -327,6 +331,10 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 		// Recurse into nested statements only for T405 (and other nested with blocks),
 		// never granting them T409 facts from this outer block.
 		w.walkNode(s, fnName, classLib, curEnv, testScope{inSuppressed: true})
+		switch s.Kind() {
+		case syntax.Branch, syntax.Loop, syntax.Try, syntax.Resource:
+			curEnv = pyDropNestedBindings(curEnv, s)
+		}
 	}
 }
 

@@ -64,20 +64,23 @@ func scanBytesInternal(path string, surface *language.Surface, src []byte, webCf
 		suppressLossInChecks(tree, checks)
 	}
 	if len(checks) == 0 {
+		notices := applyAllowComments(tree, src, nil, nil, path, disabled, reportNoCheck)
 		// Report parse loss if present; only report "no check
 		// recognized in this file" for files the test runner itself collects.
 		if tree.HasLoss() {
 			return FileResult{
-				Path:   path,
-				Unread: &Unread{Path: path, Reason: fmt.Sprintf("parse error: %d unreadable syntax region(s)", tree.LossCount())},
+				Path:    path,
+				Unread:  &Unread{Path: path, Reason: fmt.Sprintf("parse error: %d unreadable syntax region(s)", tree.LossCount())},
+				Notices: notices,
 			}
 		}
 		if !reportNoCheck {
-			return FileResult{Path: path}
+			return FileResult{Path: path, Notices: notices}
 		}
 		return FileResult{
-			Path:   path,
-			Unread: &Unread{Path: path, Reason: ReasonNoCheckRecognized},
+			Path:    path,
+			Unread:  &Unread{Path: path, Reason: ReasonNoCheckRecognized},
+			Notices: notices,
 		}
 	}
 	var unread *Unread
