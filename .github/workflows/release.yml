@@ -227,8 +227,7 @@ jobs:
         with:
           name: release
           path: release
-      - name: Validate tag, secrets, and local checksums
-        working-directory: release
+      - name: Validate tag and required secrets
         shell: bash
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -244,6 +243,11 @@ jobs:
           for var in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN R2_BUCKET HOMEBREW_TAP_TOKEN; do
             [[ -n "${!var:-}" ]] || { echo "error: missing required secret ${var}" >&2; exit 2; }
           done
+      - name: Verify local checksums
+        working-directory: release
+        shell: bash
+        run: |
+          set -euo pipefail
           sha256sum -c SHA256SUMS
           expected=$(printf '%s\n' NOTICES SHA256SUMS thinmint-darwin-amd64 thinmint-darwin-arm64 thinmint-linux-amd64 thinmint-linux-arm64)
           actual=$(ls -1 | LC_ALL=C sort)

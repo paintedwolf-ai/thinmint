@@ -337,4 +337,14 @@ git --git-dir="${BARE_TAP}" show main:Formula/thinmint.rb | grep -q 'version "0.
 C4="$(git --git-dir="${BARE_TAP}" rev-list --count main)"
 [[ "${C3}" -eq "${C4}" ]] || fail "8d: higher version present created commit (${C3} -> ${C4})"
 
+# 8e. Existing formula whose version cannot be read fails without overwriting.
+BAD_FORMULA="${WORKDIR}/bad-formula.rb"
+BAD_OUT="${WORKDIR}/bad-out.rb"
+printf 'class Thinmint < Formula\n  # no version line\nend\n' > "${BAD_FORMULA}"
+cp "${BAD_FORMULA}" "${BAD_OUT}"
+if python3 "${SCRIPTS}/release-formula.py" --tag v0.11.0 --sums "${FIX}/SHA256SUMS" --existing "${BAD_FORMULA}" --output "${BAD_OUT}" 2>/dev/null; then
+  fail "8e: unreadable existing formula version should have failed"
+fi
+cmp -s "${BAD_FORMULA}" "${BAD_OUT}" || fail "8e: unreadable existing formula was overwritten"
+
 echo "release_test.sh: all checks passed"

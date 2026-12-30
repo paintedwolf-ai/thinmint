@@ -92,15 +92,18 @@ def main() -> int:
         existing_path = Path(args.existing)
         if existing_path.is_file():
             em = FORMULA_VER_RE.search(existing_path.read_text(encoding="utf-8"))
-            if em:
-                old_ver = tuple(int(x) for x in em.groups())
-                if old_ver > new_ver:
-                    print(
-                        f"release-formula: keeping existing version "
-                        f"{em.group(1)}.{em.group(2)}.{em.group(3)} over {args.tag}",
-                        file=sys.stderr,
-                    )
-                    return 0
+            if not em:
+                raise SystemExit(
+                    f"error: cannot read version from existing formula: {existing_path}"
+                )
+            old_ver = tuple(int(x) for x in em.groups())
+            if old_ver > new_ver:
+                print(
+                    f"release-formula: keeping existing version "
+                    f"{em.group(1)}.{em.group(2)}.{em.group(3)} over {args.tag}",
+                    file=sys.stderr,
+                )
+                return 0
     sums = parse_sums(Path(args.sums))
     version_str = f"{new_ver[0]}.{new_ver[1]}.{new_ver[2]}"
     content = render_formula(args.tag, version_str, sums)

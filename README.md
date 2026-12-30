@@ -17,9 +17,9 @@ VERSION=v0.1.0
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 BASE="https://downloads.paintedwolf.dev/thinmint/releases/${VERSION}"
-curl -fsSLO "${BASE}/thinmint-${OS}-${ARCH}"
-curl -fsSLO "${BASE}/SHA256SUMS"
-grep " thinmint-${OS}-${ARCH}$" SHA256SUMS | shasum -a 256 -c -
+curl -fsSLO "${BASE}/thinmint-${OS}-${ARCH}" &&
+curl -fsSLO "${BASE}/SHA256SUMS" &&
+grep " thinmint-${OS}-${ARCH}$" SHA256SUMS | shasum -a 256 -c - &&
 chmod +x "thinmint-${OS}-${ARCH}"
 ```
 
