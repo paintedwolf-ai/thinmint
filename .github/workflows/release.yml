@@ -232,5 +232,5 @@ jobs:
           expected_release=$(printf '%s\n' SHA256SUMS "${verified[@]}" | LC_ALL=C sort)
           test "$actual_release" = "$expected_release"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$GITHUB_REF_NAME" --notes "See https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/README.md#install to verify and install downloads." \
+            --title "$GITHUB_REF_NAME" --notes "Download the binary for your platform and check it with: sha256sum --ignore-missing -c SHA256SUMS (on macOS: shasum -a 256 --ignore-missing -c SHA256SUMS)." \
             "${verified[@]}" SHA256SUMS
