@@ -4,9 +4,32 @@ A small, fast, read-only static linter for tests in **Python, Go, JavaScript, Ty
 
 ## Install
 
-Requires **Go 1.26.12** or newer.
+1. **Homebrew** (macOS and Linux):
 
-Build from a checkout:
+```sh
+brew install paintedwolf-ai/tap/thinmint
+```
+
+2. **Download a release binary** from `downloads.paintedwolf.dev` and verify its checksum:
+
+```sh
+VERSION=v0.1.0
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+BASE="https://downloads.paintedwolf.dev/thinmint/releases/${VERSION}"
+curl -fsSLO "${BASE}/thinmint-${OS}-${ARCH}"
+curl -fsSLO "${BASE}/SHA256SUMS"
+grep " thinmint-${OS}-${ARCH}$" SHA256SUMS | shasum -a 256 -c -
+chmod +x "thinmint-${OS}-${ARCH}"
+```
+
+3. **Install with Go** (requires **Go 1.26.12** or newer):
+
+```sh
+go install github.com/paintedwolf-ai/thinmint@v0.1.0
+```
+
+4. **Build from a checkout** (requires **Go 1.26.12** or newer):
 
 ```sh
 git clone https://github.com/paintedwolf-ai/thinmint.git
@@ -14,11 +37,7 @@ cd thinmint
 go build -o thinmint .
 ```
 
-Or install into your Go bin directory:
-
-```sh
-go install github.com/paintedwolf-ai/thinmint@latest
-```
+Go is needed only for the last two options. macOS files are not notarized yet; Homebrew or `curl` is the way there.
 
 ## Rules
 
@@ -254,6 +273,8 @@ Place the comment directly above a test (or its decorators/attributes), at the e
 
 ## GitHub Actions workflow
 
+The example pins a fixed version so a new rule cannot unexpectedly fail an existing build, and downloads the prebuilt binary without requiring Go.
+
 ```yaml
 name: thinmint
 on: [pull_request]
@@ -266,10 +287,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26.12"
-      - run: go install github.com/paintedwolf-ai/thinmint@latest
+      - name: Download thinmint
+        env:
+          VERSION: v0.1.0
+        run: |
+          set -euo pipefail
+          base="https://downloads.paintedwolf.dev/thinmint/releases/${VERSION}"
+          curl -fsSLO "${base}/thinmint-linux-amd64"
+          curl -fsSLO "${base}/SHA256SUMS"
+          grep ' thinmint-linux-amd64$' SHA256SUMS | sha256sum -c -
+          install -m 0755 thinmint-linux-amd64 /usr/local/bin/thinmint
       - run: thinmint scan --changed "${{ github.event.pull_request.base.sha }}" --gate --format github --root .
 ```
 

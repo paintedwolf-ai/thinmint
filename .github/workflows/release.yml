@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/release.yml'
+      - 'scripts/**'
       - 'version.go'
       - 'go.mod'
       - 'go.sum'
@@ -192,42 +193,115 @@ jobs:
           rm -rf ../publish
           mkdir -p ../publish
           cp -- NOTICES SHA256SUMS "${expected[@]}" ../publish/
+      - name: Run offline release script tests
+        shell: bash
+        run: bash scripts/release_test.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           path: publish/
           if-no-files-found: error
-  release:
+  publish:
     needs: verify
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    environment: release-publication
+    concurrency:
+      group: release-publication
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: release
-      - name: Attach to a draft release
+      - name: Validate tag, secrets, and local checksums
+        working-directory: release
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "error: release tag must match vX.Y.Z (got: $GITHUB_REF_NAME)" >&2
+            exit 2
+          }
+          for var in CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN R2_BUCKET HOMEBREW_TAP_TOKEN; do
+            [[ -n "${!var:-}" ]] || { echo "error: missing required secret ${var}" >&2; exit 2; }
+          done
+          sha256sum -c SHA256SUMS
+          expected=$(printf '%s\n' NOTICES SHA256SUMS thinmint-darwin-amd64 thinmint-darwin-arm64 thinmint-linux-amd64 thinmint-linux-arm64)
+          actual=$(ls -1 | LC_ALL=C sort)
+          test "$actual" = "$expected"
+      - name: Upload to downloads bucket (SHA256SUMS last)
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          for name in NOTICES thinmint-darwin-amd64 thinmint-darwin-arm64 thinmint-linux-amd64 thinmint-linux-arm64; do
+            ct="application/octet-stream"
+            if [[ "$name" == "NOTICES" ]]; then ct="text/plain; charset=utf-8"; fi
+            bash scripts/release-r2-put.sh --tag "$GITHUB_REF_NAME" --file "release/${name}" --content-type "$ct"
+          done
+          bash scripts/release-r2-put.sh --tag "$GITHUB_REF_NAME" --file "release/SHA256SUMS" --content-type "text/plain; charset=utf-8"
+      - name: Verify public downloads
+        shell: bash
+        run: bash scripts/release-verify-public.sh --tag "$GITHUB_REF_NAME" --dir release
+      - name: Create, attach, and publish GitHub release
         working-directory: release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          sha256sum -c SHA256SUMS
-          manifest_text=$(awk '{print $2}' SHA256SUMS)
-          test -n "$manifest_text"
-          verified=()
-          while IFS= read -r line; do
-            verified+=("$line")
-          done <<< "$manifest_text"
-          release_entries=(*)
-          actual_release=$(printf '%s\n' "${release_entries[@]}" | LC_ALL=C sort)
-          expected_release=$(printf '%s\n' SHA256SUMS "${verified[@]}" | LC_ALL=C sort)
-          test "$actual_release" = "$expected_release"
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "$GITHUB_REF_NAME" --notes "Verify downloads with sha256sum -c SHA256SUMS." \
-            "${verified[@]}" SHA256SUMS
+          files=(NOTICES SHA256SUMS thinmint-darwin-amd64 thinmint-darwin-arm64 thinmint-linux-amd64 thinmint-linux-arm64)
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            is_draft=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+            if [[ "$is_draft" == "true" ]]; then
+              gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+              gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+            else
+              echo "release $GITHUB_REF_NAME is already published" >&2
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+              --title "$GITHUB_REF_NAME" \
+              --notes "Verify downloads with sha256sum -c SHA256SUMS." \
+              "${files[@]}"
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+          fi
+      - name: Update Homebrew formula
+        shell: bash
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release-formula.py --tag "$GITHUB_REF_NAME" --sums release/SHA256SUMS --output thinmint.rb
+          ruby -c thinmint.rb
+          tap_dir="$RUNNER_TEMP/homebrew-tap"
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/paintedwolf-ai/homebrew-tap.git" "$tap_dir"
+          mkdir -p "$tap_dir/Formula"
+          cp thinmint.rb "$tap_dir/Formula/thinmint.rb"
+          cd "$tap_dir"
+          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+            echo "Formula/thinmint.rb already up to date" >&2
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/thinmint.rb
+          git commit -m "Update thinmint to ${GITHUB_REF_NAME}"
+          git push origin HEAD:main
