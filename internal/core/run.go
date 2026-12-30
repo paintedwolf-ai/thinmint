@@ -199,7 +199,6 @@ func Run(opts Options) (RunResult, error) {
 	totalFound := 0
 	var emptyDirs []string
 
-	resolvedRoot := absRoot
 	for _, t := range targets {
 		absT := t
 		if !filepath.IsAbs(absT) {
@@ -215,7 +214,7 @@ func Run(opts Options) (RunResult, error) {
 		if info.Mode()&os.ModeSymlink != 0 {
 			if resolved, rerr := filepath.EvalSymlinks(absT); rerr == nil {
 				if st, serr := os.Stat(resolved); serr == nil && st.IsDir() {
-					if rel, rerr := filepath.Rel(resolvedRoot, resolved); rerr != nil || !filepath.IsLocal(rel) {
+					if rel, rerr := filepath.Rel(absRoot, resolved); rerr != nil || !filepath.IsLocal(rel) {
 						hasUnreadable = true
 						preUnread = append(preUnread, Unread{Path: filepath.ToSlash(t), Reason: "read error: outside root", NotJudged: true})
 						continue
@@ -259,11 +258,7 @@ func Run(opts Options) (RunResult, error) {
 			}
 			rel, rerr := filepath.Rel(absRoot, p)
 			if rerr != nil {
-				if rr, rrErr := filepath.Rel(resolvedRoot, p); rrErr == nil {
-					rel = rr
-				} else {
-					return nil
-				}
+				return nil
 			}
 			relSlash := filepath.ToSlash(rel)
 			if d.IsDir() {
@@ -299,8 +294,6 @@ func Run(opts Options) (RunResult, error) {
 			dirLabel := "."
 			if rel, rerr := filepath.Rel(absRoot, absT); rerr == nil && rel != "." && filepath.IsLocal(rel) {
 				dirLabel = filepath.ToSlash(rel)
-			} else if rr, rerr := filepath.Rel(resolvedRoot, absT); rerr == nil && rr != "." && filepath.IsLocal(rr) {
-				dirLabel = filepath.ToSlash(rr)
 			}
 			emptyDirs = append(emptyDirs, dirLabel)
 		} else {

@@ -131,6 +131,26 @@ func TestEmptyFullScanIsNotGreen(t *testing.T) {
 			},
 			wantExit: 0,
 		},
+		{
+			name: "unreadable_file_in_folder_counts_as_found",
+			setup: func(t *testing.T, dir string) []string {
+				huge := strings.Repeat("def test_a(): pass\n", 250000) // > 4 MiB
+				writeEmptyScanFile(t, dir, "test_huge.py", huge)
+				return nil
+			},
+			wantExit: 2,
+		},
+		{
+			name: "symlink_file_in_folder_counts_as_found",
+			setup: func(t *testing.T, dir string) []string {
+				writeEmptyScanFile(t, dir, "real.py", okTest)
+				if err := os.Symlink(filepath.Join(dir, "real.py"), filepath.Join(dir, "test_link.py")); err != nil {
+					t.Fatal(err)
+				}
+				return nil
+			},
+			wantExit: 2,
+		},
 	}
 
 	for _, tc := range cases {
@@ -158,6 +178,9 @@ func TestEmptyFullScanIsNotGreen(t *testing.T) {
 				if !found {
 					t.Fatalf("expected non-fatal 'no test files found' notice on empty, got %+v", res.Report.Unread)
 				}
+			}
+			if !tc.wantEmpty && hasNotJudgedNoTests(res.Report.Unread) {
+				t.Fatalf("unexpected 'not judged: no test files found' notice, got %+v", res.Report.Unread)
 			}
 			if tc.name == "named_unknown_file_type_no_exit_2" {
 				found := false
