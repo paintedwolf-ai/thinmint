@@ -307,7 +307,7 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 			if tc.active != nil && !tc.active.goErrProven {
 				switch method {
 				case "Error", "ErrorIs", "ErrorAs", "ErrorContains", "EqualError":
-					if len(args) > argOffset && astReadsName(argValue(args[argOffset]), tc.active.errName) {
+					if len(args) > argOffset && isNamedVar(argValue(args[argOffset]), tc.active.errName) {
 						tc.active.goErrProven = true
 					}
 				}
@@ -392,10 +392,14 @@ func goCallProvesError(n syntax.Node, errName string, bindings map[string]goBind
 			return true
 		}
 		if b, ok := bindings[obj.Name()]; ok && b.kind == goBindErrors && (name.Name() == "Is" || name.Name() == "As") {
-			return len(args) > 0 && astReadsName(argValue(args[0]), errName)
+			return len(args) > 0 && isNamedVar(argValue(args[0]), errName)
 		}
 	}
 	return false
+}
+
+func isNamedVar(n syntax.Node, name string) bool {
+	return n.Valid() && n.Kind() == syntax.Name && n.Attr(syntax.AttrSpace) != "keyword" && n.Name() == name
 }
 
 func goNodeProvesError(n syntax.Node, errName string, bindings map[string]goBinding) bool {

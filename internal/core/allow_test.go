@@ -74,8 +74,9 @@ def test_not_covered():
 		}
 	}
 	for _, wantOpen := range []string{"test_wrong_id:T405", "test_string_not_comment:T405", "test_not_covered:T405"} {
-		if got := byFn[wantOpen].Status; got != "" {
-			t.Errorf("python %s status = %q, want empty", wantOpen, got)
+		f, ok := byFn[wantOpen]
+		if !ok || f.Status != "" {
+			t.Errorf("python %s present=%v status=%q, want present with empty status (findings=%+v)", wantOpen, ok, f.Status, pyRes.Findings)
 		}
 	}
 	if !hasAllowNotice(pyRes.Notices, "unknown rule ID T999") {
@@ -124,8 +125,8 @@ func TestStringNotComment(t *testing.T) {
 			t.Errorf("go %s status = %q, want allowed", fn, got)
 		}
 	}
-	if got := goByFn["TestStringNotComment"].Status; got != "" {
-		t.Errorf("go TestStringNotComment status = %q, want empty", got)
+	if f, ok := goByFn["TestStringNotComment"]; !ok || f.Status != "" {
+		t.Errorf("go TestStringNotComment present=%v status=%q, want present with empty status (findings=%+v)", ok, f.Status, goRes.Findings)
 	}
 
 	// JS/TS: above test(...), end of line, above check, string not comment.
@@ -199,8 +200,8 @@ mod tests {
 			t.Errorf("rust %s status = %q, want allowed", fn, got)
 		}
 	}
-	if got := rsByFn["unallowed"].Status; got != "" {
-		t.Errorf("rust unallowed status = %q, want empty", got)
+	if f, ok := rsByFn["unallowed"]; !ok || f.Status != "" {
+		t.Errorf("rust unallowed present=%v status=%q, want present with empty status (findings=%+v)", ok, f.Status, rsRes.Findings)
 	}
 }
 

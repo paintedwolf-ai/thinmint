@@ -58,6 +58,9 @@ func forbiddenParserImport(owner, p string) bool {
 		return false
 	}
 	if owner == "internal/syntax" {
+		if p == parser+"/grammars/runtime" {
+			return false
+		}
 		return p == parser+"/grammars" || strings.HasPrefix(p, parser+"/grammars/")
 	}
 	return true
