@@ -24,10 +24,16 @@ func TestChangedWithSubfolderRoot(t *testing.T) {
 	runGit(t, repo, "init", "-b", "main")
 	writeRepoFile(t, repo, "services/api/pytest.ini", "[pytest]\npython_files = check_*.py\n")
 	writeRepoFile(t, repo, "services/api/acks.yaml", "- rule: T405\n  path: check_ack.py\n  text: 'assert len([1]) >= 0'\n")
+	writeRepoFile(t, repo, "services/api/check_tracked.py", "def test_ok(x):\n    assert x == 1\n")
 	writeRepoFile(t, repo, "services/other/test_outside.py", "def test_old():\n    assert len([1]) >= 0\n")
+	writeRepoFile(t, repo, "outside/test_tracked_out.py", "def test_ok(x):\n    assert x == 1\n")
 	runGit(t, repo, "add", ".")
 	runGit(t, repo, "commit", "-m", "base")
 
+	// Changed tracked file inside services/api.
+	writeRepoFile(t, repo, "services/api/check_tracked.py", "def test_ok(x):\n    assert len([1]) >= 0\n")
+	// Changed tracked file outside services/api must not leak in.
+	writeRepoFile(t, repo, "outside/test_tracked_out.py", "def test_ok(x):\n    assert len([1]) >= 0\n")
 	// Changed weak test inside services/api matching its pytest.ini.
 	writeRepoFile(t, repo, "services/api/check_a.py", "def test_weak():\n    assert len([1]) >= 0\n")
 	// Ignored by services/api/pytest.ini.
@@ -38,13 +44,11 @@ func TestChangedWithSubfolderRoot(t *testing.T) {
 	writeRepoFile(t, repo, "services/api/check_ack.py", "def test_ack():\n    assert len([1]) >= 0\n")
 	// Similar prefix folder services/api2 must not leak in.
 	writeRepoFile(t, repo, "services/api2/check_leak.py", "def test_weak():\n    assert len([1]) >= 0\n")
-	// Changed file outside services/api must not leak in.
-	writeRepoFile(t, repo, "outside/test_out.py", "def test_weak():\n    assert len([1]) >= 0\n")
-	// Moved from services/other into services/api -> treated as new.
+	// Deleted check outside services/api with the exact same text as a new check inside -> new.
 	if err := os.Remove(filepath.Join(repo, "services/other/test_outside.py")); err != nil {
 		t.Fatal(err)
 	}
-	writeRepoFile(t, repo, "services/api/check_moved.py", "def test_moved():\n    assert len([1]) >= 0\n")
+	writeRepoFile(t, repo, "services/api/check_moved.py", "def test_old():\n    assert len([1]) >= 0\n")
 
 	subRoot := filepath.Join(repo, "services/api")
 	full, err := Run(Options{Root: subRoot, Excludes: []string{"check_skip.py"}, Acknowledged: "acks.yaml", Gate: true})
@@ -58,28 +62,42 @@ func TestChangedWithSubfolderRoot(t *testing.T) {
 	if full.ExitCode != 1 || chg.ExitCode != 1 {
 		t.Fatalf("exit codes: full=%d chg=%d, want 1", full.ExitCode, chg.ExitCode)
 	}
-	if full.Report.FilesScanned != 3 || chg.Report.FilesScanned != 3 {
-		t.Fatalf("files scanned: full=%d chg=%d, want 3 (check_a, check_ack, check_moved)", full.Report.FilesScanned, chg.Report.FilesScanned)
+	want := []struct{ path, status string }{
+		{"check_a.py", "new"},
+		{"check_ack.py", "acknowledged"},
+		{"check_moved.py", "new"},
+		{"check_tracked.py", "new"},
 	}
-	if len(full.Report.Findings) != len(chg.Report.Findings) {
-		t.Fatalf("findings len mismatch: full=%+v chg=%+v", full.Report.Findings, chg.Report.Findings)
-	}
-	for i := range full.Report.Findings {
-		f, c := full.Report.Findings[i], chg.Report.Findings[i]
-		if f.Path != c.Path || f.RuleID != c.RuleID || f.Line != c.Line {
-			t.Fatalf("finding %d mismatch: full=%+v chg=%+v", i, f, c)
+	checkList := func(label string, rep Report) {
+		t.Helper()
+		if rep.FilesScanned != len(want) || len(rep.Findings) != len(want) {
+			t.Fatalf("%s: scanned=%d findings=%+v, want %d", label, rep.FilesScanned, rep.Findings, len(want))
 		}
-		switch f.Path {
-		case "check_moved.py", "check_a.py":
-			if f.Status != "new" || c.Status != "new" {
-				t.Fatalf("%s status: full=%q chg=%q, want new", f.Path, f.Status, c.Status)
-			}
-		case "check_ack.py":
-			if f.Status != "acknowledged" || c.Status != "acknowledged" {
-				t.Fatalf("check_ack.py status: full=%q chg=%q, want acknowledged", f.Status, c.Status)
+		for i, w := range want {
+			f := rep.Findings[i]
+			if f.Path != w.path || f.Status != w.status {
+				t.Fatalf("%s[%d]: got (%q, %q), want (%q, %q)", label, i, f.Path, f.Status, w.path, w.status)
 			}
 		}
 	}
+	checkList("full", full.Report)
+	checkList("changed", chg.Report)
+
+	// Symlink to the folder as --root gives the same report for full and changed.
+	linkRoot := filepath.Join(t.TempDir(), "api-link")
+	if err := os.Symlink(subRoot, linkRoot); err != nil {
+		t.Fatal(err)
+	}
+	linkFull, err := Run(Options{Root: linkRoot, Excludes: []string{"check_skip.py"}, Acknowledged: "acks.yaml", Gate: true})
+	if err != nil {
+		t.Fatalf("link full Run: %v", err)
+	}
+	linkChg, err := Run(Options{Root: linkRoot, Changed: "HEAD", Excludes: []string{"check_skip.py"}, Acknowledged: "acks.yaml", Gate: true})
+	if err != nil {
+		t.Fatalf("link changed Run: %v", err)
+	}
+	checkList("link-full", linkFull.Report)
+	checkList("link-changed", linkChg.Report)
 }
 
 func TestRepoPrefix(t *testing.T) {

@@ -166,6 +166,9 @@ func Run(opts Options) (RunResult, error) {
 	if err != nil {
 		return RunResult{}, err
 	}
+	if resolved, err := filepath.EvalSymlinks(absRoot); err == nil {
+		absRoot = resolved
+	}
 
 	ackPath := opts.Acknowledged
 	if ackPath != "" && !filepath.IsAbs(ackPath) {
@@ -395,6 +398,9 @@ func runChanged(absRoot, baseRef, ackPath string, gate bool, workers int, exclud
 	}
 	prefix := ""
 	if c.prefix != "" {
+		if !filepath.IsLocal(filepath.FromSlash(c.prefix)) {
+			return RunResult{}, fmt.Errorf("invalid Git prefix %q for --root", c.prefix)
+		}
 		prefix = c.prefix + "/"
 	}
 	baseCommit, err := commitRevision(c.dir, baseRef)

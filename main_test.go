@@ -79,4 +79,14 @@ func TestGitHubFormatSubfolderRoot(t *testing.T) {
 	if strings.Contains(topOut, "services/api/services/api/") {
 		t.Errorf("top changed doubled prefix:\n%s", topOut)
 	}
+
+	// File outside --root named by absolute path: no prefix prepended to annotation.
+	outside := filepath.Join(t.TempDir(), "test_abs.py")
+	if err := os.WriteFile(outside, []byte("def test_w():\n    assert len([1]) >= 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	absOut := runCLI("scan", "--root", "services/api", "--format", "github", "--gate", outside)
+	if !strings.Contains(absOut, "::error file="+outside+"::read error: outside root") {
+		t.Errorf("outside absolute path annotation missing or prefixed:\n%s", absOut)
+	}
 }
