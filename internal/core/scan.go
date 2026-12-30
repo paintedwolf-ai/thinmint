@@ -29,13 +29,17 @@ func ScanBytesWithConfig(path string, surface *language.Surface, src []byte, web
 	return scanBytesInternal(path, surface, src, webCfg, nil, true, true)
 }
 
+func notJudgedParseResult(path string, err error) FileResult {
+	return FileResult{
+		Path:   path,
+		Unread: &Unread{Path: path, Reason: fmt.Sprintf("not judged: parse error: %v", err), NotJudged: true},
+	}
+}
+
 func scanBytesInternal(path string, surface *language.Surface, src []byte, webCfg WebConfig, disabled map[string]bool, suppressLoss, reportNoCheck bool) FileResult {
 	tree, err := syntax.Parse(path, surface, src)
 	if err != nil {
-		return FileResult{
-			Path:   path,
-			Unread: &Unread{Path: path, Reason: fmt.Sprintf("not judged: parse error: %v", err), NotJudged: true},
-		}
+		return notJudgedParseResult(path, err)
 	}
 	var checks []Check
 	switch surface.Name {

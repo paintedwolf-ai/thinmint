@@ -24,6 +24,33 @@ func TestSingleOwnerParserAndYAMLImports(t *testing.T) {
 		defer c.Close()
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 	})
+	t.Run("grammar runtime in syntax passes", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/syntax/parse.go": "package syntax\nimport _ \"github.com/odvcencio/gotreesitter/grammars/runtime\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+	t.Run("grammar runtime subpackage in syntax fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/syntax/parse.go": "package syntax\nimport _ \"github.com/odvcencio/gotreesitter/grammars/runtime/sub\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
+	t.Run("grammar runtime outside syntax fails", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanArchTree, map[string]string{
+			"internal/core/alt_runtime.go": "package core\n\nimport _ \"github.com/odvcencio/gotreesitter/grammars/runtime\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Violates, 1)
+	})
 	t.Run("stock grammar bundle in syntax fails", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanArchTree, map[string]string{
