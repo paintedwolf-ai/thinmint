@@ -55,6 +55,9 @@ jobs:
           version="$RUNNER_TEMP/out/$NAME.version"
           "$RUNNER_TEMP/out/$NAME" version | tee "$version"
           grep -Fx "revision $GITHUB_SHA" "$version"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            grep -Fx "module $GITHUB_REF_NAME" "$version"
+          fi
           parser=$(go list -m github.com/odvcencio/gotreesitter)
           grep -Fx "parser $parser" "$version"
           cut -d' ' -f1,2 internal/syntax/grammars/sources > "$RUNNER_TEMP/sources"
@@ -119,7 +122,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/workflows/release.yml
+          sparse-checkout: |
+            .github/workflows/release.yml
+            scripts/**
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -268,11 +273,25 @@ jobs:
         run: |
           set -euo pipefail
           files=(NOTICES SHA256SUMS thinmint-darwin-amd64 thinmint-darwin-arm64 thinmint-linux-amd64 thinmint-linux-arm64)
+          latest_flag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
+            | python3 - "$GITHUB_REF_NAME" << 'PY'
+          import json, re, sys
+          cur_tag = sys.argv[1]
+          m = re.match(r"^v([0-9]+)\.([0-9]+)\.([0-9]+)$", cur_tag)
+          cur = tuple(int(x) for x in m.groups())
+          for rel in json.load(sys.stdin):
+              rm = re.match(r"^v([0-9]+)\.([0-9]+)\.([0-9]+)$", rel.get("tagName", ""))
+              if rm and tuple(int(x) for x in rm.groups()) > cur:
+                  print("--latest=false")
+                  raise SystemExit(0)
+          print("--latest=true")
+          PY
+          )
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             is_draft=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
             if [[ "$is_draft" == "true" ]]; then
               gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
-              gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+              gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false "$latest_flag"
             else
               echo "release $GITHUB_REF_NAME is already published" >&2
             fi
@@ -281,7 +300,7 @@ jobs:
               --title "$GITHUB_REF_NAME" \
               --notes "Verify downloads with sha256sum -c SHA256SUMS." \
               "${files[@]}"
-            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false "$latest_flag"
           fi
       - name: Update Homebrew formula
         shell: bash
@@ -289,12 +308,12 @@ jobs:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
           set -euo pipefail
-          python3 scripts/release-formula.py --tag "$GITHUB_REF_NAME" --sums release/SHA256SUMS --output thinmint.rb
-          ruby -c thinmint.rb
           tap_dir="$RUNNER_TEMP/homebrew-tap"
           git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/paintedwolf-ai/homebrew-tap.git" "$tap_dir"
           mkdir -p "$tap_dir/Formula"
-          cp thinmint.rb "$tap_dir/Formula/thinmint.rb"
+          python3 scripts/release-formula.py --tag "$GITHUB_REF_NAME" --sums release/SHA256SUMS \
+            --existing "$tap_dir/Formula/thinmint.rb" --output "$tap_dir/Formula/thinmint.rb"
+          ruby -c "$tap_dir/Formula/thinmint.rb"
           cd "$tap_dir"
           if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
             echo "Formula/thinmint.rb already up to date" >&2

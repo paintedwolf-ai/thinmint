@@ -5,7 +5,8 @@ import re
 import sys
 from pathlib import Path
 
-TAG_RE = re.compile(r"^v([0-9]+\.[0-9]+\.[0-9]+)$")
+TAG_RE = re.compile(r"^v([0-9]+)\.([0-9]+)\.([0-9]+)$")
+FORMULA_VER_RE = re.compile(r'^\s*version\s+"([0-9]+)\.([0-9]+)\.([0-9]+)"\s*$', re.MULTILINE)
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 TARGETS = (
     "thinmint-darwin-arm64",
@@ -70,7 +71,7 @@ def render_formula(tag: str, version: str, sums: dict[str, str]) -> str:
   end
 
   test do
-    assert_match "thinmint", shell_output("#{{bin}}/thinmint version")
+    assert_match "module {tag}", shell_output("#{{bin}}/thinmint version")
   end
 end
 '''
@@ -80,13 +81,29 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--tag", required=True)
     ap.add_argument("--sums", required=True)
+    ap.add_argument("--existing")
     ap.add_argument("--output", required=True)
     args = ap.parse_args()
     m = TAG_RE.match(args.tag)
     if not m:
         raise SystemExit(f"error: tag must match vX.Y.Z (got: {args.tag})")
+    new_ver = tuple(int(x) for x in m.groups())
+    if args.existing:
+        existing_path = Path(args.existing)
+        if existing_path.is_file():
+            em = FORMULA_VER_RE.search(existing_path.read_text(encoding="utf-8"))
+            if em:
+                old_ver = tuple(int(x) for x in em.groups())
+                if old_ver > new_ver:
+                    print(
+                        f"release-formula: keeping existing version "
+                        f"{em.group(1)}.{em.group(2)}.{em.group(3)} over {args.tag}",
+                        file=sys.stderr,
+                    )
+                    return 0
     sums = parse_sums(Path(args.sums))
-    content = render_formula(args.tag, m.group(1), sums)
+    version_str = f"{new_ver[0]}.{new_ver[1]}.{new_ver[2]}"
+    content = render_formula(args.tag, version_str, sums)
     Path(args.output).write_text(content, encoding="utf-8")
     return 0
 

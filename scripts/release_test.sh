@@ -214,6 +214,7 @@ def check_formula(text: str):
 
 content = Path(sys.argv[2]).read_text(encoding="utf-8")
 check_formula(content)
+assert 'assert_match "module v0.1.0"' in content, "formula test block must check module v0.1.0"
 
 # Control: swapping two platform checksums must be rejected.
 d_arm = sums["thinmint-darwin-arm64"]
@@ -226,5 +227,18 @@ except AssertionError:
     failed = True
 assert failed, "swapped checksums were not rejected"
 PY
+
+# 6. Formula never downgrades, comparing numeric versions (0.10.0 > 0.9.0).
+VER_TEST="${WORKDIR}/formula-ver.rb"
+python3 "${SCRIPTS}/release-formula.py" --tag v0.2.0 --sums "${FIX}/SHA256SUMS" --output "${VER_TEST}"
+python3 "${SCRIPTS}/release-formula.py" --tag v0.1.1 --sums "${FIX}/SHA256SUMS" --existing "${VER_TEST}" --output "${VER_TEST}" 2>/dev/null
+grep -q 'version "0.2.0"' "${VER_TEST}" || fail "formula downgraded from 0.2.0 to 0.1.1"
+
+python3 "${SCRIPTS}/release-formula.py" --tag v0.9.0 --sums "${FIX}/SHA256SUMS" --output "${VER_TEST}"
+python3 "${SCRIPTS}/release-formula.py" --tag v0.10.0 --sums "${FIX}/SHA256SUMS" --existing "${VER_TEST}" --output "${VER_TEST}"
+grep -q 'version "0.10.0"' "${VER_TEST}" || fail "formula did not upgrade from 0.9.0 to 0.10.0"
+
+python3 "${SCRIPTS}/release-formula.py" --tag v0.9.0 --sums "${FIX}/SHA256SUMS" --existing "${VER_TEST}" --output "${VER_TEST}" 2>/dev/null
+grep -q 'version "0.10.0"' "${VER_TEST}" || fail "formula downgraded from 0.10.0 to 0.9.0"
 
 echo "release_test.sh: all checks passed"

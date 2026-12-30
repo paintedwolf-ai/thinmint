@@ -31,10 +31,10 @@ Use `./task test:status` to inspect the queue. To cancel only your own confirmed
 One-time repository settings (configured by the owner):
 
 - Create the protected environment `release-publication`, limited to `v*` tags, with required reviewers.
-- Add the four secrets to `release-publication`: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `R2_BUCKET`, and `HOMEBREW_TAP_TOKEN`.
+- Add the four secrets to `release-publication`: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `R2_BUCKET`, and `HOMEBREW_TAP_TOKEN`. The owner of `HOMEBREW_TAP_TOKEN` must be allowed to push directly to the protected `main` branch of `paintedwolf-ai/homebrew-tap`, with write access to that repository only.
 - Enable immutable releases on the repository.
 
-When a `vX.Y.Z` tag is pushed, `.github/workflows/release.yml`:
+Pushing a `vX.Y.Z` tag already makes that version available through `go install` before `release-publication` is approved. Once approved, `.github/workflows/release.yml`:
 
 1. Builds and cross-checks Linux and macOS (`amd64` and `arm64`).
 2. Runs the offline release script tests in `verify`.

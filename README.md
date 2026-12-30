@@ -293,10 +293,10 @@ jobs:
         run: |
           set -euo pipefail
           base="https://downloads.paintedwolf.dev/thinmint/releases/${VERSION}"
-          curl -fsSLO "${base}/thinmint-linux-amd64"
-          curl -fsSLO "${base}/SHA256SUMS"
-          grep ' thinmint-linux-amd64$' SHA256SUMS | sha256sum -c -
-          install -m 0755 thinmint-linux-amd64 /usr/local/bin/thinmint
+          curl -fsSL "${base}/thinmint-linux-amd64" -o "$RUNNER_TEMP/thinmint-linux-amd64"
+          curl -fsSL "${base}/SHA256SUMS" -o "$RUNNER_TEMP/SHA256SUMS"
+          (cd "$RUNNER_TEMP" && grep ' thinmint-linux-amd64$' SHA256SUMS | sha256sum -c -)
+          install -m 0755 "$RUNNER_TEMP/thinmint-linux-amd64" /usr/local/bin/thinmint
       - run: thinmint scan --changed "${{ github.event.pull_request.base.sha }}" --gate --format github --root .
 ```
 
