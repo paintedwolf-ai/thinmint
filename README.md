@@ -233,9 +233,13 @@ Exit codes with `--gate`:
 | --- | --- |
 | `0` | No new findings (partial syntax errors may still be reported). |
 | `1` | One or more new findings. |
-| `2` | A file could not be read or judged, or Git returned an error. |
+| `2` | A file could not be read or judged, a folder scan found no test files, or Git returned an error. |
 
-On `--changed`, if a file could not be judged on the base commit either, thinmint reports the notice and keeps exit code `0`.
+A full scan that walks at least one folder and finds no test files exits `2` with `--gate`, even if exclusions removed every test. If another target supplies a file to check, an empty folder gets a warning only. Naming only excluded files or unsupported file types does not trigger the empty scan error.
+
+`--root` must be an existing folder or a link to one. An invalid root exits `2` even without `--gate`. Paths are relative to that root unless absolute. Named folders and files must be inside it. A broken link named directly is a read error.
+
+With `--changed`, the absence of changed tests alone does not fail the gate. If both versions of a file lack a syntax tree, the notice alone does not fail the gate. A read error still fails it.
 
 ## Allow a test
 
@@ -293,7 +297,7 @@ Each entry accepts **one** matching finding. If the same check appears twice, li
 
 - thinmint reads one file at a time. It does not follow calls or helpers in other files.
 - Go `if cond { t.Fatal(...) }` guards count as checks, and `T405` checks unshadowed `len` non-negative comparisons in their condition, but other conditions are not checked.
-- Directory and `--changed` scans only check files your test runner collects. A file passed directly on the CLI is always checked, and duplicate paths are checked once.
+- Directory and `--changed` scans only check files your test runner collects. A supported file named directly is checked unless excluded, and duplicate paths are checked once.
 - thinmint reads pytest settings in the scanned root folder only. Settings in a subfolder, and `python_files` set through `addopts` or the command line, are not read; files with other names are then skipped without a notice. For a subfolder with its own settings, run `thinmint scan --root services/api`; for `python_files` set through `addopts` or the command line, name the files directly.
 
 ## Unread reporting

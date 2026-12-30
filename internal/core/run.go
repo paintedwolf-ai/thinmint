@@ -169,6 +169,10 @@ func Run(opts Options) (RunResult, error) {
 	if resolved, err := filepath.EvalSymlinks(absRoot); err == nil {
 		absRoot = resolved
 	}
+	rootInfo, err := os.Stat(absRoot)
+	if err != nil || !rootInfo.IsDir() {
+		return RunResult{}, fmt.Errorf("--root must be a folder")
+	}
 
 	ackPath := opts.Acknowledged
 	if ackPath != "" && !filepath.IsAbs(ackPath) {
@@ -193,35 +197,42 @@ func Run(opts Options) (RunResult, error) {
 	var files []FileEntry
 	seenFiles := map[string]bool{}
 	var preUnread []Unread
-	hasUnreadable := false
 	hasWebFile := false
 	hasPyFile := false
+	var emptyDirs []string
 
 	for _, t := range targets {
-		absT := t
+		absT := filepath.Clean(t)
 		if !filepath.IsAbs(absT) {
 			absT = filepath.Join(absRoot, t)
 		}
-		info, err := os.Lstat(absT)
+		info, err := os.Stat(absT)
 		if err != nil {
-			hasUnreadable = true
 			rel, _ := filepath.Rel(absRoot, absT)
 			preUnread = append(preUnread, Unread{Path: filepath.ToSlash(rel), Reason: fmt.Sprintf("read error: %v", err), NotJudged: true})
 			continue
 		}
 		if !info.IsDir() {
-			rel, err := filepath.Rel(absRoot, resolveParent(absT))
-			if err != nil || !filepath.IsLocal(rel) {
-				hasUnreadable = true
-				preUnread = append(preUnread, Unread{Path: filepath.ToSlash(t), Reason: "read error: outside root", NotJudged: true})
-				continue
+			absT = resolveParent(absT)
+		} else if absT != absRoot {
+			absT, err = filepath.EvalSymlinks(absT)
+			if err != nil {
+				return RunResult{}, err
 			}
-			relSlash := filepath.ToSlash(rel)
+		}
+		rel, err := filepath.Rel(absRoot, absT)
+		if err != nil || !filepath.IsLocal(rel) {
+			preUnread = append(preUnread, Unread{Path: filepath.ToSlash(t), Reason: "read error: outside root", NotJudged: true})
+			continue
+		}
+		relSlash := filepath.ToSlash(rel)
+		if !info.IsDir() {
 			if isExcludedByUser(relSlash, opts.Excludes) {
 				continue
 			}
 			surf, ok := language.ForPath(relSlash)
 			if !ok {
+				preUnread = append(preUnread, Unread{Path: relSlash, Reason: "unsupported file type"})
 				continue
 			}
 			if isWebLang(surf.Name) {
@@ -233,11 +244,7 @@ func Run(opts Options) (RunResult, error) {
 			}
 			continue
 		}
-		if info.IsDir() {
-			if resolved, rerr := filepath.EvalSymlinks(absT); rerr == nil {
-				absT = resolved
-			}
-		}
+		found := false
 		err = filepath.WalkDir(absT, func(p string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
@@ -269,6 +276,7 @@ func Run(opts Options) (RunResult, error) {
 			if !repoSettings.isCollectedByRunner(relSlash, surf) {
 				return nil
 			}
+			found = true
 			if !seenFiles[relSlash] {
 				seenFiles[relSlash] = true
 				files = append(files, FileEntry{RelPath: relSlash, AbsPath: p, Surface: surf})
@@ -277,6 +285,9 @@ func Run(opts Options) (RunResult, error) {
 		})
 		if err != nil {
 			return RunResult{}, err
+		}
+		if !found {
+			emptyDirs = append(emptyDirs, relSlash)
 		}
 	}
 
@@ -297,9 +308,15 @@ func Run(opts Options) (RunResult, error) {
 	if len(preUnread) > 0 {
 		rep.Unread = append(preUnread, rep.Unread...)
 	}
-	for _, u := range rep.Unread {
-		if u.NotJudged {
+	hasUnreadable := slices.ContainsFunc(rep.Unread, func(u Unread) bool { return u.NotJudged })
+	if len(files) == 0 {
+		if len(emptyDirs) > 0 && !hasUnreadable {
+			rep.Unread = append(rep.Unread, Unread{Path: ".", Reason: "not judged: no test files found", NotJudged: true})
 			hasUnreadable = true
+		}
+	} else {
+		for _, dir := range emptyDirs {
+			rep.Unread = append(rep.Unread, Unread{Path: dir, Reason: "no test files found"})
 		}
 	}
 	if len(acks) > 0 {
@@ -689,7 +706,6 @@ func toRootRel(prefix, repoRel string) (string, bool) {
 // resolveParent resolves symlinks in abs's parent directory while keeping its
 // final element intact so a symlinked file remains a symlink.
 func resolveParent(abs string) string {
-	abs = filepath.Clean(abs)
 	if parent, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
 		return filepath.Join(parent, filepath.Base(abs))
 	}
