@@ -96,6 +96,14 @@ func collectPyEnv(root syntax.Node) *pyEnv {
 					delete(env.symbolAliases, name)
 				}
 			}
+			// Drop only "len" when bound inside module-level compound blocks so
+			// guarded imports like `try: import pytest / except: pytest = None` stay intact.
+			switch item.Kind() {
+			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Resource:
+				if pyNestedBindsLen(item) {
+					delete(env.symbolAliases, "len")
+				}
+			}
 			continue
 		}
 		target := item.One(syntax.PartTargets)
@@ -263,6 +271,48 @@ func pyBoundNames(n syntax.Node) []string {
 		}
 	}
 	return names
+}
+
+// pyNestedBindsLen reports whether a compound statement binds "len" anywhere
+// inside it without descending into Function/Class/Lambda/Comprehension scopes.
+func pyNestedBindsLen(n syntax.Node) bool {
+	if !n.Valid() {
+		return false
+	}
+	if slices.Contains(pyBoundNames(n), "len") {
+		return true
+	}
+	switch n.Kind() {
+	case syntax.Function, syntax.Class, syntax.Lambda, syntax.Comprehension:
+		return false
+	case syntax.Branch, syntax.Loop, syntax.Try, syntax.Handler, syntax.Resource, syntax.Arm, syntax.Block:
+		return slices.ContainsFunc(n.Children(), pyNestedBindsLen)
+	}
+	return false
+}
+
+// pyDropNestedBindings drops names bound inside compound statements (if, for,
+// while, try, with, match) without descending into nested Function/Class/Lambda/
+// Comprehension scopes.
+func pyDropNestedBindings(env *pyEnv, n syntax.Node) *pyEnv {
+	if !n.Valid() {
+		return env
+	}
+	if n.Kind() == syntax.Import {
+		return env.applyImport(n)
+	}
+	if names := pyBoundNames(n); len(names) > 0 {
+		env = env.dropNamesIfPresent(names)
+	}
+	switch n.Kind() {
+	case syntax.Function, syntax.Class, syntax.Lambda, syntax.Comprehension:
+		return env
+	case syntax.Branch, syntax.Loop, syntax.Try, syntax.Handler, syntax.Resource, syntax.Arm, syntax.Block:
+		for _, ch := range n.Children() {
+			env = pyDropNestedBindings(env, ch)
+		}
+	}
+	return env
 }
 
 func pyNodeBindsName(n syntax.Node, name string) bool {

@@ -180,6 +180,8 @@ func TestLinkedRootNamedPaths(t *testing.T) {
 	linkDir := filepath.Join(base, "link")
 	outsideDir := filepath.Join(base, "outside")
 	writeRepoFile(t, realDir, "test_a.py", "def test_weak():\n    assert len([1]) >= 0\n")
+	writeRepoFile(t, realDir, "tests/test_keep.py", "def test_weak():\n    assert len([1]) >= 0\n")
+	writeRepoFile(t, realDir, "tests/skip/test_skip.py", "def test_weak():\n    assert len([1]) >= 0\n")
 	writeRepoFile(t, outsideDir, "test_out.py", "def test_weak():\n    assert len([1]) >= 0\n")
 	if err := os.Symlink(realDir, linkDir); err != nil {
 		t.Fatal(err)
@@ -233,8 +235,6 @@ func TestLinkedRootNamedPaths(t *testing.T) {
 
 	t.Run("abs_named_folder_through_link_matches_real", func(t *testing.T) {
 		t.Parallel()
-		writeRepoFile(t, realDir, "tests/test_keep.py", "def test_weak():\n    assert len([1]) >= 0\n")
-		writeRepoFile(t, realDir, "tests/skip/test_skip.py", "def test_weak():\n    assert len([1]) >= 0\n")
 		wantRes, err := Run(Options{Root: realDir, Paths: []string{"tests"}, Excludes: []string{"tests/skip/**"}, Gate: true})
 		if err != nil {
 			t.Fatalf("real Run: %v", err)

@@ -195,6 +195,7 @@ func Run(opts Options) (RunResult, error) {
 	var preUnread []Unread
 	hasUnreadable := false
 	hasWebFile := false
+	hasPyFile := false
 
 	for _, t := range targets {
 		absT := t
@@ -262,6 +263,9 @@ func Run(opts Options) (RunResult, error) {
 			if isWebLang(surf.Name) {
 				hasWebFile = true
 			}
+			if surf.Name == "py" {
+				hasPyFile = true
+			}
 			if !repoSettings.isCollectedByRunner(relSlash, surf) {
 				return nil
 			}
@@ -283,6 +287,9 @@ func Run(opts Options) (RunResult, error) {
 	rep := scanFilesParallel(absRoot, files, webCfgCache, repoSettings, workers, disabled)
 	if repoSettings.NoWebRunnerNotice != nil && hasWebFile {
 		rep.Unread = append([]Unread{*repoSettings.NoWebRunnerNotice}, rep.Unread...)
+	}
+	if repoSettings.PytestNotice != nil && hasPyFile {
+		rep.Unread = append([]Unread{*repoSettings.PytestNotice}, rep.Unread...)
 	}
 	if len(repoSettings.Notices) > 0 {
 		rep.Unread = append(repoSettings.Notices, rep.Unread...)
@@ -503,6 +510,7 @@ func runChanged(absRoot, baseRef, ackPath string, gate bool, workers int, exclud
 	var items []changedItem
 	var fetchBase []int
 	hasChangedWebFile := false
+	hasChangedPyFile := false
 
 	for _, rel := range candidates {
 		if isExcludedByUser(rel, excludes) {
@@ -514,7 +522,8 @@ func runChanged(absRoot, baseRef, ackPath string, gate bool, workers int, exclud
 		}
 		collected := repoSettings.isCollectedByRunner(rel, surf)
 		wantWebNotice := repoSettings.NoWebRunnerNotice != nil && !hasChangedWebFile && isWebLang(surf.Name)
-		if !collected && !wantWebNotice {
+		wantPyNotice := repoSettings.PytestNotice != nil && !hasChangedPyFile && surf.Name == "py"
+		if !collected && !wantWebNotice && !wantPyNotice {
 			continue
 		}
 		baseEnt, hasBase := baseTree[rel]
@@ -539,6 +548,9 @@ func runChanged(absRoot, baseRef, ackPath string, gate bool, workers int, exclud
 		}
 		if isWebLang(surf.Name) {
 			hasChangedWebFile = true
+		}
+		if surf.Name == "py" {
+			hasChangedPyFile = true
 		}
 		if !collected {
 			continue
@@ -574,6 +586,10 @@ func runChanged(absRoot, baseRef, ackPath string, gate bool, workers int, exclud
 
 	if repoSettings.NoWebRunnerNotice != nil && hasChangedWebFile {
 		unread = append(unread, *repoSettings.NoWebRunnerNotice)
+	}
+	if repoSettings.PytestNotice != nil && hasChangedPyFile {
+		unread = append(unread, *repoSettings.PytestNotice)
+		hasUnreadable = true
 	}
 	_ = workers // single-file parsing for changed items is fast; full scans use parallel pool
 	for i, it := range items {
