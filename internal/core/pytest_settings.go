@@ -110,16 +110,13 @@ func parsePytestTOML(name string, data []byte, alwaysHits bool) ([]string, bool,
 			return nil, true, pytestNotJudged(name, "[tool.pytest.ini_options] must be a table")
 		}
 		hasOther := len(pytestTbl) > 1
-		hasIniContent := len(iniTbl) > 0
-		if !hasIniContent && !hasOther {
-			return nil, false, nil
-		}
-		if hasIniContent && hasOther {
-			return nil, true, pytestNotJudged(name, "both [tool.pytest] and [tool.pytest.ini_options] are present")
-		}
-		if hasIniContent {
+		if !hasOther {
+			// [tool.pytest.ini_options] alone counts even when empty; defaults hold.
 			pats, notice := extractTOMLStringList(name, iniTbl, true)
 			return pats, true, notice
+		}
+		if len(iniTbl) > 0 {
+			return nil, true, pytestNotJudged(name, "both [tool.pytest] and [tool.pytest.ini_options] are present")
 		}
 	}
 	pats, notice := extractTOMLStringList(name, pytestTbl, false)
@@ -203,7 +200,7 @@ func parsePytestINI(name string, data []byte, targetSection string, alwaysHits b
 			if rest != "" && !strings.HasPrefix(rest, "#") && !strings.HasPrefix(rest, ";") {
 				return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: malformed section header", lineNo))
 			}
-			section := strings.TrimSpace(trimmed[1:closeIdx])
+			section := trimmed[1:closeIdx]
 			if _, dup := sections[section]; dup {
 				return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: duplicate section %q", lineNo, section))
 			}
@@ -269,8 +266,19 @@ func splitPytestArgs(s string) ([]string, error) {
 	var quote byte
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if quote != 0 {
-			if c == quote {
+		if quote == '\'' {
+			if c == '\'' {
+				quote = 0
+			} else {
+				cur.WriteByte(c)
+			}
+			continue
+		}
+		if quote == '"' {
+			if c == '\\' && i+1 < len(s) && (s[i+1] == '"' || s[i+1] == '\\') {
+				i++
+				cur.WriteByte(s[i])
+			} else if c == '"' {
 				quote = 0
 			} else {
 				cur.WriteByte(c)
@@ -278,6 +286,13 @@ func splitPytestArgs(s string) ([]string, error) {
 			continue
 		}
 		switch c {
+		case '\\':
+			if i+1 >= len(s) {
+				return nil, fmt.Errorf("trailing backslash")
+			}
+			i++
+			cur.WriteByte(s[i])
+			inToken = true
 		case '\'', '"':
 			quote = c
 			inToken = true

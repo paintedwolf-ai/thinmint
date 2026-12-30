@@ -158,6 +158,27 @@ func TestPytestSettingsFormsThroughRun(t *testing.T) {
 			testFile: "pkg/check_a.py",
 		},
 		{
+			name:     "fnmatch_double_star_root_file",
+			cfgFile:  "pytest.ini",
+			matchCfg: "[pytest]\npython_files = **/check_*.py\n",
+			missCfg:  "[pytest]\npython_files = **/other_*.py\n",
+			testFile: "check_top.py",
+		},
+		{
+			name:     "fnmatch_question_unicode_rune",
+			cfgFile:  "pytest.ini",
+			matchCfg: "[pytest]\npython_files = test_?.py\n",
+			missCfg:  "[pytest]\npython_files = other_?.py\n",
+			testFile: "test_é.py",
+		},
+		{
+			name:     "shlex_backslash_outside_quotes",
+			cfgFile:  "pytest.ini",
+			matchCfg: "[pytest]\npython_files = a\\b.py\n",
+			missCfg:  "[pytest]\npython_files = a\\c.py\n",
+			testFile: "ab.py",
+		},
+		{
 			name:     "ini_indented_addopts_keeps_defaults",
 			cfgFile:  "pytest.ini",
 			matchCfg: "[pytest]\naddopts = -q\n    python_files = spec_*.py\n",
@@ -299,6 +320,39 @@ func TestPytestSettingsPrecedencePairs(t *testing.T) {
 		if res.ExitCode != 1 || res.Report.FilesScanned != 1 || res.Report.Findings[0].Path != "win_a.py" {
 			t.Fatalf("empty ini_options with [tool.pytest]: exit=%d scanned=%d findings=%+v unread=%+v, want only win_a.py",
 				res.ExitCode, res.Report.FilesScanned, res.Report.Findings, res.Report.Unread)
+		}
+	})
+
+	t.Run("empty_ini_options_alone_uses_defaults", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		writeFile(t, dir, "pyproject.toml", "[tool.pytest.ini_options]\n")
+		writeFile(t, dir, "tox.ini", "[pytest]\npython_files = custom_*.py\n")
+		writeFile(t, dir, "test_default.py", weakPyTest)
+		writeFile(t, dir, "custom_ignored.py", weakPyTest)
+		res, err := Run(Options{Root: dir, Gate: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.ExitCode != 1 || res.Report.FilesScanned != 1 || res.Report.Findings[0].Path != "test_default.py" {
+			t.Fatalf("empty ini_options alone: exit=%d scanned=%d findings=%+v, want only test_default.py",
+				res.ExitCode, res.Report.FilesScanned, res.Report.Findings)
+		}
+	})
+
+	t.Run("trimmed_section_name_does_not_match", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		writeFile(t, dir, "tox.ini", "[ pytest ]\npython_files = custom_*.py\n")
+		writeFile(t, dir, "test_default.py", weakPyTest)
+		writeFile(t, dir, "custom_ignored.py", weakPyTest)
+		res, err := Run(Options{Root: dir, Gate: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.ExitCode != 1 || res.Report.FilesScanned != 1 || res.Report.Findings[0].Path != "test_default.py" {
+			t.Fatalf("[ pytest ]: exit=%d scanned=%d findings=%+v, want only test_default.py",
+				res.ExitCode, res.Report.FilesScanned, res.Report.Findings)
 		}
 	})
 }

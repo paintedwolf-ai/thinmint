@@ -169,19 +169,21 @@ func parseMochaSpec(name string, data []byte) []string {
 
 // matchFnmatch matches pat against s with Python fnmatch semantics:
 // '*', '?', '[seq]', '[!seq]', unclosed '[' as literal '[', and literal '\'.
-// '*' matches any sequence including '/'.
+// '*' matches any sequence including '/'; '?' and classes match one rune.
 func matchFnmatch(pat, s string) bool {
+	pr := []rune(pat)
+	sr := []rune(s)
 	pi, si := 0, 0
 	starIdx, matchIdx := -1, 0
-	for si < len(s) {
-		if pi < len(pat) && pat[pi] == '*' {
+	for si < len(sr) {
+		if pi < len(pr) && pr[pi] == '*' {
 			starIdx = pi
 			matchIdx = si
 			pi++
 			continue
 		}
-		if pi < len(pat) {
-			if nextPI, ok := matchFnmatchAtom(pat, pi, s[si]); ok {
+		if pi < len(pr) {
+			if nextPI, ok := matchFnmatchAtom(pr, pi, sr[si]); ok {
 				pi = nextPI
 				si++
 				continue
@@ -195,14 +197,14 @@ func matchFnmatch(pat, s string) bool {
 			return false
 		}
 	}
-	for pi < len(pat) && pat[pi] == '*' {
+	for pi < len(pr) && pr[pi] == '*' {
 		pi++
 	}
-	return pi == len(pat)
+	return pi == len(pr)
 }
 
 // matchFnmatchAtom matches one non-'*' atom of pat starting at pi against ch.
-func matchFnmatchAtom(pat string, pi int, ch byte) (int, bool) {
+func matchFnmatchAtom(pat []rune, pi int, ch rune) (int, bool) {
 	switch pat[pi] {
 	case '?':
 		return pi + 1, true
@@ -286,7 +288,11 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 			if !tbl.CaseSensitive {
 				target = strings.ToLower(relSlash)
 			}
-			if matchFnmatch(pat, target) || (!strings.HasPrefix(pat, "/") && matchFnmatch("*/"+pat, target)) {
+			if strings.HasPrefix(pat, "/") {
+				if matchFnmatch(pat, target) {
+					return true
+				}
+			} else if matchFnmatch("*/"+pat, "/\x00/"+target) {
 				return true
 			}
 			continue
