@@ -241,4 +241,100 @@ grep -q 'version "0.10.0"' "${VER_TEST}" || fail "formula did not upgrade from 0
 python3 "${SCRIPTS}/release-formula.py" --tag v0.9.0 --sums "${FIX}/SHA256SUMS" --existing "${VER_TEST}" --output "${VER_TEST}" 2>/dev/null
 grep -q 'version "0.10.0"' "${VER_TEST}" || fail "formula downgraded from 0.10.0 to 0.9.0"
 
+# 7. GitHub release step (scripts/release-github.sh) with a fake gh on PATH.
+GH_STATE="${WORKDIR}/gh-state"
+mkdir -p "${GH_STATE}"
+cat > "${BIN}/gh" << 'PY'
+#!/usr/bin/env python3
+import os, sys
+from pathlib import Path
+
+state = Path(os.environ["FAKE_GH_STATE"])
+log = state / "gh.log"
+args = sys.argv[1:]
+with log.open("a", encoding="utf-8") as f:
+    f.write(" ".join(args) + "\n")
+
+if os.environ.get("FAKE_GH_FAIL") == "1":
+    sys.stderr.write("fake gh: api failure\n")
+    raise SystemExit(1)
+
+if args[:2] == ["release", "list"]:
+    sys.stdout.write(os.environ.get("FAKE_GH_LIST", ""))
+    raise SystemExit(0)
+if args[:2] in (["release", "create"], ["release", "upload"], ["release", "edit"]):
+    raise SystemExit(0)
+sys.stderr.write(f"fake gh: unexpected {args}\n")
+raise SystemExit(99)
+PY
+chmod +x "${BIN}/gh"
+export FAKE_GH_STATE="${GH_STATE}"
+
+reset_gh() { : > "${GH_STATE}/gh.log"; }
+gh_log() { cat "${GH_STATE}/gh.log"; }
+
+# 7a. No release yet -> create draft + edit --draft=false --latest=true.
+reset_gh
+FAKE_GH_LIST="" "${SCRIPTS}/release-github.sh" --tag v0.1.0 --repo o/r --dir "${FIX}"
+gh_log | grep -q '^release create v0.1.0 .* --draft --verify-tag' || fail "7a: expected draft create"
+gh_log | grep -q '^release edit v0.1.0 .* --draft=false --latest=true' || fail "7a: expected publish with --latest=true"
+
+# 7b. Draft left from broken run -> upload --clobber + edit --draft=false --latest=true.
+reset_gh
+FAKE_GH_LIST=$'v0.1.0\ttrue\n' "${SCRIPTS}/release-github.sh" --tag v0.1.0 --repo o/r --dir "${FIX}"
+gh_log | grep -q '^release upload v0.1.0 .* --clobber' || fail "7b: expected upload --clobber"
+gh_log | grep -q '^release edit v0.1.0 .* --draft=false --latest=true' || fail "7b: expected publish with --latest=true"
+if gh_log | grep -q '^release create '; then fail "7b: must not call create on existing draft"; fi
+
+# 7c. Already published -> only list, no mutating calls.
+reset_gh
+FAKE_GH_LIST=$'v0.1.0\tfalse\n' "${SCRIPTS}/release-github.sh" --tag v0.1.0 --repo o/r --dir "${FIX}" 2>/dev/null
+if gh_log | grep -qE '^release (create|upload|edit) '; then fail "7c: must not mutate already published release"; fi
+
+# 7d. Higher version exists -> --latest=false.
+reset_gh
+FAKE_GH_LIST=$'v0.2.0\tfalse\n' "${SCRIPTS}/release-github.sh" --tag v0.1.1 --repo o/r --dir "${FIX}"
+gh_log | grep -q '^release edit v0.1.1 .* --draft=false --latest=false' || fail "7d: expected --latest=false when v0.2.0 exists"
+
+# 7e. v0.10.0 after v0.9.0 -> --latest=true (numeric version sort).
+reset_gh
+FAKE_GH_LIST=$'v0.9.0\tfalse\n' "${SCRIPTS}/release-github.sh" --tag v0.10.0 --repo o/r --dir "${FIX}"
+gh_log | grep -q '^release edit v0.10.0 .* --draft=false --latest=true' || fail "7e: expected --latest=true for v0.10.0 after v0.9.0"
+
+# 7f. Any gh failure stops immediately.
+reset_gh
+if FAKE_GH_FAIL=1 "${SCRIPTS}/release-github.sh" --tag v0.1.0 --repo o/r --dir "${FIX}" 2>/dev/null; then
+  fail "7f: gh failure should have failed"
+fi
+
+# 8. Homebrew tap update (scripts/release-tap.sh) against a local bare repository.
+BARE_TAP="${WORKDIR}/tap.git"
+SEED_TAP="${WORKDIR}/seed-tap"
+git init --bare -q -b main "${BARE_TAP}"
+git clone -q "${BARE_TAP}" "${SEED_TAP}"
+git -C "${SEED_TAP}" -c user.name="test" -c user.email="test@example.com" commit --allow-empty -q -m "init"
+git -C "${SEED_TAP}" push -q origin main
+
+# 8a. First formula added and pushed.
+"${SCRIPTS}/release-tap.sh" --tag v0.9.0 --sums "${FIX}/SHA256SUMS" --repo "file://${BARE_TAP}" 2>/dev/null
+git --git-dir="${BARE_TAP}" show main:Formula/thinmint.rb | grep -q 'version "0.9.0"' || fail "8a: expected 0.9.0 in bare tap"
+C1="$(git --git-dir="${BARE_TAP}" rev-list --count main)"
+
+# 8b. Unchanged retry creates no new commit.
+"${SCRIPTS}/release-tap.sh" --tag v0.9.0 --sums "${FIX}/SHA256SUMS" --repo "file://${BARE_TAP}" 2>/dev/null
+C2="$(git --git-dir="${BARE_TAP}" rev-list --count main)"
+[[ "${C1}" -eq "${C2}" ]] || fail "8b: unchanged retry created commit (${C1} -> ${C2})"
+
+# 8c. v0.10.0 upgrades from v0.9.0.
+"${SCRIPTS}/release-tap.sh" --tag v0.10.0 --sums "${FIX}/SHA256SUMS" --repo "file://${BARE_TAP}" 2>/dev/null
+git --git-dir="${BARE_TAP}" show main:Formula/thinmint.rb | grep -q 'version "0.10.0"' || fail "8c: expected 0.10.0 in bare tap"
+C3="$(git --git-dir="${BARE_TAP}" rev-list --count main)"
+[[ "${C3}" -eq $((C2 + 1)) ]] || fail "8c: expected one commit for upgrade (${C2} -> ${C3})"
+
+# 8d. Higher version present (v0.9.0 after v0.10.0) leaves tap untouched.
+"${SCRIPTS}/release-tap.sh" --tag v0.9.0 --sums "${FIX}/SHA256SUMS" --repo "file://${BARE_TAP}" 2>/dev/null
+git --git-dir="${BARE_TAP}" show main:Formula/thinmint.rb | grep -q 'version "0.10.0"' || fail "8d: tap downgraded to 0.9.0"
+C4="$(git --git-dir="${BARE_TAP}" rev-list --count main)"
+[[ "${C3}" -eq "${C4}" ]] || fail "8d: higher version present created commit (${C3} -> ${C4})"
+
 echo "release_test.sh: all checks passed"

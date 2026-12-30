@@ -34,10 +34,10 @@ One-time repository settings (configured by the owner):
 - Add the four secrets to `release-publication`: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `R2_BUCKET`, and `HOMEBREW_TAP_TOKEN`. The owner of `HOMEBREW_TAP_TOKEN` must be allowed to push directly to the protected `main` branch of `paintedwolf-ai/homebrew-tap`, with write access to that repository only.
 - Enable immutable releases on the repository.
 
-Pushing a `vX.Y.Z` tag already makes that version available through `go install` before `release-publication` is approved. Once approved, `.github/workflows/release.yml`:
+Pushing a `vX.Y.Z` tag already makes that version available through `go install` before `release-publication` is approved. On a tag push, `.github/workflows/release.yml`:
 
 1. Builds and cross-checks Linux and macOS (`amd64` and `arm64`).
 2. Runs the offline release script tests in `verify`.
-3. In the serialized `publish` job (`release-publication`), checks that all four secrets are present, uploads `NOTICES` and the four binaries to `thinmint/releases/vX.Y.Z/` (`SHA256SUMS` last), verifies every file from `https://downloads.paintedwolf.dev/thinmint/releases/vX.Y.Z/`, creates and publishes the immutable GitHub release, and updates `Formula/thinmint.rb` in `paintedwolf-ai/homebrew-tap`.
+3. Waits for `release-publication` approval, then in the serialized `publish` job checks that all four secrets are present, uploads `NOTICES` and the four binaries to `thinmint/releases/vX.Y.Z/` (`SHA256SUMS` last), verifies every file from `https://downloads.paintedwolf.dev/thinmint/releases/vX.Y.Z/`, creates and publishes the immutable GitHub release, and updates `Formula/thinmint.rb` in `paintedwolf-ai/homebrew-tap`.
 
 Re-running a failed tag accepts identical bytes already uploaded and refuses different bytes.

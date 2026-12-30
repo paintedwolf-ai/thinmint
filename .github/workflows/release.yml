@@ -266,61 +266,12 @@ jobs:
         shell: bash
         run: bash scripts/release-verify-public.sh --tag "$GITHUB_REF_NAME" --dir release
       - name: Create, attach, and publish GitHub release
-        working-directory: release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          files=(NOTICES SHA256SUMS thinmint-darwin-amd64 thinmint-darwin-arm64 thinmint-linux-amd64 thinmint-linux-arm64)
-          latest_flag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
-            | python3 - "$GITHUB_REF_NAME" << 'PY'
-          import json, re, sys
-          cur_tag = sys.argv[1]
-          m = re.match(r"^v([0-9]+)\.([0-9]+)\.([0-9]+)$", cur_tag)
-          cur = tuple(int(x) for x in m.groups())
-          for rel in json.load(sys.stdin):
-              rm = re.match(r"^v([0-9]+)\.([0-9]+)\.([0-9]+)$", rel.get("tagName", ""))
-              if rm and tuple(int(x) for x in rm.groups()) > cur:
-                  print("--latest=false")
-                  raise SystemExit(0)
-          print("--latest=true")
-          PY
-          )
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            is_draft=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
-            if [[ "$is_draft" == "true" ]]; then
-              gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
-              gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false "$latest_flag"
-            else
-              echo "release $GITHUB_REF_NAME is already published" >&2
-            fi
-          else
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-              --title "$GITHUB_REF_NAME" \
-              --notes "Verify downloads with sha256sum -c SHA256SUMS." \
-              "${files[@]}"
-            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false "$latest_flag"
-          fi
+        run: bash scripts/release-github.sh --tag "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir release
       - name: Update Homebrew formula
         shell: bash
         env:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        run: |
-          set -euo pipefail
-          tap_dir="$RUNNER_TEMP/homebrew-tap"
-          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/paintedwolf-ai/homebrew-tap.git" "$tap_dir"
-          mkdir -p "$tap_dir/Formula"
-          python3 scripts/release-formula.py --tag "$GITHUB_REF_NAME" --sums release/SHA256SUMS \
-            --existing "$tap_dir/Formula/thinmint.rb" --output "$tap_dir/Formula/thinmint.rb"
-          ruby -c "$tap_dir/Formula/thinmint.rb"
-          cd "$tap_dir"
-          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
-            echo "Formula/thinmint.rb already up to date" >&2
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/thinmint.rb
-          git commit -m "Update thinmint to ${GITHUB_REF_NAME}"
-          git push origin HEAD:main
+        run: bash scripts/release-tap.sh --tag "$GITHUB_REF_NAME" --sums release/SHA256SUMS --repo "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/paintedwolf-ai/homebrew-tap.git"
