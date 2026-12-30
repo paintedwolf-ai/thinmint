@@ -169,6 +169,10 @@ func Run(opts Options) (RunResult, error) {
 	if rr, err := filepath.EvalSymlinks(absRoot); err == nil {
 		absRoot = rr
 	}
+	rootInfo, err := os.Stat(absRoot)
+	if err != nil || !rootInfo.IsDir() {
+		return RunResult{}, fmt.Errorf("--root must be a folder")
+	}
 
 	ackPath := opts.Acknowledged
 	if ackPath != "" && !filepath.IsAbs(ackPath) {

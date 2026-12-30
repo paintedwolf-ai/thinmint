@@ -196,3 +196,61 @@ func TestEmptyFullScanIsNotGreen(t *testing.T) {
 		})
 	}
 }
+
+func TestRootMustBeFolder(t *testing.T) {
+	t.Parallel()
+	const okTest = "def test_ok(x):\n    assert x == 1\n"
+
+	dir := t.TempDir()
+	filePath := filepath.Join(dir, "test_weak.py")
+	writeEmptyScanFile(t, dir, "test_weak.py", okTest)
+
+	subDir := filepath.Join(dir, "sub")
+	writeEmptyScanFile(t, subDir, "test_ok.py", okTest)
+
+	fileLink := filepath.Join(dir, "link_to_file")
+	if err := os.Symlink(filePath, fileLink); err != nil {
+		t.Fatal(err)
+	}
+	dirLink := filepath.Join(dir, "link_to_dir")
+	if err := os.Symlink(subDir, dirLink); err != nil {
+		t.Fatal(err)
+	}
+	missingPath := filepath.Join(dir, "does_not_exist")
+
+	for _, tc := range []struct {
+		name    string
+		root    string
+		changed string
+		gate    bool
+		wantErr bool
+	}{
+		{name: "file_gate", root: filePath, gate: true, wantErr: true},
+		{name: "file_no_gate", root: filePath, gate: false, wantErr: true},
+		{name: "file_changed", root: filePath, changed: "HEAD", gate: false, wantErr: true},
+		{name: "missing_path", root: missingPath, gate: true, wantErr: true},
+		{name: "link_to_file", root: fileLink, gate: true, wantErr: true},
+		{name: "folder_ok", root: subDir, gate: true, wantErr: false},
+		{name: "link_to_folder_ok", root: dirLink, gate: true, wantErr: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			res, err := Run(Options{Root: tc.root, Changed: tc.changed, Gate: tc.gate})
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error '--root must be a folder', got nil (exit=%d)", res.ExitCode)
+				}
+				if !strings.Contains(err.Error(), "--root must be a folder") {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if res.ExitCode != 0 {
+				t.Fatalf("exit=%d, want 0 (unread=%+v)", res.ExitCode, res.Report.Unread)
+			}
+		})
+	}
+}
