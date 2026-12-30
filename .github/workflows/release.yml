@@ -1,7 +1,7 @@
 name: Release
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   # Changes to the release surface run the full dry run; the release job stays tag-only.
   pull_request:
     paths:
@@ -54,6 +54,9 @@ jobs:
           version="$RUNNER_TEMP/out/$NAME.version"
           "$RUNNER_TEMP/out/$NAME" version | tee "$version"
           grep -Fx "revision $GITHUB_SHA" "$version"
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            grep -Fx "module $GITHUB_REF_NAME" "$version"
+          fi
           parser=$(go list -m github.com/odvcencio/gotreesitter)
           grep -Fx "parser $parser" "$version"
           cut -d' ' -f1,2 internal/syntax/grammars/sources > "$RUNNER_TEMP/sources"
@@ -131,7 +134,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          workflow="${RELEASE_WORKFLOW:-../.github/workflows/release.yml}"
+          workflow="../.github/workflows/release.yml"
           test -f "$workflow"
           expected_text=$(
             python3 - "$workflow" << 'PY' | LC_ALL=C sort
@@ -209,7 +212,7 @@ jobs:
         with:
           name: release
           path: release
-      - name: Attach to a draft release
+      - name: Publish release
         working-directory: release
         shell: bash
         env:
@@ -228,6 +231,6 @@ jobs:
           actual_release=$(printf '%s\n' "${release_entries[@]}" | LC_ALL=C sort)
           expected_release=$(printf '%s\n' SHA256SUMS "${verified[@]}" | LC_ALL=C sort)
           test "$actual_release" = "$expected_release"
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "$GITHUB_REF_NAME" --notes "Verify downloads with sha256sum -c SHA256SUMS." \
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes "See https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/README.md#install to verify and install downloads." \
             "${verified[@]}" SHA256SUMS

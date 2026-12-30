@@ -4,9 +4,29 @@ A small, fast, read-only static linter for tests in **Python, Go, JavaScript, Ty
 
 ## Install
 
-Requires **Go 1.26.12** or newer.
+1. **Download a release binary** from GitHub Releases and verify its checksum:
 
-Build from a checkout:
+```sh
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+BASE="https://github.com/paintedwolf-ai/thinmint/releases/latest/download"
+curl -fsSLO "${BASE}/thinmint-${OS}-${ARCH}" &&
+curl -fsSLO "${BASE}/SHA256SUMS" &&
+grep " thinmint-${OS}-${ARCH}$" SHA256SUMS |
+  if command -v shasum >/dev/null; then shasum -a 256 -c -; else sha256sum -c -; fi &&
+chmod +x "thinmint-${OS}-${ARCH}" &&
+mv "thinmint-${OS}-${ARCH}" thinmint
+```
+
+Move `thinmint` into a folder on your `PATH`.
+
+2. **Install with Go** (requires **Go 1.26.12** or newer):
+
+```sh
+go install github.com/paintedwolf-ai/thinmint@latest
+```
+
+3. **Build from a checkout** (requires **Go 1.26.12** or newer):
 
 ```sh
 git clone https://github.com/paintedwolf-ai/thinmint.git
@@ -14,11 +34,7 @@ cd thinmint
 go build -o thinmint .
 ```
 
-Or install into your Go bin directory:
-
-```sh
-go install github.com/paintedwolf-ai/thinmint@latest
-```
+Go is needed only for the last two options. macOS files are not notarized yet; use `curl` or `go install`.
 
 ## Rules
 
@@ -235,6 +251,8 @@ Exit codes with `--gate`:
 | `1` | One or more new findings. |
 | `2` | A file could not be read or judged, a folder scan found no test files, or Git returned an error. |
 
+Exit `2` takes precedence over `1`.
+
 A full scan that walks at least one folder and finds no test files exits `2` with `--gate`, even if exclusions removed every test. If another target supplies a file to check, an empty folder gets a warning only. Naming only excluded files or unsupported file types does not trigger the empty scan error.
 
 `--root` must be an existing folder or a link to one. An invalid root exits `2` even without `--gate`. Paths are relative to that root unless absolute. Named folders and files must be inside it. A broken link named directly is a read error.
@@ -258,6 +276,8 @@ Place the comment directly above a test (or its decorators/attributes), at the e
 
 ## GitHub Actions workflow
 
+The example pins a fixed version so a new rule cannot unexpectedly fail an existing build, and downloads the prebuilt binary without requiring Go. Run `thinmint scan --gate` once to confirm that thinmint finds your tests. The pull request check below can pass when no tests changed.
+
 ```yaml
 name: thinmint
 on: [pull_request]
@@ -270,10 +290,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26.12"
-      - run: go install github.com/paintedwolf-ai/thinmint@latest
+      - name: Download thinmint
+        env:
+          VERSION: v0.1.0
+        run: |
+          set -euo pipefail
+          base="https://github.com/paintedwolf-ai/thinmint/releases/download/${VERSION}"
+          curl -fsSL "${base}/thinmint-linux-amd64" -o "$RUNNER_TEMP/thinmint-linux-amd64"
+          curl -fsSL "${base}/SHA256SUMS" -o "$RUNNER_TEMP/SHA256SUMS"
+          (cd "$RUNNER_TEMP" && grep ' thinmint-linux-amd64$' SHA256SUMS | sha256sum -c -)
+          install -D -m 0755 "$RUNNER_TEMP/thinmint-linux-amd64" "$RUNNER_TEMP/bin/thinmint"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: thinmint scan --changed "${{ github.event.pull_request.base.sha }}" --gate --format github --root .
 ```
 
