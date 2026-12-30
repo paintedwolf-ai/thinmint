@@ -166,6 +166,9 @@ func Run(opts Options) (RunResult, error) {
 	if err != nil {
 		return RunResult{}, err
 	}
+	if rr, err := filepath.EvalSymlinks(absRoot); err == nil {
+		absRoot = rr
+	}
 
 	ackPath := opts.Acknowledged
 	if ackPath != "" && !filepath.IsAbs(ackPath) {
@@ -192,7 +195,11 @@ func Run(opts Options) (RunResult, error) {
 	var preUnread []Unread
 	hasUnreadable := false
 	hasWebFile := false
+	sawDir := false
+	totalFound := 0
+	var emptyDirs []string
 
+	resolvedRoot := absRoot
 	for _, t := range targets {
 		absT := t
 		if !filepath.IsAbs(absT) {
@@ -204,6 +211,19 @@ func Run(opts Options) (RunResult, error) {
 			rel, _ := filepath.Rel(absRoot, absT)
 			preUnread = append(preUnread, Unread{Path: filepath.ToSlash(rel), Reason: fmt.Sprintf("read error: %v", err), NotJudged: true})
 			continue
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			if resolved, rerr := filepath.EvalSymlinks(absT); rerr == nil {
+				if st, serr := os.Stat(resolved); serr == nil && st.IsDir() {
+					if rel, rerr := filepath.Rel(resolvedRoot, resolved); rerr != nil || !filepath.IsLocal(rel) {
+						hasUnreadable = true
+						preUnread = append(preUnread, Unread{Path: filepath.ToSlash(t), Reason: "read error: outside root", NotJudged: true})
+						continue
+					}
+					absT = resolved
+					info = st
+				}
+			}
 		}
 		if !info.IsDir() {
 			rel, err := filepath.Rel(absRoot, absT)
@@ -218,6 +238,7 @@ func Run(opts Options) (RunResult, error) {
 			}
 			surf, ok := language.ForPath(relSlash)
 			if !ok {
+				preUnread = append(preUnread, Unread{Path: relSlash, Reason: "unsupported file type"})
 				continue
 			}
 			if isWebLang(surf.Name) {
@@ -227,15 +248,22 @@ func Run(opts Options) (RunResult, error) {
 				seenFiles[relSlash] = true
 				files = append(files, FileEntry{RelPath: relSlash, AbsPath: absT, Surface: surf})
 			}
+			totalFound++
 			continue
 		}
+		sawDir = true
+		dirFound := 0
 		err = filepath.WalkDir(absT, func(p string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
 			}
 			rel, rerr := filepath.Rel(absRoot, p)
 			if rerr != nil {
-				return nil
+				if rr, rrErr := filepath.Rel(resolvedRoot, p); rrErr == nil {
+					rel = rr
+				} else {
+					return nil
+				}
 			}
 			relSlash := filepath.ToSlash(rel)
 			if d.IsDir() {
@@ -257,6 +285,7 @@ func Run(opts Options) (RunResult, error) {
 			if !repoSettings.isCollectedByRunner(relSlash, surf) {
 				return nil
 			}
+			dirFound++
 			if !seenFiles[relSlash] {
 				seenFiles[relSlash] = true
 				files = append(files, FileEntry{RelPath: relSlash, AbsPath: p, Surface: surf})
@@ -265,6 +294,41 @@ func Run(opts Options) (RunResult, error) {
 		})
 		if err != nil {
 			return RunResult{}, err
+		}
+		if dirFound == 0 {
+			dirLabel := "."
+			if rel, rerr := filepath.Rel(absRoot, absT); rerr == nil && rel != "." && filepath.IsLocal(rel) {
+				dirLabel = filepath.ToSlash(rel)
+			} else if rr, rerr := filepath.Rel(resolvedRoot, absT); rerr == nil && rr != "." && filepath.IsLocal(rr) {
+				dirLabel = filepath.ToSlash(rr)
+			}
+			emptyDirs = append(emptyDirs, dirLabel)
+		} else {
+			totalFound += dirFound
+		}
+	}
+	if sawDir && totalFound == 0 {
+		hasNotJudged := false
+		for _, u := range preUnread {
+			if u.NotJudged {
+				hasNotJudged = true
+				break
+			}
+		}
+		if !hasNotJudged {
+			preUnread = append(preUnread, Unread{
+				Path:      ".",
+				Reason:    "not judged: no test files found",
+				NotJudged: true,
+			})
+		}
+		hasUnreadable = true
+	} else {
+		for _, dirLabel := range emptyDirs {
+			preUnread = append(preUnread, Unread{
+				Path:   dirLabel,
+				Reason: "no test files found",
+			})
 		}
 	}
 

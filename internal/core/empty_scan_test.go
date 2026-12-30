@@ -1,0 +1,175 @@
+package core
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func writeEmptyScanFile(t *testing.T, dir, rel, body string) {
+	t.Helper()
+	p := filepath.Join(dir, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func hasNotJudgedNoTests(unread []Unread) bool {
+	for _, u := range unread {
+		if u.NotJudged && strings.Contains(u.Reason, "no test files found") {
+			return true
+		}
+	}
+	return false
+}
+
+func TestEmptyFullScanIsNotGreen(t *testing.T) {
+	t.Parallel()
+	const okTest = "def test_ok(x):\n    assert x == 1\n"
+
+	cases := []struct {
+		name      string
+		setup     func(t *testing.T, dir string) []string
+		excludes  []string
+		wantExit  int
+		wantEmpty bool
+	}{
+		{
+			name:      "empty_root",
+			setup:     func(t *testing.T, dir string) []string { return nil },
+			wantExit:  2,
+			wantEmpty: true,
+		},
+		{
+			name: "root_with_one_test",
+			setup: func(t *testing.T, dir string) []string {
+				writeEmptyScanFile(t, dir, "test_a.py", okTest)
+				return nil
+			},
+			wantExit: 0,
+		},
+		{
+			name: "vendor_path",
+			setup: func(t *testing.T, dir string) []string {
+				writeEmptyScanFile(t, dir, "vendor/test_a.py", okTest)
+				return []string{"vendor"}
+			},
+			wantExit:  2,
+			wantEmpty: true,
+		},
+		{
+			name: "exclude_all",
+			setup: func(t *testing.T, dir string) []string {
+				writeEmptyScanFile(t, dir, "test_a.py", okTest)
+				return nil
+			},
+			excludes:  []string{"**"},
+			wantExit:  2,
+			wantEmpty: true,
+		},
+		{
+			name: "non_matching_names",
+			setup: func(t *testing.T, dir string) []string {
+				writeEmptyScanFile(t, dir, "check_a.py", okTest)
+				return nil
+			},
+			wantExit:  2,
+			wantEmpty: true,
+		},
+		{
+			name: "one_empty_one_with_test_stays_green",
+			setup: func(t *testing.T, dir string) []string {
+				writeEmptyScanFile(t, dir, "good/test_a.py", okTest)
+				if err := os.MkdirAll(filepath.Join(dir, "empty"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return []string{"good", "empty"}
+			},
+			wantExit: 0,
+		},
+		{
+			name: "only_excluded_named_file_no_exit_2",
+			setup: func(t *testing.T, dir string) []string {
+				writeEmptyScanFile(t, dir, "test_a.py", okTest)
+				return []string{"test_a.py"}
+			},
+			excludes: []string{"test_a.py"},
+			wantExit: 0,
+		},
+		{
+			name: "symlink_to_folder_inside_root",
+			setup: func(t *testing.T, dir string) []string {
+				writeEmptyScanFile(t, dir, "real/test_a.py", okTest)
+				if err := os.Symlink(filepath.Join(dir, "real"), filepath.Join(dir, "link")); err != nil {
+					t.Fatal(err)
+				}
+				return []string{"link"}
+			},
+			wantExit: 0,
+		},
+		{
+			name: "symlink_to_folder_outside_root",
+			setup: func(t *testing.T, dir string) []string {
+				ext := t.TempDir()
+				writeEmptyScanFile(t, ext, "test_a.py", okTest)
+				if err := os.Symlink(ext, filepath.Join(dir, "extlink")); err != nil {
+					t.Fatal(err)
+				}
+				return []string{"extlink"}
+			},
+			wantExit: 2,
+		},
+		{
+			name: "named_unknown_file_type_no_exit_2",
+			setup: func(t *testing.T, dir string) []string {
+				writeEmptyScanFile(t, dir, "README.md", "# hello\n")
+				return []string{"README.md"}
+			},
+			wantExit: 0,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			paths := tc.setup(t, dir)
+			res, err := Run(Options{Root: dir, Paths: paths, Excludes: tc.excludes, Gate: true})
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if res.ExitCode != tc.wantExit {
+				t.Fatalf("exit=%d, want %d (scanned=%d unread=%+v)", res.ExitCode, tc.wantExit, res.Report.FilesScanned, res.Report.Unread)
+			}
+			if tc.wantEmpty && !hasNotJudgedNoTests(res.Report.Unread) {
+				t.Fatalf("expected 'not judged: no test files found' notice, got %+v", res.Report.Unread)
+			}
+			if tc.name == "one_empty_one_with_test_stays_green" {
+				found := false
+				for _, u := range res.Report.Unread {
+					if u.Path == "empty" && u.Reason == "no test files found" && !u.NotJudged {
+						found = true
+					}
+				}
+				if !found {
+					t.Fatalf("expected non-fatal 'no test files found' notice on empty, got %+v", res.Report.Unread)
+				}
+			}
+			if tc.name == "named_unknown_file_type_no_exit_2" {
+				found := false
+				for _, u := range res.Report.Unread {
+					if u.Path == "README.md" && !u.NotJudged {
+						found = true
+					}
+				}
+				if !found {
+					t.Fatalf("expected non-fatal notice on README.md, got %+v", res.Report.Unread)
+				}
+			}
+		})
+	}
+}

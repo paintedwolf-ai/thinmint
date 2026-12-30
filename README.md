@@ -233,7 +233,9 @@ Exit codes with `--gate`:
 | --- | --- |
 | `0` | No new findings (partial syntax errors may still be reported). |
 | `1` | One or more new findings. |
-| `2` | A file could not be read or judged, or Git returned an error. |
+| `2` | A file could not be read or judged, a scanned folder contained no test files, or Git returned an error. |
+
+A full scan of a folder where no test files are found exits `2` with `--gate` so a misconfigured path cannot pass silently (`--changed` still exits `0` when no test files changed).
 
 On `--changed`, if a file could not be judged on the base commit either, thinmint reports the notice and keeps exit code `0`.
 
