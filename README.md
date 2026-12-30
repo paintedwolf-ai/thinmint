@@ -239,7 +239,7 @@ A full scan that walks at least one folder and finds no test files exits `2` wit
 
 `--root` must be an existing folder or a link to one. An invalid root exits `2` even without `--gate`. Paths are relative to that root unless absolute. Named folders and files must be inside it. A broken link named directly is a read error.
 
-With `--changed`, no changed tests is fine. If both versions of a file lack a syntax tree, the notice alone does not fail the gate. A read error still fails it.
+With `--changed`, the absence of changed tests alone does not fail the gate. If both versions of a file lack a syntax tree, the notice alone does not fail the gate. A read error still fails it.
 
 ## Allow a test
 

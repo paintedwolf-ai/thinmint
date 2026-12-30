@@ -10,14 +10,38 @@ import (
 	"github.com/paintedwolf-ai/thinmint/test/testgit"
 )
 
-func TestGitHubFormatSubfolderRoot(t *testing.T) {
-	t.Parallel()
+func buildCLI(t *testing.T) string {
+	t.Helper()
 	bin := filepath.Join(t.TempDir(), "thinmint")
 	build := exec.Command("go", "build", "-o", bin, ".")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
+	return bin
+}
 
+func TestEmptyScanGate(t *testing.T) {
+	t.Parallel()
+	bin := buildCLI(t)
+	root := t.TempDir()
+	checkExit := func(want int) {
+		t.Helper()
+		cmd := exec.Command(bin, "scan", "--root", root, "--gate")
+		out, err := cmd.CombinedOutput()
+		if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != want {
+			t.Fatalf("want exit %d, got %v (%v)\n%s", want, cmd.ProcessState, err, out)
+		}
+	}
+	checkExit(2)
+	if err := os.WriteFile(filepath.Join(root, "test_ok.py"), []byte("def test_ok(x):\n    assert x == 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	checkExit(0)
+}
+
+func TestGitHubFormatSubfolderRoot(t *testing.T) {
+	t.Parallel()
+	bin := buildCLI(t)
 	repo := t.TempDir()
 	testgit.Run(t, repo, "init", "-b", "main")
 	testgit.Run(t, repo, "config", "user.name", "Test")
