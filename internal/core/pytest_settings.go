@@ -3,7 +3,6 @@ package core
 import (
 	"errors"
 	"fmt"
-	"path"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
@@ -51,9 +50,6 @@ func loadPytestSettings(root string) ([]string, *Unread) {
 			return nil, notice
 		}
 		if found {
-			if bad := validatePytestPatterns(spec.name, pats); bad != nil {
-				return nil, bad
-			}
 			return pats, nil
 		}
 	}
@@ -66,17 +62,6 @@ func pytestNotJudged(file, reason string) *Unread {
 		Reason:    reason,
 		NotJudged: true,
 	}
-}
-
-func validatePytestPatterns(file string, pats []string) *Unread {
-	for _, pat := range pats {
-		if !strings.Contains(pat, "/") {
-			if _, err := path.Match(pat, ""); err != nil {
-				return pytestNotJudged(file, fmt.Sprintf("invalid pytest python_files pattern %q: %v", pat, err))
-			}
-		}
-	}
-	return nil
 }
 
 func parsePytestTOML(name string, data []byte, alwaysHits bool) ([]string, bool, *Unread) {
@@ -114,17 +99,28 @@ func parsePytestTOML(name string, data []byte, alwaysHits bool) ([]string, bool,
 	if !ok {
 		return nil, true, pytestNotJudged(name, "[tool.pytest] must be a table")
 	}
-	rawIni, hasIni := pytestTbl["ini_options"]
-	if hasIni && len(pytestTbl) > 1 {
-		return nil, true, pytestNotJudged(name, "both [tool.pytest] and [tool.pytest.ini_options] are present")
+	if len(pytestTbl) == 0 {
+		// An empty [tool.pytest] table does not count in pytest; the next file decides.
+		return nil, false, nil
 	}
+	rawIni, hasIni := pytestTbl["ini_options"]
 	if hasIni {
 		iniTbl, ok := rawIni.(map[string]any)
 		if !ok {
 			return nil, true, pytestNotJudged(name, "[tool.pytest.ini_options] must be a table")
 		}
-		pats, notice := extractTOMLStringList(name, iniTbl, true)
-		return pats, true, notice
+		hasOther := len(pytestTbl) > 1
+		hasIniContent := len(iniTbl) > 0
+		if !hasIniContent && !hasOther {
+			return nil, false, nil
+		}
+		if hasIniContent && hasOther {
+			return nil, true, pytestNotJudged(name, "both [tool.pytest] and [tool.pytest.ini_options] are present")
+		}
+		if hasIniContent {
+			pats, notice := extractTOMLStringList(name, iniTbl, true)
+			return pats, true, notice
+		}
 	}
 	pats, notice := extractTOMLStringList(name, pytestTbl, false)
 	return pats, true, notice
@@ -166,54 +162,78 @@ func extractTOMLStringList(name string, tbl map[string]any, allowString bool) ([
 }
 
 // parsePytestINI parses pytest.ini, .pytest.ini, tox.ini, and setup.cfg
-// following pytest-dev/iniconfig's rules: '#' or ';' comments after section
-// headers, '=' or ':' key/value separators, and indented continuation lines.
-// Inline comments after values are preserved, matching iniconfig.IniConfig.
+// following pytest-dev/iniconfig's rules across the whole file: '#' or ';'
+// comments after section headers, '=' or ':' key/value separators, and
+// indented continuation lines. Inline comments after values are preserved,
+// matching iniconfig.IniConfig. Syntax errors, duplicate sections, duplicate
+// keys, unexpected continuations, and lines without '=' or ':' anywhere in the
+// file return a NotJudged notice because iniconfig rejects them.
 func parsePytestINI(name string, data []byte, targetSection string, alwaysHits bool) ([]string, bool, *Unread) {
 	lines := strings.Split(string(data), "\n")
-	section := ""
+	sections := map[string]map[string]bool{}
+	curSection := ""
+	curKey := ""
 	sawSection := false
-	for i := 0; i < len(lines); i++ {
-		rawLine := strings.TrimSuffix(lines[i], "\r")
+	hasPythonFiles := false
+	pythonFilesBuf := ""
+
+	for i, raw := range lines {
+		lineNo := i + 1
+		rawLine := strings.TrimSuffix(raw, "\r")
 		trimmed := strings.TrimSpace(rawLine)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
 			continue
 		}
-		if strings.HasPrefix(trimmed, "[") {
-			if closeIdx := strings.IndexByte(trimmed, ']'); closeIdx > 0 {
-				rest := strings.TrimSpace(trimmed[closeIdx+1:])
-				if rest == "" || strings.HasPrefix(rest, "#") || strings.HasPrefix(rest, ";") {
-					section = strings.TrimSpace(trimmed[1:closeIdx])
-					if section == targetSection {
-						sawSection = true
-					}
-					continue
-				}
+		if rawLine[0] == ' ' || rawLine[0] == '\t' {
+			// Indented lines are continuations of the previous option, never keys or headers.
+			if curSection == "" || curKey == "" {
+				return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: unexpected value continuation", lineNo))
+			}
+			if curSection == targetSection && curKey == "python_files" {
+				pythonFilesBuf += " " + trimmed
 			}
 			continue
 		}
-		if section != targetSection {
+		if strings.HasPrefix(trimmed, "[") {
+			closeIdx := strings.IndexByte(trimmed, ']')
+			if closeIdx <= 0 {
+				return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: malformed section header", lineNo))
+			}
+			rest := strings.TrimSpace(trimmed[closeIdx+1:])
+			if rest != "" && !strings.HasPrefix(rest, "#") && !strings.HasPrefix(rest, ";") {
+				return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: malformed section header", lineNo))
+			}
+			section := strings.TrimSpace(trimmed[1:closeIdx])
+			if _, dup := sections[section]; dup {
+				return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: duplicate section %q", lineNo, section))
+			}
+			sections[section] = map[string]bool{}
+			curSection = section
+			curKey = ""
+			if section == targetSection {
+				sawSection = true
+			}
 			continue
+		}
+		if curSection == "" {
+			return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: line outside section", lineNo))
 		}
 		key, val, ok := splitINIKV(trimmed)
-		if !ok || key != "python_files" {
-			continue
+		if !ok {
+			return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: expected '=' or ':'", lineNo))
 		}
-		buf := val
-		for i+1 < len(lines) {
-			nextRaw := strings.TrimSuffix(lines[i+1], "\r")
-			nextTrim := strings.TrimSpace(nextRaw)
-			if nextTrim == "" || strings.HasPrefix(nextTrim, "#") || strings.HasPrefix(nextTrim, ";") {
-				i++
-				continue
-			}
-			if nextRaw[0] != ' ' && nextRaw[0] != '\t' {
-				break
-			}
-			buf += " " + nextTrim
-			i++
+		if sections[curSection][key] {
+			return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: duplicate key %q in [%s]", lineNo, key, curSection))
 		}
-		pats, err := splitPytestArgs(buf)
+		sections[curSection][key] = true
+		curKey = key
+		if curSection == targetSection && key == "python_files" {
+			hasPythonFiles = true
+			pythonFilesBuf = val
+		}
+	}
+	if hasPythonFiles {
+		pats, err := splitPytestArgs(pythonFilesBuf)
 		if err != nil {
 			return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid python_files value: %v", err))
 		}

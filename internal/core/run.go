@@ -224,9 +224,6 @@ func Run(opts Options) (RunResult, error) {
 			if isWebLang(surf.Name) {
 				hasWebFile = true
 			}
-			if surf.Name == "py" {
-				hasPyFile = true
-			}
 			if !seenFiles[relSlash] {
 				seenFiles[relSlash] = true
 				files = append(files, FileEntry{RelPath: relSlash, AbsPath: absT, Surface: surf})

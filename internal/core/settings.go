@@ -23,7 +23,6 @@ type RunnerTable struct {
 	BasePatterns   []string `doc:"base_patterns"`
 	ExcludeBases   []string `doc:"exclude_bases"`
 	DirMarkers     []string `doc:"dir_markers"`
-	SettingsFiles  []string `doc:"settings_files"`
 	ScanAllContent bool     `doc:"scan_all_content"`
 }
 
@@ -168,20 +167,27 @@ func parseMochaSpec(name string, data []byte) []string {
 	return nil
 }
 
-// matchFnmatch matches pat against s with pytest fnmatch_ex semantics:
-// '*' matches any sequence including '/', and '?' matches any single byte.
+// matchFnmatch matches pat against s with Python fnmatch semantics:
+// '*', '?', '[seq]', '[!seq]', unclosed '[' as literal '[', and literal '\'.
+// '*' matches any sequence including '/'.
 func matchFnmatch(pat, s string) bool {
 	pi, si := 0, 0
 	starIdx, matchIdx := -1, 0
 	for si < len(s) {
-		if pi < len(pat) && (pat[pi] == s[si] || pat[pi] == '?') {
-			pi++
-			si++
-		} else if pi < len(pat) && pat[pi] == '*' {
+		if pi < len(pat) && pat[pi] == '*' {
 			starIdx = pi
 			matchIdx = si
 			pi++
-		} else if starIdx != -1 {
+			continue
+		}
+		if pi < len(pat) {
+			if nextPI, ok := matchFnmatchAtom(pat, pi, s[si]); ok {
+				pi = nextPI
+				si++
+				continue
+			}
+		}
+		if starIdx != -1 {
 			pi = starIdx + 1
 			matchIdx++
 			si = matchIdx
@@ -193,6 +199,54 @@ func matchFnmatch(pat, s string) bool {
 		pi++
 	}
 	return pi == len(pat)
+}
+
+// matchFnmatchAtom matches one non-'*' atom of pat starting at pi against ch.
+func matchFnmatchAtom(pat string, pi int, ch byte) (int, bool) {
+	switch pat[pi] {
+	case '?':
+		return pi + 1, true
+	case '[':
+		j := pi + 1
+		negate := false
+		if j < len(pat) && pat[j] == '!' {
+			negate = true
+			j++
+		}
+		if j < len(pat) && pat[j] == ']' {
+			j++
+		}
+		for j < len(pat) && pat[j] != ']' {
+			j++
+		}
+		if j >= len(pat) {
+			return pi + 1, ch == '['
+		}
+		start := pi + 1
+		if negate {
+			start++
+		}
+		hit := false
+		for k := start; k < j; {
+			if k+2 < j && pat[k+1] == '-' {
+				if ch >= pat[k] && ch <= pat[k+2] {
+					hit = true
+				}
+				k += 3
+			} else {
+				if ch == pat[k] {
+					hit = true
+				}
+				k++
+			}
+		}
+		if negate {
+			hit = !hit
+		}
+		return j + 1, hit
+	default:
+		return pi + 1, pat[pi] == ch
+	}
 }
 
 // isCollectedByRunner reports whether relSlash should be read/judged for surf,
@@ -233,6 +287,12 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 				target = strings.ToLower(relSlash)
 			}
 			if matchFnmatch(pat, target) || (!strings.HasPrefix(pat, "/") && matchFnmatch("*/"+pat, target)) {
+				return true
+			}
+			continue
+		}
+		if surf.Name == "py" {
+			if matchFnmatch(pat, matchBase) {
 				return true
 			}
 			continue

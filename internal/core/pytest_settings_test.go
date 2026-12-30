@@ -108,6 +108,76 @@ func TestPytestSettingsFormsThroughRun(t *testing.T) {
 			missCfg:  "[tool:pytest]\npython_files: other_*.py\n",
 			testFile: "check_a.py",
 		},
+		{
+			name:     "fnmatch_negated_class",
+			cfgFile:  "pyproject.toml",
+			matchCfg: "[tool.pytest.ini_options]\npython_files = [\"[!x]est_*.py\"]\n",
+			missCfg:  "[tool.pytest.ini_options]\npython_files = [\"[!t]est_*.py\"]\n",
+			testFile: "test_a.py",
+		},
+		{
+			name:     "fnmatch_class_with_folder",
+			cfgFile:  "pyproject.toml",
+			matchCfg: "[tool.pytest.ini_options]\npython_files = [\"tests/[tT]est_*.py\"]\n",
+			missCfg:  "[tool.pytest.ini_options]\npython_files = [\"tests/[xX]est_*.py\"]\n",
+			testFile: "tests/test_a.py",
+		},
+		{
+			name:     "fnmatch_range",
+			cfgFile:  "pytest.ini",
+			matchCfg: "[pytest]\npython_files = [a-c]heck_*.py\n",
+			missCfg:  "[pytest]\npython_files = [x-z]heck_*.py\n",
+			testFile: "check_a.py",
+		},
+		{
+			name:     "fnmatch_leading_closing_bracket",
+			cfgFile:  "pytest.ini",
+			matchCfg: "[pytest]\npython_files = []x]check.py\n",
+			missCfg:  "[pytest]\npython_files = []x]other.py\n",
+			testFile: "]check.py",
+		},
+		{
+			name:     "fnmatch_negated_leading_closing_bracket",
+			cfgFile:  "pytest.ini",
+			matchCfg: "[pytest]\npython_files = [!]x]check.py\n",
+			missCfg:  "[pytest]\npython_files = [!]z]check.py\n",
+			testFile: "zcheck.py",
+		},
+		{
+			name:     "fnmatch_unclosed_bracket_literal",
+			cfgFile:  "pytest.ini",
+			matchCfg: "[pytest]\npython_files = [check.py\n",
+			missCfg:  "[pytest]\npython_files = [other.py\n",
+			testFile: "[check.py",
+		},
+		{
+			name:     "fnmatch_double_star_and_question",
+			cfgFile:  "pytest.ini",
+			matchCfg: "[pytest]\npython_files = **/check_?.py\n",
+			missCfg:  "[pytest]\npython_files = **/other_?.py\n",
+			testFile: "pkg/check_a.py",
+		},
+		{
+			name:     "ini_indented_addopts_keeps_defaults",
+			cfgFile:  "pytest.ini",
+			matchCfg: "[pytest]\naddopts = -q\n    python_files = spec_*.py\n",
+			missCfg:  "[pytest]\npython_files = spec_*.py\n",
+			testFile: "test_a.py",
+		},
+		{
+			name:     "ini_indented_header_under_filterwarnings",
+			cfgFile:  "pytest.ini",
+			matchCfg: "[pytest]\nfilterwarnings =\n    [custom]\npython_files = check_*.py\n",
+			missCfg:  "[pytest]\nfilterwarnings =\n    [custom]\npython_files = other_*.py\n",
+			testFile: "check_a.py",
+		},
+		{
+			name:     "ini_indented_colon_under_markers_keeps_defaults",
+			cfgFile:  "pytest.ini",
+			matchCfg: "[pytest]\nmarkers =\n    python_files: spec_*.py\n",
+			missCfg:  "[pytest]\npython_files: spec_*.py\n",
+			testFile: "test_a.py",
+		},
 	}
 
 	for _, tc := range cases {
@@ -198,6 +268,39 @@ func TestPytestSettingsPrecedencePairs(t *testing.T) {
 				res.ExitCode, res.Report.FilesScanned, res.Report.Findings)
 		}
 	})
+
+	t.Run("empty_tool_pytest_falls_through_to_tox_ini", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		writeFile(t, dir, "pyproject.toml", "[tool.pytest]\n")
+		writeFile(t, dir, "tox.ini", "[pytest]\npython_files = win_*.py\n")
+		writeFile(t, dir, "win_a.py", weakPyTest)
+		writeFile(t, dir, "test_ignored.py", weakPyTest)
+		res, err := Run(Options{Root: dir, Gate: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.ExitCode != 1 || res.Report.FilesScanned != 1 || res.Report.Findings[0].Path != "win_a.py" {
+			t.Fatalf("empty [tool.pytest]: exit=%d scanned=%d findings=%+v, want only win_a.py",
+				res.ExitCode, res.Report.FilesScanned, res.Report.Findings)
+		}
+	})
+
+	t.Run("empty_ini_options_with_tool_pytest_content", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		writeFile(t, dir, "pyproject.toml", "[tool.pytest]\npython_files = [\"win_*.py\"]\n[tool.pytest.ini_options]\n")
+		writeFile(t, dir, "win_a.py", weakPyTest)
+		writeFile(t, dir, "test_ignored.py", weakPyTest)
+		res, err := Run(Options{Root: dir, Gate: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.ExitCode != 1 || res.Report.FilesScanned != 1 || res.Report.Findings[0].Path != "win_a.py" {
+			t.Fatalf("empty ini_options with [tool.pytest]: exit=%d scanned=%d findings=%+v unread=%+v, want only win_a.py",
+				res.ExitCode, res.Report.FilesScanned, res.Report.Findings, res.Report.Unread)
+		}
+	})
 }
 
 func TestPytestSettingsNotJudgedErrors(t *testing.T) {
@@ -251,12 +354,36 @@ func TestPytestSettingsNotJudgedErrors(t *testing.T) {
 			wantSub:  "cannot read pytest settings",
 		},
 		{
-			name: "invalid_pattern",
+			name: "ini_line_without_separator",
 			setup: func(t *testing.T, dir string) {
-				writeFile(t, dir, "pytest.ini", "[pytest]\npython_files = [unclosed\n")
+				writeFile(t, dir, "setup.cfg", "[other]\nbad line without sep\n[tool:pytest]\npython_files = check_*.py\n")
+			},
+			wantFile: "setup.cfg",
+			wantSub:  "expected '=' or ':'",
+		},
+		{
+			name: "ini_indented_before_key",
+			setup: func(t *testing.T, dir string) {
+				writeFile(t, dir, "pytest.ini", "[pytest]\n    python_files = check_*.py\n")
 			},
 			wantFile: "pytest.ini",
-			wantSub:  "invalid pytest python_files pattern",
+			wantSub:  "unexpected value continuation",
+		},
+		{
+			name: "ini_duplicate_section",
+			setup: func(t *testing.T, dir string) {
+				writeFile(t, dir, "pytest.ini", "[pytest]\n[pytest]\n")
+			},
+			wantFile: "pytest.ini",
+			wantSub:  "duplicate section",
+		},
+		{
+			name: "ini_duplicate_key",
+			setup: func(t *testing.T, dir string) {
+				writeFile(t, dir, "pytest.ini", "[pytest]\npython_files = check_*.py\npython_files = other_*.py\n")
+			},
+			wantFile: "pytest.ini",
+			wantSub:  "duplicate key",
 		},
 	}
 
@@ -314,5 +441,20 @@ func TestPytestSettingsNotJudgedErrors(t *testing.T) {
 				t.Fatalf("changed py: exit=%d, want 2 (unread=%+v)", pyRes.ExitCode, pyRes.Report.Unread)
 			}
 		})
+	}
+}
+
+func TestPytestSettingsNamedTargetIgnored(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeFile(t, dir, "pyproject.toml", "[tool.pytest.ini_options]\npython_files = [\n")
+	writeFile(t, dir, "test_a.py", weakPyTest)
+	res, err := Run(Options{Root: dir, Paths: []string{"test_a.py"}, Gate: true})
+	if err != nil {
+		t.Fatalf("named target Run: %v", err)
+	}
+	if res.ExitCode != 1 || res.Report.FilesScanned != 1 || len(res.Report.Unread) != 0 {
+		t.Fatalf("named target: exit=%d scanned=%d unread=%+v, want exit=1 scanned=1 unread=[]",
+			res.ExitCode, res.Report.FilesScanned, res.Report.Unread)
 	}
 }

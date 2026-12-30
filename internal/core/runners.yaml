@@ -13,11 +13,6 @@ runners:
     exclude_bases:
       - "__init__.py"
       - "conftest.py"
-    settings_files:
-      - "pytest.ini"
-      - "pyproject.toml"
-      - "setup.cfg"
-      - "tox.ini"
   - surface: go
     name: go-test
     doc_url: https://pkg.go.dev/cmd/go#hdr-Test_packages
