@@ -119,6 +119,7 @@ func main() {
 			os.Exit(2)
 		}
 	case "github":
+		prefix := core.RepoPrefix(*root)
 		for _, f := range res.Report.Findings {
 			if f.Status == "old" || f.Status == "acknowledged" || f.Status == "allowed" {
 				continue
@@ -128,7 +129,7 @@ func main() {
 				msg += ": " + f.Reason
 			}
 			fmt.Printf("::error file=%s,line=%d,col=%d,title=%s::%s\n",
-				escapeGitHubProp(f.Path), f.Line, f.Column,
+				escapeGitHubProp(prefix+f.Path), f.Line, f.Column,
 				escapeGitHubProp(f.RuleID+" "+f.Title),
 				escapeGitHubData(msg))
 		}
@@ -137,7 +138,7 @@ func main() {
 			if u.NotJudged {
 				level = "error"
 			}
-			fmt.Printf("::%s file=%s::%s\n", level, escapeGitHubProp(u.Path), escapeGitHubData(u.Reason))
+			fmt.Printf("::%s file=%s::%s\n", level, escapeGitHubProp(prefix+u.Path), escapeGitHubData(u.Reason))
 		}
 		writeTextReport(res.Report)
 	case "text":

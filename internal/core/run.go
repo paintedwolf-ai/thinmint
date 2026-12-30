@@ -388,22 +388,29 @@ func scanFilesParallel(root string, files []FileEntry, webCfg *webConfigCache, r
 	return rep
 }
 
-func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, excludes []string, disabled map[string]bool) (RunResult, error) {
-	c, err := openCheckout(repoRoot)
+func runChanged(absRoot, baseRef, ackPath string, gate bool, workers int, excludes []string, disabled map[string]bool) (RunResult, error) {
+	c, err := openCheckout(absRoot)
 	if err != nil {
 		return RunResult{}, err
 	}
+	prefix := checkoutPrefix(c.root, absRoot)
 	baseCommit, err := commitRevision(c.dir, baseRef)
 	if err != nil {
 		return RunResult{}, err
 	}
-	baseTree, err := lsTree(c.dir, baseCommit)
+	rawBaseTree, err := lsTree(c.dir, baseCommit)
 	if err != nil {
 		return RunResult{}, err
 	}
-	acks, err := loadBaseAcks(c, baseCommit, ackPath, baseTree)
+	acks, err := loadBaseAcks(c, baseCommit, ackPath, rawBaseTree)
 	if err != nil {
 		return RunResult{}, fmt.Errorf("load acknowledgements: %w", err)
+	}
+	baseTree := make(map[string]treeEntry, len(rawBaseTree))
+	for repoRel, ent := range rawBaseTree {
+		if rel, ok := toRootRel(prefix, repoRel); ok {
+			baseTree[rel] = ent
+		}
 	}
 
 	// List all tracked working-tree files with isolated Git (no diff/textconv/filters).
@@ -414,7 +421,11 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 	seenPaths := map[string]bool{}
 	var candidates []string
 	for entry := range strings.SplitSeq(list, "\x00") {
-		_, rel, ok := strings.Cut(entry, "\t")
+		_, repoRel, ok := strings.Cut(entry, "\t")
+		if !ok || repoRel == "" {
+			continue
+		}
+		rel, ok := toRootRel(prefix, repoRel)
 		if !ok || rel == "" || excluded(rel) || seenPaths[rel] {
 			continue
 		}
@@ -426,8 +437,12 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 	if err != nil {
 		return RunResult{}, err
 	}
-	for rel := range strings.SplitSeq(others, "\x00") {
-		if rel == "" || excluded(rel) || seenPaths[rel] {
+	for repoRel := range strings.SplitSeq(others, "\x00") {
+		if repoRel == "" {
+			continue
+		}
+		rel, ok := toRootRel(prefix, repoRel)
+		if !ok || rel == "" || excluded(rel) || seenPaths[rel] {
 			continue
 		}
 		seenPaths[rel] = true
@@ -441,8 +456,8 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 	}
 	slices.Sort(candidates)
 
-	repoSettings := loadRepoSettings(c.root)
-	webCfgCache := newWebConfigCache(c.root)
+	repoSettings := loadRepoSettings(absRoot)
+	webCfgCache := newWebConfigCache(absRoot)
 	var baseFindings, headFindings []Finding
 	unread := slices.Clone(repoSettings.Notices)
 	filesScanned := 0
@@ -476,13 +491,14 @@ func runChanged(repoRoot, baseRef, ackPath string, gate bool, workers int, exclu
 			continue
 		}
 		baseEnt, hasBase := baseTree[rel]
-		headData, headErr := c.workingFile(rel)
+		repoRel := prefix + rel
+		headData, headErr := c.workingFile(repoRel)
 		headOID := ""
 		headMode := "100644"
 		if headErr == nil {
 			headOID = blobOID(c.objectFormat, headData)
 		} else if !errors.Is(headErr, errMissing) {
-			if oid, mode, oidErr := c.workingOID(rel); oidErr == nil {
+			if oid, mode, oidErr := c.workingOID(repoRel); oidErr == nil {
 				headOID, headMode = oid, mode
 			}
 		}
@@ -601,6 +617,44 @@ func hasNewOrUnclassified(findings []Finding) bool {
 		}
 	}
 	return false
+}
+
+// RepoPrefix returns the slash-separated path from the enclosing Git work tree
+// root to root (with a trailing "/"), or "" when root is at the top or outside Git.
+func RepoPrefix(root string) string {
+	if root == "" {
+		root = "."
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return ""
+	}
+	c, err := openCheckout(absRoot)
+	if err != nil {
+		return ""
+	}
+	return checkoutPrefix(c.root, absRoot)
+}
+
+func checkoutPrefix(repoRoot, absRoot string) string {
+	if resolved, err := filepath.EvalSymlinks(repoRoot); err == nil {
+		repoRoot = resolved
+	}
+	if resolved, err := filepath.EvalSymlinks(absRoot); err == nil {
+		absRoot = resolved
+	}
+	rel, err := filepath.Rel(repoRoot, absRoot)
+	if err != nil || rel == "." || !filepath.IsLocal(rel) {
+		return ""
+	}
+	return filepath.ToSlash(rel) + "/"
+}
+
+func toRootRel(prefix, repoRel string) (string, bool) {
+	if prefix == "" {
+		return repoRel, true
+	}
+	return strings.CutPrefix(repoRel, prefix)
 }
 
 // isRunnerCollectedTestFile reports whether relSlash is explicitly named as a
