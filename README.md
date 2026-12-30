@@ -12,7 +12,8 @@ ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
 BASE="https://github.com/paintedwolf-ai/thinmint/releases/latest/download"
 curl -fsSLO "${BASE}/thinmint-${OS}-${ARCH}" &&
 curl -fsSLO "${BASE}/SHA256SUMS" &&
-grep " thinmint-${OS}-${ARCH}$" SHA256SUMS | shasum -a 256 -c - &&
+grep " thinmint-${OS}-${ARCH}$" SHA256SUMS |
+  if command -v shasum >/dev/null; then shasum -a 256 -c -; else sha256sum -c -; fi &&
 chmod +x "thinmint-${OS}-${ARCH}" &&
 mv "thinmint-${OS}-${ARCH}" thinmint
 ```
@@ -298,7 +299,8 @@ jobs:
           curl -fsSL "${base}/thinmint-linux-amd64" -o "$RUNNER_TEMP/thinmint-linux-amd64"
           curl -fsSL "${base}/SHA256SUMS" -o "$RUNNER_TEMP/SHA256SUMS"
           (cd "$RUNNER_TEMP" && grep ' thinmint-linux-amd64$' SHA256SUMS | sha256sum -c -)
-          install -m 0755 "$RUNNER_TEMP/thinmint-linux-amd64" /usr/local/bin/thinmint
+          install -D -m 0755 "$RUNNER_TEMP/thinmint-linux-amd64" "$RUNNER_TEMP/bin/thinmint"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: thinmint scan --changed "${{ github.event.pull_request.base.sha }}" --gate --format github --root .
 ```
 

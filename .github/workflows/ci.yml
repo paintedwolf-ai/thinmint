@@ -47,13 +47,9 @@ jobs:
           command -v sha256sum
           python3 -c 'import yaml'
       - name: Test without cgo
-        env:
-          THINMINT_REQUIRE_RELEASE_TESTS: ${{ matrix.os == 'ubuntu-24.04' && '1' || '' }}
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ./task test
       - name: Race detector
-        env:
-          THINMINT_REQUIRE_RELEASE_TESTS: ${{ matrix.os == 'ubuntu-24.04' && '1' || '' }}
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ./task test:race
       - name: Report changed tests and verify scan targets

@@ -28,4 +28,4 @@ Use `./task test:status` to inspect the queue. To cancel only your own confirmed
 
 ## Releasing
 
-The repository enables GitHub immutable releases. Pushing a `vX.Y.Z` tag builds all four platforms, checks their version output and checksums, and publishes the release to GitHub Releases without a further approval step. A published version is never replaced; a correction gets a new version tag.
+The repository enables GitHub immutable releases. Before pushing a tag, set the version in the README's CI example to it. Pushing a `vX.Y.Z` tag builds all four platforms, checks their version output and checksums, and publishes the release to GitHub Releases without a further approval step. Never move or reuse a pushed tag, even if its build failed, because `go install` already serves it: take the next version.

@@ -134,7 +134,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          workflow="${RELEASE_WORKFLOW:-../.github/workflows/release.yml}"
+          workflow="../.github/workflows/release.yml"
           test -f "$workflow"
           expected_text=$(
             python3 - "$workflow" << 'PY' | LC_ALL=C sort
@@ -232,5 +232,5 @@ jobs:
           expected_release=$(printf '%s\n' SHA256SUMS "${verified[@]}" | LC_ALL=C sort)
           test "$actual_release" = "$expected_release"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$GITHUB_REF_NAME" --notes "Verify downloads with sha256sum -c SHA256SUMS." \
+            --title "$GITHUB_REF_NAME" --notes "See https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/README.md#install to verify and install downloads." \
             "${verified[@]}" SHA256SUMS
