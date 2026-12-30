@@ -109,14 +109,11 @@ func parsePytestTOML(name string, data []byte, alwaysHits bool) ([]string, bool,
 		if !ok {
 			return nil, true, pytestNotJudged(name, "[tool.pytest.ini_options] must be a table")
 		}
-		hasOther := len(pytestTbl) > 1
-		if !hasOther {
-			// [tool.pytest.ini_options] alone counts even when empty; defaults hold.
+		if len(iniTbl) > 0 || len(pytestTbl) == 1 {
+			// Non-empty [tool.pytest.ini_options] decides regardless of sibling tables;
+			// an empty [tool.pytest.ini_options] alone still counts with defaults.
 			pats, notice := extractTOMLStringList(name, iniTbl, true)
 			return pats, true, notice
-		}
-		if len(iniTbl) > 0 {
-			return nil, true, pytestNotJudged(name, "both [tool.pytest] and [tool.pytest.ini_options] are present")
 		}
 	}
 	pats, notice := extractTOMLStringList(name, pytestTbl, false)

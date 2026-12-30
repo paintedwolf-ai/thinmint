@@ -307,6 +307,22 @@ func TestPytestSettingsPrecedencePairs(t *testing.T) {
 		}
 	})
 
+	t.Run("both_pyproject_tables_ini_options_wins", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		writeFile(t, dir, "pyproject.toml", "[tool.pytest.individual_coverage]\nenabled = true\n[tool.pytest.ini_options]\npython_files = [\"win_*.py\"]\n")
+		writeFile(t, dir, "win_a.py", weakPyTest)
+		writeFile(t, dir, "test_ignored.py", weakPyTest)
+		res, err := Run(Options{Root: dir, Gate: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.ExitCode != 1 || res.Report.FilesScanned != 1 || res.Report.Findings[0].Path != "win_a.py" || len(res.Report.Unread) != 0 {
+			t.Fatalf("both tables: exit=%d scanned=%d findings=%+v unread=%+v, want only win_a.py and no unread",
+				res.ExitCode, res.Report.FilesScanned, res.Report.Findings, res.Report.Unread)
+		}
+	})
+
 	t.Run("empty_ini_options_with_tool_pytest_content", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
@@ -317,8 +333,8 @@ func TestPytestSettingsPrecedencePairs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.ExitCode != 1 || res.Report.FilesScanned != 1 || res.Report.Findings[0].Path != "win_a.py" {
-			t.Fatalf("empty ini_options with [tool.pytest]: exit=%d scanned=%d findings=%+v unread=%+v, want only win_a.py",
+		if res.ExitCode != 1 || res.Report.FilesScanned != 1 || res.Report.Findings[0].Path != "win_a.py" || len(res.Report.Unread) != 0 {
+			t.Fatalf("empty ini_options with [tool.pytest]: exit=%d scanned=%d findings=%+v unread=%+v, want only win_a.py and no unread",
 				res.ExitCode, res.Report.FilesScanned, res.Report.Findings, res.Report.Unread)
 		}
 	})
@@ -388,14 +404,6 @@ func TestPytestSettingsNotJudgedErrors(t *testing.T) {
 			},
 			wantFile: "pyproject.toml",
 			wantSub:  "list of strings",
-		},
-		{
-			name: "both_pyproject_tables",
-			setup: func(t *testing.T, dir string) {
-				writeFile(t, dir, "pyproject.toml", "[tool.pytest]\nminversion = \"8.0\"\n[tool.pytest.ini_options]\npython_files = [\"test_*.py\"]\n")
-			},
-			wantFile: "pyproject.toml",
-			wantSub:  "both [tool.pytest] and [tool.pytest.ini_options]",
 		},
 		{
 			name: "unreadable_nonregular_config",
@@ -494,6 +502,15 @@ func TestPytestSettingsNotJudgedErrors(t *testing.T) {
 			if pyRes.ExitCode != 2 {
 				t.Fatalf("changed py: exit=%d, want 2 (unread=%+v)", pyRes.ExitCode, pyRes.Report.Unread)
 			}
+			pyMatched := false
+			for _, u := range pyRes.Report.Unread {
+				if u.NotJudged && u.Path == tc.wantFile && strings.Contains(u.Reason, tc.wantSub) {
+					pyMatched = true
+				}
+			}
+			if !pyMatched {
+				t.Fatalf("changed py: missing not-judged notice for %s containing %q: %+v", tc.wantFile, tc.wantSub, pyRes.Report.Unread)
+			}
 		})
 	}
 }
@@ -502,8 +519,8 @@ func TestPytestSettingsNamedTargetIgnored(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, dir, "pyproject.toml", "[tool.pytest.ini_options]\npython_files = [\n")
-	writeFile(t, dir, "test_a.py", weakPyTest)
-	res, err := Run(Options{Root: dir, Paths: []string{"test_a.py"}, Gate: true})
+	writeFile(t, dir, "check_a.py", weakPyTest)
+	res, err := Run(Options{Root: dir, Paths: []string{"check_a.py"}, Gate: true})
 	if err != nil {
 		t.Fatalf("named target Run: %v", err)
 	}
