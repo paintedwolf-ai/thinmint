@@ -265,6 +265,30 @@ func pyBoundNames(n syntax.Node) []string {
 	return names
 }
 
+// pyDropNestedBindings drops names bound inside compound statements (if, for,
+// while, try, with, match) without descending into nested Function/Class/Lambda/
+// Comprehension scopes.
+func pyDropNestedBindings(env *pyEnv, n syntax.Node) *pyEnv {
+	if !n.Valid() {
+		return env
+	}
+	if n.Kind() == syntax.Import {
+		return env.applyImport(n)
+	}
+	if names := pyBoundNames(n); len(names) > 0 {
+		env = env.dropNamesIfPresent(names)
+	}
+	switch n.Kind() {
+	case syntax.Function, syntax.Class, syntax.Lambda, syntax.Comprehension:
+		return env
+	case syntax.Branch, syntax.Loop, syntax.Try, syntax.Handler, syntax.Resource, syntax.Arm, syntax.Block:
+		for _, ch := range n.Children() {
+			env = pyDropNestedBindings(env, ch)
+		}
+	}
+	return env
+}
+
 func pyNodeBindsName(n syntax.Node, name string) bool {
 	return slices.Contains(pyBoundNames(n), name)
 }

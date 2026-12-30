@@ -104,6 +104,10 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 				}
 			}
 			w.walkNode(ch, fnName, classLib, blkEnv, blk)
+			switch ch.Kind() {
+			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Resource:
+				blkEnv = pyDropNestedBindings(blkEnv, ch)
+			}
 		}
 		return
 	case syntax.Try:

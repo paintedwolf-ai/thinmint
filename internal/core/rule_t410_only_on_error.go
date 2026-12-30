@@ -224,7 +224,7 @@ func handlerUnconditionallyFails(body syntax.Node, failSpans []syntax.Span) bool
 	}
 	sawEarlyExit := false
 	for _, item := range body.All(syntax.PartItems) {
-		if item.Kind() == syntax.Exit {
+		if !sawEarlyExit && item.Kind() == syntax.Exit {
 			form := item.Attr(syntax.AttrForm)
 			if form == "raise" || form == "throw" {
 				return true
