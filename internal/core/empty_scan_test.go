@@ -206,3 +206,44 @@ func TestFullScanNamedTargets(t *testing.T) {
 		})
 	}
 }
+
+func TestNamedLinkTarget(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, link, target string
+		exit, scanned      int
+	}{
+		{"missing", "tests", "", 2, 0},
+		{"missing_python", "test_a.py", "", 2, 0},
+		{"folder", "tests", "suite/test_a.py", 0, 1},
+		{"unsupported_file", "tests", "suite", 0, 0},
+		{"python_file", "test_a.py", "suite", 2, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if tc.target != "" {
+				writeRepoFile(t, root, tc.target, "def test_ok(x):\n    assert x == 1\n")
+			}
+			if err := os.Symlink("suite", filepath.Join(root, tc.link)); err != nil {
+				t.Fatal(err)
+			}
+			res, err := Run(Options{Root: root, Paths: []string{tc.link}, Gate: true})
+			if err != nil || res.ExitCode != tc.exit || res.Report.FilesScanned != tc.scanned {
+				t.Fatalf("want exit=%d scanned=%d, got %+v err=%v", tc.exit, tc.scanned, res, err)
+			}
+			u := res.Report.Unread
+			switch {
+			case tc.exit == 2:
+				if len(u) != 1 || !u[0].NotJudged || u[0].Path != tc.link || !strings.HasPrefix(u[0].Reason, "read error:") {
+					t.Fatalf("want one read error on %s, got %+v", tc.link, u)
+				}
+			case tc.scanned == 0:
+				if !slices.Equal(u, []Unread{{Path: tc.link, Reason: "unsupported file type"}}) {
+					t.Fatalf("want unsupported file notice, got %+v", u)
+				}
+			case len(u) != 0 || res.Report.ChecksRecognized != 1:
+				t.Fatalf("want one clean check, got %+v", res.Report)
+			}
+		})
+	}
+}

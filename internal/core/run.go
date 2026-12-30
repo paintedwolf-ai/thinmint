@@ -206,16 +206,11 @@ func Run(opts Options) (RunResult, error) {
 		if !filepath.IsAbs(absT) {
 			absT = filepath.Join(absRoot, t)
 		}
-		info, err := os.Lstat(absT)
+		info, err := os.Stat(absT)
 		if err != nil {
 			rel, _ := filepath.Rel(absRoot, absT)
 			preUnread = append(preUnread, Unread{Path: filepath.ToSlash(rel), Reason: fmt.Sprintf("read error: %v", err), NotJudged: true})
 			continue
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			if target, err := os.Stat(absT); err == nil && target.IsDir() {
-				info = target
-			}
 		}
 		if !info.IsDir() {
 			absT = resolveParent(absT)

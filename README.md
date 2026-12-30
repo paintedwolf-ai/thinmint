@@ -237,7 +237,7 @@ Exit codes with `--gate`:
 
 A full scan that walks at least one folder and finds no test files exits `2` with `--gate`, even if exclusions removed every test. If another target supplies a file to check, an empty folder gets a warning only. Naming only excluded files or unsupported file types does not trigger the empty scan error.
 
-`--root` must be an existing folder or a link to one. An invalid root exits `2` even without `--gate`. Paths are relative to that root unless absolute. Named folders and files must be inside it.
+`--root` must be an existing folder or a link to one. An invalid root exits `2` even without `--gate`. Paths are relative to that root unless absolute. Named folders and files must be inside it. A broken link named directly is a read error.
 
 With `--changed`, no changed tests is fine. If both versions of a file lack a syntax tree, the notice alone does not fail the gate. A read error still fails it.
 

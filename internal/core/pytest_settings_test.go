@@ -3,6 +3,7 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -243,8 +244,9 @@ func TestPytestSettingsFormsThroughRun(t *testing.T) {
 			if err != nil {
 				t.Fatalf("miss Run: %v", err)
 			}
-			if mres.ExitCode != 0 || mres.Report.FilesScanned != 0 {
-				t.Fatalf("miss: exit=%d scanned=%d unread=%+v, want exit=0 scanned=0",
+			want := Unread{Path: ".", Reason: "not judged: no test files found", NotJudged: true}
+			if mres.ExitCode != 2 || mres.Report.FilesScanned != 0 || !slices.Equal(mres.Report.Unread, []Unread{want}) {
+				t.Fatalf("miss: exit=%d scanned=%d unread=%+v, want exit=2 scanned=0 and only the empty root notice",
 					mres.ExitCode, mres.Report.FilesScanned, mres.Report.Unread)
 			}
 		})
