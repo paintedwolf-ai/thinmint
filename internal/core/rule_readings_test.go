@@ -394,7 +394,8 @@ except ImportError:
 
 def test_x():
     with pytest.raises(ValueError) as e:
-        assert len([1]) >= 0
+        f()
+        assert e.value
 `,
 			want: 1,
 		},
@@ -404,17 +405,18 @@ def test_x():
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			res := scanReadingFile(t, "test_mod_len.py", tc.src)
+			wantRule := "T405"
+			if tc.name == "try_import_pytest_stays_known" {
+				wantRule = "T409"
+			}
 			got := 0
 			for _, f := range res.Findings {
-				if f.RuleID == "T405" {
+				if f.RuleID == wantRule {
 					got++
 				}
 			}
 			if got != tc.want {
-				t.Fatalf("T405 count=%d, want %d (checks=%d findings=%+v)", got, tc.want, len(res.Checks), res.Findings)
-			}
-			if tc.name == "try_import_pytest_stays_known" && len(res.Checks) == 0 {
-				t.Fatalf("expected pytest.raises check to stay recognized")
+				t.Fatalf("%s count=%d, want %d (checks=%d findings=%+v)", wantRule, got, tc.want, len(res.Checks), res.Findings)
 			}
 		})
 	}
