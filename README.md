@@ -4,37 +4,13 @@ A small, fast, read-only static linter for tests in **Python, Go, JavaScript, Ty
 
 ## Install
 
-1. **Download a release binary** from GitHub Releases and verify its checksum:
-
-```sh
-OS=$(uname -s | tr '[:upper:]' '[:lower:]')
-ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-BASE="https://github.com/paintedwolf-ai/thinmint/releases/latest/download"
-curl -fsSLO "${BASE}/thinmint-${OS}-${ARCH}" &&
-curl -fsSLO "${BASE}/SHA256SUMS" &&
-grep " thinmint-${OS}-${ARCH}$" SHA256SUMS |
-  if command -v shasum >/dev/null; then shasum -a 256 -c -; else sha256sum -c -; fi &&
-chmod +x "thinmint-${OS}-${ARCH}" &&
-mv "thinmint-${OS}-${ARCH}" thinmint
-```
-
-Move `thinmint` into a folder on your `PATH`.
-
-2. **Install with Go** (requires **Go 1.26.12** or newer):
+With Go 1.26.12 or newer:
 
 ```sh
 go install github.com/paintedwolf-ai/thinmint@latest
 ```
 
-3. **Build from a checkout** (requires **Go 1.26.12** or newer):
-
-```sh
-git clone https://github.com/paintedwolf-ai/thinmint.git
-cd thinmint
-go build -o thinmint .
-```
-
-Go is needed only for the last two options. macOS files are not notarized yet; use `curl` or `go install`.
+Without Go, download the binary for Linux or macOS from the [latest release](https://github.com/paintedwolf-ai/thinmint/releases/latest), make it executable and put it on your `PATH`. The macOS files are not notarized yet, so macOS may block a browser download.
 
 ## Rules
 
@@ -333,6 +309,14 @@ Each entry accepts **one** matching finding. If the same check appears twice, li
 - Test files where thinmint did not recognize a check library (`no check recognized in this file`).
 
 ## Develop
+
+Build from a checkout (requires Go 1.26.12 or newer):
+
+```sh
+git clone https://github.com/paintedwolf-ai/thinmint.git
+cd thinmint
+go build -o thinmint .
+```
 
 Run all verification steps from a checkout:
 
