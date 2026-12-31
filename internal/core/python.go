@@ -79,12 +79,16 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 		sub.inTest = isTestFn
 		sub.inSuppressed = false
 		fnEnv := env
+		if fnName != "" {
+			fnEnv = fnEnv.dropNamesIfPresent(pyBoundNames(n))
+		}
 		for _, p := range n.All(syntax.PartParameters) {
 			if p.Kind() == syntax.Parameter {
 				fnEnv = fnEnv.dropNamesIfPresent(pyBoundNames(p))
 			}
 		}
 		if body := n.One(syntax.PartBody); body.Valid() {
+			fnEnv = pyDropNestedBindings(fnEnv, body)
 			w.walkNode(body, name, classLib, fnEnv, sub)
 		}
 		return

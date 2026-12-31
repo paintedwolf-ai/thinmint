@@ -118,12 +118,6 @@ func collectPyEnv(root syntax.Node) *pyEnv {
 		if item.Kind() == syntax.Class {
 			classes = append(classes, item)
 		}
-		if isGuardedPytestImport(item) {
-			env = env.clone()
-			delete(env.symbolAliases, "pytest")
-			env.moduleAliases["pytest"] = "pytest"
-			continue
-		}
 		if next := pyFlowStmt(env, item); next != nil {
 			env = next
 		} else {
@@ -150,28 +144,6 @@ func collectPyEnv(root syntax.Node) *pyEnv {
 	return env
 }
 
-// isGuardedPytestImport matches module-level `try: import pytest / except ImportError: pytest = None`.
-func isGuardedPytestImport(n syntax.Node) bool {
-	if !n.Valid() || n.Kind() != syntax.Try || n.One(syntax.PartOtherwise).Valid() || n.One(syntax.PartFinally).Valid() {
-		return false
-	}
-	body := n.One(syntax.PartBody).All(syntax.PartItems)
-	handlers := n.All(syntax.PartHandlers)
-	if len(body) != 1 || len(handlers) != 1 {
-		return false
-	}
-	bs := pyImportBindings(body[0])
-	types := handlers[0].All(syntax.PartTypes)
-	hBody := handlers[0].One(syntax.PartBody).All(syntax.PartItems)
-	if len(bs) != 1 || !bs[0].module || bs[0].local != "pytest" || bs[0].target != "pytest" ||
-		len(types) != 1 || types[0].Kind() != syntax.Name || types[0].Name() != "ImportError" ||
-		len(hBody) != 1 || hBody[0].Kind() != syntax.Binding {
-		return false
-	}
-	t, v := hBody[0].One(syntax.PartTargets), hBody[0].One(syntax.PartValues)
-	return t.Kind() == syntax.Name && t.Name() == "pytest" && v.Kind() == syntax.Literal && v.Attr(syntax.AttrForm) == "null"
-}
-
 type pyImportBinding struct {
 	local  string
 	target string
@@ -179,7 +151,7 @@ type pyImportBinding struct {
 }
 
 // pyImportBindings extracts the local names bound by a Python import statement
-// (single owner used by both collectPyImports and pyNodeAssignsName).
+// (single owner used by applyImport, pyBoundNames, and optional import flow).
 func pyImportBindings(n syntax.Node) []pyImportBinding {
 	if !n.Valid() || n.Kind() != syntax.Import {
 		return nil
@@ -389,12 +361,16 @@ func pyFlowStmt(env *pyEnv, n syntax.Node) *pyEnv {
 			joined = pyFlowStmt(tryOut, elseBody)
 		}
 		handlerBase := pyDropNestedBindings(env, tryBody)
-		for _, h := range n.All(syntax.PartHandlers) {
+		handlers := n.All(syntax.PartHandlers)
+		for _, h := range handlers {
 			if h.Kind() != syntax.Handler {
 				continue
 			}
 			hEnv := handlerBase.dropNamesIfPresent(pyBoundNames(h))
 			joined = joinPyEnv(joined, pyFlowStmt(hEnv, h.One(syntax.PartBody)))
+		}
+		if !n.One(syntax.PartOtherwise).Valid() {
+			joined = pyApplyOptionalImports(env, tryOut, joined, n, tryBody, handlers)
 		}
 		if fin := n.One(syntax.PartFinally); fin.Valid() && joined != nil {
 			joined = pyFlowStmt(joined, fin)
@@ -403,11 +379,7 @@ func pyFlowStmt(env *pyEnv, n syntax.Node) *pyEnv {
 	case syntax.Resource:
 		before := env.dropNamesIfPresent(pyBoundNames(n))
 		body := n.One(syntax.PartBody)
-		bodyOut := pyFlowStmt(before, body)
-		if bodyOut == nil {
-			bodyOut = pyDropNestedBindings(before, body)
-		}
-		return joinPyEnv(before, bodyOut)
+		return joinPyEnv(before, pyDropNestedBindings(before, body))
 	case syntax.Loop:
 		body := n.One(syntax.PartBody)
 		loopOut := pyDropNestedBindings(env.dropNamesIfPresent(pyBoundNames(n)), body)
@@ -437,6 +409,135 @@ func pyDropNestedBindings(env *pyEnv, n syntax.Node) *pyEnv {
 		}
 	}
 	return env
+}
+
+// pyApplyOptionalImports preserves names imported in a try body when every
+// except handler catches only ImportError or ModuleNotFoundError (or a tuple
+// of both), either leaves the name alone or assigns it None, and the enclosing
+// module or function did not bind the name before the try statement.
+func pyApplyOptionalImports(before, tryOut, joined *pyEnv, tryNode, tryBody syntax.Node, handlers []syntax.Node) *pyEnv {
+	if len(handlers) == 0 || tryOut == nil || !tryBody.Valid() {
+		return joined
+	}
+	for _, h := range handlers {
+		if !pyIsImportErrorHandler(h) {
+			return joined
+		}
+	}
+	var kept []pyImportBinding
+	for _, stmt := range tryBody.All(syntax.PartItems) {
+		for _, b := range pyImportBindings(stmt) {
+			if b.module {
+				if tryOut.moduleAliases[b.local] != b.target {
+					continue
+				}
+			} else if tryOut.symbolAliases[b.local] != b.target {
+				continue
+			}
+			if pyHandlersKeepImport(handlers, b.local) && !pyBoundBeforeTry(tryNode, b.local) {
+				kept = append(kept, b)
+			}
+		}
+	}
+	if len(kept) == 0 {
+		return joined
+	}
+	var out *pyEnv
+	if joined == nil {
+		out = before.empty()
+	} else {
+		out = joined.clone()
+	}
+	for _, b := range kept {
+		delete(out.moduleAliases, b.local)
+		delete(out.symbolAliases, b.local)
+		if b.module {
+			out.moduleAliases[b.local] = b.target
+		} else {
+			out.symbolAliases[b.local] = b.target
+		}
+	}
+	return out
+}
+
+func pyIsImportErrorHandler(h syntax.Node) bool {
+	if !h.Valid() || h.Kind() != syntax.Handler {
+		return false
+	}
+	types := h.All(syntax.PartTypes)
+	if len(types) == 0 {
+		return false
+	}
+	for _, t := range types {
+		if t.Kind() != syntax.Name || (t.Name() != "ImportError" && t.Name() != "ModuleNotFoundError") {
+			return false
+		}
+	}
+	return true
+}
+
+func pyHandlersKeepImport(handlers []syntax.Node, name string) bool {
+	for _, h := range handlers {
+		if pyNodeBindsName(h, name) {
+			return false
+		}
+		hBody := h.One(syntax.PartBody)
+		if !hBody.Valid() {
+			continue
+		}
+		for _, stmt := range hBody.All(syntax.PartItems) {
+			if pyIsAssignNone(stmt, name) {
+				continue
+			}
+			if pyNodeAssignsName(stmt, name) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func pyIsAssignNone(n syntax.Node, name string) bool {
+	if !n.Valid() || n.Kind() != syntax.Binding {
+		return false
+	}
+	targets := n.All(syntax.PartTargets)
+	if len(targets) != 1 || !targets[0].Valid() || targets[0].Kind() != syntax.Name || targets[0].Name() != name {
+		return false
+	}
+	v := n.One(syntax.PartValues)
+	return v.Valid() && v.Kind() == syntax.Literal && v.Attr(syntax.AttrForm) == "null"
+}
+
+func pyBoundBeforeTry(tryNode syntax.Node, name string) bool {
+	cur := tryNode
+	for cur.Valid() {
+		p := cur.Parent()
+		if !p.Valid() {
+			return false
+		}
+		for _, prev := range p.All(syntax.PartItems) {
+			if prev == cur {
+				break
+			}
+			if pyNodeAssignsName(prev, name) {
+				return true
+			}
+		}
+		if (p.Kind() == syntax.Loop || p.Kind() == syntax.Handler) && pyNodeBindsName(p, name) {
+			return true
+		}
+		if p.Kind() == syntax.Function {
+			for _, param := range p.All(syntax.PartParameters) {
+				if pyNodeBindsName(param, name) {
+					return true
+				}
+			}
+			return false
+		}
+		cur = p
+	}
+	return false
 }
 
 func pyNodeBindsName(n syntax.Node, name string) bool {
