@@ -20,6 +20,12 @@ var processExecTargets = []invariants.Identity{
 	{Pkg: "os", Name: "StartProcess"},
 }
 
+var forbiddenProcessPackages = []string{
+	"syscall",
+	"plugin",
+	"golang.org/x/sys",
+}
+
 var forbiddenNetworkPackages = []string{
 	"net",
 	"net/http",
@@ -50,6 +56,7 @@ var forbiddenWriteTargets = []invariants.Identity{
 	{Pkg: "os", Name: "Chtimes"},
 	{Pkg: "os", Name: "CopyFS"},
 	{Pkg: "os", Name: "Truncate"},
+	{Pkg: "os", Name: "NewFile"},
 	{Pkg: "os", Recv: "File", Name: "Chmod"},
 	{Pkg: "os", Recv: "File", Name: "Chown"},
 	{Pkg: "os", Recv: "File", Name: "Truncate"},
@@ -72,12 +79,28 @@ var forbiddenWriteTargets = []invariants.Identity{
 	{Pkg: "io/ioutil", Name: "TempDir"},
 }
 
+func isSubpackage(p, root string) bool {
+	return p == root || strings.HasPrefix(p, root+"/")
+}
+
 func isNetworkPackage(p string) bool {
 	if p == "net" {
 		return true
 	}
 	for _, known := range forbiddenNetworkPackages[1:] {
-		if p == known || strings.HasPrefix(p, known+"/") {
+		if isSubpackage(p, known) {
+			return true
+		}
+	}
+	return false
+}
+
+func forbiddenProcessImport(rel, p string) bool {
+	if p == "os/exec" {
+		return rel != "internal/core/git.go"
+	}
+	for _, pkg := range forbiddenProcessPackages {
+		if isSubpackage(p, pkg) {
 			return true
 		}
 	}
@@ -94,6 +117,9 @@ var Family = invariants.Family{
 			Anchors: []invariants.Anchor{invariants.Package("internal/core")},
 			Check: func(r *invariants.Run) {
 				for _, f := range r.GoFiles(invariants.Production, ".") {
+					if strings.HasPrefix(f.Rel, "test/") {
+						continue
+					}
 					for _, spec := range f.Syntax().Imports {
 						p, err := strconv.Unquote(spec.Path.Value)
 						if err != nil {
@@ -125,6 +151,20 @@ var Family = invariants.Family{
 				arch.ExclusiveOwner(r, "git_door_exec", productionScope, processExecTargets,
 					arch.Func(invariants.Identity{Pkg: corePkg, Name: "gitCommand"}, "permanent: gitCommand starts Git with a restricted environment and fixed executable."),
 				)
+				for _, f := range r.GoFiles(invariants.Production, ".") {
+					if strings.HasPrefix(f.Rel, "test/") {
+						continue
+					}
+					for _, spec := range f.Syntax().Imports {
+						p, err := strconv.Unquote(spec.Path.Value)
+						if err != nil {
+							continue
+						}
+						if forbiddenProcessImport(f.Rel, p) {
+							r.ReportAt(spec.Pos(), invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: f.Rel + ":" + p}, "imports %s", p)
+						}
+					}
+				}
 			},
 		},
 	},

@@ -75,15 +75,16 @@ func TestShared(t *testing.T) {
 	if got := outline(tree.Root().One(PartItems).One(PartBody)); got != "block(call(name f), spawn(name a))" {
 		t.Errorf("a case that uses a shared selector: got %s", got)
 	}
-	for name, text := range map[string]string{
-		"unknown name":    strings.Replace(base, "use: what", "use: who", 1),
-		"unused":          strings.Replace(base, "{use: what}", "{child: [_expression]}", 1),
-		"use beside more": strings.Replace(base, "{use: what}", "{use: what, at: first}", 1),
-		"use in shared":   strings.Replace(base, "{child: [_expression]}", "{in: [{use: what}]}", 1),
-		"wrong selector":  strings.Replace(base, "[_expression]", "[_expressions]", 1),
+	for name, tc := range map[string]struct{ text, want string }{
+		"unknown name":    {strings.Replace(base, "use: what", "use: who", 1), `there is no shared selector "who"`},
+		"unused":          {strings.Replace(base, "{use: what}", "{child: [_expression]}", 1), "nothing uses what"},
+		"use beside more": {strings.Replace(base, "{use: what}", "{use: what, at: first}", 1), "only when can stand beside use"},
+		"use in shared":   {strings.Replace(base, "{child: [_expression]}", "{in: [{use: what}]}", 1), "a shared selector uses no other"},
+		"wrong selector":  {strings.Replace(base, "[_expression]", "[_expressions]", 1), "the grammar has no kind _expressions"},
 	} {
-		if _, err := load(map[string]string{"x.yaml": text}); err == nil {
-			t.Errorf("%s: no error", name)
+		_, err := load(map[string]string{"x.yaml": tc.text})
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: got err %v, want %q", name, err, tc.want)
 		}
 	}
 }
@@ -113,8 +114,9 @@ func TestInheritedMentions(t *testing.T) {
 	if err := load("  dot: {transparent: none}\n"); err != nil {
 		t.Error(err)
 	}
-	if err := load("  go_statement: {is: spawn, parts: " + more + "}\n"); err == nil {
-		t.Error("an own mention of what the grammar lacks is accepted")
+	const wantErr = `the grammar has no field "absent"`
+	if err := load("  go_statement: {is: spawn, parts: " + more + "}\n"); err == nil || !strings.Contains(err.Error(), wantErr) {
+		t.Errorf("an own mention of what the grammar lacks: got err %v, want %q", err, wantErr)
 	}
 }
 

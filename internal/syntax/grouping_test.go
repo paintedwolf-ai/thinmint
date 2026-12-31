@@ -262,7 +262,7 @@ var surfaces = map[string]*expressions{
 		),
 		allowLoss: []lossRule{
 			{pattern: `await (?:\((?:[^()\n]|\([^()\n]*\))*\)|[^\s()+\-*/%&|^<>=!,]+(?:\([^()\n]*\))?) \*\* [~\-+]*[^\s()+\-*/%&|^<>=!,]+(?:\([^()\n]*\))?`, kind: lossEither}, // tree-sitter-python grammar limit on await ** (including unparenthesized calls and RHS)
-			{pattern: `^[^\n]*& ~g\[T\]\(d\)$`, kind: lossEither}, // tree-sitter-python grammar limit on ~ after &
+			{pattern: `^1 \^ \(f\(d\) < g\[T\]\(d\)\) & ~g\[T\]\(d\)$`, kind: lossEither},                                                                                      // tree-sitter-python grammar limit on ~ after &
 		},
 		absent: map[string]string{"<>": "only Python 2 has it"},
 	},

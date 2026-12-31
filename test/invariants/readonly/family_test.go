@@ -39,14 +39,60 @@ func TestNoNetworkImports(t *testing.T) {
 
 	t.Run("seeded network import fails", func(t *testing.T) {
 		t.Parallel()
-		files := snibtest.With(cleanTree, map[string]string{
-			"internal/core/fetch.go": "package core\n\nimport _ \"net/http\"\n",
-		})
-		c := snibtest.Fixture(t, invariants.Layout, "", files)
-		defer c.Close()
-		res := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/core/fetch.go", 3, 8, invariants.ID{Call: "network_imports", Finding: "forbidden_import", Key: "internal/core/fetch.go:net/http"})
+		for _, tc := range []struct {
+			name string
+			path string
+			src  string
+			line int
+			col  int
+			key  string
+		}{
+			{
+				name: "exact net",
+				path: "internal/core/dial.go",
+				src:  "package core\n\nimport _ \"net\"\n",
+				line: 3, col: 8,
+				key: "internal/core/dial.go:net",
+			},
+			{
+				name: "net/http subpackage",
+				path: "internal/core/fetch.go",
+				src:  "package core\n\nimport _ \"net/http\"\n",
+				line: 3, col: 8,
+				key: "internal/core/fetch.go:net/http",
+			},
+			{
+				name: "nested net/http/httptest subpackage",
+				path: "internal/core/fake.go",
+				src:  "package core\n\nimport _ \"net/http/httptest\"\n",
+				line: 3, col: 8,
+				key: "internal/core/fake.go:net/http/httptest",
+			},
+			{
+				name: "crypto/tls",
+				path: "internal/core/tls.go",
+				src:  "package core\n\nimport _ \"crypto/tls\"\n",
+				line: 3, col: 8,
+				key: "internal/core/tls.go:crypto/tls",
+			},
+			{
+				name: "single-platform file",
+				path: "internal/core/darwin_net.go",
+				src:  "//go:build darwin && arm64\n\npackage core\n\nimport _ \"net/rpc\"\n",
+				line: 5, col: 8,
+				key: "internal/core/darwin_net.go:net/rpc",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				files := snibtest.With(cleanTree, map[string]string{tc.path: tc.src})
+				c := snibtest.Fixture(t, invariants.Layout, "", files)
+				defer c.Close()
+				res := invariants.Evaluate(c, rule)
+				snibtest.Expect(t, res, snibtest.Violates, 1)
+				snibtest.ExpectSite(t, res.Violations, tc.path, tc.line, tc.col, invariants.ID{Call: "network_imports", Finding: "forbidden_import", Key: tc.key})
+			})
+		}
 	})
 }
 
@@ -61,16 +107,62 @@ func TestNoFilesystemWrites(t *testing.T) {
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 	})
 
-	t.Run("seeded WriteFile fails", func(t *testing.T) {
+	t.Run("seeded write references fail", func(t *testing.T) {
 		t.Parallel()
-		files := snibtest.With(cleanTree, map[string]string{
-			"internal/core/write.go": "package core\n\nimport \"os\"\n\nfunc save(p string) error { return os.WriteFile(p, nil, 0o600) }\n",
-		})
-		c := snibtest.Fixture(t, invariants.Layout, "", files)
-		defer c.Close()
-		res := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/core/write.go", 5, 39, invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: "internal/core/write.go:save:os.WriteFile"})
+		for _, tc := range []struct {
+			name string
+			path string
+			src  string
+			line int
+			col  int
+			key  string
+		}{
+			{
+				name: "os.WriteFile",
+				path: "internal/core/write.go",
+				src:  "package core\n\nimport \"os\"\n\nfunc save(p string) error { return os.WriteFile(p, nil, 0o600) }\n",
+				line: 5, col: 39,
+				key: "internal/core/write.go:save:os.WriteFile",
+			},
+			{
+				name: "File.Chmod",
+				path: "internal/core/chmod.go",
+				src:  "package core\n\nimport \"os\"\n\nfunc perm(f *os.File) error { return f.Chmod(0o600) }\n",
+				line: 5, col: 40,
+				key: "internal/core/chmod.go:perm:(os.File).Chmod",
+			},
+			{
+				name: "Root.WriteFile",
+				path: "internal/core/rootwrite.go",
+				src:  "package core\n\nimport \"os\"\n\nfunc put(r *os.Root) error { return r.WriteFile(\"x\", nil, 0o600) }\n",
+				line: 5, col: 39,
+				key: "internal/core/rootwrite.go:put:(os.Root).WriteFile",
+			},
+			{
+				name: "os.NewFile",
+				path: "internal/core/newfile.go",
+				src:  "package core\n\nimport \"os\"\n\nfunc wrap(fd uintptr) *os.File { return os.NewFile(fd, \"x\") }\n",
+				line: 5, col: 44,
+				key: "internal/core/newfile.go:wrap:os.NewFile",
+			},
+			{
+				name: "single-platform file",
+				path: "internal/core/darwin_write.go",
+				src:  "//go:build darwin && arm64\n\npackage core\n\nimport \"os\"\n\nfunc wipe(p string) error { return os.Remove(p) }\n",
+				line: 7, col: 39,
+				key: "internal/core/darwin_write.go:wipe:os.Remove",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				files := snibtest.With(cleanTree, map[string]string{tc.path: tc.src})
+				c := snibtest.Fixture(t, invariants.Layout, "", files)
+				defer c.Close()
+				res := invariants.Evaluate(c, rule)
+				snibtest.Expect(t, res, snibtest.Violates, 1)
+				snibtest.ExpectSite(t, res.Violations, tc.path, tc.line, tc.col, invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: tc.key})
+			})
+		}
 	})
 }
 
@@ -85,15 +177,115 @@ func TestProcessesGoThroughTheGitDoor(t *testing.T) {
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 	})
 
-	t.Run("unauthorized exec.Command fails", func(t *testing.T) {
+	t.Run("unauthorized process execution and imports fail", func(t *testing.T) {
 		t.Parallel()
-		files := snibtest.With(cleanTree, map[string]string{
-			"internal/core/run_other.go": "package core\n\nimport \"os/exec\"\n\nfunc bad() { _ = exec.Command(\"echo\") }\n",
-		})
-		c := snibtest.Fixture(t, invariants.Layout, "", files)
-		defer c.Close()
-		res := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/core/run_other.go", 5, 23, invariants.ID{Call: "git_door_exec", Finding: "reference", Key: "internal/core/run_other.go:bad:os/exec.Command"})
+		type wantSite struct {
+			line int
+			col  int
+			id   invariants.ID
+		}
+		for _, tc := range []struct {
+			name  string
+			path  string
+			src   string
+			extra map[string]string
+			sites []wantSite
+		}{
+			{
+				name: "exec.Command",
+				path: "internal/core/run_other.go",
+				src:  "package core\n\nimport \"os/exec\"\n\nfunc bad() { _ = exec.Command(\"echo\") }\n",
+				sites: []wantSite{
+					{line: 5, col: 23, id: invariants.ID{Call: "git_door_exec", Finding: "reference", Key: "internal/core/run_other.go:bad:os/exec.Command"}},
+					{line: 3, col: 8, id: invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/run_other.go:os/exec"}},
+				},
+			},
+			{
+				name: "exec.CommandContext",
+				path: "internal/core/run_ctx.go",
+				src:  "package core\n\nimport (\n\t\"context\"\n\t\"os/exec\"\n)\n\nfunc bad(ctx context.Context) { _ = exec.CommandContext(ctx, \"echo\") }\n",
+				sites: []wantSite{
+					{line: 8, col: 42, id: invariants.ID{Call: "git_door_exec", Finding: "reference", Key: "internal/core/run_ctx.go:bad:os/exec.CommandContext"}},
+					{line: 5, col: 2, id: invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/run_ctx.go:os/exec"}},
+				},
+			},
+			{
+				name: "os.StartProcess",
+				path: "internal/core/start.go",
+				src:  "package core\n\nimport \"os\"\n\nfunc bad() { _, _ = os.StartProcess(\"/bin/true\", nil, nil) }\n",
+				sites: []wantSite{
+					{line: 5, col: 24, id: invariants.ID{Call: "git_door_exec", Finding: "reference", Key: "internal/core/start.go:bad:os.StartProcess"}},
+				},
+			},
+			{
+				name: "os/exec import only",
+				path: "internal/core/exec_imp.go",
+				src:  "package core\n\nimport _ \"os/exec\"\n",
+				sites: []wantSite{
+					{line: 3, col: 8, id: invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/exec_imp.go:os/exec"}},
+				},
+			},
+			{
+				name: "syscall import",
+				path: "internal/core/sys.go",
+				src:  "package core\n\nimport _ \"syscall\"\n",
+				sites: []wantSite{
+					{line: 3, col: 8, id: invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/sys.go:syscall"}},
+				},
+			},
+			{
+				name: "plugin import",
+				path: "internal/core/plug.go",
+				src:  "package core\n\nimport _ \"plugin\"\n",
+				sites: []wantSite{
+					{line: 3, col: 8, id: invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/plug.go:plugin"}},
+				},
+			},
+			{
+				name: "golang.org/x/sys subpackage import",
+				path: "internal/core/xsys.go",
+				src:  "package core\n\nimport _ \"golang.org/x/sys/unix\"\n",
+				extra: map[string]string{
+					"go.mod":                 "module example.com/fixture\n\ngo 1.26.12\n\nrequire golang.org/x/sys v0.0.0\n\nreplace golang.org/x/sys => ./test/xsys\n",
+					"test/xsys/go.mod":       "module golang.org/x/sys\n\ngo 1.26.12\n",
+					"test/xsys/unix/unix.go": "package unix\n",
+				},
+				sites: []wantSite{
+					{line: 3, col: 8, id: invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/xsys.go:golang.org/x/sys/unix"}},
+				},
+			},
+			{
+				name: "windows-only syscall import",
+				path: "internal/core/win_sys.go",
+				src:  "//go:build windows\n\npackage core\n\nimport _ \"syscall\"\n",
+				sites: []wantSite{
+					{line: 5, col: 8, id: invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/win_sys.go:syscall"}},
+				},
+			},
+			{
+				name: "windows-only os/exec import",
+				path: "internal/core/win_exec.go",
+				src:  "//go:build windows\n\npackage core\n\nimport _ \"os/exec\"\n",
+				sites: []wantSite{
+					{line: 5, col: 8, id: invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/win_exec.go:os/exec"}},
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				extra := map[string]string{tc.path: tc.src}
+				for k, v := range tc.extra {
+					extra[k] = v
+				}
+				files := snibtest.With(cleanTree, extra)
+				c := snibtest.Fixture(t, invariants.Layout, "", files)
+				defer c.Close()
+				res := invariants.Evaluate(c, rule)
+				snibtest.Expect(t, res, snibtest.Violates, len(tc.sites))
+				for _, site := range tc.sites {
+					snibtest.ExpectSite(t, res.Violations, tc.path, site.line, site.col, site.id)
+				}
+			})
+		}
 	})
 }
