@@ -1,6 +1,7 @@
 package readonly_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib/snibtest"
@@ -33,6 +34,16 @@ func TestNoNetworkImports(t *testing.T) {
 	t.Run("clean tree passes", func(t *testing.T) {
 		t.Parallel()
 		c := snibtest.Fixture(t, invariants.Layout, "", cleanTree)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+
+	t.Run("net/url and go/build/constraint imports pass", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/core/clean_imports.go": "package core\n\nimport (\n\t_ \"go/build/constraint\"\n\t_ \"net/url\"\n)\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 	})
@@ -182,6 +193,9 @@ func TestNoFilesystemWrites(t *testing.T) {
 		if res.Err == nil {
 			t.Fatal("want non-nil Err for unexamined freebsd file, got nil")
 		}
+		if !strings.Contains(res.Err.Error(), "internal/core/freebsd_write.go") {
+			t.Fatalf("want Err naming internal/core/freebsd_write.go, got %v", res.Err)
+		}
 	})
 }
 
@@ -196,21 +210,10 @@ func TestProcessesGoThroughTheGitDoor(t *testing.T) {
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 	})
 
-	t.Run("plain signature returning exec.Cmd in git.go passes", func(t *testing.T) {
+	t.Run("net/url and go/build/constraint imports pass", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanTree, map[string]string{
-			"internal/core/git.go": `package core
-
-import "os/exec"
-
-func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
-	return exec.Command("git", subcmd)
-}
-
-func wrapCommand(cmd *exec.Cmd) *exec.Cmd {
-	return cmd
-}
-`,
+			"internal/core/clean_imports.go": "package core\n\nimport (\n\t_ \"go/build/constraint\"\n\t_ \"net/url\"\n)\n",
 		})
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
@@ -293,6 +296,17 @@ func wrapCommand(cmd *exec.Cmd) *exec.Cmd {
 				},
 			},
 			{
+				name: "module internal/syntax/syntaxtest import",
+				path: "internal/core/usesyntaxtest.go",
+				src:  "package core\n\nimport _ \"example.com/fixture/internal/syntax/syntaxtest\"\n",
+				extra: map[string]string{
+					"internal/syntax/syntaxtest/helper.go": "package syntaxtest\n",
+				},
+				sites: []wantSite{
+					{line: 3, col: 8, id: invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/usesyntaxtest.go:example.com/fixture/internal/syntax/syntaxtest"}},
+				},
+			},
+			{
 				name: "plugin import",
 				path: "internal/core/plug.go",
 				src:  "package core\n\nimport _ \"plugin\"\n",
@@ -330,6 +344,25 @@ func wrapCommand(cmd *exec.Cmd) *exec.Cmd {
 				},
 			},
 			{
+				name: "exec.Command in git.go outside gitCommand",
+				path: "internal/core/git.go",
+				src: `package core
+
+import "os/exec"
+
+func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
+	return exec.Command("git", subcmd)
+}
+
+func other() {
+	_ = exec.Command("echo")
+}
+`,
+				sites: []wantSite{
+					{line: 10, col: 11, id: invariants.ID{Call: "git_door_exec", Finding: "reference", Key: "internal/core/git.go:other:os/exec.Command"}},
+				},
+			},
+			{
 				name: "exec.Cmd composite literal in git.go outside gitCommand",
 				path: "internal/core/git.go",
 				src: `package core
@@ -340,12 +373,12 @@ func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
 	return exec.Command("git", subcmd)
 }
 
-func other() *exec.Cmd {
-	return &exec.Cmd{}
+func other() {
+	_ = &exec.Cmd{}
 }
 `,
 				sites: []wantSite{
-					{line: 10, col: 15, id: invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: "internal/core/git.go:other:os/exec.Cmd"}},
+					{line: 10, col: 12, id: invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: "internal/core/git.go:other:os/exec.Cmd"}},
 				},
 			},
 			{
@@ -359,12 +392,33 @@ func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
 	return exec.Command("git", subcmd)
 }
 
-func other() *exec.Cmd {
-	return new(exec.Cmd)
+func other() {
+	_ = new(exec.Cmd)
 }
 `,
 				sites: []wantSite{
-					{line: 10, col: 18, id: invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: "internal/core/git.go:other:os/exec.Cmd"}},
+					{line: 10, col: 15, id: invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: "internal/core/git.go:other:os/exec.Cmd"}},
+				},
+			},
+			{
+				name: "named result exec.Cmd in git.go outside gitCommand",
+				path: "internal/core/git.go",
+				src: `package core
+
+import "os/exec"
+
+func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
+	return exec.Command("git", subcmd)
+}
+
+func run() (c exec.Cmd, err error) {
+	c.Path = "/bin/sh"
+	err = c.Run()
+	return
+}
+`,
+				sites: []wantSite{
+					{line: 9, col: 20, id: invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: "internal/core/git.go:run:os/exec.Cmd"}},
 				},
 			},
 			{
@@ -397,12 +451,12 @@ func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
 
 type S struct{}
 
-func (s S) gitCommand() *exec.Cmd {
-	return &exec.Cmd{}
+func (s S) gitCommand() {
+	_ = &exec.Cmd{}
 }
 `,
 				sites: []wantSite{
-					{line: 12, col: 15, id: invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: "internal/core/git.go:S.gitCommand:os/exec.Cmd"}},
+					{line: 12, col: 12, id: invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: "internal/core/git.go:S.gitCommand:os/exec.Cmd"}},
 				},
 			},
 		} {

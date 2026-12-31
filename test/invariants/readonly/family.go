@@ -100,7 +100,7 @@ func forbiddenProcessImport(rel, p, mod string) bool {
 	if p == "os/exec" {
 		return rel != "internal/core/git.go"
 	}
-	if mod != "" && isSubpackage(p, mod+"/test") {
+	if mod != "" && (isSubpackage(p, mod+"/test") || isSubpackage(p, mod+"/internal/syntax/syntaxtest")) {
 		return true
 	}
 	for _, pkg := range forbiddenProcessPackages {
@@ -152,7 +152,7 @@ var Family = invariants.Family{
 		},
 		{
 			Name:  "processes-go-through-the-git-door",
-			Claim: "Only gitCommand starts processes, so analysis cannot run arbitrary programs.",
+			Claim: "Only gitCommand creates commands, and no other production file imports a package that starts processes.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/core", "gitCommand"),
 			},
@@ -181,20 +181,10 @@ var Family = invariants.Family{
 						continue
 					}
 					for _, decl := range f.Syntax().Decls {
-						var target ast.Node
-						switch d := decl.(type) {
-						case *ast.FuncDecl:
-							if d.Recv == nil && d.Name.Name == "gitCommand" {
-								continue
-							}
-							target = d.Body
-						default:
-							target = d
-						}
-						if target == nil {
+						if d, ok := decl.(*ast.FuncDecl); ok && d.Recv == nil && d.Name.Name == "gitCommand" {
 							continue
 						}
-						r.RefsTo(f, target, func(ref invariants.Reference) {
+						r.RefsTo(f, decl, func(ref invariants.Reference) {
 							r.ReportAt(ref.Pos, invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: f.Site(ref.Pos) + ":os/exec.Cmd"}, "references os/exec.Cmd outside gitCommand")
 						}, invariants.Identity{Pkg: "os/exec", Name: "Cmd"})
 					}
