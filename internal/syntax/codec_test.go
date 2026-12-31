@@ -18,22 +18,33 @@ func TestCodecs(t *testing.T) {
 		{"js_string", `"\uD83D\uDE00"`, "\U0001F600", true},
 		{"js_string", `"\101"`, "A", true},
 		{"js_string", `"\477"`, "'7", true}, // an octal escape ends before 256
+		{"js_string", `"\n"`, "\n", true},
+		{"js_string", `"\\n"`, `\n`, true},
+		{"js_string", `"\u0041"`, "A", true},
+		{"js_string", `"\\u0041"`, `\u0041`, true},
 		{"js_name", `'a b'`, "a b", true},
 		{"js_name", "a", "a", true},
 		{"jsx_text", "\n  a &amp; b\n  c\n", "a & b c", true},
 		{"jsx_string", `"a &lt; b"`, "a < b", true},
+		{"jsx_string", `"a &amp;lt; b"`, "a &lt; b", true},
 		{"jsx_character", `&amp;`, "&", true},
 		{"jsx_character", `&#65;`, "A", true},
+		{"jsx_character", `&#x41;`, "A", true},
 		{"go_raw", "`\\n`", `\n`, true},
+		{"go_string", `"\\n"`, `\n`, true},
+		{"go_string", `"\n"`, "\n", true},
 	} {
 		pieces, ok := codecs[c.codec].read(literal{text: c.source})
 		if ok != c.ok || len(pieces) != 1 || pieces[0].text != c.want {
 			t.Errorf("%s of %s: got %+v, %v", c.codec, c.source, pieces, ok)
 		}
 	}
-	for codec, source := range map[string]string{"js_string": `"\uD83D"`} {
-		if pieces, ok := codecs[codec].read(literal{text: source}); ok {
-			t.Errorf("%s of %s: got %+v, and it has no exact value", codec, source, pieces)
+	for name, tc := range map[string]struct{ codec, source string }{
+		"lone high surrogate": {"js_string", `"\uD83D"`},
+		"lone low surrogate":  {"js_string", `"\uDC00"`},
+	} {
+		if pieces, ok := codecs[tc.codec].read(literal{text: tc.source}); ok {
+			t.Errorf("%s (%s of %s): got %+v, and it has no exact value", name, tc.codec, tc.source, pieces)
 		}
 	}
 }
