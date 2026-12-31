@@ -16,7 +16,49 @@ func arrayBytes[T width](a arrays[T]) uintptr {
 }
 
 func retainedArrays(tree *Tree) uintptr {
-	return uintptr(cap(tree.blocks))*unsafe.Sizeof(spanBlock{}) + arrayBytes(tree.small) + arrayBytes(tree.large) + uintptr(cap(tree.high))
+	return uintptr(cap(tree.blocks))*unsafe.Sizeof(spanBlock{}) + arrayBytes(tree.small) + arrayBytes(tree.large) + uintptr(cap(tree.high)) + uintptr(cap(tree.comments))*unsafe.Sizeof(Span{})
+}
+
+func TestCommentsCountTowardStorageLimit(t *testing.T) {
+	t.Parallel()
+	const path = "comments.go"
+	s, _ := language.ForPath(path)
+
+	var withComments strings.Builder
+	withComments.WriteString("package p\n")
+	for range 200 {
+		withComments.WriteString("// c\n")
+	}
+	withComments.WriteString("var x = 1\n")
+	commentSrc := []byte(withComments.String())
+
+	want, err := Parse(path, s, commentSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(want.comments) != 200 {
+		t.Fatalf("got %d comments, want 200", len(want.comments))
+	}
+	commentBytes := uint64(cap(want.comments)) * uint64(unsafe.Sizeof(Span{}))
+	if commentBytes == 0 {
+		t.Fatal("expected nonzero comment bytes")
+	}
+	exact := uint64(len(commentSrc)) + uint64(len(want.text)) + uint64(retainedArrays(want))
+
+	// One byte below exact (which includes comments) must fail with ErrStorageLimit.
+	if tree, err := NewStorage(exact-1, ArrayLimit).Parse(path, s, commentSrc); tree != nil || !errors.Is(err, ErrStorageLimit) {
+		t.Fatalf("one byte short of comment-inclusive limit: tree=%t err=%v", tree != nil, err)
+	}
+	// Exact limit succeeds.
+	if _, err := NewStorage(exact, ArrayLimit).Parse(path, s, commentSrc); err != nil {
+		t.Fatalf("at exact comment-inclusive limit: %v", err)
+	}
+	// Control: a near-identical file with blank lines instead of comments fits
+	// inside the budget without comment storage.
+	blankSrc := []byte("package p\n" + strings.Repeat("\n", 200) + "var x = 1\n")
+	if _, err := NewStorage(exact-commentBytes, ArrayLimit).Parse(path, s, blankSrc); err != nil {
+		t.Fatalf("control without comments should fit without comment storage: %v", err)
+	}
 }
 
 func TestFinalStorageAcrossFiles(t *testing.T) {
