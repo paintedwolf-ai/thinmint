@@ -16,7 +16,6 @@ func extractPythonChecks(tree *syntax.Tree) []Check {
 	tracker := newHandlerTracker()
 	w := &pyWalker{
 		tree:        tree,
-		rootEnv:     env,
 		tracker:     tracker,
 		sameFileFns: collectSameFileFnNames(root),
 		out:         &out,
@@ -28,7 +27,6 @@ func extractPythonChecks(tree *syntax.Tree) []Check {
 
 type pyWalker struct {
 	tree        *syntax.Tree
-	rootEnv     *pyEnv
 	tracker     *handlerTracker
 	sameFileFns map[string]bool
 	out         *[]Check
@@ -80,15 +78,18 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 		sub.inSuppressed = false
 		fnEnv := env
 		if fnName != "" {
-			fnEnv = fnEnv.dropNamesIfPresent(pyBoundNames(n))
+			fnEnv = fnEnv.setNames(pyBoundNames(n), pyBinding{})
+		}
+		body := n.One(syntax.PartBody)
+		if body.Valid() {
+			fnEnv = pyUnbindLocalNames(fnEnv, body)
 		}
 		for _, p := range n.All(syntax.PartParameters) {
 			if p.Kind() == syntax.Parameter {
-				fnEnv = fnEnv.dropNamesIfPresent(pyBoundNames(p))
+				fnEnv = fnEnv.setNames(pyBoundNames(p), pyUnknownBinding)
 			}
 		}
-		if body := n.One(syntax.PartBody); body.Valid() {
-			fnEnv = pyDropNestedBindings(fnEnv, body)
+		if body.Valid() {
 			w.walkNode(body, name, classLib, fnEnv, sub)
 		}
 		return
@@ -116,7 +117,7 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 			for _, arm := range n.All(syntax.PartArms) {
 				armEnv := env
 				for _, pat := range arm.All(syntax.PartPatterns) {
-					armEnv = armEnv.dropNamesIfPresent(pyBoundNames(pat))
+					armEnv = armEnv.setNames(pyBoundNames(pat), pyUnknownBinding)
 				}
 				w.walkNode(arm.One(syntax.PartTest), fnName, classLib, armEnv, tc)
 				w.walkNode(arm.One(syntax.PartBody), fnName, classLib, armEnv, tc)
@@ -125,8 +126,8 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 		}
 	case syntax.Loop:
 		body := n.One(syntax.PartBody)
-		bodyEnv := env.dropNamesIfPresent(pyBoundNames(n))
-		elseEnv := pyDropNestedBindings(bodyEnv, body)
+		bodyEnv := env.setNames(pyBoundNames(n), pyUnknownBinding)
+		elseEnv := pyJoinNestedBindings(bodyEnv, body)
 		w.walkNode(n.One(syntax.PartTest), fnName, classLib, env, tc)
 		w.walkNode(n.One(syntax.PartOver), fnName, classLib, env, tc)
 		w.walkNode(body, fnName, classLib, bodyEnv, tc)
@@ -139,9 +140,9 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 		hasElse := n.One(syntax.PartOtherwise).Valid()
 		w.walkNode(tryBody, fnName, classLib, env, sup)
 		tryOut := pyFlowStmt(env, tryBody)
-		handlerBase := pyDropNestedBindings(env, tryBody)
+		handlerBase := pyJoinNestedBindings(env, tryBody)
 		for _, h := range n.All(syntax.PartHandlers) {
-			hEnv := handlerBase.dropNamesIfPresent(pyBoundNames(h))
+			hEnv := handlerBase.setNames(pyBoundNames(h), pyUnknownBinding)
 			if h.Kind() == syntax.Handler && tc.testID != 0 {
 				if errName := extractHandlerErrName(h); errName != "" {
 					if body := h.One(syntax.PartBody); body.Valid() {
@@ -173,13 +174,13 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 		}
 		finallyEnv := handlerBase
 		for _, h := range n.All(syntax.PartHandlers) {
-			finallyEnv = pyDropNestedBindings(finallyEnv, h)
+			finallyEnv = pyJoinNestedBindings(finallyEnv, h)
 		}
 		w.walkNode(n.One(syntax.PartFinally), fnName, classLib, finallyEnv, sup)
 		return
 	case syntax.Resource:
 		// Check if this is a recognized expected-error `with` / `async with` block.
-		if lib := w.expectedErrorLib(n, classLib, env); lib != "" {
+		if lib := w.expectedErrorLib(n, classLib, env, false); lib != "" {
 			// pytest.raises / assertRaises itself counts as a recognized check
 			// (so a file whose only check is `with pytest.raises(...)` is not unread).
 			*w.out = append(*w.out, Check{
@@ -197,13 +198,13 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 					return
 				}
 			}
-		} else if tc.testID != 0 && w.expectedErrorLib(n, classLib, w.rootEnv) != "" {
+		} else if tc.testID != 0 && w.expectedErrorLib(n, classLib, env, true) != "" {
 			// A shadowed expected-error call dropped out of env; keep T410 quiet.
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
 		}
 		sup := tc
 		sup.inSuppressed = true
-		resEnv := env.dropNamesIfPresent(pyBoundNames(n))
+		resEnv := env.setNames(pyBoundNames(n), pyUnknownBinding)
 		for _, item := range n.All(syntax.PartItems) {
 			w.walkNode(item, fnName, classLib, env, sup)
 		}
@@ -224,14 +225,16 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 				posErr = pyCheckReadsErrInCondition(n, assertName, tc.active.errName)
 			}
 			w.tracker.recordCheck(tc.testID, n.Span(), tc.active, posErr)
-			if pyCallFailsTest(n, classLib, env) || pyCheckAlwaysFailsInHandler(n, tc.active) {
+			if pyCallFailsTest(n, classLib, env, false) || pyCheckAlwaysFailsInHandler(n, tc.active) {
 				w.tracker.recordFailCall(tc.active, n.Span())
 			}
 			return
 		}
 		if tc.testID != 0 {
-			if env.expectedErrorCallLib(n, classLib, true) != "" ||
-				w.rootEnv.expectedErrorCallLib(n, classLib, true) != "" ||
+			if pyCallFailsTest(n, classLib, env, true) {
+				w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
+				w.tracker.recordFailCall(tc.active, n.Span())
+			} else if env.expectedErrorCallLib(n, classLib, true, true) != "" ||
 				(tc.active == nil && pyHasAssertPrefix(n.One(syntax.PartCallee))) {
 				w.tracker.recordCheck(tc.testID, n.Span(), tc.active, false)
 			}
@@ -269,25 +272,23 @@ func (w *pyWalker) pySkipsErrorHandler(fn syntax.Node, env *pyEnv) bool {
 		if val.Kind() == syntax.Call {
 			target = val.One(syntax.PartCallee)
 		}
-		if !target.Valid() {
-			continue
-		}
-		switch env.resolveRef(target) {
-		case "hypothesis.given", "pytest.mark.xfail", "unittest.expectedFailure":
+		if env.matchesRef(target, true, func(q string) bool {
+			return q == "hypothesis.given" || q == "pytest.mark.xfail" || q == "unittest.expectedFailure"
+		}) {
 			return true
 		}
 	}
 	return false
 }
 
-func (w *pyWalker) expectedErrorLib(res syntax.Node, classLib string, env *pyEnv) string {
+func (w *pyWalker) expectedErrorLib(res syntax.Node, classLib string, env *pyEnv, allowMayBe bool) string {
 	for _, item := range res.All(syntax.PartItems) {
 		val := item
 		if item.Kind() == syntax.Binding {
 			val = item.One(syntax.PartValues)
 		}
 		if val.Valid() {
-			if lib := env.expectedErrorBlockLib(val, classLib); lib != "" {
+			if lib := env.expectedErrorCallLib(val, classLib, false, allowMayBe); lib != "" {
 				return lib
 			}
 		}
@@ -399,7 +400,7 @@ func pyCheckAlwaysFailsInHandler(n syntax.Node, active *errorHandler) bool {
 	return false
 }
 
-func pyCallFailsTest(n syntax.Node, classLib string, env *pyEnv) bool {
+func pyCallFailsTest(n syntax.Node, classLib string, env *pyEnv, allowMayBe bool) bool {
 	if !n.Valid() || n.Kind() != syntax.Call {
 		return false
 	}
@@ -407,7 +408,7 @@ func pyCallFailsTest(n syntax.Node, classLib string, env *pyEnv) bool {
 	if !callee.Valid() {
 		return false
 	}
-	if env.resolveRef(callee) == "pytest.fail" {
+	if env.matchesRef(callee, allowMayBe, func(q string) bool { return q == "pytest.fail" }) {
 		return true
 	}
 	if classLib != "" && callee.Kind() == syntax.Member {
@@ -424,7 +425,7 @@ func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string, env *pyEnv) (
 	if c, ok := w.asAssertionCheck(n, fnName, classLib, env); ok {
 		return c, true
 	}
-	if !pyCallFailsTest(n, classLib, env) {
+	if !pyCallFailsTest(n, classLib, env, false) {
 		return Check{}, false
 	}
 	lib := classLib

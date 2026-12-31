@@ -638,7 +638,7 @@ func TestPythonNameJoinControls(t *testing.T) {
 	}{
 		// if/else join on imports and bindings.
 		{
-			name: "if_only_import_after_quiet",
+			name: "if_only_import_after_match",
 			src: `def test_x(cond, fn):
     if cond:
         import pytest
@@ -646,7 +646,7 @@ func TestPythonNameJoinControls(t *testing.T) {
         fn()
         assert e.value
 `,
-			rule: "T409", wantMatch: false,
+			rule: "T409", wantMatch: true,
 		},
 		{
 			name: "if_else_both_import_after_match",
@@ -927,7 +927,7 @@ def test_x(_, fn):
 		// Direct module-level `try: import pytest / except ImportError: pytest = None` is preserved;
 		// other module-level branches join properly.
 		{
-			name: "module_if_only_import_pytest_quiet",
+			name: "module_if_only_import_pytest_match",
 			src: `if COND:
     import pytest
 def test_x(fn):
@@ -935,7 +935,7 @@ def test_x(fn):
         fn()
         assert e.value
 `,
-			rule: "T409", wantMatch: false,
+			rule: "T409", wantMatch: true,
 		},
 		{
 			name: "module_if_else_both_import_pytest_match",
@@ -1003,7 +1003,7 @@ def test_x(xs):
 			rule: "T405", wantMatch: false,
 		},
 		{
-			name: "with_import_pytest_swallowed_after_quiet",
+			name: "with_import_pytest_swallowed_after_match",
 			src: `def test_x(ctx, fn):
     with ctx:
         import pytest
@@ -1011,7 +1011,7 @@ def test_x(xs):
         fn()
         assert e.value
 `,
-			rule: "T409", wantMatch: false,
+			rule: "T409", wantMatch: true,
 		},
 		// Loop break/continue in conditional arm and loop else.
 		{
@@ -1187,7 +1187,7 @@ def test_x(s):
 			rule: "T410", wantMatch: false,
 		},
 		{
-			name: "opt_import_hypothesis_given_other_binding_reports_t410",
+			name: "opt_import_hypothesis_given_other_binding_quiet_t410",
 			src: `try:
     from hypothesis import given
 except ImportError:
@@ -1199,7 +1199,149 @@ def test_x(s):
     except ValueError as e:
         assert "boom" in str(e)
 `,
+			rule: "T410", wantMatch: false,
+		},
+		{
+			name: "t410_without_given_import_reports",
+			src: `given = fake
+@given(1)
+def test_x(s):
+    try:
+        ext_call(s)
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
 			rule: "T410", wantMatch: true,
+		},
+		{
+			name: "t410_may_be_pytest_fail_in_try_quiet",
+			src: `import pytest
+pytest = fake
+def test_x(fn):
+    try:
+        fn()
+        pytest.fail("expected error")
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: false,
+		},
+		{
+			name: "t410_no_pytest_import_fail_in_try_reports",
+			src: `pytest = fake
+def test_x(fn):
+    try:
+        fn()
+        pytest.fail("expected error")
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: true,
+		},
+		{
+			name: "t410_may_be_pytest_fail_last_in_handler_quiet",
+			src: `import pytest
+pytest = fake
+def test_x(fn):
+    try:
+        fn()
+    except ValueError as e:
+        assert "boom" in str(e)
+        pytest.fail("bad")
+`,
+			rule: "T410", wantMatch: false,
+		},
+		{
+			name: "t410_no_pytest_import_fail_in_handler_reports",
+			src: `pytest = fake
+def test_x(fn):
+    try:
+        fn()
+    except ValueError as e:
+        assert "boom" in str(e)
+        pytest.fail("bad")
+`,
+			rule: "T410", wantMatch: true,
+		},
+		{
+			name: "t410_may_be_pytest_raises_earlier_quiet",
+			src: `import pytest
+pytest = fake
+def test_x(fn):
+    with pytest.raises(KeyError):
+        fn()
+    try:
+        fn()
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: false,
+		},
+		{
+			name: "t410_no_pytest_import_raises_earlier_reports",
+			src: `pytest = fake
+def test_x(fn):
+    with pytest.raises(KeyError):
+        fn()
+    try:
+        fn()
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: true,
+		},
+		{
+			name: "unittest_mock_try_import_keeps_unittest_t405",
+			src: `import unittest
+try:
+    import unittest.mock
+except ImportError:
+    pass
+class T(unittest.TestCase):
+    def test_a(self):
+        self.assertTrue([1, 2])
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "unittest_mock_with_import_keeps_unittest_t405",
+			src: `import unittest
+with warnings.catch_warnings():
+    import unittest.mock
+class T(unittest.TestCase):
+    def test_a(self):
+        self.assertTrue([1, 2])
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "star_import_in_with_drops_len_quiet",
+			src: `with warnings.catch_warnings():
+    from custom import *
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "star_import_in_try_drops_len_quiet",
+			src: `try:
+    from custom import *
+except ImportError:
+    pass
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "star_import_in_loop_drops_len_quiet",
+			src: `for _ in items:
+    from custom import *
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
 		},
 		{
 			name: "opt_import_handler_binds_other_quiet",
@@ -1215,7 +1357,7 @@ def test_x(fn):
 			rule: "T409", wantMatch: false,
 		},
 		{
-			name: "opt_import_bare_except_quiet",
+			name: "opt_import_bare_except_match",
 			src: `try:
     import pytest
 except:
@@ -1225,10 +1367,10 @@ def test_x(fn):
         fn()
         assert e.value
 `,
-			rule: "T409", wantMatch: false,
+			rule: "T409", wantMatch: true,
 		},
 		{
-			name: "opt_import_bound_before_module_quiet",
+			name: "opt_import_bound_before_module_none_overwrite_match",
 			src: `pytest = fake
 try:
     import pytest
@@ -1239,10 +1381,10 @@ def test_x(fn):
         fn()
         assert e.value
 `,
-			rule: "T409", wantMatch: false,
+			rule: "T409", wantMatch: true,
 		},
 		{
-			name: "opt_import_bound_before_fn_quiet",
+			name: "opt_import_bound_before_fn_none_overwrite_match",
 			src: `def test_x(fn):
     pytest = fake
     try:
@@ -1253,7 +1395,113 @@ def test_x(fn):
         fn()
         assert e.value
 `,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "opt_import_try_except_else_flag_match",
+			src: `try:
+    import pytest
+except ImportError:
+    HAS = False
+else:
+    HAS = True
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "opt_import_try_except_exception_none_match",
+			src: `try:
+    import pytest
+except Exception:
+    pytest = None
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "if_version_info_import_pytest_match",
+			src: `if sys.version_info >= (3, 8):
+    import pytest
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "with_warnings_import_pytest_match",
+			src: `with warnings.catch_warnings():
+    import pytest
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "if_else_different_imports_unknown_quiet",
+			src: `if COND:
+    import pytest
+else:
+    from other import pytest
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
 			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "opt_import_none_before_try_match",
+			src: `pytest = None
+try:
+    import pytest
+except ImportError:
+    pass
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "opt_import_fake_before_try_pass_quiet",
+			src: `pytest = fake
+try:
+    import pytest
+except ImportError:
+    pass
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "opt_import_t410_pytest_fail_in_try_quiet",
+			src: `try:
+    import pytest
+except ImportError:
+    pytest = None
+def test_x(fn):
+    try:
+        fn()
+        pytest.fail("expected error")
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: false,
 		},
 		// with statement may swallow an exception even when its body appears to exit.
 		{
