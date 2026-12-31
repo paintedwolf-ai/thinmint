@@ -457,31 +457,7 @@ func pyApplyBinding(env *pyEnv, n syntax.Node, join bool) *pyEnv {
 		return apply(targets[0].Name(), pyUnknownBinding)
 	}
 	names := pyBoundNames(n)
-	if !join {
-		return env.setNames(names, pyUnknownBinding)
-	}
-	var out *pyEnv
-	for _, name := range names {
-		nb := joinPyBinding(env.names[name], pyUnknownBinding)
-		if nb.kind == pyUnknown && !env.tracked[name] {
-			nb = pyBinding{}
-		}
-		if env.names[name] == nb {
-			continue
-		}
-		if out == nil {
-			out = env.clone()
-		}
-		if nb.kind == pyUnbound {
-			delete(out.names, name)
-		} else {
-			out.names[name] = nb
-		}
-	}
-	if out != nil {
-		return out
-	}
-	return env
+	return env.setNames(names, pyUnknownBinding)
 }
 
 // pyJoinNestedBindings joins env with every binding inside n without descending
@@ -493,7 +469,7 @@ func pyJoinNestedBindings(env *pyEnv, n syntax.Node) *pyEnv {
 	switch n.Kind() {
 	case syntax.Function, syntax.Class:
 		if name := n.Name(); name != "" {
-			env = env.setBinding(name, joinPyBinding(env.names[name], pyUnknownBinding))
+			return env.setBinding(name, pyUnknownBinding)
 		}
 		return env
 	case syntax.Lambda, syntax.Comprehension:
