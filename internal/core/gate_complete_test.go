@@ -334,6 +334,7 @@ func TestPointerCheckUnwrapOtherVar(t *testing.T) {
 		if !errors.Is(errors.Unwrap(other), target) {
 			t.Fatalf("got %v", p)
 		}
+		assert.Equal(t, "x", p.Name)
 	}
 }
 

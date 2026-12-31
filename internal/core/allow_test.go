@@ -669,6 +669,8 @@ test("it_next_above", () => {
   // thinmint: allow T411 intentional
   expect(it.next());
 });
+
+test("it_next_same_line", () => { expect(it.next()); }); // thinmint: allow T411 intentional
 `)
 	assertFindingsExact(t, "js non-test it.next and modified test calls", jsRes.Findings, []wantFinding{
 		{rule: "T411", line: 5, col: 3, status: "allowed"},
@@ -677,9 +679,71 @@ test("it_next_above", () => {
 		{rule: "T411", line: 18, col: 3, status: "allowed"},
 		{rule: "T411", line: 22, col: 3, status: "allowed"},
 		{rule: "T411", line: 27, col: 3, status: "allowed"},
+		{rule: "T411", line: 30, col: 35, status: "allowed"},
 	})
 	if hasAllowNotice(jsRes.Notices, "covers no finding") {
 		t.Errorf("unexpected unused allow notice for JS it.next/it.only/test.concurrent calls: %+v", jsRes.Notices)
+	}
+
+	// (a) testify suite s.Run, (d) mt.Run and wrapped t.Run callback, and (c) one-line Go test with subtest + trailing check.
+	goSubRes := scanAllowFile(t, "subtest_variants_test.go", `package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func (s *MySuite) TestSuiteRun() {
+	// thinmint: allow T405 suite subtest ok
+	s.Run("a", func() {
+		assert.True(s.T(), len(items) >= 0)
+	})
+}
+
+func TestMongoSubtest(t *testing.T) {
+	// thinmint: allow T405 mtest subtest ok
+	mt.Run("a", func(mt *mtest.T) {
+		assert.True(mt, len(items) >= 0)
+	})
+}
+
+func TestWrappedRun(t *testing.T) {
+	// thinmint: allow T405 wrapped subtest ok
+	t.Run("a", wrap(func(t *testing.T) {
+		assert.True(t, len(items) >= 0)
+	}))
+}
+
+func TestX(t *testing.T) { t.Run("a", func(t *testing.T) { ok(t) }); assert.True(t, len(y) >= 0) } // thinmint: allow T405 reason
+`)
+	assertFindingsExact(t, "go subtest variants", goSubRes.Findings, []wantFinding{
+		{rule: "T405", line: 11, col: 3, status: "allowed"},
+		{rule: "T405", line: 18, col: 3, status: "allowed"},
+		{rule: "T405", line: 25, col: 3, status: "allowed"},
+		{rule: "T405", line: 29, col: 70, status: "allowed"},
+	})
+	if hasAllowNotice(goSubRes.Notices, "covers no finding") {
+		t.Errorf("unexpected unused allow notice for Go subtest variants: %+v", goSubRes.Notices)
+	}
+
+	// (b) JS/TS wrapped callback: comment above AND at end of it( line.
+	jsWrapRes := scanAllowFile(t, "wrapped.test.js", `import { expect, it } from "vitest";
+
+// thinmint: allow T411 wrapped above
+it("x", fakeAsync(() => {
+  expect(a());
+}));
+
+it("y", fakeAsync(() => { // thinmint: allow T411 wrapped eol
+  expect(b());
+}));
+`)
+	assertFindingsExact(t, "js wrapped callback", jsWrapRes.Findings, []wantFinding{
+		{rule: "T411", line: 5, col: 3, status: "allowed"},
+		{rule: "T411", line: 9, col: 3, status: "allowed"},
+	})
+	if hasAllowNotice(jsWrapRes.Notices, "covers no finding") {
+		t.Errorf("unexpected unused allow notice for JS wrapped callback: %+v", jsWrapRes.Notices)
 	}
 
 	// Comment targeting a subtest on the same line still falls back to cover a

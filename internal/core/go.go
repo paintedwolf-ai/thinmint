@@ -126,15 +126,22 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		if name == "" {
 			name = fnName
 		}
-		ownTP, tp := goTestingParamInScope(n, tParam, w.testingAliases)
+		ownTP := goTestingParamName(n, w.testingAliases)
+		tp := ownTP
+		if tp == "" && n.Kind() == syntax.Lambda {
+			tp = tParam
+		}
 		fnBindings := maps.Clone(bindings)
-		// Shadow package/object bindings if rebound as a parameter.
+		// Shadow package/object bindings and any outer testing.T param if rebound as a parameter.
 		for _, p := range n.All(syntax.PartParameters) {
 			if p.Kind() != syntax.Parameter {
 				continue
 			}
 			if target := p.One(syntax.PartTarget); target.Valid() && target.Kind() == syntax.Name {
 				shadowGoName(target.Name(), fnBindings)
+				if tp != "" && target.Name() == tp && ownTP != tp {
+					tp = ""
+				}
 			}
 		}
 		sub := tc
@@ -591,29 +598,6 @@ func isTRunCallArg(fn syntax.Node, outerTParam string) bool {
 	name := callee.One(syntax.PartName)
 	return obj.Valid() && obj.Kind() == syntax.Name && obj.Name() == outerTParam &&
 		name.Valid() && name.Name() == "Run"
-}
-
-// goTestingParamInScope returns the testing parameter introduced directly on n
-// (ownTP) and the testing parameter in scope inside n after considering lambda
-// capture and parameter shadowing.
-func goTestingParamInScope(n syntax.Node, outerTP string, testingAliases map[string]bool) (ownTP, tp string) {
-	ownTP = goTestingParamName(n, testingAliases)
-	tp = ownTP
-	if tp == "" && n.Kind() == syntax.Lambda {
-		tp = outerTP
-	}
-	if tp != "" && ownTP != tp {
-		for _, p := range n.All(syntax.PartParameters) {
-			if p.Kind() != syntax.Parameter {
-				continue
-			}
-			if target := p.One(syntax.PartTarget); target.Valid() && target.Kind() == syntax.Name && target.Name() == tp {
-				tp = ""
-				break
-			}
-		}
-	}
-	return ownTP, tp
 }
 
 func goTestingParamName(fn syntax.Node, testingAliases map[string]bool) string {

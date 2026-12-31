@@ -277,6 +277,9 @@ func inOtherTestOnLine(sp syntax.Span, hasSpan bool, target *testRange, tests []
 		if tr == target || tr.startLine != target.startLine {
 			continue
 		}
+		if tr.start <= target.start && target.end <= tr.end {
+			continue
+		}
 		if sp.Start >= tr.start && sp.End <= tr.end {
 			return true
 		}
@@ -285,47 +288,38 @@ func inOtherTestOnLine(sp syntax.Span, hasSpan bool, target *testRange, tests []
 }
 
 func collectTestRanges(tree *syntax.Tree, lineOf func(int) int, lang string) []testRange {
-	var testingAliases map[string]bool
-	if lang == "go" {
-		_, testingAliases = collectGoImports(tree.Root())
-	}
 	var out []testRange
-	var visit func(syntax.Node, string)
-	visit = func(n syntax.Node, tParam string) {
+	var visit func(syntax.Node)
+	visit = func(n syntax.Node) {
 		if !n.Valid() {
 			return
 		}
-		nextTP := tParam
 		switch n.Kind() {
-		case syntax.Function, syntax.Lambda:
-			if lang == "go" {
-				_, nextTP = goTestingParamInScope(n, tParam, testingAliases)
-			}
-			if n.Kind() == syntax.Function {
-				sp := n.Span()
-				if sp.Line > 0 {
-					headerStart := sp.Line
-					var annStarts []int
-					for _, ann := range n.All(syntax.PartAnnotations) {
-						if asp := ann.Span(); asp.Line > 0 {
-							annStarts = append(annStarts, asp.Line)
-							if asp.Line < headerStart {
-								headerStart = asp.Line
-							}
+		case syntax.Function:
+			sp := n.Span()
+			if sp.Line > 0 {
+				headerStart := sp.Line
+				var annStarts []int
+				for _, ann := range n.All(syntax.PartAnnotations) {
+					if asp := ann.Span(); asp.Line > 0 {
+						annStarts = append(annStarts, asp.Line)
+						if asp.Line < headerStart {
+							headerStart = asp.Line
 						}
 					}
-					out = append(out, testRange{
-						headerStart: headerStart,
-						annStarts:   annStarts,
-						startLine:   sp.Line,
-						endLine:     lineOf(sp.End),
-						start:       sp.Start,
-						end:         sp.End,
-					})
 				}
+				out = append(out, testRange{
+					headerStart: headerStart,
+					annStarts:   annStarts,
+					startLine:   sp.Line,
+					endLine:     lineOf(sp.End),
+					start:       sp.Start,
+					end:         sp.End,
+				})
 			}
 		case syntax.Call:
-			if (isWebLang(lang) && isWebTestCall(n)) || (lang == "go" && isGoSubtestCall(n, tParam)) {
+			callee := n.One(syntax.PartCallee)
+			if ((isWebLang(lang) && isWebTestCallee(callee)) || (lang == "go" && isGoRunCallee(callee))) && hasFunctionArg(n) {
 				sp := n.Span()
 				if sp.Line > 0 {
 					out = append(out, testRange{
@@ -339,33 +333,34 @@ func collectTestRanges(tree *syntax.Tree, lineOf func(int) int, lang string) []t
 			}
 		}
 		for _, ch := range n.Children() {
-			visit(ch, nextTP)
+			visit(ch)
 		}
 	}
-	visit(tree.Root(), "")
+	visit(tree.Root())
 	return out
 }
 
-func isGoSubtestCall(n syntax.Node, tParam string) bool {
-	if tParam == "" {
+func isGoRunCallee(callee syntax.Node) bool {
+	if !callee.Valid() || callee.Kind() != syntax.Member {
 		return false
 	}
-	args := n.All(syntax.PartArguments)
-	if len(args) < 2 {
-		return false
-	}
-	v := argValue(args[1])
-	return v.Valid() && (v.Kind() == syntax.Lambda || v.Kind() == syntax.Function) && isTRunCallArg(v, tParam)
+	name := callee.One(syntax.PartName)
+	return name.Valid() && name.Name() == "Run"
 }
 
-func isWebTestCall(n syntax.Node) bool {
-	if !isWebTestCallee(n.One(syntax.PartCallee)) {
-		return false
-	}
-	for _, a := range n.All(syntax.PartArguments) {
+func hasFunctionArg(call syntax.Node) bool {
+	for _, a := range call.All(syntax.PartArguments) {
 		v := argValue(a)
-		if v.Valid() && (v.Kind() == syntax.Lambda || v.Kind() == syntax.Function) {
+		if !v.Valid() {
+			continue
+		}
+		switch v.Kind() {
+		case syntax.Lambda, syntax.Function:
 			return true
+		case syntax.Call:
+			if hasFunctionArg(v) {
+				return true
+			}
 		}
 	}
 	return false
