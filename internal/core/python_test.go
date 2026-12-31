@@ -963,7 +963,7 @@ def test_x(fn):
 `,
 			rule: "T409", wantMatch: false,
 		},
-		// with statement binding order.
+		// with statement binding order and exception swallowing.
 		{
 			name: "with_as_len_shadows_inside_quiet",
 			src: `def test_x(ctx, xs):
@@ -976,6 +976,130 @@ def test_x(fn):
 			name: "with_as_other_keeps_len_match",
 			src: `def test_x(ctx, xs):
     with ctx as other:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "with_raise_after_keeps_len_match",
+			src: `import pytest
+def test_x(xs):
+    with pytest.raises(ValueError):
+        raise ValueError()
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "with_rebind_len_then_raise_after_quiet",
+			src: `import pytest
+def test_x(xs):
+    with pytest.raises(ValueError):
+        len = custom
+        raise ValueError()
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "with_import_pytest_swallowed_after_quiet",
+			src: `def test_x(ctx, fn):
+    with ctx:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		// Loop break/continue in conditional arm and loop else.
+		{
+			name: "for_if_rebind_len_break_after_quiet",
+			src: `def test_x(items, xs):
+    for x in items:
+        if x:
+            len = custom
+            break
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "for_if_rebind_other_break_after_match",
+			src: `def test_x(items, xs):
+    for x in items:
+        if x:
+            other = custom
+            break
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "for_if_rebind_len_continue_else_quiet",
+			src: `def test_x(items, xs):
+    for x in items:
+        if x:
+            len = custom
+            continue
+    else:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "for_if_rebind_other_continue_else_match",
+			src: `def test_x(items, xs):
+    for x in items:
+        if x:
+            other = custom
+            continue
+    else:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		// try/except bindings must be unknown inside finally.
+		{
+			name: "try_rebind_len_in_body_finally_quiet",
+			src: `def test_x(xs):
+    try:
+        len = custom
+    finally:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "try_rebind_other_in_body_finally_match",
+			src: `def test_x(xs):
+    try:
+        other = custom
+    finally:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "try_rebind_len_in_handler_finally_quiet",
+			src: `def test_x(xs):
+    try:
+        pass
+    except Exception:
+        len = custom
+    finally:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "try_rebind_other_in_handler_finally_match",
+			src: `def test_x(xs):
+    try:
+        pass
+    except Exception:
+        other = custom
+    finally:
         assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: true,

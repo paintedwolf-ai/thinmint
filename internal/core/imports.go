@@ -401,20 +401,20 @@ func pyFlowStmt(env *pyEnv, n syntax.Node) *pyEnv {
 		}
 		return joined
 	case syntax.Resource:
-		cur := env.dropNamesIfPresent(pyBoundNames(n))
-		return pyFlowStmt(cur, n.One(syntax.PartBody))
+		before := env.dropNamesIfPresent(pyBoundNames(n))
+		body := n.One(syntax.PartBody)
+		bodyOut := pyFlowStmt(before, body)
+		if bodyOut == nil {
+			bodyOut = pyDropNestedBindings(before, body)
+		}
+		return joinPyEnv(before, bodyOut)
 	case syntax.Loop:
 		body := n.One(syntax.PartBody)
-		bodyEnv := env.dropNamesIfPresent(pyBoundNames(n))
-		bodyOut := pyFlowStmt(bodyEnv, body)
-		if bodyOut == nil {
-			bodyOut = pyDropNestedBindings(bodyEnv, body)
-		}
-		joined := joinPyEnv(env, bodyOut)
+		loopOut := pyDropNestedBindings(env.dropNamesIfPresent(pyBoundNames(n)), body)
 		if elseBody := n.One(syntax.PartOtherwise); elseBody.Valid() {
-			joined = joinPyEnv(joined, pyFlowStmt(joined, elseBody))
+			return joinPyEnv(loopOut, pyFlowStmt(loopOut, elseBody))
 		}
-		return joined
+		return loopOut
 	}
 	return env
 }

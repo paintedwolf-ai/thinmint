@@ -120,11 +120,13 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 			return
 		}
 	case syntax.Loop:
+		body := n.One(syntax.PartBody)
 		bodyEnv := env.dropNamesIfPresent(pyBoundNames(n))
+		elseEnv := pyDropNestedBindings(bodyEnv, body)
 		w.walkNode(n.One(syntax.PartTest), fnName, classLib, env, tc)
 		w.walkNode(n.One(syntax.PartOver), fnName, classLib, env, tc)
-		w.walkNode(n.One(syntax.PartBody), fnName, classLib, bodyEnv, tc)
-		w.walkNode(n.One(syntax.PartOtherwise), fnName, classLib, env, tc)
+		w.walkNode(body, fnName, classLib, bodyEnv, tc)
+		w.walkNode(n.One(syntax.PartOtherwise), fnName, classLib, elseEnv, tc)
 		return
 	case syntax.Try:
 		sup := tc
@@ -165,7 +167,11 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 		if tryOut != nil {
 			w.walkNode(n.One(syntax.PartOtherwise), fnName, classLib, tryOut, sup)
 		}
-		w.walkNode(n.One(syntax.PartFinally), fnName, classLib, env, sup)
+		finallyEnv := handlerBase
+		for _, h := range n.All(syntax.PartHandlers) {
+			finallyEnv = pyDropNestedBindings(finallyEnv, h)
+		}
+		w.walkNode(n.One(syntax.PartFinally), fnName, classLib, finallyEnv, sup)
 		return
 	case syntax.Resource:
 		// Check if this is a recognized expected-error `with` / `async with` block.
