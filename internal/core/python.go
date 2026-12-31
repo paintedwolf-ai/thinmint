@@ -92,11 +92,6 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 		blk := tc
 		blkEnv := env
 		for _, ch := range n.All(syntax.PartItems) {
-			if ch.Kind() == syntax.Import {
-				blkEnv = blkEnv.applyImport(ch)
-			} else if names := pyBoundNames(ch); len(names) > 0 {
-				blkEnv = blkEnv.dropNamesIfPresent(names)
-			}
 			if ch.Kind() != syntax.Binding && blk.inTest && !blk.inSuppressed {
 				if reason, ok := pyDiscardedComparisonReason(ch, blkEnv, !blkEnv.hasBuiltinLen()); ok {
 					*w.out = append(*w.out, newDiscardedCheck(w.tree, fnName, ch.Span(), "python", "py", reason))
@@ -104,11 +99,32 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 				}
 			}
 			w.walkNode(ch, fnName, classLib, blkEnv, blk)
-			switch ch.Kind() {
-			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Resource:
-				blkEnv = pyDropNestedBindings(blkEnv, ch)
+			if next := pyFlowStmt(blkEnv, ch); next != nil {
+				blkEnv = next
+			} else {
+				blkEnv = blkEnv.empty()
 			}
 		}
+		return
+	case syntax.Branch:
+		if n.One(syntax.PartSubject).Valid() {
+			w.walkNode(n.One(syntax.PartSubject), fnName, classLib, env, tc)
+			for _, arm := range n.All(syntax.PartArms) {
+				armEnv := env
+				for _, pat := range arm.All(syntax.PartPatterns) {
+					armEnv = armEnv.dropNamesIfPresent(pyBoundNames(pat))
+				}
+				w.walkNode(arm.One(syntax.PartTest), fnName, classLib, armEnv, tc)
+				w.walkNode(arm.One(syntax.PartBody), fnName, classLib, armEnv, tc)
+			}
+			return
+		}
+	case syntax.Loop:
+		bodyEnv := env.dropNamesIfPresent(pyBoundNames(n))
+		w.walkNode(n.One(syntax.PartTest), fnName, classLib, env, tc)
+		w.walkNode(n.One(syntax.PartOver), fnName, classLib, env, tc)
+		w.walkNode(n.One(syntax.PartBody), fnName, classLib, bodyEnv, tc)
+		w.walkNode(n.One(syntax.PartOtherwise), fnName, classLib, env, tc)
 		return
 	case syntax.Try:
 		sup := tc
@@ -116,7 +132,10 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 		tryBody := n.One(syntax.PartBody)
 		hasElse := n.One(syntax.PartOtherwise).Valid()
 		w.walkNode(tryBody, fnName, classLib, env, sup)
+		tryOut := pyFlowStmt(env, tryBody)
+		handlerBase := pyDropNestedBindings(env, tryBody)
 		for _, h := range n.All(syntax.PartHandlers) {
+			hEnv := handlerBase.dropNamesIfPresent(pyBoundNames(h))
 			if h.Kind() == syntax.Handler && tc.testID != 0 {
 				if errName := extractHandlerErrName(h); errName != "" {
 					if body := h.One(syntax.PartBody); body.Valid() {
@@ -136,14 +155,16 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 						})
 						sub := sup
 						sub.active = hi
-						w.walkNode(body, fnName, classLib, env, sub)
+						w.walkNode(body, fnName, classLib, hEnv, sub)
 						continue
 					}
 				}
 			}
-			w.walkNode(h, fnName, classLib, env, sup)
+			w.walkNode(h, fnName, classLib, hEnv, sup)
 		}
-		w.walkNode(n.One(syntax.PartOtherwise), fnName, classLib, env, sup)
+		if tryOut != nil {
+			w.walkNode(n.One(syntax.PartOtherwise), fnName, classLib, tryOut, sup)
+		}
 		w.walkNode(n.One(syntax.PartFinally), fnName, classLib, env, sup)
 		return
 	case syntax.Resource:
@@ -172,9 +193,11 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 		}
 		sup := tc
 		sup.inSuppressed = true
-		for _, ch := range n.Children() {
-			w.walkNode(ch, fnName, classLib, env, sup)
+		resEnv := env.dropNamesIfPresent(pyBoundNames(n))
+		for _, item := range n.All(syntax.PartItems) {
+			w.walkNode(item, fnName, classLib, env, sup)
 		}
+		w.walkNode(n.One(syntax.PartBody), fnName, classLib, resEnv, sup)
 		return
 	case syntax.Call:
 		if c, ok := w.asCheck(n, fnName, classLib, env); ok {
@@ -313,11 +336,6 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 
 	curEnv := env
 	for i, s := range stmts {
-		if s.Kind() == syntax.Import {
-			curEnv = curEnv.applyImport(s)
-		} else if names := pyBoundNames(s); len(names) > 0 {
-			curEnv = curEnv.dropNamesIfPresent(names)
-		}
 		if isAssertCheck[i] {
 			c, _ := w.asAssertionCheck(s, fnName, classLib, curEnv)
 			c.InExpectedErrorBlock = true
@@ -326,14 +344,15 @@ func (w *pyWalker) walkExpectedErrorBody(stmts []syntax.Node, fnName, classLib, 
 			c.ReadsCaughtError = pyReadsName(s, caughtName)
 			c.CaughtErrorReassignedOrUnread = reassignedOrUnread
 			*w.out = append(*w.out, c)
-			continue
+		} else {
+			// Recurse into nested statements only for T405 (and other nested with blocks),
+			// never granting them T409 facts from this outer block.
+			w.walkNode(s, fnName, classLib, curEnv, testScope{inSuppressed: true})
 		}
-		// Recurse into nested statements only for T405 (and other nested with blocks),
-		// never granting them T409 facts from this outer block.
-		w.walkNode(s, fnName, classLib, curEnv, testScope{inSuppressed: true})
-		switch s.Kind() {
-		case syntax.Branch, syntax.Loop, syntax.Try, syntax.Resource:
-			curEnv = pyDropNestedBindings(curEnv, s)
+		if next := pyFlowStmt(curEnv, s); next != nil {
+			curEnv = next
+		} else {
+			curEnv = curEnv.empty()
 		}
 	}
 }

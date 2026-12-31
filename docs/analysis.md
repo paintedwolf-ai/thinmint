@@ -79,6 +79,7 @@ Quiet cases:
 ## Limitations
 
 - Single-file scope: no cross-file call following, type inference, or value tracking.
+- Python name tracking: statements flow in order within a block (a later binding does not affect earlier checks, and rebinding overwrites the previous meaning). After a compound statement (`if`/`elif`/`else`, `try`/`except`/`else`/`finally`, `match`/`case`, `with`, `for`, `while`), a name keeps its meaning only if every continuing path agrees; paths ending in `return`, `raise`, `break`, or `continue` do not count for what follows (a loop body ending in `break`/`continue` is still joined conservatively). At module level, the exact `try: import pytest / except ImportError: pytest = None` guard still counts `pytest` as `pytest`. `_` is tracked as a normal name (imports, parameters, assignments), while `case _:` is a wildcard pattern that binds nothing. Nested list and tuple `match` patterns bind their names.
 - Helper modules are ignored unless collected by the runner.
 - `T409` is Python-only; Go, JS/TS/TSX, and Rust have no caught-error binding inside the same block.
 - `--changed` compares the base commit against the working tree across runner-collected test files below `--root` by blob OID (no `git diff`, no textconv/filters, isolated Git config/env), deciding old vs new by multiset counts of `(rule, normalized check text)` across all changed files together (preferring same `(path, function)` first). When a file moves into `--root` from outside, the version outside `--root` does not count as old.

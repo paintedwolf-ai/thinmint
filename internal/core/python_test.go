@@ -628,3 +628,370 @@ def test_opaque_after(fn):
 		t.Fatalf("Opaque node after expected-error block must not silence T409: %+v", afterBlock.Findings)
 	}
 }
+
+func TestPythonNameJoinControls(t *testing.T) {
+	cases := []struct {
+		name      string
+		src       string
+		rule      string
+		wantMatch bool
+	}{
+		// if/else join on imports and bindings.
+		{
+			name: "if_only_import_after_quiet",
+			src: `def test_x(cond, fn):
+    if cond:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "if_else_both_import_after_match",
+			src: `def test_x(cond, fn):
+    if cond:
+        import pytest
+    else:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "if_rebind_else_import_after_quiet",
+			src: `def test_x(cond, fn):
+    if cond:
+        pytest = fake
+    else:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "if_return_else_import_after_match",
+			src: `def test_x(cond, fn):
+    if cond:
+        return
+    else:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		// Exiting paths do not affect what follows.
+		{
+			name: "if_rebind_len_then_return_keeps_len",
+			src: `def test_x(cond, xs):
+    if cond:
+        len = custom
+        return
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "if_rebind_len_no_return_drops_len",
+			src: `def test_x(cond, xs):
+    if cond:
+        len = custom
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "if_rebind_len_then_raise_keeps_len",
+			src: `def test_x(cond, xs):
+    if cond:
+        len = custom
+        raise ValueError()
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		// Statement order inside a block.
+		{
+			name: "check_before_rebind_still_reports",
+			src: `def test_x(xs):
+    assert len(xs) >= 0
+    len = custom
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "check_after_rebind_quiet",
+			src: `def test_x(xs):
+    len = custom
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		// try/except/else/finally join.
+		{
+			name: "try_import_except_none_inside_fn_quiet",
+			src: `def test_x(fn):
+    try:
+        import pytest
+    except ImportError:
+        pytest = None
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "try_import_except_return_inside_fn_match",
+			src: `def test_x(fn):
+    try:
+        import pytest
+    except ImportError:
+        return
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "try_else_import_except_import_match",
+			src: `def test_x(fn):
+    try:
+        pass
+    except Exception:
+        import pytest
+    else:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "try_finally_rebind_len_quiet",
+			src: `def test_x(xs):
+    try:
+        pass
+    finally:
+        len = custom
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "try_finally_import_pytest_match",
+			src: `def test_x(fn):
+    try:
+        pass
+    finally:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "try_mid_rebind_then_return_except_pass_quiet",
+			src: `def test_x(xs):
+    try:
+        len = custom
+        return
+    except Exception:
+        pass
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		// Loop continue/break vs return.
+		{
+			name: "for_rebind_len_break_quiet",
+			src: `def test_x(items, xs):
+    for item in items:
+        len = custom
+        break
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "for_len_target_shadows_inside_body_quiet",
+			src: `def test_x(items, xs):
+    for len in items:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		// Underscore as a normal name; case _ as wildcard.
+		{
+			name: "import_pytest_as_underscore_match",
+			src: `import pytest as _
+def test_x(fn):
+    with _.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "import_pytest_as_underscore_rebound_quiet",
+			src: `import pytest as _
+def test_x(fn):
+    _ = other
+    with _.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "import_pytest_as_underscore_case_wildcard_keeps_match",
+			src: `import pytest as _
+def test_x(v, fn):
+    match v:
+        case _:
+            pass
+    with _.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "import_pytest_as_underscore_param_shadows_quiet",
+			src: `import pytest as _
+def test_x(_, fn):
+    with _.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		// Nested list and tuple patterns in match/case.
+		{
+			name: "match_nested_list_tuple_binds_len_quiet",
+			src: `def test_x(v, xs):
+    match v:
+        case [a, (b, len)]:
+            assert len(xs) >= 0
+        case _:
+            pass
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "match_nested_list_tuple_after_quiet",
+			src: `def test_x(v, xs):
+    match v:
+        case [a, (b, len)]:
+            pass
+        case _:
+            pass
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "match_nested_tuple_list_return_keeps_len_match",
+			src: `def test_x(v, xs):
+    match v:
+        case (a, [b, len]):
+            return
+        case _:
+            pass
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "match_nested_list_tuple_other_name_keeps_len_match",
+			src: `def test_x(v, xs):
+    match v:
+        case [a, (b, c)]:
+            assert len(xs) >= 0
+        case _:
+            pass
+`,
+			rule: "T405", wantMatch: true,
+		},
+		// Direct module-level `try: import pytest / except ImportError: pytest = None` is preserved;
+		// other module-level branches join properly.
+		{
+			name: "module_if_only_import_pytest_quiet",
+			src: `if COND:
+    import pytest
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "module_if_else_both_import_pytest_match",
+			src: `if COND:
+    import pytest
+else:
+    import pytest
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "module_guarded_pytest_then_rebind_quiet",
+			src: `try:
+    import pytest
+except ImportError:
+    pytest = None
+pytest = fake
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		// with statement binding order.
+		{
+			name: "with_as_len_shadows_inside_quiet",
+			src: `def test_x(ctx, xs):
+    with ctx as len:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "with_as_other_keeps_len_match",
+			src: `def test_x(ctx, xs):
+    with ctx as other:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fr := scanPy(t, tc.src)
+			if len(fr.Checks) == 0 {
+				t.Fatalf("expected check to be recognized, got 0 checks (unread=%+v)", fr.Unread)
+			}
+			got := hasRule(fr, tc.rule)
+			if got != tc.wantMatch {
+				t.Fatalf("%s=%v, want %v; checks=%d findings=%+v", tc.rule, got, tc.wantMatch, len(fr.Checks), fr.Findings)
+			}
+		})
+	}
+}
