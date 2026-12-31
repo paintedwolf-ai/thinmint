@@ -115,42 +115,49 @@ func TestNoFilesystemWrites(t *testing.T) {
 			src  string
 			line int
 			col  int
-			key  string
+			id   invariants.ID
 		}{
 			{
 				name: "os.WriteFile",
 				path: "internal/core/write.go",
 				src:  "package core\n\nimport \"os\"\n\nfunc save(p string) error { return os.WriteFile(p, nil, 0o600) }\n",
 				line: 5, col: 39,
-				key: "internal/core/write.go:save:os.WriteFile",
+				id: invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: "internal/core/write.go:save:os.WriteFile"},
 			},
 			{
 				name: "File.Chmod",
 				path: "internal/core/chmod.go",
 				src:  "package core\n\nimport \"os\"\n\nfunc perm(f *os.File) error { return f.Chmod(0o600) }\n",
 				line: 5, col: 40,
-				key: "internal/core/chmod.go:perm:(os.File).Chmod",
+				id: invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: "internal/core/chmod.go:perm:(os.File).Chmod"},
 			},
 			{
 				name: "Root.WriteFile",
 				path: "internal/core/rootwrite.go",
 				src:  "package core\n\nimport \"os\"\n\nfunc put(r *os.Root) error { return r.WriteFile(\"x\", nil, 0o600) }\n",
 				line: 5, col: 39,
-				key: "internal/core/rootwrite.go:put:(os.Root).WriteFile",
+				id: invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: "internal/core/rootwrite.go:put:(os.Root).WriteFile"},
 			},
 			{
 				name: "os.NewFile",
 				path: "internal/core/newfile.go",
 				src:  "package core\n\nimport \"os\"\n\nfunc wrap(fd uintptr) *os.File { return os.NewFile(fd, \"x\") }\n",
 				line: 5, col: 44,
-				key: "internal/core/newfile.go:wrap:os.NewFile",
+				id: invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: "internal/core/newfile.go:wrap:os.NewFile"},
 			},
 			{
 				name: "single-platform file",
 				path: "internal/core/darwin_write.go",
 				src:  "//go:build darwin && arm64\n\npackage core\n\nimport \"os\"\n\nfunc wipe(p string) error { return os.Remove(p) }\n",
 				line: 7, col: 39,
-				key: "internal/core/darwin_write.go:wipe:os.Remove",
+				id: invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: "internal/core/darwin_write.go:wipe:os.Remove"},
+			},
+			{
+				name: "windows-only file write",
+				path: "internal/core/windows_write.go",
+				src:  "//go:build windows\n\npackage core\n\nimport \"os\"\n\nfunc wipe(p string) error { return os.Remove(p) }\n",
+				line: 7, col: 39,
+				id: invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: "internal/core/windows_write.go:wipe:os.Remove"},
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -160,9 +167,56 @@ func TestNoFilesystemWrites(t *testing.T) {
 				defer c.Close()
 				res := invariants.Evaluate(c, rule)
 				snibtest.Expect(t, res, snibtest.Violates, 1)
-				snibtest.ExpectSite(t, res.Violations, tc.path, tc.line, tc.col, invariants.ID{Call: "filesystem_writes", Finding: "reference", Key: tc.key})
+				snibtest.ExpectSite(t, res.Violations, tc.path, tc.line, tc.col, tc.id)
 			})
 		}
+	})
+}
+
+func TestPlatformsAreCovered(t *testing.T) {
+	t.Parallel()
+	rule := snibtest.Bare(snibtest.Rule(t, readonly.Family, "platforms-are-covered"))
+
+	t.Run("covered platforms pass", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name  string
+			extra map[string]string
+		}{
+			{name: "clean tree"},
+			{
+				name: "darwin arm64 file",
+				extra: map[string]string{
+					"internal/core/darwin_only.go": "//go:build darwin && arm64\n\npackage core\n",
+				},
+			},
+			{
+				name: "windows file",
+				extra: map[string]string{
+					"internal/core/windows_only.go": "//go:build windows\n\npackage core\n",
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				files := snibtest.With(cleanTree, tc.extra)
+				c := snibtest.Fixture(t, invariants.Layout, "", files)
+				defer c.Close()
+				snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+			})
+		}
+	})
+
+	t.Run("uncovered platform file violates", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/core/freebsd_write.go": "//go:build freebsd\n\npackage core\n\nimport \"os\"\n\nfunc wipe(p string) error { return os.Remove(p) }\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		snibtest.Expect(t, res, snibtest.Violates, 1)
+		snibtest.ExpectSite(t, res.Violations, "internal/core/freebsd_write.go", 3, 1, invariants.ID{Call: "platform_coverage", Finding: "uncovered_file", Key: "internal/core/freebsd_write.go"})
 	})
 }
 
@@ -173,6 +227,27 @@ func TestProcessesGoThroughTheGitDoor(t *testing.T) {
 	t.Run("clean tree passes", func(t *testing.T) {
 		t.Parallel()
 		c := snibtest.Fixture(t, invariants.Layout, "", cleanTree)
+		defer c.Close()
+		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
+	})
+
+	t.Run("plain signature returning exec.Cmd in git.go passes", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/core/git.go": `package core
+
+import "os/exec"
+
+func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
+	return exec.Command("git", subcmd)
+}
+
+func wrapCommand(cmd *exec.Cmd) *exec.Cmd {
+	return cmd
+}
+`,
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
 	})
@@ -270,6 +345,44 @@ func TestProcessesGoThroughTheGitDoor(t *testing.T) {
 					{line: 5, col: 8, id: invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/win_exec.go:os/exec"}},
 				},
 			},
+			{
+				name: "exec.Cmd composite literal in git.go outside gitCommand",
+				path: "internal/core/git.go",
+				src: `package core
+
+import "os/exec"
+
+func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
+	return exec.Command("git", subcmd)
+}
+
+func other() *exec.Cmd {
+	return &exec.Cmd{}
+}
+`,
+				sites: []wantSite{
+					{line: 10, col: 15, id: invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: "internal/core/git.go:other:os/exec.Cmd"}},
+				},
+			},
+			{
+				name: "new(exec.Cmd) in git.go outside gitCommand",
+				path: "internal/core/git.go",
+				src: `package core
+
+import "os/exec"
+
+func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
+	return exec.Command("git", subcmd)
+}
+
+func other() *exec.Cmd {
+	return new(exec.Cmd)
+}
+`,
+				sites: []wantSite{
+					{line: 10, col: 18, id: invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: "internal/core/git.go:other:os/exec.Cmd"}},
+				},
+			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -287,5 +400,19 @@ func TestProcessesGoThroughTheGitDoor(t *testing.T) {
 				}
 			})
 		}
+	})
+
+	t.Run("cgo import is reported and fails closed", func(t *testing.T) {
+		t.Parallel()
+		files := snibtest.With(cleanTree, map[string]string{
+			"internal/core/cgo.go": "package core\n\nimport \"C\"\n",
+		})
+		c := snibtest.Fixture(t, invariants.Layout, "", files)
+		defer c.Close()
+		res := invariants.Evaluate(c, rule)
+		if res.Err == nil {
+			t.Fatal("want non-nil Err for unexamined cgo file, got nil")
+		}
+		snibtest.ExpectSite(t, res.Violations, "internal/core/cgo.go", 3, 8, invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/cgo.go:C"})
 	})
 }

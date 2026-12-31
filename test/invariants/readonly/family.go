@@ -2,9 +2,14 @@
 package readonly
 
 import (
+	"go/ast"
+	"go/build"
+	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/paintedwolf-ai/snib"
 	"github.com/paintedwolf-ai/snib/arch"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
 )
@@ -21,6 +26,7 @@ var processExecTargets = []invariants.Identity{
 }
 
 var forbiddenProcessPackages = []string{
+	"C",
 	"syscall",
 	"plugin",
 	"golang.org/x/sys",
@@ -107,6 +113,26 @@ func forbiddenProcessImport(rel, p string) bool {
 	return false
 }
 
+func matchesAnyContext(root, rel string, contexts []snib.BuildContext) (bool, error) {
+	dir := filepath.Join(root, filepath.FromSlash(path.Dir(rel)))
+	name := path.Base(rel)
+	for _, bc := range contexts {
+		ctx := build.Default
+		ctx.GOOS = bc.GOOS
+		ctx.GOARCH = bc.GOARCH
+		ctx.BuildTags = bc.Tags
+		ctx.CgoEnabled = bc.Cgo
+		match, err := ctx.MatchFile(dir, name)
+		if err != nil {
+			return false, err
+		}
+		if match {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // Family is the read-only invariant table.
 var Family = invariants.Family{
 	Name: "read-only",
@@ -141,16 +167,31 @@ var Family = invariants.Family{
 			},
 		},
 		{
+			Name:    "platforms-are-covered",
+			Claim:   "Every production Go file matches at least one build context in invariants.Layout.Contexts.",
+			Anchors: []invariants.Anchor{invariants.Package("internal/core")},
+			Check: func(r *invariants.Run) {
+				for _, f := range r.GoFiles(invariants.Production, ".") {
+					if strings.HasPrefix(f.Rel, "test/") {
+						continue
+					}
+					matched, err := matchesAnyContext(r.Corpus.Root(), f.Rel, invariants.Layout.Contexts)
+					if err != nil {
+						r.Fatalf("match build context for %s: %v", f.Rel, err)
+					}
+					if !matched {
+						r.ReportAt(f.Syntax().Package, invariants.ID{Call: "platform_coverage", Finding: "uncovered_file", Key: f.Rel}, "matches no build context in invariants.Layout.Contexts")
+					}
+				}
+			},
+		},
+		{
 			Name:  "processes-go-through-the-git-door",
 			Claim: "Only gitCommand starts processes, so analysis cannot run arbitrary programs.",
 			Anchors: []invariants.Anchor{
 				invariants.Func("internal/core", "gitCommand"),
 			},
 			Check: func(r *invariants.Run) {
-				corePkg := r.Go().Pkg("internal/core")
-				arch.ExclusiveOwner(r, "git_door_exec", productionScope, processExecTargets,
-					arch.Func(invariants.Identity{Pkg: corePkg, Name: "gitCommand"}, "permanent: gitCommand starts Git with a restricted environment and fixed executable."),
-				)
 				for _, f := range r.GoFiles(invariants.Production, ".") {
 					if strings.HasPrefix(f.Rel, "test/") {
 						continue
@@ -163,6 +204,33 @@ var Family = invariants.Family{
 						if forbiddenProcessImport(f.Rel, p) {
 							r.ReportAt(spec.Pos(), invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: f.Rel + ":" + p}, "imports %s", p)
 						}
+					}
+				}
+				corePkg := r.Go().Pkg("internal/core")
+				arch.ExclusiveOwner(r, "git_door_exec", productionScope, processExecTargets,
+					arch.Func(invariants.Identity{Pkg: corePkg, Name: "gitCommand"}, "permanent: gitCommand starts Git with a restricted environment and fixed executable."),
+				)
+				for _, f := range r.GoFiles(invariants.Production, ".") {
+					if f.Rel != "internal/core/git.go" {
+						continue
+					}
+					for _, decl := range f.Syntax().Decls {
+						var target ast.Node
+						switch d := decl.(type) {
+						case *ast.FuncDecl:
+							if d.Recv == nil && d.Name.Name == "gitCommand" {
+								continue
+							}
+							target = d.Body
+						default:
+							target = d
+						}
+						if target == nil {
+							continue
+						}
+						r.RefsTo(f, target, func(ref invariants.Reference) {
+							r.ReportAt(ref.Pos, invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: f.Site(ref.Pos) + ":os/exec.Cmd"}, "references os/exec.Cmd outside gitCommand")
+						}, invariants.Identity{Pkg: "os/exec", Name: "Cmd"})
 					}
 				}
 			},
