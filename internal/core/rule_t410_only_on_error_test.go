@@ -793,6 +793,201 @@ fn panic_only() {
 	}
 }
 
+func TestT410HelperVisibilityAllLanguages(t *testing.T) {
+	cases := []struct {
+		name      string
+		file      string
+		src       string
+		wantCount int
+	}{
+		{
+			name: "py_nested_in_other_fn_does_not_suppress",
+			file: "test_vis.py",
+			src: `def other():
+    def helper():
+        return 1
+
+def test_x():
+    try:
+        helper()
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			wantCount: 1,
+		},
+		{
+			name: "py_top_level_helper_suppresses",
+			file: "test_vis.py",
+			src: `def helper():
+    return 1
+
+def test_x():
+    try:
+        helper()
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			wantCount: 0,
+		},
+		{
+			name: "py_self_method_stays_quiet",
+			file: "test_vis.py",
+			src: `class TestCase:
+    def helper(self):
+        return 1
+
+    def test_x(self):
+        try:
+            self.helper()
+        except ValueError as e:
+            assert "boom" in str(e)
+`,
+			wantCount: 0,
+		},
+		{
+			name: "go_nested_in_other_fn_does_not_suppress",
+			file: "vis_test.go",
+			src: `package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func other() {
+	helper := func() error { return nil }
+	_ = helper
+}
+
+func TestX(t *testing.T) {
+	err := helper()
+	if err != nil {
+		assert.Equal(t, "boom", err.Error())
+	}
+}
+`,
+			wantCount: 1,
+		},
+		{
+			name: "go_top_level_helper_suppresses",
+			file: "vis_test.go",
+			src: `package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func helper() error { return nil }
+
+func TestX(t *testing.T) {
+	err := helper()
+	if err != nil {
+		assert.Equal(t, "boom", err.Error())
+	}
+}
+`,
+			wantCount: 0,
+		},
+		{
+			name: "js_nested_in_other_fn_does_not_suppress",
+			file: "vis.test.js",
+			src: `import { expect, test } from "vitest";
+
+function other() {
+  function helper() { return 1; }
+  return helper;
+}
+
+test("x", () => {
+  try {
+    helper();
+  } catch (e) {
+    expect(e.message).toBe("boom");
+  }
+});
+`,
+			wantCount: 1,
+		},
+		{
+			name: "js_describe_helper_suppresses",
+			file: "vis.test.js",
+			src: `import { describe, expect, test } from "vitest";
+
+describe("s", () => {
+  const helper = () => 1;
+  test("x", () => {
+    try {
+      helper();
+    } catch (e) {
+      expect(e.message).toBe("boom");
+    }
+  });
+});
+`,
+			wantCount: 0,
+		},
+		{
+			name: "js_this_method_stays_quiet",
+			file: "vis.test.js",
+			src: `import { expect, test } from "vitest";
+
+test("x", () => {
+  try {
+    this.helper();
+  } catch (e) {
+    expect(e.message).toBe("boom");
+  }
+});
+`,
+			wantCount: 0,
+		},
+		{
+			name: "rs_nested_in_other_fn_does_not_suppress",
+			file: "vis.rs",
+			src: `fn other() {
+    fn helper() -> Result<(), String> { Ok(()) }
+    let _ = helper();
+}
+
+#[test]
+fn x() {
+    if let Err(e) = helper() {
+        assert!(e.contains("boom"));
+    }
+}
+`,
+			wantCount: 1,
+		},
+		{
+			name: "rs_mod_helper_suppresses",
+			file: "vis.rs",
+			src: `#[cfg(test)]
+mod tests {
+    fn helper() -> Result<(), String> { Ok(()) }
+
+    #[test]
+    fn x() {
+        if let Err(e) = helper() {
+            assert!(e.contains("boom"));
+        }
+    }
+}
+`,
+			wantCount: 0,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res := scanLang(t, tc.file, tc.src, WebConfig{HasVitest: true})
+			if got := countRule(res, "T410"); got != tc.wantCount {
+				t.Fatalf("T410 findings = %d, want %d (all=%+v)", got, tc.wantCount, res.Findings)
+			}
+		})
+	}
+}
+
 func TestT410HandlerAlwaysFailsAllLanguages(t *testing.T) {
 	// Go: TestRegisterMany (quiet), early return before t.Errorf (reported), t.Fatal inside if (reported).
 	goQuiet := scanAllowFile(t, "fail_quiet_test.go", `package p

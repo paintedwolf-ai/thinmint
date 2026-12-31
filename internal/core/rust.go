@@ -21,7 +21,6 @@ func extractRustChecks(tree *syntax.Tree) []Check {
 		tree:             tree,
 		hasCustomMatches: hasCustom,
 		tracker:          tracker,
-		sameFileFns:      collectSameFileFnNames(root),
 		out:              &out,
 	}
 	w.walkNode(root, "", inTestsDir, testScope{})
@@ -33,7 +32,6 @@ type rustWalker struct {
 	tree             *syntax.Tree
 	hasCustomMatches bool
 	tracker          *handlerTracker
-	sameFileFns      map[string]bool
 	out              *[]Check
 }
 
@@ -60,17 +58,16 @@ func (w *rustWalker) walkNode(n syntax.Node, fnName string, inTestScope bool, tc
 					body := arms[0].One(syntax.PartBody)
 					if body.Valid() {
 						h := w.tracker.addHandler(&errorHandler{
-							testID:      tc.testID,
-							testRoot:    tc.testRoot,
-							stmt:        n,
-							handler:     body,
-							body:        body,
-							errName:     errName,
-							lang:        "rs",
-							fnName:      fnName,
-							hasElse:     len(arms) > 1,
-							inNestedFn:  tc.inNested || tc.active != nil,
-							sameFileFns: w.sameFileFns,
+							testID:     tc.testID,
+							testRoot:   tc.testRoot,
+							stmt:       n,
+							handler:    body,
+							body:       body,
+							errName:    errName,
+							lang:       "rs",
+							fnName:     fnName,
+							hasElse:    len(arms) > 1,
+							inNestedFn: tc.inNested || tc.active != nil,
 						})
 						w.walkNode(arms[0].One(syntax.PartTest), fnName, inTestScope, tc)
 						sub := tc

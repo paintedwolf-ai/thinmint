@@ -55,9 +55,9 @@ Quiet cases:
 - The handler unconditionally fails with `raise` or `throw` (all languages; `return` is not a failure).
 - The `try` body directly executes `raise` or `throw` (Python, JS/TS/TSX).
 - Any call, `raise`, or `throw` occurs after the error statement up to the end of the test, including in a `finally` block (all languages; assignments in `finally` do not suppress).
-- A same-file helper function call or a `self.` / `this.` / `cls.` method call occurs outside the handler (all languages).
+- A visible same-file helper function call or a `self.` / `this.` / `cls.` method call occurs outside the handler (all languages). A nested function of the same name inside another function does not count.
 - The error statement has an `else` clause, is nested in an unconditional loop or inner function, or the test contains opaque or lost syntax (all languages).
-- In Go, the handler does not prove the checked value is an error (requires 0-arg `x.Error()`, `errors.Is`/`errors.As` on the bound `"errors"` import, or testify `Error`/`ErrorIs`/`ErrorAs`/`ErrorContains`/`EqualError` on the checked argument).
+- In Go, the handler does not prove the checked value is an error (requires 0-arg `x.Error()`, `errors.Is`/`errors.As` on `x` or nested `errors.Unwrap(x)` through the bound `"errors"` import, or testify `Error`/`ErrorIs`/`ErrorAs`/`ErrorContains`/`EqualError` on the checked argument).
 - In JS/TS/TSX, the handler calls the test callback parameter.
 
 ### T411 (`Discarded check`) — Python, Go, JS/TS/TSX, Rust

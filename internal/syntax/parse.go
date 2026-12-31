@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"unsafe"
 
 	ts "github.com/odvcencio/gotreesitter"
 
@@ -90,7 +91,9 @@ func (c *converter) finish(s *language.Surface, root item) (*Tree, error) {
 	if !size.reserve(budget) {
 		return nil, ErrArrayLimit
 	}
-	if err := budget.storage.Reserve(uint64(before-budget.bytes) + uint64(len(c.source))); err != nil {
+	c.comments = slices.Clip(c.comments)
+	commentBytes := uint64(cap(c.comments)) * uint64(unsafe.Sizeof(Span{}))
+	if err := budget.storage.Reserve(uint64(before-budget.bytes) + uint64(len(c.source)) + commentBytes); err != nil {
 		return nil, err
 	}
 	tree, err := size.build(c.path, s, string(c.source), out[0])

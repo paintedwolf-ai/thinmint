@@ -15,11 +15,10 @@ func extractPythonChecks(tree *syntax.Tree) []Check {
 	var out []Check
 	tracker := newHandlerTracker()
 	w := &pyWalker{
-		tree:        tree,
-		rootEnv:     env,
-		tracker:     tracker,
-		sameFileFns: collectSameFileFnNames(root),
-		out:         &out,
+		tree:    tree,
+		rootEnv: env,
+		tracker: tracker,
+		out:     &out,
 	}
 	w.walkNode(root, "", "", env, testScope{})
 	out = append(out, tracker.evaluate(tree)...)
@@ -27,11 +26,10 @@ func extractPythonChecks(tree *syntax.Tree) []Check {
 }
 
 type pyWalker struct {
-	tree        *syntax.Tree
-	rootEnv     *pyEnv
-	tracker     *handlerTracker
-	sameFileFns map[string]bool
-	out         *[]Check
+	tree    *syntax.Tree
+	rootEnv *pyEnv
+	tracker *handlerTracker
+	out     *[]Check
 }
 
 // nodeHasLoss reports whether n or any descendant contains a syntax.Loss node.
@@ -121,18 +119,17 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 				if errName := extractHandlerErrName(h); errName != "" {
 					if body := h.One(syntax.PartBody); body.Valid() {
 						hi := w.tracker.addHandler(&errorHandler{
-							testID:      tc.testID,
-							testRoot:    tc.testRoot,
-							stmt:        n,
-							handler:     h,
-							body:        body,
-							tryBody:     tryBody,
-							errName:     errName,
-							lang:        "py",
-							fnName:      fnName,
-							hasElse:     hasElse,
-							inNestedFn:  tc.inNested || tc.active != nil,
-							sameFileFns: w.sameFileFns,
+							testID:     tc.testID,
+							testRoot:   tc.testRoot,
+							stmt:       n,
+							handler:    h,
+							body:       body,
+							tryBody:    tryBody,
+							errName:    errName,
+							lang:       "py",
+							fnName:     fnName,
+							hasElse:    hasElse,
+							inNestedFn: tc.inNested || tc.active != nil,
 						})
 						sub := sup
 						sub.active = hi

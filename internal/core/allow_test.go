@@ -3,11 +3,45 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
 )
+
+type wantFinding struct {
+	rule   string
+	line   int
+	col    int
+	status string
+}
+
+func assertFindingsExact(t *testing.T, label string, got []Finding, want []wantFinding) {
+	t.Helper()
+	gotKeys := make([]wantFinding, len(got))
+	for i, f := range got {
+		gotKeys[i] = wantFinding{rule: f.RuleID, line: f.Line, col: f.Column, status: f.Status}
+	}
+	wantKeys := slices.Clone(want)
+	cmp := func(a, b wantFinding) int {
+		if a.line != b.line {
+			return a.line - b.line
+		}
+		if a.col != b.col {
+			return a.col - b.col
+		}
+		if a.rule != b.rule {
+			return strings.Compare(a.rule, b.rule)
+		}
+		return strings.Compare(a.status, b.status)
+	}
+	slices.SortFunc(gotKeys, cmp)
+	slices.SortFunc(wantKeys, cmp)
+	if !slices.Equal(gotKeys, wantKeys) {
+		t.Errorf("%s findings mismatch:\n  got:  %+v\n  want: %+v", label, gotKeys, wantKeys)
+	}
+}
 
 func scanAllowFile(t *testing.T, name, src string) FileResult {
 	t.Helper()
@@ -64,21 +98,16 @@ def test_neighbor():
 def test_not_covered():
     assert len(items) >= 0
 `)
-	byFn := map[string]Finding{}
-	for _, f := range pyRes.Findings {
-		byFn[f.Function+":"+f.RuleID] = f
-	}
-	for _, wantAllowed := range []string{"test_above_dec:T410", "test_eol:T405", "test_above_check:T411", "test_two_rules:T405", "test_two_rules:T411"} {
-		if got := byFn[wantAllowed].Status; got != "allowed" {
-			t.Errorf("python %s status = %q, want allowed (findings=%+v)", wantAllowed, got, pyRes.Findings)
-		}
-	}
-	for _, wantOpen := range []string{"test_wrong_id:T405", "test_string_not_comment:T405", "test_not_covered:T405"} {
-		f, ok := byFn[wantOpen]
-		if !ok || f.Status != "" {
-			t.Errorf("python %s present=%v status=%q, want present with empty status (findings=%+v)", wantOpen, ok, f.Status, pyRes.Findings)
-		}
-	}
+	assertFindingsExact(t, "python", pyRes.Findings, []wantFinding{
+		{rule: "T410", line: 8, col: 5, status: "allowed"},  // test_above_dec
+		{rule: "T405", line: 12, col: 5, status: "allowed"}, // test_eol
+		{rule: "T411", line: 16, col: 5, status: "allowed"}, // test_above_check
+		{rule: "T405", line: 19, col: 5, status: "allowed"}, // test_two_rules
+		{rule: "T411", line: 20, col: 5, status: "allowed"}, // test_two_rules
+		{rule: "T405", line: 23, col: 5, status: ""},        // test_wrong_id
+		{rule: "T405", line: 27, col: 5, status: ""},        // test_string_not_comment
+		{rule: "T405", line: 34, col: 5, status: ""},        // test_not_covered
+	})
 	if !hasAllowNotice(pyRes.Notices, "unknown rule ID T999") {
 		t.Errorf("expected unknown rule ID notice, got %+v", pyRes.Notices)
 	}
@@ -116,18 +145,12 @@ func TestStringNotComment(t *testing.T) {
 	assert.True(t, len(items) >= 0)
 }
 `)
-	goByFn := map[string]Finding{}
-	for _, f := range goRes.Findings {
-		goByFn[f.Function] = f
-	}
-	for _, fn := range []string{"TestAbove", "TestEOL", "TestAboveCheck"} {
-		if got := goByFn[fn].Status; got != "allowed" {
-			t.Errorf("go %s status = %q, want allowed", fn, got)
-		}
-	}
-	if f, ok := goByFn["TestStringNotComment"]; !ok || f.Status != "" {
-		t.Errorf("go TestStringNotComment present=%v status=%q, want present with empty status (findings=%+v)", ok, f.Status, goRes.Findings)
-	}
+	assertFindingsExact(t, "go", goRes.Findings, []wantFinding{
+		{rule: "T410", line: 11, col: 16, status: "allowed"}, // TestAbove
+		{rule: "T405", line: 17, col: 2, status: "allowed"},  // TestEOL
+		{rule: "T405", line: 22, col: 2, status: "allowed"},  // TestAboveCheck
+		{rule: "T405", line: 27, col: 2, status: ""},         // TestStringNotComment
+	})
 
 	// JS/TS: above test(...), end of line, above check, string not comment.
 	jsRes := scanAllowFile(t, "allow.test.js", `import { expect, test } from "vitest";
@@ -151,18 +174,12 @@ test("string_fake", () => {
   expect(compute());
 });
 `)
-	if len(jsRes.Findings) != 4 {
-		t.Fatalf("js expected 4 findings, got %d: %+v", len(jsRes.Findings), jsRes.Findings)
-	}
-	allowedJS := 0
-	for _, f := range jsRes.Findings {
-		if f.Status == "allowed" {
-			allowedJS++
-		}
-	}
-	if allowedJS != 3 {
-		t.Errorf("js allowed = %d, want 3 (findings=%+v)", allowedJS, jsRes.Findings)
-	}
+	assertFindingsExact(t, "js", jsRes.Findings, []wantFinding{
+		{rule: "T411", line: 5, col: 3, status: "allowed"},  // above
+		{rule: "T411", line: 9, col: 3, status: "allowed"},  // eol
+		{rule: "T411", line: 14, col: 3, status: "allowed"}, // above_check
+		{rule: "T411", line: 19, col: 3, status: ""},        // string_fake
+	})
 
 	// Rust: above #[test], end of line, above check.
 	rsRes := scanAllowFile(t, "allow.rs", `#[cfg(test)]
@@ -191,18 +208,66 @@ mod tests {
     }
 }
 `)
-	rsByFn := map[string]Finding{}
-	for _, f := range rsRes.Findings {
-		rsByFn[f.Function] = f
-	}
-	for _, fn := range []string{"above_attr", "eol", "above_check"} {
-		if got := rsByFn[fn].Status; got != "allowed" {
-			t.Errorf("rust %s status = %q, want allowed", fn, got)
-		}
-	}
-	if f, ok := rsByFn["unallowed"]; !ok || f.Status != "" {
-		t.Errorf("rust unallowed present=%v status=%q, want present with empty status (findings=%+v)", ok, f.Status, rsRes.Findings)
-	}
+	assertFindingsExact(t, "rust", rsRes.Findings, []wantFinding{
+		{rule: "T411", line: 6, col: 9, status: "allowed"},  // above_attr
+		{rule: "T411", line: 11, col: 9, status: "allowed"}, // eol
+		{rule: "T411", line: 17, col: 9, status: "allowed"}, // above_check
+		{rule: "T411", line: 23, col: 9, status: ""},        // unallowed
+	})
+}
+
+func TestAllowCommentSameLineTwoTests(t *testing.T) {
+	// End of line: covers only the LAST test starting on that line before the comment.
+	eolRes := scanAllowFile(t, "same_line_eol.test.js", `import { expect, test } from "vitest";
+
+test("first", () => { expect(a()); }); test("second", () => { expect(b()); }); // thinmint: allow T411 second only
+`)
+	assertFindingsExact(t, "js same-line eol", eolRes.Findings, []wantFinding{
+		{rule: "T411", line: 3, col: 23, status: ""},
+		{rule: "T411", line: 3, col: 63, status: "allowed"},
+	})
+
+	// Above line: covers only the FIRST test starting on that line.
+	aboveRes := scanAllowFile(t, "same_line_above.test.js", `import { expect, test } from "vitest";
+
+// thinmint: allow T411 first only
+test("first", () => { expect(a()); }); test("second", () => { expect(b()); });
+`)
+	assertFindingsExact(t, "js same-line above", aboveRes.Findings, []wantFinding{
+		{rule: "T411", line: 4, col: 23, status: "allowed"},
+		{rule: "T411", line: 4, col: 63, status: ""},
+	})
+
+	// Control: without any allow comment, both findings remain open.
+	ctrlRes := scanAllowFile(t, "same_line_ctrl.test.js", `import { expect, test } from "vitest";
+
+test("first", () => { expect(a()); }); test("second", () => { expect(b()); });
+`)
+	assertFindingsExact(t, "js same-line control", ctrlRes.Findings, []wantFinding{
+		{rule: "T411", line: 3, col: 23, status: ""},
+		{rule: "T411", line: 3, col: 63, status: ""},
+	})
+
+	// Go subtests on the same line: EOL covers the last, above covers the first.
+	goRes := scanAllowFile(t, "same_line_test.go", `package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestSameLine(t *testing.T) {
+	t.Run("a", func(t *testing.T) { assert.True(t, len(x) >= 0) }); t.Run("b", func(t *testing.T) { assert.True(t, len(x) >= 0) }) // thinmint: allow T405 b only
+	// thinmint: allow T405 a only
+	t.Run("c", func(t *testing.T) { assert.True(t, len(x) >= 0) }); t.Run("d", func(t *testing.T) { assert.True(t, len(x) >= 0) })
+}
+`)
+	assertFindingsExact(t, "go same-line subtests", goRes.Findings, []wantFinding{
+		{rule: "T405", line: 9, col: 34, status: ""},
+		{rule: "T405", line: 9, col: 98, status: "allowed"},
+		{rule: "T405", line: 11, col: 34, status: "allowed"},
+		{rule: "T405", line: 11, col: 98, status: ""},
+	})
 }
 
 func TestAllowGateAndChanged(t *testing.T) {
