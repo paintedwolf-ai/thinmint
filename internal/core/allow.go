@@ -11,6 +11,7 @@ import (
 
 type allowDirective struct {
 	line       int
+	start      int
 	standalone bool
 	ruleIDs    []string
 	used       map[string]bool
@@ -22,6 +23,8 @@ type testRange struct {
 	annStarts   []int // start line of each decorator/attribute on the test
 	startLine   int   // first line of the test function / call
 	endLine     int   // last line of the test
+	start       int   // byte offset start of the test function / call
+	end         int   // byte offset end of the test function / call
 }
 
 // applyAllowComments parses real comment tokens from tree for `thinmint: allow`
@@ -72,6 +75,7 @@ func applyAllowComments(tree *syntax.Tree, src []byte, checks []Check, findings 
 		}
 		directives = append(directives, &allowDirective{
 			line:       sp.Line,
+			start:      sp.Start,
 			standalone: isStandaloneComment(src, sp.Start),
 			ruleIDs:    valid,
 			used:       map[string]bool{},
@@ -87,30 +91,37 @@ func applyAllowComments(tree *syntax.Tree, src []byte, checks []Check, findings 
 		for i := range tests {
 			tr := &tests[i]
 			if d.standalone && (d.line == tr.headerStart-1 || d.line == tr.startLine-1 || slices.Contains(tr.annStarts, d.line+1)) {
-				d.target = tr
-				break
+				// Above a line: attach to the first test starting on that line.
+				if d.target == nil || tr.start < d.target.start {
+					d.target = tr
+				}
 			}
-			if !d.standalone && d.line == tr.startLine {
-				d.target = tr
-				break
+			if !d.standalone && d.line == tr.startLine && tr.start < d.start {
+				// End of a line: attach to the last test starting on that line before the comment.
+				if d.target == nil || tr.start > d.target.start {
+					d.target = tr
+				}
 			}
 		}
 	}
 
-	// Build end-line lookup for checks so inline comments at the end of a
-	// multi-line check's first OR last line both cover it.
+	// Build span lookup for checks so test-level directives match by byte position
+	// and inline comments at the end of a multi-line check's first OR last line cover it.
 	type posKey struct{ line, col int }
-	checkEnd := make(map[posKey]int, len(checks))
+	checkSpan := make(map[posKey]syntax.Span, len(checks))
 	for _, ch := range checks {
-		checkEnd[posKey{ch.Span.Line, ch.Span.Column}] = lineOf(ch.Span.End)
+		checkSpan[posKey{ch.Span.Line, ch.Span.Column}] = ch.Span
 	}
 
 	// Match findings against directives (test-level first, then check-level).
 	for i := range findings {
 		f := &findings[i]
+		sp, hasSpan := checkSpan[posKey{f.Line, f.Column}]
 		endLine := f.Line
-		if el, ok := checkEnd[posKey{f.Line, f.Column}]; ok && el > endLine {
-			endLine = el
+		if hasSpan {
+			if el := lineOf(sp.End); el > endLine {
+				endLine = el
+			}
 		}
 		for _, d := range directives {
 			if !containsRule(d.ruleIDs, f.RuleID) {
@@ -118,11 +129,14 @@ func applyAllowComments(tree *syntax.Tree, src []byte, checks []Check, findings 
 			}
 			covered := false
 			if d.target != nil {
-				covered = f.Line >= d.target.startLine && f.Line <= d.target.endLine
-			} else if d.standalone {
-				covered = d.line == f.Line-1
-			} else {
-				covered = d.line == f.Line || d.line == endLine
+				covered = hasSpan && sp.Start >= d.target.start && sp.End <= d.target.end
+			}
+			if !covered && (d.target == nil || !inOtherTestOnLine(sp, hasSpan, d.target, tests)) {
+				if d.standalone {
+					covered = d.line == f.Line-1
+				} else {
+					covered = d.line == f.Line || d.line == endLine
+				}
 			}
 			if covered {
 				f.Status = "allowed"
@@ -254,6 +268,25 @@ func makeLineOf(src []byte) func(int) int {
 	}
 }
 
+func inOtherTestOnLine(sp syntax.Span, hasSpan bool, target *testRange, tests []testRange) bool {
+	if !hasSpan || target == nil {
+		return false
+	}
+	for i := range tests {
+		tr := &tests[i]
+		if tr == target || tr.startLine != target.startLine {
+			continue
+		}
+		if tr.start <= target.start && target.end <= tr.end {
+			continue
+		}
+		if sp.Start >= tr.start && sp.End <= tr.end {
+			return true
+		}
+	}
+	return false
+}
+
 func collectTestRanges(tree *syntax.Tree, lineOf func(int) int, lang string) []testRange {
 	var out []testRange
 	var visit func(syntax.Node)
@@ -280,16 +313,21 @@ func collectTestRanges(tree *syntax.Tree, lineOf func(int) int, lang string) []t
 					annStarts:   annStarts,
 					startLine:   sp.Line,
 					endLine:     lineOf(sp.End),
+					start:       sp.Start,
+					end:         sp.End,
 				})
 			}
 		case syntax.Call:
-			if (isWebLang(lang) && isWebTestCall(n)) || (lang == "go" && isGoSubtestCall(n)) {
+			callee := n.One(syntax.PartCallee)
+			if (isWebLang(lang) && isWebTestCallee(callee)) || (lang == "go" && isGoRunCallee(callee)) {
 				sp := n.Span()
 				if sp.Line > 0 {
 					out = append(out, testRange{
 						headerStart: sp.Line,
 						startLine:   sp.Line,
 						endLine:     lineOf(sp.End),
+						start:       sp.Start,
+						end:         sp.End,
 					})
 				}
 			}
@@ -302,17 +340,12 @@ func collectTestRanges(tree *syntax.Tree, lineOf func(int) int, lang string) []t
 	return out
 }
 
-func isGoSubtestCall(n syntax.Node) bool {
-	callee := n.One(syntax.PartCallee)
+func isGoRunCallee(callee syntax.Node) bool {
 	if !callee.Valid() || callee.Kind() != syntax.Member {
 		return false
 	}
 	name := callee.One(syntax.PartName)
 	return name.Valid() && name.Name() == "Run"
-}
-
-func isWebTestCall(n syntax.Node) bool {
-	return isWebTestCallee(n.One(syntax.PartCallee))
 }
 
 func isWebTestCallee(callee syntax.Node) bool {
