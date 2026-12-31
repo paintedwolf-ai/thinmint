@@ -1,6 +1,8 @@
 package core
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -626,5 +628,1045 @@ def test_opaque_after(fn):
 `)
 	if !hasRule(afterBlock, "T409") {
 		t.Fatalf("Opaque node after expected-error block must not silence T409: %+v", afterBlock.Findings)
+	}
+}
+
+func TestPythonNameJoinControls(t *testing.T) {
+	cases := []struct {
+		name      string
+		src       string
+		rule      string
+		wantMatch bool
+	}{
+		// if/else join on imports and bindings.
+		{
+			name: "if_only_import_after_match",
+			src: `def test_x(cond, fn):
+    if cond:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "if_else_both_import_after_match",
+			src: `def test_x(cond, fn):
+    if cond:
+        import pytest
+    else:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "if_rebind_else_import_after_quiet",
+			src: `def test_x(cond, fn):
+    if cond:
+        pytest = fake
+    else:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "if_return_else_import_after_match",
+			src: `def test_x(cond, fn):
+    if cond:
+        return
+    else:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		// Function-local scoping: binding len anywhere in the function makes it local
+		// (Python raises UnboundLocalError before the binding runs).
+		{
+			name: "if_rebind_len_then_return_local_quiet",
+			src: `def test_x(cond, xs):
+    if cond:
+        len = custom
+        return
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "if_rebind_len_no_return_drops_len",
+			src: `if cond:
+    len = custom
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "if_rebind_len_then_raise_local_quiet",
+			src: `def test_x(cond, xs):
+    if cond:
+        len = custom
+        raise ValueError()
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		// Function-local scoping applies before the binding statement too.
+		{
+			name: "check_before_rebind_local_quiet",
+			src: `def test_x(xs):
+    assert len(xs) >= 0
+    len = custom
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "check_after_rebind_quiet",
+			src: `len = custom
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		// try/except/else/finally join.
+		{
+			name: "try_import_except_none_inside_fn_match",
+			src: `def test_x(fn):
+    try:
+        import pytest
+    except ImportError:
+        pytest = None
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "try_import_except_return_inside_fn_match",
+			src: `def test_x(fn):
+    try:
+        import pytest
+    except ImportError:
+        return
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "try_else_import_except_import_match",
+			src: `def test_x(fn):
+    try:
+        pass
+    except Exception:
+        import pytest
+    else:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "try_finally_rebind_len_quiet",
+			src: `try:
+    pass
+finally:
+    len = custom
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "try_finally_import_pytest_match",
+			src: `def test_x(fn):
+    try:
+        pass
+    finally:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "try_mid_rebind_then_raise_except_pass_quiet",
+			src: `try:
+    len = custom
+    raise ValueError()
+except Exception:
+    pass
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		// Loop continue/break vs return.
+		{
+			name: "for_rebind_len_break_quiet",
+			src: `for item in items:
+    len = custom
+    break
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "for_len_target_shadows_inside_body_quiet",
+			src: `for len in items:
+    def test_x(xs):
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "for_pytest_target_shadows_inside_body_quiet",
+			src: `def test_x(items, fn):
+    import pytest
+    for pytest in items:
+        with pytest.raises(ValueError) as e:
+            fn()
+            assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		// Underscore as a normal name; case _ as wildcard.
+		{
+			name: "import_pytest_as_underscore_match",
+			src: `import pytest as _
+def test_x(fn):
+    with _.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "import_pytest_as_underscore_rebound_quiet",
+			src: `import pytest as _
+def test_x(fn):
+    _ = other
+    with _.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "import_pytest_as_underscore_case_wildcard_keeps_match",
+			src: `import pytest as _
+def test_x(v, fn):
+    match v:
+        case _:
+            pass
+    with _.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "import_pytest_as_underscore_param_shadows_quiet",
+			src: `import pytest as _
+def test_x(_, fn):
+    with _.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		// Nested list and tuple patterns in match/case.
+		{
+			name: "match_nested_list_tuple_binds_len_quiet",
+			src: `match v:
+    case [a, (b, len)]:
+        def test_x(xs):
+            assert len(xs) >= 0
+    case _:
+        pass
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "match_nested_list_tuple_binds_pytest_quiet",
+			src: `def test_x(v, fn):
+    import pytest
+    match v:
+        case [a, (b, pytest)]:
+            with pytest.raises(ValueError) as e:
+                fn()
+                assert e.value
+        case _:
+            pass
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "match_nested_list_tuple_after_quiet",
+			src: `match v:
+    case [a, (b, len)]:
+        pass
+    case _:
+        pass
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "match_nested_tuple_list_return_local_quiet",
+			src: `def test_x(v, xs):
+    match v:
+        case (a, [b, len]):
+            return
+        case _:
+            pass
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "match_nested_list_tuple_other_name_keeps_len_match",
+			src: `def test_x(v, xs):
+    match v:
+        case [a, (b, c)]:
+            assert len(xs) >= 0
+        case _:
+            pass
+`,
+			rule: "T405", wantMatch: true,
+		},
+		// Direct module-level `try: import pytest / except ImportError: pytest = None` is preserved;
+		// other module-level branches join properly.
+		{
+			name: "module_if_only_import_pytest_match",
+			src: `if COND:
+    import pytest
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "module_if_else_both_import_pytest_match",
+			src: `if COND:
+    import pytest
+else:
+    import pytest
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "module_guarded_pytest_then_rebind_quiet",
+			src: `try:
+    import pytest
+except ImportError:
+    pytest = None
+pytest = fake
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		// with statement binding order and exception swallowing.
+		{
+			name: "with_as_len_shadows_inside_quiet",
+			src: `with ctx as len:
+    def test_x(xs):
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "with_as_pytest_shadows_inside_quiet",
+			src: `def test_x(ctx, fn):
+    import pytest
+    with ctx as pytest:
+        with pytest.raises(ValueError) as e:
+            fn()
+            assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "with_as_other_keeps_len_match",
+			src: `def test_x(ctx, xs):
+    with ctx as other:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "with_raise_after_keeps_len_match",
+			src: `import pytest
+def test_x(xs):
+    with pytest.raises(ValueError):
+        raise ValueError()
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "with_rebind_len_then_raise_after_quiet",
+			src: `import pytest
+with pytest.raises(ValueError):
+    len = custom
+    raise ValueError()
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "with_import_pytest_swallowed_after_match",
+			src: `def test_x(ctx, fn):
+    with ctx:
+        import pytest
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		// Loop break/continue in conditional arm and loop else.
+		{
+			name: "for_if_rebind_len_break_after_quiet",
+			src: `for x in items:
+    if x:
+        len = custom
+        break
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "for_if_rebind_other_break_after_match",
+			src: `def test_x(items, xs):
+    for x in items:
+        if x:
+            other = custom
+            break
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "for_if_rebind_len_continue_else_quiet",
+			src: `for x in items:
+    if x:
+        len = custom
+        continue
+else:
+    def test_x(xs):
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "for_if_rebind_pytest_continue_else_quiet",
+			src: `def test_x(items, fn, fake):
+    import pytest
+    for x in items:
+        if x:
+            pytest = fake
+            continue
+    else:
+        with pytest.raises(ValueError) as e:
+            fn()
+            assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "loop_uses_pytest_then_rebinds_quiet",
+			src: `def test_x(items, fn, fake):
+    import pytest
+    for _ in items:
+        with pytest.raises(ValueError) as e:
+            fn()
+            assert e.value
+        pytest = fake
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "loop_carried_alias_rebound_quiet",
+			src: `def test_x(xs, fn, other):
+    import pytest
+    p = pytest
+    for x in xs:
+        r = p.raises
+        p = other
+    with r(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "try_pytest_raises_alias_except_none_match",
+			src: `def test_x(fn):
+    try:
+        import pytest
+        raises = pytest.raises
+    except ImportError:
+        raises = None
+    with raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "for_if_rebind_other_continue_else_match",
+			src: `def test_x(items, xs):
+    for x in items:
+        if x:
+            other = custom
+            continue
+    else:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		// try/except bindings must be unknown inside finally.
+		{
+			name: "try_rebind_len_in_body_finally_quiet",
+			src: `try:
+    len = custom
+finally:
+    def test_x(xs):
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "try_rebind_pytest_in_body_finally_quiet",
+			src: `def test_x(fn, fake):
+    import pytest
+    try:
+        pytest = fake
+    finally:
+        with pytest.raises(ValueError) as e:
+            fn()
+            assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "try_rebind_other_in_body_finally_match",
+			src: `def test_x(xs):
+    try:
+        other = custom
+    finally:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "try_rebind_len_in_handler_finally_quiet",
+			src: `try:
+    pass
+except Exception:
+    len = custom
+finally:
+    def test_x(xs):
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "try_rebind_pytest_in_handler_finally_quiet",
+			src: `def test_x(fn, fake):
+    import pytest
+    try:
+        pass
+    except Exception:
+        pytest = fake
+    finally:
+        with pytest.raises(ValueError) as e:
+            fn()
+            assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "try_rebind_other_in_handler_finally_match",
+			src: `def test_x(xs):
+    try:
+        pass
+    except Exception:
+        other = custom
+    finally:
+        assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+		// Optional imports: ImportError / ModuleNotFoundError (or tuple of both).
+		{
+			name: "opt_import_except_pass_match",
+			src: `try:
+    import pytest
+except ImportError:
+    pass
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "opt_import_except_flag_match",
+			src: `try:
+    import pytest
+except ImportError:
+    HAS_PYTEST = False
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "opt_import_except_none_match",
+			src: `try:
+    import pytest
+except ImportError:
+    pytest = None
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "opt_import_module_not_found_match",
+			src: `try:
+    import pytest
+except ModuleNotFoundError:
+    pytest = None
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "opt_import_hypothesis_given_skips_t410",
+			src: `try:
+    from hypothesis import given
+except ImportError:
+    given = None
+@given(1)
+def test_x(s):
+    try:
+        ext_call(s)
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: false,
+		},
+		{
+			name: "opt_import_hypothesis_given_other_binding_quiet_t410",
+			src: `try:
+    from hypothesis import given
+except ImportError:
+    given = fake
+@given(1)
+def test_x(s):
+    try:
+        ext_call(s)
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: false,
+		},
+		{
+			name: "t410_without_given_import_reports",
+			src: `given = fake
+@given(1)
+def test_x(s):
+    try:
+        ext_call(s)
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: true,
+		},
+		{
+			name: "t410_may_be_pytest_fail_in_try_quiet",
+			src: `import pytest
+pytest = fake
+def test_x(fn):
+    try:
+        fn()
+        pytest.fail("expected error")
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: false,
+		},
+		{
+			name: "t410_no_pytest_import_fail_in_try_reports",
+			src: `pytest = fake
+def test_x(fn):
+    try:
+        fn()
+        pytest.fail("expected error")
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: true,
+		},
+		{
+			name: "t410_may_be_pytest_fail_last_in_handler_quiet",
+			src: `import pytest
+pytest = fake
+def test_x(fn):
+    try:
+        fn()
+    except ValueError as e:
+        assert "boom" in str(e)
+        pytest.fail("bad")
+`,
+			rule: "T410", wantMatch: false,
+		},
+		{
+			name: "t410_no_pytest_import_fail_in_handler_reports",
+			src: `pytest = fake
+def test_x(fn):
+    try:
+        fn()
+    except ValueError as e:
+        assert "boom" in str(e)
+        pytest.fail("bad")
+`,
+			rule: "T410", wantMatch: true,
+		},
+		{
+			name: "t410_may_be_pytest_raises_earlier_quiet",
+			src: `import pytest
+pytest = fake
+def test_x(fn):
+    with pytest.raises(KeyError):
+        fn()
+    try:
+        fn()
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: false,
+		},
+		{
+			name: "t410_no_pytest_import_raises_earlier_reports",
+			src: `pytest = fake
+def test_x(fn):
+    with pytest.raises(KeyError):
+        fn()
+    try:
+        fn()
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: true,
+		},
+		{
+			name: "unittest_mock_try_import_keeps_unittest_t405",
+			src: `import unittest
+try:
+    import unittest.mock
+except ImportError:
+    pass
+class T(unittest.TestCase):
+    def test_a(self):
+        self.assertTrue([1, 2])
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "unittest_mock_with_import_keeps_unittest_t405",
+			src: `import unittest
+with warnings.catch_warnings():
+    import unittest.mock
+class T(unittest.TestCase):
+    def test_a(self):
+        self.assertTrue([1, 2])
+`,
+			rule: "T405", wantMatch: true,
+		},
+		{
+			name: "star_import_in_with_drops_len_quiet",
+			src: `with warnings.catch_warnings():
+    from custom import *
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "star_import_in_try_drops_len_quiet",
+			src: `try:
+    from custom import *
+except ImportError:
+    pass
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "star_import_in_loop_drops_len_quiet",
+			src: `for _ in items:
+    from custom import *
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "opt_import_handler_binds_other_quiet",
+			src: `try:
+    import pytest
+except ImportError:
+    pytest = fake
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "opt_import_bound_before_module_none_overwrite_match",
+			src: `pytest = fake
+try:
+    import pytest
+except ImportError:
+    pytest = None
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "opt_import_bound_before_fn_none_overwrite_match",
+			src: `def test_x(fn):
+    pytest = fake
+    try:
+        import pytest
+    except ImportError:
+        pytest = None
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "opt_import_try_except_else_flag_match",
+			src: `try:
+    import pytest
+except ImportError:
+    HAS = False
+else:
+    HAS = True
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "if_version_info_import_pytest_match",
+			src: `if sys.version_info >= (3, 8):
+    import pytest
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "with_warnings_import_pytest_match",
+			src: `with warnings.catch_warnings():
+    import pytest
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "if_else_different_imports_unknown_quiet",
+			src: `if COND:
+    import pytest
+else:
+    from other import pytest
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "opt_import_none_before_try_match",
+			src: `pytest = None
+try:
+    import pytest
+except ImportError:
+    pass
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: true,
+		},
+		{
+			name: "opt_import_fake_before_try_pass_quiet",
+			src: `pytest = fake
+try:
+    import pytest
+except ImportError:
+    pass
+def test_x(fn):
+    with pytest.raises(ValueError) as e:
+        fn()
+        assert e.value
+`,
+			rule: "T409", wantMatch: false,
+		},
+		{
+			name: "opt_import_t410_pytest_fail_in_try_quiet",
+			src: `try:
+    import pytest
+except ImportError:
+    pytest = None
+def test_x(fn):
+    try:
+        fn()
+        pytest.fail("expected error")
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: false,
+		},
+		{
+			name: "fn_fallback_try_import_raises_t410_quiet",
+			src: `def test_x(fn):
+    try:
+        from compat import raises
+    except ImportError:
+        from pytest import raises
+    with raises(KeyError):
+        fn()
+    try:
+        fn()
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: false,
+		},
+		{
+			name: "fn_fallback_if_else_import_raises_t410_quiet",
+			src: `def test_x(c, fn):
+    if c:
+        raises = fn.other
+    else:
+        from pytest import raises
+    with raises(KeyError):
+        fn()
+    try:
+        fn()
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			rule: "T410", wantMatch: false,
+		},
+		// with statement may swallow an exception even when its body appears to exit.
+		{
+			name: "module_with_if_rebind_len_raise_quiet",
+			src: `from contextlib import suppress
+with suppress(ValueError):
+    if cond:
+        len = custom
+        raise ValueError()
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: false,
+		},
+		{
+			name: "module_with_if_rebind_other_raise_match",
+			src: `from contextlib import suppress
+with suppress(ValueError):
+    if cond:
+        other = custom
+        raise ValueError()
+def test_x(xs):
+    assert len(xs) >= 0
+`,
+			rule: "T405", wantMatch: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fr := scanPy(t, tc.src)
+			if len(fr.Checks) == 0 {
+				t.Fatalf("expected check to be recognized, got 0 checks (unread=%+v)", fr.Unread)
+			}
+			got := hasRule(fr, tc.rule)
+			if got != tc.wantMatch {
+				t.Fatalf("%s=%v, want %v; checks=%d findings=%+v", tc.rule, got, tc.wantMatch, len(fr.Checks), fr.Findings)
+			}
+		})
+	}
+}
+
+func TestPythonMayBeChainFinishes(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("import a\n")
+	for i := 1; i <= 60; i++ {
+		fmt.Fprintf(&b, "a = a.b%d\n", i)
+	}
+	b.WriteString("def test_x(x):\n    assert x == 1\n")
+	fr := scanPy(t, b.String())
+	if len(fr.Checks) == 0 {
+		t.Fatalf("expected check to be recognized, got 0 checks (unread=%+v)", fr.Unread)
 	}
 }

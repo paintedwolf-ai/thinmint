@@ -8,53 +8,149 @@ import (
 	"github.com/paintedwolf-ai/thinmint/internal/syntax"
 )
 
-// pyEnv holds file-local Python import bindings, direct aliases, and known
-// unittest/django TestCase subclasses declared in the same file.
+// pyNameKind is the three-state meaning of a Python name on a path.
+type pyNameKind uint8
+
+const (
+	pyUnbound pyNameKind = iota // absent from map means unbound
+	pyKnown
+	pyUnknown
+)
+
+type pyBinding struct {
+	kind   pyNameKind
+	target string
+}
+
+const (
+	pyRefFail            = "pytest.fail"
+	pyRefRaises          = "pytest.raises"
+	pyRefWarns           = "pytest.warns"
+	pyRefXfail           = "pytest.mark.xfail"
+	pyRefHypothesisGiven = "hypothesis.given"
+	pyRefExpectedFailure = "unittest.expectedFailure"
+)
+
+var pyMayBeTargets = []string{
+	pyRefFail,
+	pyRefRaises,
+	pyRefWarns,
+	pyRefXfail,
+	pyRefHypothesisGiven,
+	pyRefExpectedFailure,
+}
+
+func isPyMayBeTargetOrPrefix(q string) bool {
+	for _, t := range pyMayBeTargets {
+		if q == t || (len(q) < len(t) && strings.HasPrefix(t, q) && t[len(q)] == '.') {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	pyBuiltinLen     = pyBinding{kind: pyKnown, target: "builtins.len"}
+	pyUnknownBinding = pyBinding{kind: pyUnknown}
+)
+
+func joinPyBinding(a, b pyBinding) pyBinding {
+	if a.kind == pyUnbound {
+		return b
+	}
+	if b.kind == pyUnbound {
+		return a
+	}
+	if a == b {
+		return a
+	}
+	return pyUnknownBinding
+}
+
+// pyEnv holds file-local Python name meanings, tracked names that can hold a
+// known binding (shared, never cloned), file-wide T410 "may be" bindings
+// (shared, never cloned), and same-file TestCase subclasses (shared).
 type pyEnv struct {
-	// moduleAliases maps a local name to a full module path (e.g. "pt" -> "pytest").
-	moduleAliases map[string]string
-	// symbolAliases maps a local name to a qualified symbol (e.g. "r" -> "pytest.raises").
-	symbolAliases map[string]string
-	// testCaseClasses maps a class name declared in this file to its recognized library
-	// ("unittest" or "django.test").
+	names           map[string]pyBinding
+	tracked         map[string]bool
+	mayBe           map[string][]string
 	testCaseClasses map[string]string
 }
 
 func newPyEnv() *pyEnv {
 	return &pyEnv{
-		moduleAliases:   map[string]string{},
-		symbolAliases:   map[string]string{"len": "builtins.len"},
+		names:           map[string]pyBinding{"len": pyBuiltinLen},
+		tracked:         map[string]bool{"len": true},
+		mayBe:           map[string][]string{},
 		testCaseClasses: map[string]string{},
 	}
 }
 
 func (e *pyEnv) clone() *pyEnv {
 	return &pyEnv{
-		moduleAliases:   maps.Clone(e.moduleAliases),
-		symbolAliases:   maps.Clone(e.symbolAliases),
+		names:           maps.Clone(e.names),
+		tracked:         e.tracked,
+		mayBe:           e.mayBe,
 		testCaseClasses: e.testCaseClasses,
 	}
 }
 
-func (e *pyEnv) hasBuiltinLen() bool {
-	return e != nil && e.symbolAliases["len"] == "builtins.len"
+func (e *pyEnv) empty() *pyEnv {
+	return &pyEnv{
+		names:           map[string]pyBinding{},
+		tracked:         e.tracked,
+		mayBe:           e.mayBe,
+		testCaseClasses: e.testCaseClasses,
+	}
 }
 
-// dropNamesIfPresent returns e unchanged when no name is currently bound in e;
-// otherwise it clones e and deletes those names.
-func (e *pyEnv) dropNamesIfPresent(names []string) *pyEnv {
+func joinPyEnv(a, b *pyEnv) *pyEnv {
+	if a == nil {
+		return b
+	}
+	if b == nil || a == b {
+		return a
+	}
+	out := a.empty()
+	for k, va := range a.names {
+		if j := joinPyBinding(va, b.names[k]); j.kind != pyUnbound {
+			out.names[k] = j
+		}
+	}
+	for k, vb := range b.names {
+		if _, ok := a.names[k]; !ok && vb.kind != pyUnbound {
+			out.names[k] = vb
+		}
+	}
+	return out
+}
+
+func (e *pyEnv) hasBuiltinLen() bool {
+	return e != nil && e.names["len"] == pyBuiltinLen
+}
+
+func (e *pyEnv) setBinding(name string, b pyBinding) *pyEnv {
+	return e.setNames([]string{name}, b)
+}
+
+func (e *pyEnv) setNames(names []string, b pyBinding) *pyEnv {
 	var out *pyEnv
 	for _, name := range names {
-		_, inMod := e.moduleAliases[name]
-		_, inSym := e.symbolAliases[name]
-		if !inMod && !inSym {
+		nb := b
+		if nb.kind == pyUnknown && !e.tracked[name] {
+			nb = pyBinding{}
+		}
+		if e.names[name] == nb {
 			continue
 		}
 		if out == nil {
 			out = e.clone()
 		}
-		delete(out.moduleAliases, name)
-		delete(out.symbolAliases, name)
+		if nb.kind == pyUnbound {
+			delete(out.names, name)
+		} else {
+			out.names[name] = nb
+		}
 	}
 	if out != nil {
 		return out
@@ -71,63 +167,33 @@ func (e *pyEnv) applyImport(n syntax.Node) *pyEnv {
 	}
 	out := e.clone()
 	for _, b := range bindings {
-		delete(out.moduleAliases, b.local)
-		delete(out.symbolAliases, b.local)
-		if b.module {
-			out.moduleAliases[b.local] = b.target
-		} else {
-			out.symbolAliases[b.local] = b.target
-		}
+		out.names[b.local] = pyBinding{kind: pyKnown, target: b.target}
 	}
 	return out
 }
 
 func collectPyEnv(root syntax.Node) *pyEnv {
 	env := newPyEnv()
-	// Pass 1: imports and rebindings at module scope (tolerate guarded top-level imports inside if/try).
-	collectPyImports(root, env)
-	// Pass 2: direct module-level aliases like `r = pytest.raises`, and drop
-	// module-level rebindings of names already in env.
-	for _, item := range root.All(syntax.PartItems) {
-		if item.Kind() != syntax.Binding {
-			if item.Kind() == syntax.Function || item.Kind() == syntax.Class || item.Kind() == syntax.Loop || item.Kind() == syntax.Handler || item.Kind() == syntax.Resource {
-				for _, name := range pyBoundNames(item) {
-					delete(env.moduleAliases, name)
-					delete(env.symbolAliases, name)
-				}
-			}
-			// Drop only "len" when bound inside module-level compound blocks so
-			// guarded imports like `try: import pytest / except: pytest = None` stay intact.
-			switch item.Kind() {
-			case syntax.Branch, syntax.Loop, syntax.Try, syntax.Resource:
-				if pyNestedBindsLen(item) {
-					delete(env.symbolAliases, "len")
-				}
-			}
-			continue
-		}
-		target := item.One(syntax.PartTargets)
-		value := item.One(syntax.PartValues)
-		if !target.Valid() || target.Kind() != syntax.Name || !value.Valid() {
-			for _, name := range pyBoundNames(item) {
-				delete(env.moduleAliases, name)
-				delete(env.symbolAliases, name)
-			}
-			continue
-		}
-		delete(env.moduleAliases, target.Name())
-		delete(env.symbolAliases, target.Name())
-		if q := env.resolveRef(value); q != "" {
-			env.symbolAliases[target.Name()] = q
-		}
-	}
-	// Pass 3: fixed-point class inheritance within this file only.
+	collectPyTracked(root, env.tracked)
+	collectPyMayBe(root, env.mayBe)
 	var classes []syntax.Node
 	for _, item := range root.All(syntax.PartItems) {
 		if item.Kind() == syntax.Class {
 			classes = append(classes, item)
 		}
+		if item.Kind() == syntax.Import && item.Attr(syntax.AttrForm) != "wildcard" {
+			for _, b := range pyImportBindings(item) {
+				env.names[b.local] = pyBinding{kind: pyKnown, target: b.target}
+			}
+			continue
+		}
+		if next := pyFlowStmt(env, item); next != nil {
+			env = next
+		} else {
+			env = env.empty()
+		}
 	}
+	// Fixed-point class inheritance within this file only.
 	for changed := true; changed; {
 		changed = false
 		for _, cls := range classes {
@@ -150,11 +216,11 @@ func collectPyEnv(root syntax.Node) *pyEnv {
 type pyImportBinding struct {
 	local  string
 	target string
-	module bool
 }
 
 // pyImportBindings extracts the local names bound by a Python import statement
-// (single owner used by both collectPyImports and pyNodeAssignsName).
+// (single owner used by applyImport, pyBoundNames, pyJoinNestedBindings,
+// collectPyTracked, and collectPyMayBe).
 func pyImportBindings(n syntax.Node) []pyImportBinding {
 	if !n.Valid() || n.Kind() != syntax.Import {
 		return nil
@@ -179,14 +245,14 @@ func pyImportBindings(n syntax.Node) []pyImportBinding {
 			}
 		}
 		if alias != "" {
-			return []pyImportBinding{{local: alias, target: modPath, module: true}}
+			return []pyImportBinding{{local: alias, target: modPath}}
 		}
 		// `import django.test` binds `django`; `import pytest` binds `pytest`.
 		top := modPath
 		if i := strings.IndexByte(modPath, '.'); i >= 0 {
 			top = modPath[:i]
 		}
-		return []pyImportBinding{{local: top, target: top, module: true}}
+		return []pyImportBinding{{local: top, target: top}}
 	}
 	if form == "named" && modPath != "" {
 		var out []pyImportBinding
@@ -223,20 +289,31 @@ func pyBoundNames(n syntax.Node) []string {
 		if !t.Valid() {
 			return
 		}
-		if t.Kind() == syntax.Member || t.Kind() == syntax.Index {
+		switch t.Kind() {
+		case syntax.Member, syntax.Index, syntax.Type:
 			return
-		}
-		if t.Kind() == syntax.Name {
-			if t.Name() != "" && t.Name() != "_" {
+		case syntax.Name:
+			if t.Name() != "" {
 				names = append(names, t.Name())
 			}
 			return
-		}
-		if t.Kind() == syntax.Pattern && t.Attr(syntax.AttrForm) == "bind" {
-			if t.Name() != "" && t.Name() != "_" {
-				names = append(names, t.Name())
-			}
+		case syntax.Entry:
+			collectTarget(t.One(syntax.PartValue))
 			return
+		case syntax.Pattern:
+			switch t.Attr(syntax.AttrForm) {
+			case "any", "value":
+				return
+			case "bind":
+				if t.Name() != "" {
+					names = append(names, t.Name())
+				}
+			case "type":
+				for _, ch := range t.All(syntax.PartParts) {
+					collectTarget(ch)
+				}
+				return
+			}
 		}
 		for _, ch := range t.Children() {
 			collectTarget(ch)
@@ -266,50 +343,183 @@ func pyBoundNames(n syntax.Node) []string {
 			names = append(names, b.local)
 		}
 	case syntax.Pattern:
-		if n.Attr(syntax.AttrForm) == "bind" && n.Name() != "" && n.Name() != "_" {
-			names = append(names, n.Name())
-		}
+		collectTarget(n)
 	}
 	return names
 }
 
-// pyNestedBindsLen reports whether a compound statement binds "len" anywhere
-// inside it without descending into Function/Class/Lambda/Comprehension scopes.
-func pyNestedBindsLen(n syntax.Node) bool {
-	if !n.Valid() {
+func pyPatternIrrefutable(n syntax.Node) bool {
+	if !n.Valid() || n.Kind() != syntax.Pattern {
 		return false
 	}
-	if slices.Contains(pyBoundNames(n), "len") {
+	switch n.Attr(syntax.AttrForm) {
+	case "any":
 		return true
-	}
-	switch n.Kind() {
-	case syntax.Function, syntax.Class, syntax.Lambda, syntax.Comprehension:
-		return false
-	case syntax.Branch, syntax.Loop, syntax.Try, syntax.Handler, syntax.Resource, syntax.Arm, syntax.Block:
-		return slices.ContainsFunc(n.Children(), pyNestedBindsLen)
+	case "bind":
+		parts := n.All(syntax.PartParts)
+		return len(parts) == 0 || pyPatternIrrefutable(parts[0])
 	}
 	return false
 }
 
-// pyDropNestedBindings drops names bound inside compound statements (if, for,
-// while, try, with, match) without descending into nested Function/Class/Lambda/
-// Comprehension scopes.
-func pyDropNestedBindings(env *pyEnv, n syntax.Node) *pyEnv {
+// pyFlowStmt computes the name environment after executing n in env.
+// It returns nil when every path through n exits via return/raise/break/continue.
+func pyFlowStmt(env *pyEnv, n syntax.Node) *pyEnv {
+	if env == nil || !n.Valid() {
+		return env
+	}
+	switch n.Kind() {
+	case syntax.Exit:
+		return nil
+	case syntax.Import:
+		if n.Attr(syntax.AttrForm) == "wildcard" {
+			return env.setBinding("len", pyUnknownBinding)
+		}
+		return env.applyImport(n)
+	case syntax.Binding:
+		return pyApplyBinding(env, n)
+	case syntax.Function, syntax.Class:
+		return env.setNames(pyBoundNames(n), pyUnknownBinding)
+	case syntax.Block:
+		cur := env
+		for _, ch := range n.All(syntax.PartItems) {
+			cur = pyFlowStmt(cur, ch)
+			if cur == nil {
+				return nil
+			}
+		}
+		return cur
+	case syntax.Branch:
+		isMatch := n.One(syntax.PartSubject).Valid()
+		var joined *pyEnv
+		hasElse := false
+		for _, arm := range n.All(syntax.PartArms) {
+			armEnv := env
+			if isMatch {
+				for _, pat := range arm.All(syntax.PartPatterns) {
+					armEnv = armEnv.setNames(pyBoundNames(pat), pyUnknownBinding)
+				}
+			}
+			joined = joinPyEnv(joined, pyFlowStmt(armEnv, arm.One(syntax.PartBody)))
+			if !arm.One(syntax.PartTest).Valid() {
+				if !isMatch || slices.ContainsFunc(arm.All(syntax.PartPatterns), pyPatternIrrefutable) {
+					hasElse = true
+				}
+			}
+		}
+		if !hasElse {
+			joined = joinPyEnv(joined, env)
+		}
+		return joined
+	case syntax.Try:
+		tryBody := n.One(syntax.PartBody)
+		tryOut := pyFlowStmt(env, tryBody)
+		joined := tryOut
+		if elseBody := n.One(syntax.PartOtherwise); elseBody.Valid() && tryOut != nil {
+			joined = pyFlowStmt(tryOut, elseBody)
+		}
+		handlerBase := pyJoinNestedBindings(env, tryBody)
+		for _, h := range n.All(syntax.PartHandlers) {
+			if h.Kind() != syntax.Handler {
+				continue
+			}
+			hEnv := handlerBase.setNames(pyBoundNames(h), pyUnknownBinding)
+			joined = joinPyEnv(joined, pyFlowStmt(hEnv, h.One(syntax.PartBody)))
+		}
+		if fin := n.One(syntax.PartFinally); fin.Valid() && joined != nil {
+			joined = pyFlowStmt(joined, fin)
+		}
+		return joined
+	case syntax.Resource:
+		before := env.setNames(pyBoundNames(n), pyUnknownBinding)
+		return pyJoinNestedBindings(before, n.One(syntax.PartBody))
+	case syntax.Loop:
+		body := n.One(syntax.PartBody)
+		loopOut := pyJoinNestedBindings(env.setNames(pyBoundNames(n), pyUnknownBinding), body)
+		if elseBody := n.One(syntax.PartOtherwise); elseBody.Valid() {
+			return joinPyEnv(loopOut, pyFlowStmt(loopOut, elseBody))
+		}
+		return loopOut
+	}
+	return env
+}
+
+func pySingleNameBinding(n syntax.Node) (string, syntax.Node, bool) {
+	targets := n.All(syntax.PartTargets)
+	value := n.One(syntax.PartValues)
+	if len(targets) == 1 && targets[0].Valid() && targets[0].Kind() == syntax.Name && value.Valid() {
+		return targets[0].Name(), value, true
+	}
+	return "", syntax.Node{}, false
+}
+
+func pyApplyBinding(env *pyEnv, n syntax.Node) *pyEnv {
+	if name, value, ok := pySingleNameBinding(n); ok {
+		if value.Kind() == syntax.Literal && value.Attr(syntax.AttrForm) == "null" {
+			return env.setBinding(name, pyBinding{})
+		}
+		if q := env.resolveRef(value); q != "" {
+			return env.setBinding(name, pyBinding{kind: pyKnown, target: q})
+		}
+		return env.setBinding(name, pyUnknownBinding)
+	}
+	return env.setNames(pyBoundNames(n), pyUnknownBinding)
+}
+
+// pyJoinNestedBindings joins env with every binding inside n without descending
+// into nested Function/Class/Lambda/Comprehension scopes.
+func pyJoinNestedBindings(env *pyEnv, n syntax.Node) *pyEnv {
 	if !n.Valid() {
 		return env
 	}
-	if n.Kind() == syntax.Import {
-		return env.applyImport(n)
+	switch n.Kind() {
+	case syntax.Function, syntax.Class:
+		if name := n.Name(); name != "" {
+			return env.setBinding(name, pyUnknownBinding)
+		}
+		return env
+	case syntax.Lambda, syntax.Comprehension:
+		return env
+	case syntax.Import:
+		if n.Attr(syntax.AttrForm) == "wildcard" {
+			return env.setBinding("len", pyUnknownBinding)
+		}
+		for _, b := range pyImportBindings(n) {
+			env = env.setBinding(b.local, joinPyBinding(env.names[b.local], pyBinding{kind: pyKnown, target: b.target}))
+		}
+		return env
+	case syntax.Binding:
+		if _, value, ok := pySingleNameBinding(n); ok && value.Kind() == syntax.Literal && value.Attr(syntax.AttrForm) == "null" {
+			return env
+		}
+		return env.setNames(pyBoundNames(n), pyUnknownBinding)
+	default:
+		env = env.setNames(pyBoundNames(n), pyUnknownBinding)
+	}
+	switch n.Kind() {
+	case syntax.Branch, syntax.Loop, syntax.Try, syntax.Handler, syntax.Resource, syntax.Arm, syntax.Block:
+		for _, ch := range n.Children() {
+			env = pyJoinNestedBindings(env, ch)
+		}
+	}
+	return env
+}
+
+// pyUnbindLocalNames marks every name bound inside a function body as unbound
+// on function entry (Python's local scoping rule).
+func pyUnbindLocalNames(env *pyEnv, n syntax.Node) *pyEnv {
+	if !n.Valid() {
+		return env
 	}
 	if names := pyBoundNames(n); len(names) > 0 {
-		env = env.dropNamesIfPresent(names)
+		env = env.setNames(names, pyBinding{})
 	}
 	switch n.Kind() {
 	case syntax.Function, syntax.Class, syntax.Lambda, syntax.Comprehension:
 		return env
 	case syntax.Branch, syntax.Loop, syntax.Try, syntax.Handler, syntax.Resource, syntax.Arm, syntax.Block:
 		for _, ch := range n.Children() {
-			env = pyDropNestedBindings(env, ch)
+			env = pyUnbindLocalNames(env, ch)
 		}
 	}
 	return env
@@ -319,68 +529,140 @@ func pyNodeBindsName(n syntax.Node, name string) bool {
 	return slices.Contains(pyBoundNames(n), name)
 }
 
-func collectPyImports(n syntax.Node, env *pyEnv) {
-	if !n.Valid() {
-		return
-	}
-	switch n.Kind() {
-	case syntax.Function, syntax.Class, syntax.Lambda:
-		// Do not hoist function- or class-local imports to module scope.
-		return
-	case syntax.Import:
-		if n.Attr(syntax.AttrForm) == "wildcard" {
-			delete(env.symbolAliases, "len")
+// collectPyTracked gathers every name that can ever hold a pyKnown binding:
+// builtins.len, any name bound by an import in the file, and any single-name
+// alias target reachable from them. For all other names pyUnknown and
+// pyUnbound give the same answer.
+func collectPyTracked(root syntax.Node, tracked map[string]bool) {
+	adj := map[string][]string{}
+	var visit func(syntax.Node)
+	visit = func(n syntax.Node) {
+		if !n.Valid() {
 			return
 		}
-		for _, b := range pyImportBindings(n) {
-			delete(env.moduleAliases, b.local)
-			delete(env.symbolAliases, b.local)
-			if b.module {
-				env.moduleAliases[b.local] = b.target
-			} else {
-				env.symbolAliases[b.local] = b.target
+		switch n.Kind() {
+		case syntax.Import:
+			for _, b := range pyImportBindings(n) {
+				tracked[b.local] = true
+			}
+			return
+		case syntax.Binding:
+			if name, value, ok := pySingleNameBinding(n); ok {
+				if srcRoot, _ := pyRefSuffix(value); srcRoot != "" {
+					adj[srcRoot] = append(adj[srcRoot], name)
+				}
 			}
 		}
-		return
+		for _, ch := range n.Children() {
+			visit(ch)
+		}
 	}
-	for _, ch := range n.Children() {
-		collectPyImports(ch, env)
+	visit(root)
+	work := make([]string, 0, len(tracked))
+	for k := range tracked {
+		work = append(work, k)
+	}
+	for len(work) > 0 {
+		cur := work[len(work)-1]
+		work = work[:len(work)-1]
+		for _, dst := range adj[cur] {
+			if !tracked[dst] {
+				tracked[dst] = true
+				work = append(work, dst)
+			}
+		}
 	}
 }
 
-// resolveRef turns a Name or Member chain into a canonical dotted name using
-// file-local imports and aliases. Returns "" if the root is not recognized.
-func (e *pyEnv) resolveRef(n syntax.Node) string {
+// collectPyMayBe gathers imports and direct aliases matching a T410 target (or
+// dotted prefix of one) across the file including functions and classes,
+// without flow or rebinding drops, used only to keep T410 quiet.
+func collectPyMayBe(root syntax.Node, mayBe map[string][]string) {
+	add := func(name, target string) {
+		if target != "" && isPyMayBeTargetOrPrefix(target) && !slices.Contains(mayBe[name], target) {
+			mayBe[name] = append(mayBe[name], target)
+		}
+	}
+	var visit func(syntax.Node)
+	visit = func(n syntax.Node) {
+		if !n.Valid() {
+			return
+		}
+		switch n.Kind() {
+		case syntax.Lambda, syntax.Comprehension:
+			return
+		case syntax.Import:
+			for _, b := range pyImportBindings(n) {
+				add(b.local, b.target)
+			}
+			return
+		case syntax.Binding:
+			if name, value, ok := pySingleNameBinding(n); ok {
+				if root, suffix := pyRefSuffix(value); root != "" {
+					for _, base := range mayBe[root] {
+						add(name, base+suffix)
+					}
+				}
+			}
+			return
+		}
+		for _, ch := range n.Children() {
+			visit(ch)
+		}
+	}
+	visit(root)
+}
+
+func pyRefSuffix(n syntax.Node) (string, string) {
 	var parts []string
 	cur := n
 	for cur.Valid() && cur.Kind() == syntax.Member {
 		nameNode := cur.One(syntax.PartName)
 		if !nameNode.Valid() {
-			return ""
+			return "", ""
 		}
 		parts = append(parts, nameNode.Name())
 		cur = cur.One(syntax.PartObject)
 	}
 	if !cur.Valid() || cur.Kind() != syntax.Name {
-		return ""
+		return "", ""
 	}
-	root := cur.Name()
-	// Reverse parts to be left-to-right.
-	for i, j := 0, len(parts)-1; i < j; i, j = i+1, j-1 {
-		parts[i], parts[j] = parts[j], parts[i]
-	}
-	var base string
-	if sym, ok := e.symbolAliases[root]; ok {
-		base = sym
-	} else if mod, ok := e.moduleAliases[root]; ok {
-		base = mod
-	} else {
-		return ""
-	}
+	slices.Reverse(parts)
 	if len(parts) == 0 {
-		return base
+		return cur.Name(), ""
 	}
-	return base + "." + strings.Join(parts, ".")
+	return cur.Name(), "." + strings.Join(parts, ".")
+}
+
+func (e *pyEnv) matchesRef(n syntax.Node, allowMayBe bool, fn func(string) bool) bool {
+	root, suffix := pyRefSuffix(n)
+	if root == "" {
+		return false
+	}
+	if b := e.names[root]; b.kind == pyKnown && fn(b.target+suffix) {
+		return true
+	}
+	if allowMayBe {
+		for _, base := range e.mayBe[root] {
+			if fn(base + suffix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// resolveRef turns a Name or Member chain into a canonical dotted name using
+// file-local imports and aliases. Returns "" if the root is not recognized.
+func (e *pyEnv) resolveRef(n syntax.Node) string {
+	root, suffix := pyRefSuffix(n)
+	if root == "" {
+		return ""
+	}
+	if b := e.names[root]; b.kind == pyKnown {
+		return b.target + suffix
+	}
+	return ""
 }
 
 func (e *pyEnv) baseTestCaseLib(cls syntax.Node) string {
@@ -412,10 +694,10 @@ func (e *pyEnv) baseTestCaseLib(cls syntax.Node) string {
 // expectedErrorBlockLib returns the library name if call is a recognized
 // expected-error context manager call inside the current class (or module).
 func (e *pyEnv) expectedErrorBlockLib(call syntax.Node, classLib string) string {
-	return e.expectedErrorCallLib(call, classLib, false)
+	return e.expectedErrorCallLib(call, classLib, false, false)
 }
 
-func (e *pyEnv) expectedErrorCallLib(call syntax.Node, classLib string, includeWarnsAndLogs bool) string {
+func (e *pyEnv) expectedErrorCallLib(call syntax.Node, classLib string, includeWarnsAndLogs, allowMayBe bool) string {
 	if !call.Valid() || call.Kind() != syntax.Call {
 		return ""
 	}
@@ -423,8 +705,9 @@ func (e *pyEnv) expectedErrorCallLib(call syntax.Node, classLib string, includeW
 	if !callee.Valid() {
 		return ""
 	}
-	ref := e.resolveRef(callee)
-	if ref == "pytest.raises" || (includeWarnsAndLogs && ref == "pytest.warns") {
+	if e.matchesRef(callee, allowMayBe, func(q string) bool {
+		return q == pyRefRaises || (includeWarnsAndLogs && q == pyRefWarns)
+	}) {
 		return "pytest"
 	}
 	if classLib != "" && callee.Kind() == syntax.Member {
