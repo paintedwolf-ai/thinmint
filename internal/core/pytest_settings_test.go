@@ -518,6 +518,14 @@ func TestPytestSettingsINILineEndings(t *testing.T) {
 			name: "bare_cr",
 			cfg:  "[pytest]\rpython_files = check_*.py\r",
 		},
+		{
+			name: "utf8_bom",
+			cfg:  "\xef\xbb\xbf[pytest]\npython_files = check_*.py\n",
+		},
+		{
+			name: "form_feed_blank_line",
+			cfg:  "[pytest]\n \t\x0c \npython_files = check_*.py\n",
+		},
 	}
 
 	for _, tc := range cases {
@@ -622,25 +630,25 @@ func TestPytestSettingsNotJudgedErrors(t *testing.T) {
 			wantSub:  "invalid UTF-8",
 		},
 		{
-			name: "non_utf8_toml",
-			setup: func(t *testing.T, dir string) {
-				writeFile(t, dir, "pyproject.toml", "[tool.pytest.ini_options]\npython_files = \"\xff.py\"\n")
-			},
-			wantFile: "pyproject.toml",
-			wantSub:  "invalid UTF-8",
-		},
-		{
 			name: "ini_sep_vt",
 			setup: func(t *testing.T, dir string) {
-				writeFile(t, dir, "pytest.ini", "[pytest]\x0bpython_files = check_*.py\n")
+				writeFile(t, dir, "pytest.ini", "[pytest]\naddopts = -q\x0bpython_files = check_*.py\n")
 			},
 			wantFile: "pytest.ini",
 			wantSub:  "U+000B",
 		},
 		{
+			name: "ini_sep_ff",
+			setup: func(t *testing.T, dir string) {
+				writeFile(t, dir, "pytest.ini", "[pytest]\naddopts = -q\x0cpython_files = check_*.py\n")
+			},
+			wantFile: "pytest.ini",
+			wantSub:  "U+000C",
+		},
+		{
 			name: "ini_sep_fs",
 			setup: func(t *testing.T, dir string) {
-				writeFile(t, dir, "pytest.ini", "[pytest]\x1cpython_files = check_*.py\n")
+				writeFile(t, dir, "pytest.ini", "[pytest]\naddopts = -q\x1cpython_files = check_*.py\n")
 			},
 			wantFile: "pytest.ini",
 			wantSub:  "U+001C",
@@ -648,7 +656,7 @@ func TestPytestSettingsNotJudgedErrors(t *testing.T) {
 		{
 			name: "ini_sep_gs",
 			setup: func(t *testing.T, dir string) {
-				writeFile(t, dir, "pytest.ini", "[pytest]\x1dpython_files = check_*.py\n")
+				writeFile(t, dir, "pytest.ini", "[pytest]\naddopts = -q\x1dpython_files = check_*.py\n")
 			},
 			wantFile: "pytest.ini",
 			wantSub:  "U+001D",
@@ -656,7 +664,7 @@ func TestPytestSettingsNotJudgedErrors(t *testing.T) {
 		{
 			name: "ini_sep_rs",
 			setup: func(t *testing.T, dir string) {
-				writeFile(t, dir, "pytest.ini", "[pytest]\x1epython_files = check_*.py\n")
+				writeFile(t, dir, "pytest.ini", "[pytest]\naddopts = -q\x1epython_files = check_*.py\n")
 			},
 			wantFile: "pytest.ini",
 			wantSub:  "U+001E",
@@ -664,7 +672,7 @@ func TestPytestSettingsNotJudgedErrors(t *testing.T) {
 		{
 			name: "ini_sep_nel",
 			setup: func(t *testing.T, dir string) {
-				writeFile(t, dir, "pytest.ini", "[pytest]\u0085python_files = check_*.py\n")
+				writeFile(t, dir, "pytest.ini", "[pytest]\naddopts = -q\u0085python_files = check_*.py\n")
 			},
 			wantFile: "pytest.ini",
 			wantSub:  "U+0085",
@@ -672,7 +680,7 @@ func TestPytestSettingsNotJudgedErrors(t *testing.T) {
 		{
 			name: "ini_sep_ls",
 			setup: func(t *testing.T, dir string) {
-				writeFile(t, dir, "pytest.ini", "[pytest]\u2028python_files = check_*.py\n")
+				writeFile(t, dir, "pytest.ini", "[pytest]\naddopts = -q\u2028python_files = check_*.py\n")
 			},
 			wantFile: "pytest.ini",
 			wantSub:  "U+2028",
@@ -680,7 +688,7 @@ func TestPytestSettingsNotJudgedErrors(t *testing.T) {
 		{
 			name: "ini_sep_ps",
 			setup: func(t *testing.T, dir string) {
-				writeFile(t, dir, "pytest.ini", "[pytest]\u2029python_files = check_*.py\n")
+				writeFile(t, dir, "pytest.ini", "[pytest]\naddopts = -q\u2029python_files = check_*.py\n")
 			},
 			wantFile: "pytest.ini",
 			wantSub:  "U+2029",

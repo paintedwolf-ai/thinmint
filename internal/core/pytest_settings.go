@@ -57,11 +57,9 @@ func loadPytestSettings(root string) ([]string, bool, *Unread) {
 			return nil, false, res.notice
 		}
 		if res.found {
-			if res.hasPatterns {
-				for _, pat := range res.patterns {
-					if strings.HasPrefix(pat, "/") {
-						return nil, false, pytestNotJudged(spec.name, fmt.Sprintf("absolute python_files pattern %q depends on checkout path", pat))
-					}
+			for _, pat := range res.patterns {
+				if strings.HasPrefix(pat, "/") {
+					return nil, false, pytestNotJudged(spec.name, fmt.Sprintf("absolute python_files pattern %q depends on checkout path", pat))
 				}
 			}
 			return res.patterns, res.hasPatterns, nil
@@ -170,16 +168,18 @@ func extractTOMLStringList(name string, tbl map[string]any, allowString bool) ([
 }
 
 // parsePytestINI parses pytest.ini, .pytest.ini, tox.ini, and setup.cfg
-// following pytest-dev/iniconfig's rules across the whole file: '#' or ';'
-// comments after section headers, '=' or ':' key/value separators, and
-// indented continuation lines. Inline comments after values are preserved,
-// matching iniconfig.IniConfig. Bare CR and CRLF are normalized to LF; other
-// Python splitlines separators return a NotJudged notice. Syntax errors,
-// duplicate sections, duplicate keys, unexpected continuations, and lines
-// without '=' or ':' anywhere in the file return a NotJudged notice because
-// iniconfig rejects them.
+// following pytest-dev/iniconfig's rules across the whole file: a leading
+// UTF-8 BOM is stripped, '#' or ';' comments after section headers, '=' or ':'
+// key/value separators, and indented continuation lines. Inline comments after
+// values are preserved, matching iniconfig.IniConfig. Bare CR and CRLF are
+// normalized to LF; other Python splitlines separators return a NotJudged
+// notice, except that a line holding only form feeds ('\x0c') and whitespace
+// is blank and accepted. Syntax errors, duplicate sections, duplicate keys,
+// unexpected continuations, and lines without '=' or ':' anywhere in the file
+// return a NotJudged notice because iniconfig rejects them.
 func parsePytestINI(name string, data []byte, targetSection string, alwaysHits bool) pytestParseResult {
-	text := strings.ReplaceAll(string(data), "\r\n", "\n")
+	text := strings.TrimPrefix(string(data), "\ufeff")
+	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
 	for _, r := range text {
 		switch r {
@@ -198,6 +198,9 @@ func parsePytestINI(name string, data []byte, targetSection string, alwaysHits b
 	for i, rawLine := range lines {
 		lineNo := i + 1
 		trimmed := strings.TrimSpace(rawLine)
+		if strings.ContainsRune(rawLine, '\x0c') && trimmed != "" {
+			return pytestParseResult{found: true, notice: pytestNotJudged(name, "unsupported line separator U+000C in INI")}
+		}
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
 			continue
 		}

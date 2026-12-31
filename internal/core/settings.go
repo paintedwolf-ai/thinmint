@@ -289,11 +289,7 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 			if !tbl.CaseSensitive {
 				target = strings.ToLower(relSlash)
 			}
-			if strings.HasPrefix(pat, "/") {
-				if matchFnmatch(pat, target) {
-					return true
-				}
-			} else if matchFnmatch("*/"+pat, "/\x00/"+target) {
+			if matchFnmatch("*/"+pat, "/\x00/"+target) {
 				return true
 			}
 			continue
