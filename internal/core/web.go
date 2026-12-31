@@ -340,6 +340,14 @@ type webWalker struct {
 	hasVitest bool
 	tracker   *handlerTracker
 	out       *[]Check
+	localFns  localFnIndex
+}
+
+func (w *webWalker) fileLocalFns() localFnIndex {
+	if w.localFns == nil {
+		w.localFns = collectLocalFns(w.tree.Root())
+	}
+	return w.localFns
 }
 
 func shadowWebTarget(t syntax.Node, env *webEnv) {

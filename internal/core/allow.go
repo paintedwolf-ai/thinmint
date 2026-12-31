@@ -129,11 +129,7 @@ func applyAllowComments(tree *syntax.Tree, src []byte, checks []Check, findings 
 			}
 			covered := false
 			if d.target != nil {
-				if hasSpan {
-					covered = sp.Start >= d.target.start && sp.End <= d.target.end
-				} else {
-					covered = f.Line >= d.target.startLine && f.Line <= d.target.endLine
-				}
+				covered = hasSpan && sp.Start >= d.target.start && sp.End <= d.target.end
 			} else if d.standalone {
 				covered = d.line == f.Line-1
 			} else {

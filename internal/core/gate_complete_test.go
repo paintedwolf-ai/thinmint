@@ -163,6 +163,58 @@ func TestNotJudgedExitCodes(t *testing.T) {
 	}
 }
 
+func TestNotJudgedSyntaxArrayLimitRun(t *testing.T) {
+	// A Python file just under fileLimit (4 MiB) with deeply nested parentheses
+	// is readable but refused by the per-file syntax array limit (128 MiB).
+	target := fileLimit - 16
+	half := (target - 8) / 2
+	var b bytes.Buffer
+	b.WriteString("x = ")
+	b.Write(bytes.Repeat([]byte{'('}, half))
+	b.WriteString("1")
+	b.Write(bytes.Repeat([]byte{')'}, half))
+	b.WriteString("\n")
+	refused := b.Bytes()
+
+	dir := t.TempDir()
+	runGit(t, dir, "init", "-b", "main")
+	p := filepath.Join(dir, "test_deep.py")
+	if err := os.WriteFile(p, []byte("def test_ok(x):\n    assert x == 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-m", "readable-base")
+
+	// Readable base + head refused by syntax array limit -> exit 2.
+	if err := os.WriteFile(p, refused, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	chg, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if chg.ExitCode != 2 {
+		t.Fatalf("readable base + refused head: got exit=%d, want 2 (unread=%+v)", chg.ExitCode, chg.Report.Unread)
+	}
+
+	// Base and head both refused by syntax array limit -> exit 0.
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-m", "refused-base")
+	if err := os.WriteFile(p, append(bytes.Clone(refused), '#'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	both, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if both.ExitCode != 0 {
+		t.Fatalf("both base and head refused: got exit=%d, want 0 (unread=%+v)", both.ExitCode, both.Report.Unread)
+	}
+	if len(both.Report.Unread) == 0 {
+		t.Fatalf("expected notice when both base and head are refused")
+	}
+}
+
 func TestDuplicateCLIPathsJudgedOnce(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "sample.py")

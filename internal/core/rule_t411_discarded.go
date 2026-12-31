@@ -94,7 +94,7 @@ func (w *webWalker) matchDiscardedExpectStmt(n syntax.Node, fnName string, env w
 			for _, arg := range n.All(syntax.PartArguments) {
 				val := argValue(arg)
 				if (lib != "playwright" && argCallsThrowingQuery(val)) || argContainsWebCheck(val, env) ||
-					(val.Kind() != syntax.Function && val.Kind() != syntax.Lambda && hasLocalCall(val, nil)) {
+					(val.Kind() != syntax.Function && val.Kind() != syntax.Lambda && hasLocalCall(val, nil, w.fileLocalFns())) {
 					return Check{}, false
 				}
 			}

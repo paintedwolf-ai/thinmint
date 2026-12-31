@@ -976,6 +976,169 @@ mod tests {
 `,
 			wantCount: 0,
 		},
+		{
+			name: "py_if_block_def_suppresses",
+			file: "test_vis.py",
+			src: `if True:
+    def helper():
+        return 1
+
+def test_x():
+    try:
+        helper()
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			wantCount: 0,
+		},
+		{
+			name: "py_try_except_def_suppresses",
+			file: "test_vis.py",
+			src: `try:
+    from mod import helper
+except ImportError:
+    def helper():
+        return 1
+
+def test_x():
+    try:
+        helper()
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			wantCount: 0,
+		},
+		{
+			name: "py_global_assignment_suppresses",
+			file: "test_vis.py",
+			src: `run = None
+
+def setup():
+    global run
+    run = lambda: 1
+
+def test_x():
+    try:
+        run()
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			wantCount: 0,
+		},
+		{
+			name: "py_nonlocal_assignment_suppresses",
+			file: "test_vis.py",
+			src: `def outer():
+    run = None
+    def setup():
+        nonlocal run
+        run = lambda: 1
+
+def test_x():
+    try:
+        run()
+    except ValueError as e:
+        assert "boom" in str(e)
+`,
+			wantCount: 0,
+		},
+		{
+			name: "js_let_assigned_in_beforeEach_suppresses",
+			file: "vis.test.js",
+			src: `import { beforeEach, expect, test } from "vitest";
+
+let run;
+beforeEach(() => {
+  run = () => 1;
+});
+
+test("x", () => {
+  try {
+    run();
+  } catch (e) {
+    expect(e.message).toBe("boom");
+  }
+});
+`,
+			wantCount: 0,
+		},
+		{
+			name: "js_export_function_suppresses",
+			file: "vis.test.js",
+			src: `import { expect, test } from "vitest";
+
+export function helper() { return 1; }
+
+test("x", () => {
+  try {
+    helper();
+  } catch (e) {
+    expect(e.message).toBe("boom");
+  }
+});
+`,
+			wantCount: 0,
+		},
+		{
+			name: "js_export_const_arrow_suppresses",
+			file: "vis.test.js",
+			src: `import { expect, test } from "vitest";
+
+export const helper = () => 1;
+
+test("x", () => {
+  try {
+    helper();
+  } catch (e) {
+    expect(e.message).toBe("boom");
+  }
+});
+`,
+			wantCount: 0,
+		},
+		{
+			name: "go_pkg_var_assignment_suppresses",
+			file: "vis_test.go",
+			src: `package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+var run func() error
+
+func setup() {
+	run = func() error { return nil }
+}
+
+func TestX(t *testing.T) {
+	err := run()
+	if err != nil {
+		assert.Equal(t, "boom", err.Error())
+	}
+}
+`,
+			wantCount: 0,
+		},
+		{
+			name: "rs_use_helpers_mod_fn_suppresses",
+			file: "vis.rs",
+			src: `mod helpers {
+    pub fn h() -> Result<(), String> { Ok(()) }
+}
+
+use helpers::h;
+
+#[test]
+fn x() {
+    if let Err(e) = h() {
+        assert!(e.contains("boom"));
+    }
+}
+`,
+			wantCount: 0,
+		},
 	}
 
 	for _, tc := range cases {
