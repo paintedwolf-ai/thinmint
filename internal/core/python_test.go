@@ -1121,9 +1121,9 @@ else:
     for x in xs:
         r = p.raises
         p = other
-        with r(ValueError) as e:
-            fn()
-            assert e.value
+    with r(ValueError) as e:
+        fn()
+        assert e.value
 `,
 			rule: "T409", wantMatch: false,
 		},
