@@ -323,11 +323,12 @@ func extractWebChecks(tree *syntax.Tree, lang string, cfg WebConfig) []Check {
 	var out []Check
 	tracker := newHandlerTracker()
 	w := &webWalker{
-		tree:      tree,
-		lang:      lang,
-		hasVitest: hasVitest,
-		tracker:   tracker,
-		out:       &out,
+		tree:        tree,
+		lang:        lang,
+		hasVitest:   hasVitest,
+		tracker:     tracker,
+		sameFileFns: collectSameFileFnNames(root),
+		out:         &out,
 	}
 	w.walkNode(root, "", env, testScope{})
 	out = append(out, tracker.evaluate(tree)...)
@@ -335,19 +336,12 @@ func extractWebChecks(tree *syntax.Tree, lang string, cfg WebConfig) []Check {
 }
 
 type webWalker struct {
-	tree      *syntax.Tree
-	lang      string
-	hasVitest bool
-	tracker   *handlerTracker
-	out       *[]Check
-	localFns  localFnIndex
-}
-
-func (w *webWalker) fileLocalFns() localFnIndex {
-	if w.localFns == nil {
-		w.localFns = collectLocalFns(w.tree.Root())
-	}
-	return w.localFns
+	tree        *syntax.Tree
+	lang        string
+	hasVitest   bool
+	tracker     *handlerTracker
+	sameFileFns map[string]bool
+	out         *[]Check
 }
 
 func shadowWebTarget(t syntax.Node, env *webEnv) {
@@ -477,16 +471,17 @@ func (w *webWalker) walkNode(n syntax.Node, fnName string, env webEnv, tc testSc
 				if errName := extractHandlerErrName(h); errName != "" {
 					if body := h.One(syntax.PartBody); body.Valid() {
 						hi := w.tracker.addHandler(&errorHandler{
-							testID:     tc.testID,
-							testRoot:   tc.testRoot,
-							stmt:       n,
-							handler:    h,
-							body:       body,
-							tryBody:    tryBody,
-							errName:    errName,
-							lang:       w.lang,
-							fnName:     fnName,
-							inNestedFn: tc.inNested || tc.active != nil,
+							testID:      tc.testID,
+							testRoot:    tc.testRoot,
+							stmt:        n,
+							handler:     h,
+							body:        body,
+							tryBody:     tryBody,
+							errName:     errName,
+							lang:        w.lang,
+							fnName:      fnName,
+							inNestedFn:  tc.inNested || tc.active != nil,
+							sameFileFns: w.sameFileFns,
 						})
 						sub := tc
 						sub.active = hi

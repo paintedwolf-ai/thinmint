@@ -43,6 +43,7 @@ type errorHandler struct {
 	fnName      string
 	hasElse     bool
 	inNestedFn  bool
+	sameFileFns map[string]bool
 	hasPosCheck bool
 	goErrProven bool
 	failSpans   []syntax.Span
@@ -114,7 +115,6 @@ func (s *handlerTracker) evaluate(tree *syntax.Tree) []Check {
 	for _, h := range s.handlers {
 		spansByTest[h.testID] = append(spansByTest[h.testID], h.handler.Span())
 	}
-	localFns := collectLocalFns(tree.Root())
 	var out []Check
 	for _, h := range s.handlers {
 		if h.inNestedFn || h.hasElse || h.errName == "" || !h.hasPosCheck {
@@ -138,7 +138,7 @@ func (s *handlerTracker) evaluate(tree *syntax.Tree) []Check {
 		if handlerUnconditionallyFails(h.body, h.failSpans) {
 			continue
 		}
-		if hasLocalCall(h.testRoot, spansByTest[h.testID], localFns) {
+		if hasLocalCall(h.testRoot, h.sameFileFns, spansByTest[h.testID]) {
 			continue
 		}
 		if h.tryBody.Valid() && tryBodyHasRaiseOrThrow(h.tryBody) {
@@ -299,9 +299,9 @@ func isLitFalse(lang string, n syntax.Node) bool {
 	return (v.kind == "bool" && !v.b) || (v.kind == "int" && v.i == 0)
 }
 
-// Quiet if any call outside excludeSpans calls a visible same-file function or a
+// Quiet if any call outside excludeSpans calls a same-file function or a
 // self/this/cls method, because that helper may contain a check of its own.
-func hasLocalCall(root syntax.Node, excludeSpans []syntax.Span, localFns localFnIndex) bool {
+func hasLocalCall(root syntax.Node, sameFileFns map[string]bool, excludeSpans []syntax.Span) bool {
 	found := false
 	var visit func(syntax.Node)
 	visit = func(n syntax.Node) {
@@ -314,7 +314,7 @@ func hasLocalCall(root syntax.Node, excludeSpans []syntax.Span, localFns localFn
 		if n.Kind() == syntax.Call {
 			callee := n.One(syntax.PartCallee)
 			if callee.Valid() {
-				if callee.Kind() == syntax.Name && localFns.isVisible(n, callee.Name()) {
+				if callee.Kind() == syntax.Name && sameFileFns[callee.Name()] {
 					found = true
 					return
 				}
@@ -411,85 +411,36 @@ func nodeHasCallOrRaiseThrow(n syntax.Node) bool {
 	return slices.ContainsFunc(n.Children(), nodeHasCallOrRaiseThrow)
 }
 
-// localFnIndex maps each local function/callable name in a file to the
-// enclosing scope nodes (Function, Lambda, or ordinary Class) of its
-// declarations. An invalid syntax.Node entry means the name is not restricted
-// by any enclosing scope (module/namespace level or an undeclared assignment).
-type localFnIndex map[string][]syntax.Node
-
-func collectLocalFns(root syntax.Node) localFnIndex {
-	idx := localFnIndex{}
-	var visit func(n, scope syntax.Node)
-	visit = func(n, scope syntax.Node) {
+func collectSameFileFnNames(root syntax.Node) map[string]bool {
+	fns := map[string]bool{}
+	var visit func(syntax.Node)
+	visit = func(n syntax.Node) {
 		if !n.Valid() {
 			return
 		}
-		nextScope := scope
-		switch n.Kind() {
-		case syntax.Function:
-			if name := n.Name(); name != "" {
-				idx[name] = append(idx[name], scope)
-			}
-			nextScope = n
-		case syntax.Lambda:
-			nextScope = n
-		case syntax.Class:
-			if n.Attr(syntax.AttrForm) != "namespace" {
-				nextScope = n
-			}
-		case syntax.Binding:
-			declares := n.Has(syntax.IsDeclares)
+		if n.Kind() == syntax.Function && n.Name() != "" {
+			fns[n.Name()] = true
+		}
+		if n.Kind() == syntax.Binding {
 			targets := n.All(syntax.PartTargets)
 			values := n.All(syntax.PartValues)
 			for i := 0; i < len(targets) && i < len(values); i++ {
-				if v := values[i]; v.Kind() != syntax.Lambda && v.Kind() != syntax.Function {
-					continue
-				}
-				t := targets[i]
-				var name string
-				if t.Kind() == syntax.Name {
-					name = t.Name()
-				} else if t.Kind() == syntax.Pattern && t.Attr(syntax.AttrForm) == "bind" {
-					name = t.Name()
-				}
-				if name == "" {
-					continue
-				}
-				if !declares {
-					idx[name] = append(idx[name], syntax.Node{})
-				} else {
-					idx[name] = append(idx[name], scope)
+				if v := values[i]; v.Kind() == syntax.Lambda || v.Kind() == syntax.Function {
+					t := targets[i]
+					if t.Kind() == syntax.Name && t.Name() != "" {
+						fns[t.Name()] = true
+					} else if t.Kind() == syntax.Pattern && t.Attr(syntax.AttrForm) == "bind" && t.Name() != "" {
+						fns[t.Name()] = true
+					}
 				}
 			}
 		}
 		for _, ch := range n.Children() {
-			visit(ch, nextScope)
+			visit(ch)
 		}
 	}
-	visit(root, syntax.Node{})
-	return idx
-}
-
-func (idx localFnIndex) isVisible(from syntax.Node, name string) bool {
-	scopes, ok := idx[name]
-	if !ok || !from.Valid() {
-		return false
-	}
-	for _, sc := range scopes {
-		if !sc.Valid() || isEnclosingNode(from, sc) {
-			return true
-		}
-	}
-	return false
-}
-
-func isEnclosingNode(from, ancestor syntax.Node) bool {
-	for cur := from.Parent(); cur.Valid(); cur = cur.Parent() {
-		if cur == ancestor {
-			return true
-		}
-	}
-	return false
+	visit(root)
+	return fns
 }
 
 func extractHandlerErrName(h syntax.Node) string {

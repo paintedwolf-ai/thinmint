@@ -51,6 +51,7 @@ func extractGoChecks(tree *syntax.Tree) []Check {
 		tree:           tree,
 		testingAliases: testingAliases,
 		tracker:        tracker,
+		sameFileFns:    collectSameFileFnNames(root),
 		out:            &out,
 	}
 	w.walkNode(root, "", "", pkgBindings, testScope{})
@@ -62,6 +63,7 @@ type goWalker struct {
 	tree           *syntax.Tree
 	testingAliases map[string]bool
 	tracker        *handlerTracker
+	sameFileFns    map[string]bool
 	out            *[]Check
 }
 
@@ -124,22 +126,15 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 		if name == "" {
 			name = fnName
 		}
-		ownTP := goTestingParamName(n, w.testingAliases)
-		tp := ownTP
-		if tp == "" && n.Kind() == syntax.Lambda {
-			tp = tParam
-		}
+		ownTP, tp := goTestingParamInScope(n, tParam, w.testingAliases)
 		fnBindings := maps.Clone(bindings)
-		// Shadow package/object bindings and any outer testing.T param if rebound as a parameter.
+		// Shadow package/object bindings if rebound as a parameter.
 		for _, p := range n.All(syntax.PartParameters) {
 			if p.Kind() != syntax.Parameter {
 				continue
 			}
 			if target := p.One(syntax.PartTarget); target.Valid() && target.Kind() == syntax.Name {
 				shadowGoName(target.Name(), fnBindings)
-				if tp != "" && target.Name() == tp && ownTP != tp {
-					tp = ""
-				}
 			}
 		}
 		sub := tc
@@ -234,16 +229,17 @@ func (w *goWalker) walkNode(n syntax.Node, fnName, tParam string, bindings map[s
 				if outerErrName != "" {
 					if body := arms[0].One(syntax.PartBody); body.Valid() {
 						h := w.tracker.addHandler(&errorHandler{
-							testID:     tc.testID,
-							testRoot:   tc.testRoot,
-							stmt:       n,
-							handler:    body,
-							body:       body,
-							errName:    outerErrName,
-							lang:       "go",
-							fnName:     fnName,
-							hasElse:    len(arms) > 1,
-							inNestedFn: tc.inNested,
+							testID:      tc.testID,
+							testRoot:    tc.testRoot,
+							stmt:        n,
+							handler:     body,
+							body:        body,
+							errName:     outerErrName,
+							lang:        "go",
+							fnName:      fnName,
+							hasElse:     len(arms) > 1,
+							inNestedFn:  tc.inNested,
+							sameFileFns: w.sameFileFns,
 						})
 						w.walkNode(arms[0].One(syntax.PartTest), fnName, tParam, bindings, tc)
 						sub := tc
@@ -595,6 +591,29 @@ func isTRunCallArg(fn syntax.Node, outerTParam string) bool {
 	name := callee.One(syntax.PartName)
 	return obj.Valid() && obj.Kind() == syntax.Name && obj.Name() == outerTParam &&
 		name.Valid() && name.Name() == "Run"
+}
+
+// goTestingParamInScope returns the testing parameter introduced directly on n
+// (ownTP) and the testing parameter in scope inside n after considering lambda
+// capture and parameter shadowing.
+func goTestingParamInScope(n syntax.Node, outerTP string, testingAliases map[string]bool) (ownTP, tp string) {
+	ownTP = goTestingParamName(n, testingAliases)
+	tp = ownTP
+	if tp == "" && n.Kind() == syntax.Lambda {
+		tp = outerTP
+	}
+	if tp != "" && ownTP != tp {
+		for _, p := range n.All(syntax.PartParameters) {
+			if p.Kind() != syntax.Parameter {
+				continue
+			}
+			if target := p.One(syntax.PartTarget); target.Valid() && target.Kind() == syntax.Name && target.Name() == tp {
+				tp = ""
+				break
+			}
+		}
+	}
+	return ownTP, tp
 }
 
 func goTestingParamName(fn syntax.Node, testingAliases map[string]bool) string {

@@ -299,20 +299,7 @@ func collectTestRanges(tree *syntax.Tree, lineOf func(int) int, lang string) []t
 		switch n.Kind() {
 		case syntax.Function, syntax.Lambda:
 			if lang == "go" {
-				ownTP := goTestingParamName(n, testingAliases)
-				nextTP = ownTP
-				if nextTP == "" && n.Kind() == syntax.Lambda {
-					nextTP = tParam
-				}
-				for _, p := range n.All(syntax.PartParameters) {
-					if p.Kind() != syntax.Parameter {
-						continue
-					}
-					if target := p.One(syntax.PartTarget); target.Valid() && target.Kind() == syntax.Name &&
-						nextTP != "" && target.Name() == nextTP && ownTP != nextTP {
-						nextTP = ""
-					}
-				}
+				_, nextTP = goTestingParamInScope(n, tParam, testingAliases)
 			}
 			if n.Kind() == syntax.Function {
 				sp := n.Span()
@@ -372,10 +359,30 @@ func isGoSubtestCall(n syntax.Node, tParam string) bool {
 }
 
 func isWebTestCall(n syntax.Node) bool {
+	if !isWebTestCallee(n.One(syntax.PartCallee)) {
+		return false
+	}
 	for _, a := range n.All(syntax.PartArguments) {
 		v := argValue(a)
-		if v.Valid() && (v.Kind() == syntax.Lambda || v.Kind() == syntax.Function) && isVitestTestCallback(v) {
+		if v.Valid() && (v.Kind() == syntax.Lambda || v.Kind() == syntax.Function) {
 			return true
+		}
+	}
+	return false
+}
+
+func isWebTestCallee(callee syntax.Node) bool {
+	for callee.Valid() {
+		switch callee.Kind() {
+		case syntax.Name:
+			name := callee.Name()
+			return name == "test" || name == "it"
+		case syntax.Member:
+			callee = callee.One(syntax.PartObject)
+		case syntax.Call:
+			callee = callee.One(syntax.PartCallee)
+		default:
+			return false
 		}
 	}
 	return false

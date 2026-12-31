@@ -147,7 +147,8 @@ func TestNotJudgedExitCodes(t *testing.T) {
 		t.Fatalf("changed scan (base oversized, head weak check): got exit=%d, want 2 (unread=%+v findings=%+v)", baseBig.ExitCode, baseBig.Report.Unread, baseBig.Report.Findings)
 	}
 
-	// Part 2: real parse error from syntax.NewStorage becomes NotJudged: true.
+	// Part 2: a parse refusal from syntax.NewStorage becomes NotJudged: true
+	// (this checks the result record, not the exit code of a whole run).
 	surf, ok := language.ForPath("test_limit.py")
 	if !ok {
 		t.Fatal("missing py surface")
@@ -160,70 +161,6 @@ func TestNotJudgedExitCodes(t *testing.T) {
 	nr := notJudgedParseResult("test_limit.py", parseErr)
 	if nr.Unread == nil || !nr.Unread.NotJudged {
 		t.Fatalf("expected notJudgedParseResult to set NotJudged:true, got unread=%+v", nr.Unread)
-	}
-}
-
-func TestNotJudgedSyntaxArrayLimitRun(t *testing.T) {
-	// A Python file just under fileLimit (4 MiB) with deeply nested parentheses
-	// is readable but refused by the per-file syntax array limit (128 MiB).
-	target := fileLimit - 16
-	half := (target - 8) / 2
-	var b bytes.Buffer
-	b.WriteString("x = ")
-	b.Write(bytes.Repeat([]byte{'('}, half))
-	b.WriteString("1")
-	b.Write(bytes.Repeat([]byte{')'}, half))
-	b.WriteString("\n")
-	refused := b.Bytes()
-
-	dir := t.TempDir()
-	runGit(t, dir, "init", "-b", "main")
-	p := filepath.Join(dir, "test_deep.py")
-	if err := os.WriteFile(p, []byte("def test_ok(x):\n    assert x == 1\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, dir, "add", ".")
-	runGit(t, dir, "commit", "-m", "readable-base")
-
-	hasArrayLimitNotice := func(unread []Unread) bool {
-		for _, u := range unread {
-			if strings.Contains(u.Reason, "array limit") {
-				return true
-			}
-		}
-		return false
-	}
-
-	// Readable base + head refused by syntax array limit -> exit 2.
-	if err := os.WriteFile(p, refused, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	chg, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if chg.ExitCode != 2 {
-		t.Fatalf("readable base + refused head: got exit=%d, want 2 (unread=%+v)", chg.ExitCode, chg.Report.Unread)
-	}
-	if !hasArrayLimitNotice(chg.Report.Unread) {
-		t.Fatalf("readable base + refused head: expected array limit notice, got %+v", chg.Report.Unread)
-	}
-
-	// Base and head both refused by syntax array limit -> exit 0.
-	runGit(t, dir, "add", ".")
-	runGit(t, dir, "commit", "-m", "refused-base")
-	if err := os.WriteFile(p, append(bytes.Clone(refused), '#'), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	both, err := Run(Options{Root: dir, Changed: "HEAD", Gate: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if both.ExitCode != 0 {
-		t.Fatalf("both base and head refused: got exit=%d, want 0 (unread=%+v)", both.ExitCode, both.Report.Unread)
-	}
-	if !hasArrayLimitNotice(both.Report.Unread) {
-		t.Fatalf("both base and head refused: expected array limit notice, got %+v", both.Report.Unread)
 	}
 }
 

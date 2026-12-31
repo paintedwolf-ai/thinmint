@@ -641,7 +641,25 @@ func TestSubtestCallsCmdRunAbove(t *testing.T) {
 		t.Errorf("unexpected unused allow notice for Go non-test Run calls: %+v", goRes.Notices)
 	}
 
-	jsRes := scanAllowFile(t, "nontest.test.js", `import { expect, test } from "vitest";
+	jsRes := scanAllowFile(t, "nontest.test.js", `import { expect, it, test } from "vitest";
+
+// thinmint: allow T411 intentional
+it.only("x", () => {
+  expect(a());
+});
+
+it.only("x", () => { // thinmint: allow T411 intentional
+  expect(b());
+});
+
+// thinmint: allow T411 intentional
+test.concurrent("x", () => {
+  expect(c());
+});
+
+test.concurrent("x", () => { // thinmint: allow T411 intentional
+  expect(d());
+});
 
 test("it_next_eol", () => {
   expect(it.next()); // thinmint: allow T411 intentional
@@ -652,12 +670,16 @@ test("it_next_above", () => {
   expect(it.next());
 });
 `)
-	assertFindingsExact(t, "js non-test it.next calls", jsRes.Findings, []wantFinding{
-		{rule: "T411", line: 4, col: 3, status: "allowed"},
+	assertFindingsExact(t, "js non-test it.next and modified test calls", jsRes.Findings, []wantFinding{
+		{rule: "T411", line: 5, col: 3, status: "allowed"},
 		{rule: "T411", line: 9, col: 3, status: "allowed"},
+		{rule: "T411", line: 14, col: 3, status: "allowed"},
+		{rule: "T411", line: 18, col: 3, status: "allowed"},
+		{rule: "T411", line: 22, col: 3, status: "allowed"},
+		{rule: "T411", line: 27, col: 3, status: "allowed"},
 	})
 	if hasAllowNotice(jsRes.Notices, "covers no finding") {
-		t.Errorf("unexpected unused allow notice for JS it.next calls: %+v", jsRes.Notices)
+		t.Errorf("unexpected unused allow notice for JS it.next/it.only/test.concurrent calls: %+v", jsRes.Notices)
 	}
 
 	// Comment targeting a subtest on the same line still falls back to cover a
