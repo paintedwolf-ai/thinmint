@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -27,33 +28,46 @@ var pytestConfigFiles = []pytestConfigSpec{
 	{name: "setup.cfg", iniSection: "tool:pytest"},
 }
 
-func loadPytestSettings(root string) ([]string, *Unread) {
+type pytestParseResult struct {
+	patterns    []string
+	hasPatterns bool
+	found       bool
+	notice      *Unread
+}
+
+func loadPytestSettings(root string) ([]string, bool, *Unread) {
 	for _, spec := range pytestConfigFiles {
 		data, err := readRegularFile(root, spec.name)
 		if errors.Is(err, errMissing) {
 			continue
 		}
 		if err != nil {
-			return nil, pytestNotJudged(spec.name, fmt.Sprintf("cannot read pytest settings: %v", err))
+			return nil, false, pytestNotJudged(spec.name, fmt.Sprintf("cannot read pytest settings: %v", err))
 		}
-		var (
-			pats   []string
-			found  bool
-			notice *Unread
-		)
+		if !utf8.Valid(data) {
+			return nil, false, pytestNotJudged(spec.name, "invalid UTF-8 in pytest settings")
+		}
+		var res pytestParseResult
 		if spec.toml {
-			pats, found, notice = parsePytestTOML(spec.name, data, spec.alwaysHits)
+			res = parsePytestTOML(spec.name, data, spec.alwaysHits)
 		} else {
-			pats, found, notice = parsePytestINI(spec.name, data, spec.iniSection, spec.alwaysHits)
+			res = parsePytestINI(spec.name, data, spec.iniSection, spec.alwaysHits)
 		}
-		if notice != nil {
-			return nil, notice
+		if res.notice != nil {
+			return nil, false, res.notice
 		}
-		if found {
-			return pats, nil
+		if res.found {
+			if res.hasPatterns {
+				for _, pat := range res.patterns {
+					if strings.HasPrefix(pat, "/") {
+						return nil, false, pytestNotJudged(spec.name, fmt.Sprintf("absolute python_files pattern %q depends on checkout path", pat))
+					}
+				}
+			}
+			return res.patterns, res.hasPatterns, nil
 		}
 	}
-	return nil, nil
+	return nil, false, nil
 }
 
 func pytestNotJudged(file, reason string) *Unread {
@@ -64,66 +78,66 @@ func pytestNotJudged(file, reason string) *Unread {
 	}
 }
 
-func parsePytestTOML(name string, data []byte, alwaysHits bool) ([]string, bool, *Unread) {
+func parsePytestTOML(name string, data []byte, alwaysHits bool) pytestParseResult {
 	var doc map[string]any
 	if err := toml.Unmarshal(data, &doc); err != nil {
-		return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid TOML: %v", err))
+		return pytestParseResult{found: true, notice: pytestNotJudged(name, fmt.Sprintf("invalid TOML: %v", err))}
 	}
 	if alwaysHits {
 		// pytest.toml / .pytest.toml always count even when empty.
 		raw, ok := doc["pytest"]
 		if !ok {
-			return nil, true, nil
+			return pytestParseResult{found: true}
 		}
 		tbl, ok := raw.(map[string]any)
 		if !ok {
-			return nil, true, pytestNotJudged(name, "[pytest] must be a table")
+			return pytestParseResult{found: true, notice: pytestNotJudged(name, "[pytest] must be a table")}
 		}
-		pats, notice := extractTOMLStringList(name, tbl, false)
-		return pats, true, notice
+		pats, hasPats, notice := extractTOMLStringList(name, tbl, false)
+		return pytestParseResult{patterns: pats, hasPatterns: hasPats, found: true, notice: notice}
 	}
 	// pyproject.toml
 	rawTool, ok := doc["tool"]
 	if !ok {
-		return nil, false, nil
+		return pytestParseResult{}
 	}
 	tool, ok := rawTool.(map[string]any)
 	if !ok {
-		return nil, true, pytestNotJudged(name, "[tool] must be a table")
+		return pytestParseResult{found: true, notice: pytestNotJudged(name, "[tool] must be a table")}
 	}
 	rawPytest, ok := tool["pytest"]
 	if !ok {
-		return nil, false, nil
+		return pytestParseResult{}
 	}
 	pytestTbl, ok := rawPytest.(map[string]any)
 	if !ok {
-		return nil, true, pytestNotJudged(name, "[tool.pytest] must be a table")
+		return pytestParseResult{found: true, notice: pytestNotJudged(name, "[tool.pytest] must be a table")}
 	}
 	if len(pytestTbl) == 0 {
 		// An empty [tool.pytest] table does not count in pytest; the next file decides.
-		return nil, false, nil
+		return pytestParseResult{}
 	}
 	rawIni, hasIni := pytestTbl["ini_options"]
 	if hasIni {
 		iniTbl, ok := rawIni.(map[string]any)
 		if !ok {
-			return nil, true, pytestNotJudged(name, "[tool.pytest.ini_options] must be a table")
+			return pytestParseResult{found: true, notice: pytestNotJudged(name, "[tool.pytest.ini_options] must be a table")}
 		}
 		if len(iniTbl) > 0 || len(pytestTbl) == 1 {
 			// Non-empty [tool.pytest.ini_options] decides regardless of sibling tables;
 			// an empty [tool.pytest.ini_options] alone still counts with defaults.
-			pats, notice := extractTOMLStringList(name, iniTbl, true)
-			return pats, true, notice
+			pats, hasPats, notice := extractTOMLStringList(name, iniTbl, true)
+			return pytestParseResult{patterns: pats, hasPatterns: hasPats, found: true, notice: notice}
 		}
 	}
-	pats, notice := extractTOMLStringList(name, pytestTbl, false)
-	return pats, true, notice
+	pats, hasPats, notice := extractTOMLStringList(name, pytestTbl, false)
+	return pytestParseResult{patterns: pats, hasPatterns: hasPats, found: true, notice: notice}
 }
 
-func extractTOMLStringList(name string, tbl map[string]any, allowString bool) ([]string, *Unread) {
+func extractTOMLStringList(name string, tbl map[string]any, allowString bool) ([]string, bool, *Unread) {
 	raw, ok := tbl["python_files"]
 	if !ok {
-		return nil, nil
+		return nil, false, nil
 	}
 	switch v := raw.(type) {
 	case []any:
@@ -131,27 +145,27 @@ func extractTOMLStringList(name string, tbl map[string]any, allowString bool) ([
 		for _, item := range v {
 			s, ok := item.(string)
 			if !ok {
-				return nil, pytestNotJudged(name, "python_files entries must be strings")
+				return nil, false, pytestNotJudged(name, "python_files entries must be strings")
 			}
 			if s != "" {
 				pats = append(pats, s)
 			}
 		}
-		return pats, nil
+		return pats, true, nil
 	case string:
 		if !allowString {
-			return nil, pytestNotJudged(name, "python_files must be a list of strings")
+			return nil, false, pytestNotJudged(name, "python_files must be a list of strings")
 		}
 		pats, err := splitPytestArgs(v)
 		if err != nil {
-			return nil, pytestNotJudged(name, fmt.Sprintf("invalid python_files value: %v", err))
+			return nil, false, pytestNotJudged(name, fmt.Sprintf("invalid python_files value: %v", err))
 		}
-		return pats, nil
+		return pats, true, nil
 	default:
 		if allowString {
-			return nil, pytestNotJudged(name, "python_files must be a string or list of strings")
+			return nil, false, pytestNotJudged(name, "python_files must be a string or list of strings")
 		}
-		return nil, pytestNotJudged(name, "python_files must be a list of strings")
+		return nil, false, pytestNotJudged(name, "python_files must be a list of strings")
 	}
 }
 
@@ -159,11 +173,21 @@ func extractTOMLStringList(name string, tbl map[string]any, allowString bool) ([
 // following pytest-dev/iniconfig's rules across the whole file: '#' or ';'
 // comments after section headers, '=' or ':' key/value separators, and
 // indented continuation lines. Inline comments after values are preserved,
-// matching iniconfig.IniConfig. Syntax errors, duplicate sections, duplicate
-// keys, unexpected continuations, and lines without '=' or ':' anywhere in the
-// file return a NotJudged notice because iniconfig rejects them.
-func parsePytestINI(name string, data []byte, targetSection string, alwaysHits bool) ([]string, bool, *Unread) {
-	lines := strings.Split(string(data), "\n")
+// matching iniconfig.IniConfig. Bare CR and CRLF are normalized to LF; other
+// Python splitlines separators return a NotJudged notice. Syntax errors,
+// duplicate sections, duplicate keys, unexpected continuations, and lines
+// without '=' or ':' anywhere in the file return a NotJudged notice because
+// iniconfig rejects them.
+func parsePytestINI(name string, data []byte, targetSection string, alwaysHits bool) pytestParseResult {
+	text := strings.ReplaceAll(string(data), "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+	for _, r := range text {
+		switch r {
+		case '\x0b', '\x1c', '\x1d', '\x1e', '\u0085', '\u2028', '\u2029':
+			return pytestParseResult{found: true, notice: pytestNotJudged(name, fmt.Sprintf("unsupported line separator U+%04X in INI", r))}
+		}
+	}
+	lines := strings.Split(text, "\n")
 	sections := map[string]map[string]bool{}
 	curSection := ""
 	curKey := ""
@@ -171,9 +195,8 @@ func parsePytestINI(name string, data []byte, targetSection string, alwaysHits b
 	hasPythonFiles := false
 	pythonFilesBuf := ""
 
-	for i, raw := range lines {
+	for i, rawLine := range lines {
 		lineNo := i + 1
-		rawLine := strings.TrimSuffix(raw, "\r")
 		trimmed := strings.TrimSpace(rawLine)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
 			continue
@@ -181,7 +204,7 @@ func parsePytestINI(name string, data []byte, targetSection string, alwaysHits b
 		if rawLine[0] == ' ' || rawLine[0] == '\t' {
 			// Indented lines are continuations of the previous option, never keys or headers.
 			if curSection == "" || curKey == "" {
-				return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: unexpected value continuation", lineNo))
+				return pytestParseResult{found: true, notice: pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: unexpected value continuation", lineNo))}
 			}
 			if curSection == targetSection && curKey == "python_files" {
 				pythonFilesBuf += " " + trimmed
@@ -191,15 +214,15 @@ func parsePytestINI(name string, data []byte, targetSection string, alwaysHits b
 		if strings.HasPrefix(trimmed, "[") {
 			closeIdx := strings.IndexByte(trimmed, ']')
 			if closeIdx <= 0 {
-				return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: malformed section header", lineNo))
+				return pytestParseResult{found: true, notice: pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: malformed section header", lineNo))}
 			}
 			rest := strings.TrimSpace(trimmed[closeIdx+1:])
 			if rest != "" && !strings.HasPrefix(rest, "#") && !strings.HasPrefix(rest, ";") {
-				return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: malformed section header", lineNo))
+				return pytestParseResult{found: true, notice: pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: malformed section header", lineNo))}
 			}
 			section := trimmed[1:closeIdx]
 			if _, dup := sections[section]; dup {
-				return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: duplicate section %q", lineNo, section))
+				return pytestParseResult{found: true, notice: pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: duplicate section %q", lineNo, section))}
 			}
 			sections[section] = map[string]bool{}
 			curSection = section
@@ -210,14 +233,14 @@ func parsePytestINI(name string, data []byte, targetSection string, alwaysHits b
 			continue
 		}
 		if curSection == "" {
-			return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: line outside section", lineNo))
+			return pytestParseResult{found: true, notice: pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: line outside section", lineNo))}
 		}
 		key, val, ok := splitINIKV(trimmed)
 		if !ok {
-			return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: expected '=' or ':'", lineNo))
+			return pytestParseResult{found: true, notice: pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: expected '=' or ':'", lineNo))}
 		}
 		if sections[curSection][key] {
-			return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: duplicate key %q in [%s]", lineNo, key, curSection))
+			return pytestParseResult{found: true, notice: pytestNotJudged(name, fmt.Sprintf("invalid INI at line %d: duplicate key %q in [%s]", lineNo, key, curSection))}
 		}
 		sections[curSection][key] = true
 		curKey = key
@@ -229,14 +252,14 @@ func parsePytestINI(name string, data []byte, targetSection string, alwaysHits b
 	if hasPythonFiles {
 		pats, err := splitPytestArgs(pythonFilesBuf)
 		if err != nil {
-			return nil, true, pytestNotJudged(name, fmt.Sprintf("invalid python_files value: %v", err))
+			return pytestParseResult{found: true, notice: pytestNotJudged(name, fmt.Sprintf("invalid python_files value: %v", err))}
 		}
-		return pats, true, nil
+		return pytestParseResult{patterns: pats, hasPatterns: true, found: true}
 	}
 	if alwaysHits || sawSection {
-		return nil, true, nil
+		return pytestParseResult{found: true}
 	}
-	return nil, false, nil
+	return pytestParseResult{}
 }
 
 func splitINIKV(line string) (key, val string, ok bool) {
