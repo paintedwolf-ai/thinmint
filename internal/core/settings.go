@@ -61,6 +61,7 @@ func loadRunners() map[string]RunnerTable {
 // and any concise notice about a known runner whose patterns cannot be read.
 type RepoSettings struct {
 	PytestPatterns    []string
+	HasPytestPatterns bool
 	PytestNotice      *Unread
 	MochaPatterns     []string
 	Notices           []Unread
@@ -71,7 +72,7 @@ type RepoSettings struct {
 // protected regular-file reader.
 func loadRepoSettings(root string) RepoSettings {
 	var rs RepoSettings
-	rs.PytestPatterns, rs.PytestNotice = loadPytestSettings(root)
+	rs.PytestPatterns, rs.HasPytestPatterns, rs.PytestNotice = loadPytestSettings(root)
 	mochaPats, webNotices, noWebRunner := loadWebRunnerNotices(root)
 	rs.MochaPatterns = mochaPats
 	rs.Notices = append(rs.Notices, webNotices...)
@@ -276,7 +277,7 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 	}
 	// If pytest.ini / pyproject.toml / setup.cfg / tox.ini defines python_files, use it.
 	patterns := tbl.BasePatterns
-	if surf.Name == "py" && len(rs.PytestPatterns) > 0 {
+	if surf.Name == "py" && rs.HasPytestPatterns {
 		patterns = rs.PytestPatterns
 	}
 	for _, pat := range patterns {
@@ -288,11 +289,7 @@ func (rs RepoSettings) isCollectedByRunner(relSlash string, surf *language.Surfa
 			if !tbl.CaseSensitive {
 				target = strings.ToLower(relSlash)
 			}
-			if strings.HasPrefix(pat, "/") {
-				if matchFnmatch(pat, target) {
-					return true
-				}
-			} else if matchFnmatch("*/"+pat, "/\x00/"+target) {
+			if matchFnmatch("*/"+pat, "/\x00/"+target) {
 				return true
 			}
 			continue

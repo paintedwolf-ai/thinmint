@@ -8,8 +8,9 @@ import (
 	ts "github.com/odvcencio/gotreesitter"
 )
 
-// Storage counts requests for tree arrays, interned attributes, source and support
-// copies across a scan. Temporary parser work has a separate per-file limit.
+// Storage counts requests for tree arrays, interned attributes, comment spans,
+// source and support copies across a scan. Temporary parser work has a separate
+// per-file limit.
 type Storage struct {
 	mu          sync.Mutex
 	limit, used uint64

@@ -392,8 +392,35 @@ func goCallProvesError(n syntax.Node, errName string, bindings map[string]goBind
 			return true
 		}
 		if b, ok := bindings[obj.Name()]; ok && b.kind == goBindErrors && (name.Name() == "Is" || name.Name() == "As") {
-			return len(args) > 0 && isNamedVar(argValue(args[0]), errName)
+			return len(args) > 0 && isErrOrUnwrapped(argValue(args[0]), errName, bindings)
 		}
+	}
+	return false
+}
+
+func isErrOrUnwrapped(n syntax.Node, errName string, bindings map[string]goBinding) bool {
+	for n.Valid() {
+		if isNamedVar(n, errName) {
+			return true
+		}
+		if n.Kind() != syntax.Call {
+			return false
+		}
+		callee := n.One(syntax.PartCallee)
+		if !callee.Valid() || callee.Kind() != syntax.Member {
+			return false
+		}
+		obj := callee.One(syntax.PartObject)
+		name := callee.One(syntax.PartName)
+		args := n.All(syntax.PartArguments)
+		if !obj.Valid() || obj.Kind() != syntax.Name || !name.Valid() || name.Name() != "Unwrap" || len(args) != 1 {
+			return false
+		}
+		b, ok := bindings[obj.Name()]
+		if !ok || b.kind != goBindErrors {
+			return false
+		}
+		n = argValue(args[0])
 	}
 	return false
 }

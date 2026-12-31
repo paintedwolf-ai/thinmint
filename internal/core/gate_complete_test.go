@@ -147,7 +147,8 @@ func TestNotJudgedExitCodes(t *testing.T) {
 		t.Fatalf("changed scan (base oversized, head weak check): got exit=%d, want 2 (unread=%+v findings=%+v)", baseBig.ExitCode, baseBig.Report.Unread, baseBig.Report.Findings)
 	}
 
-	// Part 2: real parse error from syntax.NewStorage becomes NotJudged: true.
+	// Part 2: a parse refusal from syntax.NewStorage becomes NotJudged: true
+	// (this checks the result record, not the exit code of a whole run).
 	surf, ok := language.ForPath("test_limit.py")
 	if !ok {
 		t.Fatal("missing py surface")
@@ -275,7 +276,8 @@ func TestAcknowledgedPathRelativeToRoot(t *testing.T) {
 
 func TestGoErrorHandlerRequiresErrorProof(t *testing.T) {
 	// Controls: x != nil alone does not prove x is an error, nor do t.Error(p),
-	// log.Error(p), a shadowed errors variable, or p in a testify message argument.
+	// log.Error(p), a shadowed errors variable, p in a testify message argument,
+	// errors.Unwrap on a different variable, or another package named errors.
 	quiet := scanLang(t, "nonerr_test.go", `package p
 
 import (
@@ -326,6 +328,26 @@ func TestPointerCheckShadowedErrors(t *testing.T) {
 	}
 }
 
+func TestPointerCheckUnwrapOtherVar(t *testing.T) {
+	p := lookup()
+	if p != nil {
+		if !errors.Is(errors.Unwrap(other), target) {
+			t.Fatalf("got %v", p)
+		}
+		assert.Equal(t, "x", p.Name)
+	}
+}
+
+func TestPointerCheckUnwrapShadowed(t *testing.T) {
+	fake := fakeErrors{}
+	p := lookup()
+	if p != nil {
+		if !errors.Is(fake.Unwrap(p), target) {
+			t.Fatalf("got %v", p)
+		}
+	}
+}
+
 func TestPointerCheckMessageArgOnly(t *testing.T) {
 	p := lookup()
 	if p != nil {
@@ -338,8 +360,29 @@ func TestPointerCheckMessageArgOnly(t *testing.T) {
 		t.Fatalf("expected 0 T410 findings for non-error nil checks, got %d: %+v", got, quiet.Findings)
 	}
 
-	// Positive: handler calls 0-arg err.Error(), bound errors.Is (including alias),
-	// or testify Error/ErrorIs on the checked argument.
+	// Control: another package named errors (not importing "errors") does not prove an error.
+	wrongPkg := scanLang(t, "wrong_errors_pkg_test.go", `package p
+
+import (
+	"example.com/custom/errors"
+	"testing"
+)
+
+func TestCustomErrorsPkg(t *testing.T) {
+	err := run()
+	if err != nil {
+		if !errors.Is(errors.Unwrap(err), target) {
+			t.Fatalf("unexpected: %v", err)
+		}
+	}
+}
+`, WebConfig{})
+	if got := countRule(wrongPkg, "T410"); got != 0 {
+		t.Fatalf("expected 0 T410 findings for custom errors package, got %d: %+v", got, wrongPkg.Findings)
+	}
+
+	// Positive: handler calls 0-arg err.Error(), bound errors.Is/errors.As
+	// (including alias and nested errors.Unwrap), or testify Error/ErrorIs.
 	pos := scanLang(t, "err_test.go", `package p
 
 import (
@@ -364,6 +407,25 @@ func TestErrorsIsAliased(t *testing.T) {
 	}
 }
 
+func TestErrorsIsUnwrap(t *testing.T) {
+	err := run()
+	if err != nil {
+		if !errs.Is(errs.Unwrap(err), target) {
+			t.Fatalf("unexpected: %v", err)
+		}
+	}
+}
+
+func TestErrorsAsNestedUnwrap(t *testing.T) {
+	err := run()
+	if err != nil {
+		var dst myErr
+		if !errs.As(errs.Unwrap(errs.Unwrap(err)), &dst) {
+			t.Fatalf("unexpected: %v", err)
+		}
+	}
+}
+
 func TestTestifyErrorIs(t *testing.T) {
 	err := run()
 	if err != nil {
@@ -371,8 +433,8 @@ func TestTestifyErrorIs(t *testing.T) {
 	}
 }
 `, WebConfig{})
-	if got := countRule(pos, "T410"); got != 3 {
-		t.Fatalf("expected 3 T410 findings for error handlers with proof, got %d: %+v", got, pos.Findings)
+	if got := countRule(pos, "T410"); got != 5 {
+		t.Fatalf("expected 5 T410 findings for error handlers with proof, got %d: %+v", got, pos.Findings)
 	}
 }
 
