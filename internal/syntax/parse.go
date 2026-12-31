@@ -91,7 +91,6 @@ func (c *converter) finish(s *language.Surface, root item) (*Tree, error) {
 	if !size.reserve(budget) {
 		return nil, ErrArrayLimit
 	}
-	c.comments = slices.Clip(c.comments)
 	commentBytes := uint64(cap(c.comments)) * uint64(unsafe.Sizeof(Span{}))
 	if err := budget.storage.Reserve(uint64(before-budget.bytes) + uint64(len(c.source)) + commentBytes); err != nil {
 		return nil, err

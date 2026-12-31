@@ -589,3 +589,91 @@ def test_a():
 		t.Errorf("expected invalid thinmint: directive notice for missing reason, got %+v", noReason.Notices)
 	}
 }
+
+func TestAllowNonTestCallsWithRunOrIt(t *testing.T) {
+	goRes := scanAllowFile(t, "nontest_test.go", `package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestCmdRunEOL(t *testing.T) {
+	if err := cmd.Run(); err != nil { // thinmint: allow T410 optional failure
+		assert.Equal(t, "boom", err.Error())
+	}
+}
+
+func TestCmdRunAbove(t *testing.T) {
+	// thinmint: allow T410 optional failure
+	if err := cmd.Run(); err != nil {
+		assert.Equal(t, "boom", err.Error())
+	}
+}
+
+func TestSvcRunEOL(t *testing.T) {
+	assert.True(t, len(svc.Run()) >= 0) // thinmint: allow T405 intentional
+}
+
+func TestSvcRunAbove(t *testing.T) {
+	// thinmint: allow T405 intentional
+	assert.True(t, len(svc.Run()) >= 0)
+}
+
+func TestSubtestCallsCmdRunEOL(t *testing.T) {
+	t.Run("sub", func(t *testing.T) { if err := cmd.Run(); err != nil { assert.Equal(t, "boom", err.Error()) } }) // thinmint: allow T410 optional failure
+}
+
+func TestSubtestCallsCmdRunAbove(t *testing.T) {
+	// thinmint: allow T410 optional failure
+	t.Run("sub", func(t *testing.T) { if err := cmd.Run(); err != nil { assert.Equal(t, "boom", err.Error()) } })
+}
+`)
+	assertFindingsExact(t, "go non-test Run calls", goRes.Findings, []wantFinding{
+		{rule: "T410", line: 9, col: 34, status: "allowed"},
+		{rule: "T410", line: 16, col: 34, status: "allowed"},
+		{rule: "T405", line: 22, col: 2, status: "allowed"},
+		{rule: "T405", line: 27, col: 2, status: "allowed"},
+		{rule: "T410", line: 31, col: 68, status: "allowed"},
+		{rule: "T410", line: 36, col: 68, status: "allowed"},
+	})
+	if hasAllowNotice(goRes.Notices, "covers no finding") {
+		t.Errorf("unexpected unused allow notice for Go non-test Run calls: %+v", goRes.Notices)
+	}
+
+	jsRes := scanAllowFile(t, "nontest.test.js", `import { expect, test } from "vitest";
+
+test("it_next_eol", () => {
+  expect(it.next()); // thinmint: allow T411 intentional
+});
+
+test("it_next_above", () => {
+  // thinmint: allow T411 intentional
+  expect(it.next());
+});
+`)
+	assertFindingsExact(t, "js non-test it.next calls", jsRes.Findings, []wantFinding{
+		{rule: "T411", line: 4, col: 3, status: "allowed"},
+		{rule: "T411", line: 9, col: 3, status: "allowed"},
+	})
+	if hasAllowNotice(jsRes.Notices, "covers no finding") {
+		t.Errorf("unexpected unused allow notice for JS it.next calls: %+v", jsRes.Notices)
+	}
+
+	// Comment targeting a subtest on the same line still falls back to cover a
+	// check on that line outside any other test.
+	fallbackRes := scanAllowFile(t, "fallback_test.go", `package p
+
+import (
+	"testing"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestFallbackCheckSameLine(t *testing.T) {
+	t.Run("sub", func(t *testing.T) { assert.True(t, x == 1) }); assert.True(t, len(y) >= 0) // thinmint: allow T405 y only
+}
+`)
+	assertFindingsExact(t, "go fallback check beside subtest", fallbackRes.Findings, []wantFinding{
+		{rule: "T405", line: 9, col: 63, status: "allowed"},
+	})
+}

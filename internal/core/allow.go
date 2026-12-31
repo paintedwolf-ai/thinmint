@@ -130,10 +130,13 @@ func applyAllowComments(tree *syntax.Tree, src []byte, checks []Check, findings 
 			covered := false
 			if d.target != nil {
 				covered = hasSpan && sp.Start >= d.target.start && sp.End <= d.target.end
-			} else if d.standalone {
-				covered = d.line == f.Line-1
-			} else {
-				covered = d.line == f.Line || d.line == endLine
+			}
+			if !covered && (d.target == nil || !inOtherTestOnLine(sp, hasSpan, d.target, tests)) {
+				if d.standalone {
+					covered = d.line == f.Line-1
+				} else {
+					covered = d.line == f.Line || d.line == endLine
+				}
 			}
 			if covered {
 				f.Status = "allowed"
@@ -265,38 +268,77 @@ func makeLineOf(src []byte) func(int) int {
 	}
 }
 
+func inOtherTestOnLine(sp syntax.Span, hasSpan bool, target *testRange, tests []testRange) bool {
+	if !hasSpan || target == nil {
+		return false
+	}
+	for i := range tests {
+		tr := &tests[i]
+		if tr == target || tr.startLine != target.startLine {
+			continue
+		}
+		if sp.Start >= tr.start && sp.End <= tr.end {
+			return true
+		}
+	}
+	return false
+}
+
 func collectTestRanges(tree *syntax.Tree, lineOf func(int) int, lang string) []testRange {
+	var testingAliases map[string]bool
+	if lang == "go" {
+		_, testingAliases = collectGoImports(tree.Root())
+	}
 	var out []testRange
-	var visit func(syntax.Node)
-	visit = func(n syntax.Node) {
+	var visit func(syntax.Node, string)
+	visit = func(n syntax.Node, tParam string) {
 		if !n.Valid() {
 			return
 		}
+		nextTP := tParam
 		switch n.Kind() {
-		case syntax.Function:
-			sp := n.Span()
-			if sp.Line > 0 {
-				headerStart := sp.Line
-				var annStarts []int
-				for _, ann := range n.All(syntax.PartAnnotations) {
-					if asp := ann.Span(); asp.Line > 0 {
-						annStarts = append(annStarts, asp.Line)
-						if asp.Line < headerStart {
-							headerStart = asp.Line
-						}
+		case syntax.Function, syntax.Lambda:
+			if lang == "go" {
+				ownTP := goTestingParamName(n, testingAliases)
+				nextTP = ownTP
+				if nextTP == "" && n.Kind() == syntax.Lambda {
+					nextTP = tParam
+				}
+				for _, p := range n.All(syntax.PartParameters) {
+					if p.Kind() != syntax.Parameter {
+						continue
+					}
+					if target := p.One(syntax.PartTarget); target.Valid() && target.Kind() == syntax.Name &&
+						nextTP != "" && target.Name() == nextTP && ownTP != nextTP {
+						nextTP = ""
 					}
 				}
-				out = append(out, testRange{
-					headerStart: headerStart,
-					annStarts:   annStarts,
-					startLine:   sp.Line,
-					endLine:     lineOf(sp.End),
-					start:       sp.Start,
-					end:         sp.End,
-				})
+			}
+			if n.Kind() == syntax.Function {
+				sp := n.Span()
+				if sp.Line > 0 {
+					headerStart := sp.Line
+					var annStarts []int
+					for _, ann := range n.All(syntax.PartAnnotations) {
+						if asp := ann.Span(); asp.Line > 0 {
+							annStarts = append(annStarts, asp.Line)
+							if asp.Line < headerStart {
+								headerStart = asp.Line
+							}
+						}
+					}
+					out = append(out, testRange{
+						headerStart: headerStart,
+						annStarts:   annStarts,
+						startLine:   sp.Line,
+						endLine:     lineOf(sp.End),
+						start:       sp.Start,
+						end:         sp.End,
+					})
+				}
 			}
 		case syntax.Call:
-			if (isWebLang(lang) && isWebTestCall(n)) || (lang == "go" && isGoSubtestCall(n)) {
+			if (isWebLang(lang) && isWebTestCall(n)) || (lang == "go" && isGoSubtestCall(n, tParam)) {
 				sp := n.Span()
 				if sp.Line > 0 {
 					out = append(out, testRange{
@@ -310,38 +352,30 @@ func collectTestRanges(tree *syntax.Tree, lineOf func(int) int, lang string) []t
 			}
 		}
 		for _, ch := range n.Children() {
-			visit(ch)
+			visit(ch, nextTP)
 		}
 	}
-	visit(tree.Root())
+	visit(tree.Root(), "")
 	return out
 }
 
-func isGoSubtestCall(n syntax.Node) bool {
-	callee := n.One(syntax.PartCallee)
-	if !callee.Valid() || callee.Kind() != syntax.Member {
+func isGoSubtestCall(n syntax.Node, tParam string) bool {
+	if tParam == "" {
 		return false
 	}
-	name := callee.One(syntax.PartName)
-	return name.Valid() && name.Name() == "Run"
+	args := n.All(syntax.PartArguments)
+	if len(args) < 2 {
+		return false
+	}
+	v := argValue(args[1])
+	return v.Valid() && (v.Kind() == syntax.Lambda || v.Kind() == syntax.Function) && isTRunCallArg(v, tParam)
 }
 
 func isWebTestCall(n syntax.Node) bool {
-	return isWebTestCallee(n.One(syntax.PartCallee))
-}
-
-func isWebTestCallee(callee syntax.Node) bool {
-	for callee.Valid() {
-		switch callee.Kind() {
-		case syntax.Name:
-			name := callee.Name()
-			return name == "test" || name == "it"
-		case syntax.Member:
-			callee = callee.One(syntax.PartObject)
-		case syntax.Call:
-			callee = callee.One(syntax.PartCallee)
-		default:
-			return false
+	for _, a := range n.All(syntax.PartArguments) {
+		v := argValue(a)
+		if v.Valid() && (v.Kind() == syntax.Lambda || v.Kind() == syntax.Function) && isVitestTestCallback(v) {
+			return true
 		}
 	}
 	return false

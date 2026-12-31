@@ -185,6 +185,15 @@ func TestNotJudgedSyntaxArrayLimitRun(t *testing.T) {
 	runGit(t, dir, "add", ".")
 	runGit(t, dir, "commit", "-m", "readable-base")
 
+	hasArrayLimitNotice := func(unread []Unread) bool {
+		for _, u := range unread {
+			if strings.Contains(u.Reason, "array limit") {
+				return true
+			}
+		}
+		return false
+	}
+
 	// Readable base + head refused by syntax array limit -> exit 2.
 	if err := os.WriteFile(p, refused, 0o644); err != nil {
 		t.Fatal(err)
@@ -195,6 +204,9 @@ func TestNotJudgedSyntaxArrayLimitRun(t *testing.T) {
 	}
 	if chg.ExitCode != 2 {
 		t.Fatalf("readable base + refused head: got exit=%d, want 2 (unread=%+v)", chg.ExitCode, chg.Report.Unread)
+	}
+	if !hasArrayLimitNotice(chg.Report.Unread) {
+		t.Fatalf("readable base + refused head: expected array limit notice, got %+v", chg.Report.Unread)
 	}
 
 	// Base and head both refused by syntax array limit -> exit 0.
@@ -210,8 +222,8 @@ func TestNotJudgedSyntaxArrayLimitRun(t *testing.T) {
 	if both.ExitCode != 0 {
 		t.Fatalf("both base and head refused: got exit=%d, want 0 (unread=%+v)", both.ExitCode, both.Report.Unread)
 	}
-	if len(both.Report.Unread) == 0 {
-		t.Fatalf("expected notice when both base and head are refused")
+	if !hasArrayLimitNotice(both.Report.Unread) {
+		t.Fatalf("both base and head refused: expected array limit notice, got %+v", both.Report.Unread)
 	}
 }
 
