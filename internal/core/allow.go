@@ -319,7 +319,7 @@ func collectTestRanges(tree *syntax.Tree, lineOf func(int) int, lang string) []t
 			}
 		case syntax.Call:
 			callee := n.One(syntax.PartCallee)
-			if ((isWebLang(lang) && isWebTestCallee(callee)) || (lang == "go" && isGoRunCallee(callee))) && hasFunctionArg(n) {
+			if (isWebLang(lang) && isWebTestCallee(callee)) || (lang == "go" && isGoRunCallee(callee)) {
 				sp := n.Span()
 				if sp.Line > 0 {
 					out = append(out, testRange{
@@ -346,24 +346,6 @@ func isGoRunCallee(callee syntax.Node) bool {
 	}
 	name := callee.One(syntax.PartName)
 	return name.Valid() && name.Name() == "Run"
-}
-
-func hasFunctionArg(call syntax.Node) bool {
-	for _, a := range call.All(syntax.PartArguments) {
-		v := argValue(a)
-		if !v.Valid() {
-			continue
-		}
-		switch v.Kind() {
-		case syntax.Lambda, syntax.Function:
-			return true
-		case syntax.Call:
-			if hasFunctionArg(v) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func isWebTestCallee(callee syntax.Node) bool {

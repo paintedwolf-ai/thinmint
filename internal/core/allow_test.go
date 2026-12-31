@@ -746,6 +746,28 @@ it("y", fakeAsync(() => { // thinmint: allow T411 wrapped eol
 		t.Errorf("unexpected unused allow notice for JS wrapped callback: %+v", jsWrapRes.Notices)
 	}
 
+	// JS/TS .bind(this) callback: comment above AND at end of it( line.
+	jsBindRes := scanAllowFile(t, "bind.test.js", `import { expect, it } from "vitest";
+
+// thinmint: allow T411 bind above
+it("x", function () {
+  setup();
+  expect(a());
+}.bind(this));
+
+it("y", function () { // thinmint: allow T411 bind eol
+  setup();
+  expect(b());
+}.bind(this));
+`)
+	assertFindingsExact(t, "js bind callback", jsBindRes.Findings, []wantFinding{
+		{rule: "T411", line: 6, col: 3, status: "allowed"},
+		{rule: "T411", line: 11, col: 3, status: "allowed"},
+	})
+	if hasAllowNotice(jsBindRes.Notices, "covers no finding") {
+		t.Errorf("unexpected unused allow notice for JS bind callback: %+v", jsBindRes.Notices)
+	}
+
 	// Comment targeting a subtest on the same line still falls back to cover a
 	// check on that line outside any other test.
 	fallbackRes := scanAllowFile(t, "fallback_test.go", `package p
