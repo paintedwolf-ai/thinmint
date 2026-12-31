@@ -126,12 +126,11 @@ func (w *pyWalker) walkNode(n syntax.Node, fnName, classLib string, env *pyEnv, 
 		}
 	case syntax.Loop:
 		body := n.One(syntax.PartBody)
-		bodyEnv := env.setNames(pyBoundNames(n), pyUnknownBinding)
-		elseEnv := pyJoinNestedBindings(bodyEnv, body)
+		loopEnv := pyJoinNestedBindings(env.setNames(pyBoundNames(n), pyUnknownBinding), body)
 		w.walkNode(n.One(syntax.PartTest), fnName, classLib, env, tc)
 		w.walkNode(n.One(syntax.PartOver), fnName, classLib, env, tc)
-		w.walkNode(body, fnName, classLib, bodyEnv, tc)
-		w.walkNode(n.One(syntax.PartOtherwise), fnName, classLib, elseEnv, tc)
+		w.walkNode(body, fnName, classLib, loopEnv, tc)
+		w.walkNode(n.One(syntax.PartOtherwise), fnName, classLib, loopEnv, tc)
 		return
 	case syntax.Try:
 		sup := tc
@@ -273,7 +272,7 @@ func (w *pyWalker) pySkipsErrorHandler(fn syntax.Node, env *pyEnv) bool {
 			target = val.One(syntax.PartCallee)
 		}
 		if env.matchesRef(target, true, func(q string) bool {
-			return q == "hypothesis.given" || q == "pytest.mark.xfail" || q == "unittest.expectedFailure"
+			return q == pyRefHypothesisGiven || q == pyRefXfail || q == pyRefExpectedFailure
 		}) {
 			return true
 		}
@@ -408,7 +407,7 @@ func pyCallFailsTest(n syntax.Node, classLib string, env *pyEnv, allowMayBe bool
 	if !callee.Valid() {
 		return false
 	}
-	if env.matchesRef(callee, allowMayBe, func(q string) bool { return q == "pytest.fail" }) {
+	if env.matchesRef(callee, allowMayBe, func(q string) bool { return q == pyRefFail }) {
 		return true
 	}
 	if classLib != "" && callee.Kind() == syntax.Member {
@@ -429,7 +428,7 @@ func (w *pyWalker) asCheck(n syntax.Node, fnName, classLib string, env *pyEnv) (
 		return Check{}, false
 	}
 	lib := classLib
-	if env.resolveRef(n.One(syntax.PartCallee)) == "pytest.fail" {
+	if env.resolveRef(n.One(syntax.PartCallee)) == pyRefFail {
 		lib = "pytest"
 	}
 	return Check{

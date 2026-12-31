@@ -20,7 +20,33 @@ const (
 type pyBinding struct {
 	kind   pyNameKind
 	target string
-	module bool
+}
+
+const (
+	pyRefFail            = "pytest.fail"
+	pyRefRaises          = "pytest.raises"
+	pyRefWarns           = "pytest.warns"
+	pyRefXfail           = "pytest.mark.xfail"
+	pyRefHypothesisGiven = "hypothesis.given"
+	pyRefExpectedFailure = "unittest.expectedFailure"
+)
+
+var pyMayBeTargets = []string{
+	pyRefFail,
+	pyRefRaises,
+	pyRefWarns,
+	pyRefXfail,
+	pyRefHypothesisGiven,
+	pyRefExpectedFailure,
+}
+
+func isPyMayBeTargetOrPrefix(q string) bool {
+	for _, t := range pyMayBeTargets {
+		if q == t || (len(q) < len(t) && strings.HasPrefix(t, q) && t[len(q)] == '.') {
+			return true
+		}
+	}
+	return false
 }
 
 var (
@@ -41,10 +67,12 @@ func joinPyBinding(a, b pyBinding) pyBinding {
 	return pyUnknownBinding
 }
 
-// pyEnv holds file-local Python name meanings, module-level T410 "may be"
-// bindings (shared, never cloned), and same-file TestCase subclasses (shared).
+// pyEnv holds file-local Python name meanings, tracked names that can hold a
+// known binding (shared, never cloned), module-level T410 "may be" bindings
+// (shared, never cloned), and same-file TestCase subclasses (shared).
 type pyEnv struct {
 	names           map[string]pyBinding
+	tracked         map[string]bool
 	mayBe           map[string][]string
 	testCaseClasses map[string]string
 }
@@ -52,6 +80,7 @@ type pyEnv struct {
 func newPyEnv() *pyEnv {
 	return &pyEnv{
 		names:           map[string]pyBinding{"len": pyBuiltinLen},
+		tracked:         map[string]bool{"len": true},
 		mayBe:           map[string][]string{},
 		testCaseClasses: map[string]string{},
 	}
@@ -60,6 +89,7 @@ func newPyEnv() *pyEnv {
 func (e *pyEnv) clone() *pyEnv {
 	return &pyEnv{
 		names:           maps.Clone(e.names),
+		tracked:         e.tracked,
 		mayBe:           e.mayBe,
 		testCaseClasses: e.testCaseClasses,
 	}
@@ -68,6 +98,7 @@ func (e *pyEnv) clone() *pyEnv {
 func (e *pyEnv) empty() *pyEnv {
 	return &pyEnv{
 		names:           map[string]pyBinding{},
+		tracked:         e.tracked,
 		mayBe:           e.mayBe,
 		testCaseClasses: e.testCaseClasses,
 	}
@@ -105,16 +136,20 @@ func (e *pyEnv) setBinding(name string, b pyBinding) *pyEnv {
 func (e *pyEnv) setNames(names []string, b pyBinding) *pyEnv {
 	var out *pyEnv
 	for _, name := range names {
-		if e.names[name] == b {
+		nb := b
+		if nb.kind == pyUnknown && !e.tracked[name] {
+			nb = pyBinding{}
+		}
+		if e.names[name] == nb {
 			continue
 		}
 		if out == nil {
 			out = e.clone()
 		}
-		if b.kind == pyUnbound {
+		if nb.kind == pyUnbound {
 			delete(out.names, name)
 		} else {
-			out.names[name] = b
+			out.names[name] = nb
 		}
 	}
 	if out != nil {
@@ -132,13 +167,14 @@ func (e *pyEnv) applyImport(n syntax.Node) *pyEnv {
 	}
 	out := e.clone()
 	for _, b := range bindings {
-		out.names[b.local] = pyBinding{kind: pyKnown, target: b.target, module: b.module}
+		out.names[b.local] = pyBinding{kind: pyKnown, target: b.target}
 	}
 	return out
 }
 
 func collectPyEnv(root syntax.Node) *pyEnv {
 	env := newPyEnv()
+	collectPyTracked(root, env.tracked)
 	collectPyMayBe(root, env.mayBe)
 	var classes []syntax.Node
 	for _, item := range root.All(syntax.PartItems) {
@@ -174,11 +210,11 @@ func collectPyEnv(root syntax.Node) *pyEnv {
 type pyImportBinding struct {
 	local  string
 	target string
-	module bool
 }
 
 // pyImportBindings extracts the local names bound by a Python import statement
-// (single owner used by applyImport, pyBoundNames, and optional import flow).
+// (single owner used by applyImport, pyBoundNames, pyJoinNestedBindings,
+// collectPyTracked, and collectPyMayBe).
 func pyImportBindings(n syntax.Node) []pyImportBinding {
 	if !n.Valid() || n.Kind() != syntax.Import {
 		return nil
@@ -203,14 +239,14 @@ func pyImportBindings(n syntax.Node) []pyImportBinding {
 			}
 		}
 		if alias != "" {
-			return []pyImportBinding{{local: alias, target: modPath, module: true}}
+			return []pyImportBinding{{local: alias, target: modPath}}
 		}
 		// `import django.test` binds `django`; `import pytest` binds `pytest`.
 		top := modPath
 		if i := strings.IndexByte(modPath, '.'); i >= 0 {
 			top = modPath[:i]
 		}
-		return []pyImportBinding{{local: top, target: top, module: true}}
+		return []pyImportBinding{{local: top, target: top}}
 	}
 	if form == "named" && modPath != "" {
 		var out []pyImportBinding
@@ -420,8 +456,30 @@ func pyApplyBinding(env *pyEnv, n syntax.Node, join bool) *pyEnv {
 		}
 		return apply(targets[0].Name(), pyUnknownBinding)
 	}
-	for _, name := range pyBoundNames(n) {
-		env = apply(name, pyUnknownBinding)
+	names := pyBoundNames(n)
+	if !join {
+		return env.setNames(names, pyUnknownBinding)
+	}
+	var out *pyEnv
+	for _, name := range names {
+		nb := joinPyBinding(env.names[name], pyUnknownBinding)
+		if nb.kind == pyUnknown && !env.tracked[name] {
+			nb = pyBinding{}
+		}
+		if env.names[name] == nb {
+			continue
+		}
+		if out == nil {
+			out = env.clone()
+		}
+		if nb.kind == pyUnbound {
+			delete(out.names, name)
+		} else {
+			out.names[name] = nb
+		}
+	}
+	if out != nil {
+		return out
 	}
 	return env
 }
@@ -445,15 +503,13 @@ func pyJoinNestedBindings(env *pyEnv, n syntax.Node) *pyEnv {
 			return env.setBinding("len", pyUnknownBinding)
 		}
 		for _, b := range pyImportBindings(n) {
-			env = env.setBinding(b.local, joinPyBinding(env.names[b.local], pyBinding{kind: pyKnown, target: b.target, module: b.module}))
+			env = env.setBinding(b.local, joinPyBinding(env.names[b.local], pyBinding{kind: pyKnown, target: b.target}))
 		}
 		return env
 	case syntax.Binding:
 		return pyApplyBinding(env, n, true)
 	default:
-		for _, name := range pyBoundNames(n) {
-			env = env.setBinding(name, pyUnknownBinding)
-		}
+		env = env.setNames(pyBoundNames(n), pyUnknownBinding)
 	}
 	switch n.Kind() {
 	case syntax.Branch, syntax.Loop, syntax.Try, syntax.Handler, syntax.Resource, syntax.Arm, syntax.Block:
@@ -488,11 +544,59 @@ func pyNodeBindsName(n syntax.Node, name string) bool {
 	return slices.Contains(pyBoundNames(n), name)
 }
 
-// collectPyMayBe gathers every import and direct alias at module level without
-// flow or rebinding drops, used only to keep T410 quiet.
+// collectPyTracked gathers every name that can ever hold a pyKnown binding:
+// builtins.len, any name bound by an import in the file, and any single-name
+// alias target reachable from them. For all other names pyUnknown and
+// pyUnbound give the same answer.
+func collectPyTracked(root syntax.Node, tracked map[string]bool) {
+	adj := map[string][]string{}
+	var visit func(syntax.Node)
+	visit = func(n syntax.Node) {
+		if !n.Valid() {
+			return
+		}
+		switch n.Kind() {
+		case syntax.Import:
+			for _, b := range pyImportBindings(n) {
+				tracked[b.local] = true
+			}
+			return
+		case syntax.Binding:
+			targets := n.All(syntax.PartTargets)
+			value := n.One(syntax.PartValues)
+			if len(targets) == 1 && targets[0].Valid() && targets[0].Kind() == syntax.Name && value.Valid() {
+				if srcRoot, _ := pyRefSuffix(value); srcRoot != "" {
+					adj[srcRoot] = append(adj[srcRoot], targets[0].Name())
+				}
+			}
+		}
+		for _, ch := range n.Children() {
+			visit(ch)
+		}
+	}
+	visit(root)
+	work := make([]string, 0, len(tracked))
+	for k := range tracked {
+		work = append(work, k)
+	}
+	for len(work) > 0 {
+		cur := work[len(work)-1]
+		work = work[:len(work)-1]
+		for _, dst := range adj[cur] {
+			if !tracked[dst] {
+				tracked[dst] = true
+				work = append(work, dst)
+			}
+		}
+	}
+}
+
+// collectPyMayBe gathers module-level imports and direct aliases matching a
+// T410 target (or dotted prefix of one) without flow or rebinding drops, used
+// only to keep T410 quiet.
 func collectPyMayBe(root syntax.Node, mayBe map[string][]string) {
 	add := func(name, target string) {
-		if target != "" && !slices.Contains(mayBe[name], target) {
+		if target != "" && isPyMayBeTargetOrPrefix(target) && !slices.Contains(mayBe[name], target) {
 			mayBe[name] = append(mayBe[name], target)
 		}
 	}
@@ -621,7 +725,7 @@ func (e *pyEnv) expectedErrorCallLib(call syntax.Node, classLib string, includeW
 		return ""
 	}
 	if e.matchesRef(callee, allowMayBe, func(q string) bool {
-		return q == "pytest.raises" || (includeWarnsAndLogs && q == "pytest.warns")
+		return q == pyRefRaises || (includeWarnsAndLogs && q == pyRefWarns)
 	}) {
 		return "pytest"
 	}

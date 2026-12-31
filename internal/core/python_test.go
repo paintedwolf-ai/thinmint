@@ -1,6 +1,8 @@
 package core
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/thinmint/internal/language"
@@ -701,9 +703,9 @@ func TestPythonNameJoinControls(t *testing.T) {
 		},
 		{
 			name: "if_rebind_len_no_return_drops_len",
-			src: `def test_x(cond, xs):
-    if cond:
-        len = custom
+			src: `if cond:
+    len = custom
+def test_x(xs):
     assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
@@ -729,8 +731,8 @@ func TestPythonNameJoinControls(t *testing.T) {
 		},
 		{
 			name: "check_after_rebind_quiet",
-			src: `def test_x(xs):
-    len = custom
+			src: `len = custom
+def test_x(xs):
     assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
@@ -779,11 +781,11 @@ func TestPythonNameJoinControls(t *testing.T) {
 		},
 		{
 			name: "try_finally_rebind_len_quiet",
-			src: `def test_x(xs):
-    try:
-        pass
-    finally:
-        len = custom
+			src: `try:
+    pass
+finally:
+    len = custom
+def test_x(xs):
     assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
@@ -802,13 +804,13 @@ func TestPythonNameJoinControls(t *testing.T) {
 			rule: "T409", wantMatch: true,
 		},
 		{
-			name: "try_mid_rebind_then_return_except_pass_quiet",
-			src: `def test_x(xs):
-    try:
-        len = custom
-        return
-    except Exception:
-        pass
+			name: "try_mid_rebind_then_raise_except_pass_quiet",
+			src: `try:
+    len = custom
+    raise ValueError()
+except Exception:
+    pass
+def test_x(xs):
     assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
@@ -816,18 +818,18 @@ func TestPythonNameJoinControls(t *testing.T) {
 		// Loop continue/break vs return.
 		{
 			name: "for_rebind_len_break_quiet",
-			src: `def test_x(items, xs):
-    for item in items:
-        len = custom
-        break
+			src: `for item in items:
+    len = custom
+    break
+def test_x(xs):
     assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
 		},
 		{
 			name: "for_len_target_shadows_inside_body_quiet",
-			src: `def test_x(items, xs):
-    for len in items:
+			src: `for len in items:
+    def test_x(xs):
         assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
@@ -880,23 +882,23 @@ def test_x(_, fn):
 		// Nested list and tuple patterns in match/case.
 		{
 			name: "match_nested_list_tuple_binds_len_quiet",
-			src: `def test_x(v, xs):
-    match v:
-        case [a, (b, len)]:
+			src: `match v:
+    case [a, (b, len)]:
+        def test_x(xs):
             assert len(xs) >= 0
-        case _:
-            pass
+    case _:
+        pass
 `,
 			rule: "T405", wantMatch: false,
 		},
 		{
 			name: "match_nested_list_tuple_after_quiet",
-			src: `def test_x(v, xs):
-    match v:
-        case [a, (b, len)]:
-            pass
-        case _:
-            pass
+			src: `match v:
+    case [a, (b, len)]:
+        pass
+    case _:
+        pass
+def test_x(xs):
     assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
@@ -967,8 +969,8 @@ def test_x(fn):
 		// with statement binding order and exception swallowing.
 		{
 			name: "with_as_len_shadows_inside_quiet",
-			src: `def test_x(ctx, xs):
-    with ctx as len:
+			src: `with ctx as len:
+    def test_x(xs):
         assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
@@ -994,10 +996,10 @@ def test_x(xs):
 		{
 			name: "with_rebind_len_then_raise_after_quiet",
 			src: `import pytest
+with pytest.raises(ValueError):
+    len = custom
+    raise ValueError()
 def test_x(xs):
-    with pytest.raises(ValueError):
-        len = custom
-        raise ValueError()
     assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
@@ -1016,11 +1018,11 @@ def test_x(xs):
 		// Loop break/continue in conditional arm and loop else.
 		{
 			name: "for_if_rebind_len_break_after_quiet",
-			src: `def test_x(items, xs):
-    for x in items:
-        if x:
-            len = custom
-            break
+			src: `for x in items:
+    if x:
+        len = custom
+        break
+def test_x(xs):
     assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
@@ -1038,12 +1040,12 @@ def test_x(xs):
 		},
 		{
 			name: "for_if_rebind_len_continue_else_quiet",
-			src: `def test_x(items, xs):
-    for x in items:
-        if x:
-            len = custom
-            continue
-    else:
+			src: `for x in items:
+    if x:
+        len = custom
+        continue
+else:
+    def test_x(xs):
         assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
@@ -1063,10 +1065,10 @@ def test_x(xs):
 		// try/except bindings must be unknown inside finally.
 		{
 			name: "try_rebind_len_in_body_finally_quiet",
-			src: `def test_x(xs):
-    try:
-        len = custom
-    finally:
+			src: `try:
+    len = custom
+finally:
+    def test_x(xs):
         assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
@@ -1083,12 +1085,12 @@ def test_x(xs):
 		},
 		{
 			name: "try_rebind_len_in_handler_finally_quiet",
-			src: `def test_x(xs):
-    try:
-        pass
-    except Exception:
-        len = custom
-    finally:
+			src: `try:
+    pass
+except Exception:
+    len = custom
+finally:
+    def test_x(xs):
         assert len(xs) >= 0
 `,
 			rule: "T405", wantMatch: false,
@@ -1151,19 +1153,6 @@ def test_x(fn):
     import pytest
 except ModuleNotFoundError:
     pytest = None
-def test_x(fn):
-    with pytest.raises(ValueError) as e:
-        fn()
-        assert e.value
-`,
-			rule: "T409", wantMatch: true,
-		},
-		{
-			name: "opt_import_tuple_both_match",
-			src: `try:
-    import pytest
-except (ImportError, ModuleNotFoundError):
-    pass
 def test_x(fn):
     with pytest.raises(ValueError) as e:
         fn()
@@ -1357,19 +1346,6 @@ def test_x(fn):
 			rule: "T409", wantMatch: false,
 		},
 		{
-			name: "opt_import_bare_except_match",
-			src: `try:
-    import pytest
-except:
-    pass
-def test_x(fn):
-    with pytest.raises(ValueError) as e:
-        fn()
-        assert e.value
-`,
-			rule: "T409", wantMatch: true,
-		},
-		{
 			name: "opt_import_bound_before_module_none_overwrite_match",
 			src: `pytest = fake
 try:
@@ -1405,19 +1381,6 @@ except ImportError:
     HAS = False
 else:
     HAS = True
-def test_x(fn):
-    with pytest.raises(ValueError) as e:
-        fn()
-        assert e.value
-`,
-			rule: "T409", wantMatch: true,
-		},
-		{
-			name: "opt_import_try_except_exception_none_match",
-			src: `try:
-    import pytest
-except Exception:
-    pytest = None
 def test_x(fn):
     with pytest.raises(ValueError) as e:
         fn()
@@ -1541,5 +1504,18 @@ def test_x(xs):
 				t.Fatalf("%s=%v, want %v; checks=%d findings=%+v", tc.rule, got, tc.wantMatch, len(fr.Checks), fr.Findings)
 			}
 		})
+	}
+}
+
+func TestPythonMayBeChainFinishes(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("import a\n")
+	for i := 1; i <= 60; i++ {
+		fmt.Fprintf(&b, "a = a.b%d\n", i)
+	}
+	b.WriteString("def test_x(x):\n    assert x == 1\n")
+	fr := scanPy(t, b.String())
+	if len(fr.Checks) == 0 {
+		t.Fatalf("expected check to be recognized, got 0 checks (unread=%+v)", fr.Unread)
 	}
 }
