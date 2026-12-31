@@ -171,43 +171,7 @@ func TestNoFilesystemWrites(t *testing.T) {
 			})
 		}
 	})
-}
-
-func TestPlatformsAreCovered(t *testing.T) {
-	t.Parallel()
-	rule := snibtest.Bare(snibtest.Rule(t, readonly.Family, "platforms-are-covered"))
-
-	t.Run("covered platforms pass", func(t *testing.T) {
-		t.Parallel()
-		for _, tc := range []struct {
-			name  string
-			extra map[string]string
-		}{
-			{name: "clean tree"},
-			{
-				name: "darwin arm64 file",
-				extra: map[string]string{
-					"internal/core/darwin_only.go": "//go:build darwin && arm64\n\npackage core\n",
-				},
-			},
-			{
-				name: "windows file",
-				extra: map[string]string{
-					"internal/core/windows_only.go": "//go:build windows\n\npackage core\n",
-				},
-			},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				t.Parallel()
-				files := snibtest.With(cleanTree, tc.extra)
-				c := snibtest.Fixture(t, invariants.Layout, "", files)
-				defer c.Close()
-				snibtest.Expect(t, invariants.Evaluate(c, rule), snibtest.Passes, 0)
-			})
-		}
-	})
-
-	t.Run("uncovered platform file violates", func(t *testing.T) {
+	t.Run("uncovered platform file fails closed", func(t *testing.T) {
 		t.Parallel()
 		files := snibtest.With(cleanTree, map[string]string{
 			"internal/core/freebsd_write.go": "//go:build freebsd\n\npackage core\n\nimport \"os\"\n\nfunc wipe(p string) error { return os.Remove(p) }\n",
@@ -215,8 +179,9 @@ func TestPlatformsAreCovered(t *testing.T) {
 		c := snibtest.Fixture(t, invariants.Layout, "", files)
 		defer c.Close()
 		res := invariants.Evaluate(c, rule)
-		snibtest.Expect(t, res, snibtest.Violates, 1)
-		snibtest.ExpectSite(t, res.Violations, "internal/core/freebsd_write.go", 3, 1, invariants.ID{Call: "platform_coverage", Finding: "uncovered_file", Key: "internal/core/freebsd_write.go"})
+		if res.Err == nil {
+			t.Fatal("want non-nil Err for unexamined freebsd file, got nil")
+		}
 	})
 }
 
@@ -309,6 +274,25 @@ func wrapCommand(cmd *exec.Cmd) *exec.Cmd {
 				},
 			},
 			{
+				name: "go/build import",
+				path: "internal/core/gobuild.go",
+				src:  "package core\n\nimport _ \"go/build\"\n",
+				sites: []wantSite{
+					{line: 3, col: 8, id: invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/gobuild.go:go/build"}},
+				},
+			},
+			{
+				name: "module test subpackage import",
+				path: "internal/core/usetest.go",
+				src:  "package core\n\nimport _ \"example.com/fixture/test/helper\"\n",
+				extra: map[string]string{
+					"test/helper/helper.go": "package helper\n",
+				},
+				sites: []wantSite{
+					{line: 3, col: 8, id: invariants.ID{Call: "git_door_imports", Finding: "forbidden_import", Key: "internal/core/usetest.go:example.com/fixture/test/helper"}},
+				},
+			},
+			{
 				name: "plugin import",
 				path: "internal/core/plug.go",
 				src:  "package core\n\nimport _ \"plugin\"\n",
@@ -381,6 +365,44 @@ func other() *exec.Cmd {
 `,
 				sites: []wantSite{
 					{line: 10, col: 18, id: invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: "internal/core/git.go:other:os/exec.Cmd"}},
+				},
+			},
+			{
+				name: "package var exec.Cmd in git.go",
+				path: "internal/core/git.go",
+				src: `package core
+
+import "os/exec"
+
+func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
+	return exec.Command("git", subcmd)
+}
+
+var c = &exec.Cmd{}
+`,
+				sites: []wantSite{
+					{line: 9, col: 15, id: invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: "internal/core/git.go:<package>:os/exec.Cmd"}},
+				},
+			},
+			{
+				name: "method named gitCommand in git.go",
+				path: "internal/core/git.go",
+				src: `package core
+
+import "os/exec"
+
+func gitCommand(subcmd, dir string, args ...string) *exec.Cmd {
+	return exec.Command("git", subcmd)
+}
+
+type S struct{}
+
+func (s S) gitCommand() *exec.Cmd {
+	return &exec.Cmd{}
+}
+`,
+				sites: []wantSite{
+					{line: 12, col: 15, id: invariants.ID{Call: "git_door_cmd", Finding: "forbidden_cmd", Key: "internal/core/git.go:S.gitCommand:os/exec.Cmd"}},
 				},
 			},
 		} {
