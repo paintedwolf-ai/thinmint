@@ -68,7 +68,7 @@ func joinPyBinding(a, b pyBinding) pyBinding {
 }
 
 // pyEnv holds file-local Python name meanings, tracked names that can hold a
-// known binding (shared, never cloned), module-level T410 "may be" bindings
+// known binding (shared, never cloned), file-wide T410 "may be" bindings
 // (shared, never cloned), and same-file TestCase subclasses (shared).
 type pyEnv struct {
 	names           map[string]pyBinding
@@ -180,6 +180,12 @@ func collectPyEnv(root syntax.Node) *pyEnv {
 	for _, item := range root.All(syntax.PartItems) {
 		if item.Kind() == syntax.Class {
 			classes = append(classes, item)
+		}
+		if item.Kind() == syntax.Import && item.Attr(syntax.AttrForm) != "wildcard" {
+			for _, b := range pyImportBindings(item) {
+				env.names[b.local] = pyBinding{kind: pyKnown, target: b.target}
+			}
+			continue
 		}
 		if next := pyFlowStmt(env, item); next != nil {
 			env = next
@@ -371,7 +377,7 @@ func pyFlowStmt(env *pyEnv, n syntax.Node) *pyEnv {
 		}
 		return env.applyImport(n)
 	case syntax.Binding:
-		return pyApplyBinding(env, n, false)
+		return pyApplyBinding(env, n)
 	case syntax.Function, syntax.Class:
 		return env.setNames(pyBoundNames(n), pyUnknownBinding)
 	case syntax.Block:
@@ -438,26 +444,26 @@ func pyFlowStmt(env *pyEnv, n syntax.Node) *pyEnv {
 	return env
 }
 
-func pyApplyBinding(env *pyEnv, n syntax.Node, join bool) *pyEnv {
-	apply := func(name string, b pyBinding) *pyEnv {
-		if join {
-			b = joinPyBinding(env.names[name], b)
-		}
-		return env.setBinding(name, b)
-	}
+func pySingleNameBinding(n syntax.Node) (string, syntax.Node, bool) {
 	targets := n.All(syntax.PartTargets)
 	value := n.One(syntax.PartValues)
 	if len(targets) == 1 && targets[0].Valid() && targets[0].Kind() == syntax.Name && value.Valid() {
+		return targets[0].Name(), value, true
+	}
+	return "", syntax.Node{}, false
+}
+
+func pyApplyBinding(env *pyEnv, n syntax.Node) *pyEnv {
+	if name, value, ok := pySingleNameBinding(n); ok {
 		if value.Kind() == syntax.Literal && value.Attr(syntax.AttrForm) == "null" {
-			return apply(targets[0].Name(), pyBinding{})
+			return env.setBinding(name, pyBinding{})
 		}
 		if q := env.resolveRef(value); q != "" {
-			return apply(targets[0].Name(), pyBinding{kind: pyKnown, target: q})
+			return env.setBinding(name, pyBinding{kind: pyKnown, target: q})
 		}
-		return apply(targets[0].Name(), pyUnknownBinding)
+		return env.setBinding(name, pyUnknownBinding)
 	}
-	names := pyBoundNames(n)
-	return env.setNames(names, pyUnknownBinding)
+	return env.setNames(pyBoundNames(n), pyUnknownBinding)
 }
 
 // pyJoinNestedBindings joins env with every binding inside n without descending
@@ -483,7 +489,10 @@ func pyJoinNestedBindings(env *pyEnv, n syntax.Node) *pyEnv {
 		}
 		return env
 	case syntax.Binding:
-		return pyApplyBinding(env, n, true)
+		if _, value, ok := pySingleNameBinding(n); ok && value.Kind() == syntax.Literal && value.Attr(syntax.AttrForm) == "null" {
+			return env
+		}
+		return env.setNames(pyBoundNames(n), pyUnknownBinding)
 	default:
 		env = env.setNames(pyBoundNames(n), pyUnknownBinding)
 	}
@@ -538,11 +547,9 @@ func collectPyTracked(root syntax.Node, tracked map[string]bool) {
 			}
 			return
 		case syntax.Binding:
-			targets := n.All(syntax.PartTargets)
-			value := n.One(syntax.PartValues)
-			if len(targets) == 1 && targets[0].Valid() && targets[0].Kind() == syntax.Name && value.Valid() {
+			if name, value, ok := pySingleNameBinding(n); ok {
 				if srcRoot, _ := pyRefSuffix(value); srcRoot != "" {
-					adj[srcRoot] = append(adj[srcRoot], targets[0].Name())
+					adj[srcRoot] = append(adj[srcRoot], name)
 				}
 			}
 		}
@@ -567,9 +574,9 @@ func collectPyTracked(root syntax.Node, tracked map[string]bool) {
 	}
 }
 
-// collectPyMayBe gathers module-level imports and direct aliases matching a
-// T410 target (or dotted prefix of one) without flow or rebinding drops, used
-// only to keep T410 quiet.
+// collectPyMayBe gathers imports and direct aliases matching a T410 target (or
+// dotted prefix of one) across the file including functions and classes,
+// without flow or rebinding drops, used only to keep T410 quiet.
 func collectPyMayBe(root syntax.Node, mayBe map[string][]string) {
 	add := func(name, target string) {
 		if target != "" && isPyMayBeTargetOrPrefix(target) && !slices.Contains(mayBe[name], target) {
@@ -582,7 +589,7 @@ func collectPyMayBe(root syntax.Node, mayBe map[string][]string) {
 			return
 		}
 		switch n.Kind() {
-		case syntax.Function, syntax.Class, syntax.Lambda, syntax.Comprehension:
+		case syntax.Lambda, syntax.Comprehension:
 			return
 		case syntax.Import:
 			for _, b := range pyImportBindings(n) {
@@ -590,12 +597,10 @@ func collectPyMayBe(root syntax.Node, mayBe map[string][]string) {
 			}
 			return
 		case syntax.Binding:
-			targets := n.All(syntax.PartTargets)
-			value := n.One(syntax.PartValues)
-			if len(targets) == 1 && targets[0].Valid() && targets[0].Kind() == syntax.Name && value.Valid() {
+			if name, value, ok := pySingleNameBinding(n); ok {
 				if root, suffix := pyRefSuffix(value); root != "" {
 					for _, base := range mayBe[root] {
-						add(targets[0].Name(), base+suffix)
+						add(name, base+suffix)
 					}
 				}
 			}
