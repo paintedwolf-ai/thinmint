@@ -4,12 +4,27 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/paintedwolf-ai/snib"
 	"github.com/paintedwolf-ai/thinmint/test/invariants"
+	"go.yaml.in/yaml/v4"
 )
+
+type releaseWorkflow struct {
+	Jobs struct {
+		Build struct {
+			Strategy struct {
+				Matrix struct {
+					Include []struct {
+						GOOS   string `yaml:"goos"`
+						GOARCH string `yaml:"goarch"`
+					} `yaml:"include"`
+				} `yaml:"matrix"`
+			} `yaml:"strategy"`
+		} `yaml:"build"`
+	} `yaml:"jobs"`
+}
 
 func TestLayoutContextsCoverReleaseMatrix(t *testing.T) {
 	t.Parallel()
@@ -21,28 +36,16 @@ func TestLayoutContextsCoverReleaseMatrix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var wf releaseWorkflow
+	if err := yaml.Unmarshal(data, &wf); err != nil {
+		t.Fatalf("parse release.yml: %v", err)
+	}
 	var want []snib.BuildContext
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "- {runner:") || !strings.Contains(line, "goos:") || !strings.Contains(line, "goarch:") {
-			continue
+	for _, entry := range wf.Jobs.Build.Strategy.Matrix.Include {
+		if entry.GOOS == "" || entry.GOARCH == "" {
+			t.Fatalf("release matrix entry missing goos or goarch: %+v", entry)
 		}
-		var goos, goarch string
-		for _, part := range strings.Split(strings.TrimSuffix(strings.TrimPrefix(line, "- {"), "}"), ",") {
-			k, v, ok := strings.Cut(strings.TrimSpace(part), ":")
-			if !ok {
-				continue
-			}
-			switch strings.TrimSpace(k) {
-			case "goos":
-				goos = strings.TrimSpace(v)
-			case "goarch":
-				goarch = strings.TrimSpace(v)
-			}
-		}
-		if goos != "" && goarch != "" {
-			want = append(want, snib.BuildContext{GOOS: goos, GOARCH: goarch})
-		}
+		want = append(want, snib.BuildContext{GOOS: entry.GOOS, GOARCH: entry.GOARCH})
 	}
 	if len(want) == 0 {
 		t.Fatal("parsed 0 release build contexts from .github/workflows/release.yml")
